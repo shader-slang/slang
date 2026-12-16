@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=AMBIGUOUS): -experimental-feature -entry DualStage -no-codegen
+//TEST:SIMPLE(diag=AMBIGUOUS): -experimental-feature -entry DualStage -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry DualStage -stage miss -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry DualStage -stage callable -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry SharedInvoke -no-codegen

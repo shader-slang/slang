@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // Scope boundary for issue #12965. When exactly one concrete overload is the single dominating
 // candidate (no tie), overload resolution selects it and `CompleteOverloadCandidate` reports that

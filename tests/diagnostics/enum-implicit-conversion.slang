@@ -1,6 +1,6 @@
 // enum-implicit-conversion.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Confirm that suitable error messages are
 // generated for code that relies on implicit

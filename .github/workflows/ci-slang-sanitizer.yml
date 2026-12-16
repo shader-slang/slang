@@ -6,14 +6,16 @@ on:
       runs-on:
         required: true
         type: string
-      server-count:
-        required: false
-        type: number
-        default: 2
       timeout-minutes:
         required: false
         type: number
         default: 120
+      build-only:
+        # Build and save the sccache data, and skip the sanitizer tests.
+        # sccache-populate.yml sets it.
+        required: false
+        type: boolean
+        default: false
       upload-binaries:
         # Publish the ASan-instrumented build as a `sanitizer-binaries`
         # artifact so downstream projects can run their own ASan suites
@@ -21,9 +23,21 @@ on:
         required: false
         type: boolean
         default: false
+      save-sccache:
+        description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
+        required: false
+        type: boolean
+        default: false
+
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action, as one-line JSON.
+        value: ${{ jobs.sanitizer.outputs.sccache-row }}
 
 jobs:
   sanitizer:
+    outputs:
+      sccache-row: ${{ steps.sccache-report.outputs.row }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
@@ -37,6 +51,14 @@ jobs:
 
     env:
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
+      # The Actions cache holds only the hexadecimal shard directories of the
+      # sccache data, which contain the compiled objects, and not the
+      # preprocessor directory that sccache keeps in the same root. In 0.15.0,
+      # the size limit counts the restored preprocessor data against the
+      # object limit, so sccache removes restored objects that the build has
+      # not used yet and the hit rate falls (#15204). The restore and the save
+      # step use this path, so the archives match.
+      SCCACHE_ARCHIVE_PATH: /tmp/.cache/sccache/[0-9a-f]
 
     defaults:
       run:
@@ -90,6 +112,7 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: linux
+          key-prefix: sccache-linux-clang-18-x86_64-asan-v2
 
       # sccache is a build accelerator, not a correctness input: a cache miss
       # or a transient cache-service error must degrade to a slower (cold)
@@ -98,7 +121,7 @@ jobs:
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /tmp/.cache/sccache
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
           key: sccache-linux-clang-18-x86_64-asan-v2-${{ github.sha }}
           restore-keys: |
             sccache-linux-clang-18-x86_64-asan-v2-
@@ -174,15 +197,20 @@ jobs:
             sccache --show-stats || true
           fi
 
+      - name: Report sccache size
+        id: sccache-report
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
+
       - name: Save sccache cache
-        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /tmp/.cache/sccache
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
           key: sccache-linux-clang-18-x86_64-asan-v2-${{ github.sha }}
 
       - name: Verify sanitizer runtime is active
-        if: steps.build.outcome == 'success'
+        if: steps.build.outcome == 'success' && !inputs.build-only
         run: |
           # Build and run a small program with a known ASan error to confirm
           # the sanitizer runtime is loaded and producing log files.
@@ -207,12 +235,10 @@ jobs:
           rm -f /tmp/canary.* /tmp/asan-canary /tmp/asan-canary.c
 
       - name: Run Tests with Sanitizers
-        if: steps.build.outcome == 'success'
-        env:
-          SERVER_COUNT: ${{ inputs.server-count }}
+        if: steps.build.outcome == 'success' && !inputs.build-only
         run: |
           # halt_on_error=0: continue after each error to find more issues
-          # per run. Using server-count > 1 isolates tests in separate
+          # per run. Using test servers isolates tests in separate
           # processes for better coverage.
           #
           # detect_stack_use_after_return=1: catch use-after-return (the
@@ -237,7 +263,6 @@ jobs:
             exit 1
           fi
 
-          export SLANG_RUN_SPIRV_VALIDATION=1
           export SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1
           # Sanitizer tests exercise the LLVM JIT on GCP runners that can
           # mis-report AVX-512 support and emit instructions the host cannot
@@ -258,10 +283,8 @@ jobs:
             "-enable-debug-layers" "false"
           )
 
-          if [ "$SERVER_COUNT" -gt 1 ]; then
-            slang_test_args+=("-use-test-server")
-            slang_test_args+=("-server-count" "$SERVER_COUNT")
-          fi
+          # slang-test chooses the server count from the core count of the runner.
+          slang_test_args+=("-use-test-server")
 
           # Print the fully-resolved command so the CI log shows exactly which
           # arguments were used (the conditional logic only shows the source).
@@ -281,22 +304,8 @@ jobs:
             echo "::warning::slang-test exited with code $slang_test_exit"
           fi
 
-      - name: Run slangc tests with Sanitizers
-        if: steps.build.outcome == 'success'
-        run: |
-          # Same ASan checks as the slang-test step above; see the comment there.
-          export ASAN_OPTIONS="detect_leaks=1:halt_on_error=0:print_scariness=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1:detect_odr_violation=2:log_path=$PWD/asan-logs/asan-slangc"
-          export UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=0:print_suppressions=0:log_path=$PWD/asan-logs/ubsan-slangc"
-          export LSAN_OPTIONS="suppressions=$PWD/cmake/lsan-suppressions.txt"
-
-          PATH=$bin_dir:$PATH tools/slangc-test/test.sh && slangc_test_exit=0 || slangc_test_exit=$?
-          echo "SLANGC_TEST_EXIT=$slangc_test_exit" >> "$GITHUB_ENV"
-          if [ "$slangc_test_exit" -ne 0 ]; then
-            echo "::warning::slangc tests exited with code $slangc_test_exit"
-          fi
-
       - name: Sanitizer Summary
-        if: always()
+        if: always() && !inputs.build-only
         env:
           BUILD_OUTCOME: ${{ steps.build.outcome }}
         run: |
@@ -647,13 +656,13 @@ jobs:
               echo "## Sanitizer Report" >> "$GITHUB_STEP_SUMMARY"
               echo "" >> "$GITHUB_STEP_SUMMARY"
               echo "Build failed -- sanitizer results unavailable." >> "$GITHUB_STEP_SUMMARY"
-            elif [ "${SLANG_TEST_EXIT:-0}" -ne 0 ] || [ "${SLANGC_TEST_EXIT:-0}" -ne 0 ]; then
+            elif [ "${SLANG_TEST_EXIT:-0}" -ne 0 ]; then
               echo "::warning::Tests exited with errors but produced no sanitizer logs (non-blocking)."
               echo ""
               {
                 echo "## Sanitizer Report"
                 echo ""
-                echo "Tests exited with errors (slang-test=${SLANG_TEST_EXIT:-skipped}, slangc=${SLANGC_TEST_EXIT:-skipped})"
+                echo "Tests exited with errors (slang-test=${SLANG_TEST_EXIT:-skipped})"
                 echo "but produced no sanitizer logs. No sanitizer findings to report."
                 echo ""
                 echo "The test failures are unrelated to sanitizer checks and are handled by the main CI job."
@@ -717,7 +726,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Sanitizer Logs
-        if: always()
+        if: always() && !inputs.build-only
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: sanitizer-logs

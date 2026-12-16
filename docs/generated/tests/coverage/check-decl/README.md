@@ -19,7 +19,7 @@ bundle with no `source_doc`; the white-box target is named in each test's
 ## Intent
 
 Drive diverse declaration forms and documented error/diagnostic paths through
-`slangc`/`slangi` and pin the observed result. Error paths use `//DIAGNOSTIC_TEST`
+`slangc`/`slangi` and pin the observed result. Error paths use `//TEST`
 (they validate locally even without FileCheck, and are exhaustive by default, so
 they also pin the _absence_ of diagnostics on the accepted declarations in the
 same file); clean codegen forms (property, subscript, extension method, texture

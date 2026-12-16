@@ -15,12 +15,9 @@ name: Nightly Slang Test
 
 on:
   workflow_dispatch:
-  schedule:
-    # Run nightly at 4:00 AM UTC, after nightly-slang-coverage-test's 02:00 slot
-    # (which has a 240-min timeout) so they don't fight for the same
-    # Linux runner pool. Matches the schedule documented in
-    # docs/generated/tests/_meta/regenerate.md § CI integration.
-    - cron: "0 4 * * *"
+  # Called by nightly.yml after nightly-slang-coverage-test, as documented in
+  # docs/generated/tests/_meta/regenerate.md § CI integration.
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -165,15 +162,12 @@ jobs:
           # `passing tests that are expected to fail` section when an
           # entry has been fixed and should be removed.
           #
-          # server-count 4 matches the suite's documented invocation
-          # (regenerate.md § CI integration).
-          #
           # tee preserves the upstream exit code via PIPESTATUS[0].
           set +e
           set -o pipefail
           "$bin_dir/slang-test" \
             -test-dir docs/generated/tests \
-            -use-test-server -server-count 4 \
+            -use-test-server \
             -expected-failure-list docs/generated/tests/_meta/expected-failures.txt \
             | tee slang-test-output.log
           rc=${PIPESTATUS[0]}

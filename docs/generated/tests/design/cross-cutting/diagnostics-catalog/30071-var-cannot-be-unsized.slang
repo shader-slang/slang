@@ -13,7 +13,7 @@
 
 // A local variable of an unsized array type is rejected.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

@@ -91,9 +91,9 @@ After building, run tests from the repository root using the generated `slang-te
 the directory for the selected configuration:
 
 - `build/Debug/bin/slang-test`: run the Debug test suite.
-- `build/RelWithDebInfo/bin/slang-test -use-test-server -server-count 8`: run optimized
+- `build/RelWithDebInfo/bin/slang-test -use-test-server`: run optimized
   tests with symbols in parallel using test servers.
-- `build/Release/bin/slang-test -use-test-server -server-count 8`: run Release tests in
+- `build/Release/bin/slang-test -use-test-server`: run Release tests in
   parallel using test servers.
 
 On Windows-hosted builds, use the `.exe` suffix if that is the generated binary name.
@@ -168,7 +168,7 @@ Add tests near related coverage in `tests/`.
 
 Slang tests:
 
-- Use leading directives such as `//TEST(smoke):SIMPLE:`.
+- Use leading directives such as `//TEST:SIMPLE:`.
 - Use `//DISABLE_TEST` only with a clear reason.
 - For targeted runs, pass a prefix, for example
   `build/Debug/bin/slang-test tests/diagnostics/my-test`.

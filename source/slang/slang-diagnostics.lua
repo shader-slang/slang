@@ -394,6 +394,12 @@ err(
 )
 
 err(
+    "conflicting-validation-options",
+    136,
+    "'-validate-with-downstream-compiler' cannot be combined with '-skip-spirv-validation', because the first option asks for validation and the second option skips it"
+)
+
+err(
     "unknown-source-language",
     19,
     "unknown source language '~language'",
@@ -1164,6 +1170,13 @@ err(
     span { loc = "location", message = "unexpected function body after signature declaration, is this ';' a typo?" }
 )
 
+err(
+    "deinit-with-parameter-list",
+    20105,
+    "`__deinit` takes no parameter list",
+    span { loc = "location", message = "`__deinit` takes no parameters, because a program cannot call it; write `__deinit { ... }`" }
+)
+
 warning(
     "keyword-used-as-name",
     20103,
@@ -1554,6 +1567,13 @@ standalone_note(
     span { loc = "expr:Expr" }
 )
 
+standalone_note(
+    "class-handle-is-not-assignable",
+    30046,
+    "'~name' is an immutable reference to a class object and cannot be reassigned; the object's fields can be assigned instead",
+    span { loc = "expr:Expr" }
+)
+
 warning(
     "potentially-aliased-out-parameter",
     30051,
@@ -1667,6 +1687,35 @@ err(
 )
 
 err(
+    "deinit-outside-class",
+    30445,
+    "`__deinit` can only be declared in a class",
+    span { loc = "decl:Decl", message = "`__deinit` can only be declared in the body of a class" }
+)
+
+err(
+    "multiple-deinits",
+    30446,
+    "a class can declare only one `__deinit`",
+    span { loc = "decl:Decl", message = "this class already declares a `__deinit`" },
+    note { message = "the first `__deinit` is declared here", span { loc = "firstDecl:Decl" } }
+)
+
+err(
+    "static-deinit",
+    30447,
+    "`__deinit` cannot be `static`",
+    span { loc = "modifier:Modifier", message = "`__deinit` runs on the object that is being destroyed, so it cannot be `static`" }
+)
+
+err(
+    "deinit-with-visibility",
+    30448,
+    "`__deinit` cannot have a visibility modifier",
+    span { loc = "modifier:Modifier", message = "no code can refer to `__deinit`, so a visibility modifier has nothing to restrict" }
+)
+
+err(
     "expected-a-type",
     30060,
     "expected a type",
@@ -1713,6 +1762,20 @@ err(
     30066,
     "class can only be initialized by `new`",
     span { loc = "expr:Expr", message = "a class can only be initialized by a `new` clause" }
+)
+
+err(
+    "optional-class-reference-variable-requires-initializer",
+    30044,
+    "a variable that holds an optional class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer" }
+)
+
+err(
+    "class-reference-variable-requires-initializer",
+    30045,
+    "a variable that holds a class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent" }
 )
 
 err(
@@ -2114,7 +2177,7 @@ err(
     "non-static-member-function-not-allowed-as-diff-operand",
     30098,
     "non-static function reference not allowed",
-    span { loc = "expr:Expr", message = "non-static function reference '~func:Decl' is not allowed here." }
+    span { loc = "expr:Expr", message = "non-static function reference '~func:Decl' is not allowed here; differentiate a [Differentiable] function that takes the instance as a parameter and calls it instead." }
 )
 
 -- sizeof/countof diagnostics
@@ -3663,6 +3726,20 @@ warning(
 )
 
 warning(
+    "for-loop-initial-value-changes-in-comparison",
+    30527,
+    "initial value changes in comparison due to an implicit cast",
+    span { loc = "comparison:Expr", message = "the comparison casts the initial value to type '~toType:Type', which changes its value from ~fromValue to ~toValue." }
+)
+
+warning(
+    "for-loop-iterator-value-cannot-reach-comparison",
+    30528,
+    "comparison value is not representable by the iterator",
+    span { loc = "comparison:Expr", message = "the comparison value ~toValue is not representable by the iterator type '~iteratorType:Type'." }
+)
+
+warning(
     "for-loop-predicate-checking-different-var",
     30508,
     "for loop predicate checks wrong variable",
@@ -3670,7 +3747,7 @@ warning(
 )
 
 warning(
-    "for-loop-changing-iteration-variable-in-oppsoite-direction",
+    "for-loop-changing-iteration-variable-in-opposite-direction",
     30511,
     "for loop modifies variable in wrong direction",
     span { loc = "sideEffect:Expr", message = "the for loop is modifiying variable '~var:Decl' in the opposite direction from loop exit condition." }
@@ -4006,6 +4083,27 @@ err(
     30624,
     "generic value parameter type '~type:Type' is not supported; only integer and enum types are allowed",
     span { loc = "decl:Decl", message = "generic value parameter type '~type' is not supported; only integer and enum types are allowed" }
+)
+
+err(
+    "decl-type-depends-on-interface-value",
+    30626,
+    "the type of '~decl:Decl' depends on a value of an interface type",
+    span { loc = "decl:Decl", message = "the type depends on the concrete type of a value of type '~interfaceType:Type'; only a non-static local variable can have such a type" }
+)
+
+err(
+    "lambda-capture-type-depends-on-interface-value",
+    30627,
+    "cannot capture '~decl:Decl' in a lambda expression because its type depends on a value of an interface type",
+    span { loc = "expr:Expr", message = "the type of '~decl' depends on the concrete type of a value of type '~interfaceType:Type'; a lambda expression cannot capture a variable of such a type" }
+)
+
+err(
+    "lambda-result-type-depends-on-interface-value",
+    30628,
+    "the result type of a lambda expression depends on a value of an interface type",
+    span { loc = "expr:Expr", message = "the result type depends on the concrete type of a value of type '~interfaceType:Type'; a lambda expression cannot have such a result type" }
 )
 
 --
@@ -5596,6 +5694,69 @@ warning(
 )
 
 err(
+    "constructor-does-not-initialize-class-reference-field",
+    41038,
+    "constructor returns without initializing a field that holds a class reference",
+    span { loc = "location", message = "constructor returns without initializing field '~fieldName', which holds a class reference" }
+)
+
+err(
+    "synthesized-constructor-does-not-initialize-class-reference-field",
+    41039,
+    "field that holds a class reference has no initializer",
+    span { loc = "location", message = "field '~fieldName' holds a class reference, but it has no initializer and the synthesized constructor of '~typeName' does not assign it" }
+)
+
+err(
+    "class-reference-field-used-before-initialization",
+    41040,
+    "field that holds a class reference is used before it is initialized",
+    span { loc = "location", message = "field '~fieldName' holds a class reference and is used before the constructor initializes it" }
+)
+
+err(
+    "constructed-value-used-before-class-reference-field-initialization",
+    41041,
+    "value under construction is used before a field that holds a class reference is initialized",
+    span { loc = "location", message = "'this' is used before the constructor initializes field '~fieldName', which holds a class reference" }
+)
+
+err(
+    "out-parameter-holding-class-reference-not-assigned",
+    41042,
+    "out parameter that holds a class reference is not assigned",
+    span { loc = "location", message = "returning without assigning out parameter '~paramName', which holds a class reference" }
+)
+
+err(
+    "out-parameter-holding-class-reference-used-before-assignment",
+    41043,
+    "out parameter that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "out parameter '~paramName' holds a class reference and is used before it is assigned" }
+)
+
+err(
+    "array-holding-class-reference-initialized-by-element",
+    41044,
+    "an array that holds a class reference must be initialized as a whole",
+    span { loc = "location", message = "'~name' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements" }
+)
+
+err(
+    "class-reference-default-initialized",
+    41047,
+    "a value that holds a class reference cannot be default-initialized",
+    span { loc = "location", message = "a value of type '~typeName' is default-initialized here, but it holds a class reference, which cannot be null; give the value explicitly, or use 'Optional' for a reference that may be absent" }
+)
+
+err(
+    "variable-holding-class-reference-used-before-assignment",
+    41046,
+    "variable that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "variable '~name' holds a class reference and is used before it is assigned" }
+)
+
+err(
     "cannot-default-initialize-resource",
     41032,
     "cannot default-initialize resource type",
@@ -5682,7 +5843,21 @@ warning(
     "operator-shift-left-overflow",
     41030,
     "left shift overflow",
-    span { loc = "location", message = "left shift amount exceeds the number of bits and the result will be always zero, (`~lhsType:IRInst' << `~shiftAmount:Int`)." }
+    span { loc = "location", message = "left shift amount is out of bounds and the result is target-defined (`~lhsType:IRInst` << `~shiftAmount`)." }
+)
+
+warning(
+    "operator-shift-right-overflow",
+    41045,
+    "right shift overflow",
+    span { loc = "location", message = "right shift amount is out of bounds and the result is target-defined (`~lhsType:IRInst` >> `~shiftAmount`)." }
+)
+
+err(
+    "type-not-supported-in-native-signature",
+    41037,
+    "type is not supported in a native function signature",
+    span { loc = "location", message = "'~func:IRInst' cannot use '~type:IRInst' as a ~position; only plain-old-data types and [COM] interfaces can cross a native boundary such as a [DllImport] or [DllExport] function or a [COM] interface method, and a String only as an input parameter" }
 )
 
 warning(
@@ -5986,6 +6161,13 @@ err(
     span { loc = "location", message = "Interface-typed entry point parameter of type '~interfaceType' is not supported on the current target. Use a concrete type or a different target." }
 )
 
+err(
+    "duplicate-type-conformance-sequential-id",
+    50105,
+    "duplicate type conformance sequential ID",
+    span { loc = "location", message = "Sequential ID '~id:Int' is assigned to both '~firstType' and '~secondType' for interface '~interfaceType', so dynamic dispatch on that ID is ambiguous. Give each conformance a distinct ID." }
+)
+
 standalone_note(
     "dynamic-dispatch-code-generated-here",
     50102,
@@ -6171,6 +6353,13 @@ err(
     55213,
     "'String' is not supported on this target",
     span { loc = "location", message = "the 'String' type and its operations are not supported when generating kernel code for this target; use 'NativeString' for a null-terminated string, or compile for a host target" }
+)
+
+err(
+    "class-type-not-supported-on-target",
+    55219,
+    "'class' is not supported on this target",
+    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host C++ code (for example an executable or a host shared library)" }
 )
 
 err(
@@ -6535,7 +6724,14 @@ warning(
     span { loc = "location", message = "the entry point runs with ~targetWaveSize:int-lane waves, so code that assumes ~waveSize:int lanes per wave computes wrong results" }
 )
 
--- SPIRV (57001-57007)
+err(
+    "target-defined-value-not-supported-on-target",
+    56116,
+    "target-defined value is not supported on this target",
+    span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
+)
+
+-- SPIRV (57001-57008)
 
 warning(
     "spirv-opt-failed",
@@ -6581,6 +6777,13 @@ err(
     "debug-info-include-source-requires-debug-info",
     57007,
     "'-debug-info-include-source' cannot be used with '-g0' or when no debug information is enabled; enable at least '-g1'."
+)
+
+err(
+    "spirv-specialization-constant-default-value-not-constant",
+    57008,
+    "default value of specialization constant is not a compile-time constant",
+    span { loc = "param:IRInst", message = "SPIR-V stores the default value of specialization constant '~param' as a literal, and this default value does not fold to one because it depends on another specialization constant or on a function call; a value derived from specialization constants can be a 'static const' instead" }
 )
 
 -- GLSL Compatibility (58001-58003)
@@ -6794,6 +6997,13 @@ standalone_note(
     "see-definition-of",
     -1,
     "see definition of '~decl:Decl'",
+    span { loc = "decl:Decl" }
+)
+
+standalone_note(
+    "class-requires-host-cpp",
+    -1,
+    "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets",
     span { loc = "decl:Decl" }
 )
 

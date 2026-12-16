@@ -2,7 +2,7 @@
 // replace `cachedTexture` at that use. We reject the declaration instead of leaving a use of the
 // global after legalization.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
 
 Texture2D<float4> inputTexture;
 static Texture2D<float4> cachedTexture = inputTexture;

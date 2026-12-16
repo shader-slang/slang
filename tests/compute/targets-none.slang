@@ -8,7 +8,7 @@ RWStructuredBuffer<int> outputBuffer;
 // would fail, because only a test of `cpu` makes the buffer that CHECK expects.
 int isCpu()
 {
-#if defined(SLANG_TEST_CPU)
+#if defined(TARGETS_CPU)
     return 1;
 #else
     return 0;

@@ -82,7 +82,7 @@ Because this page documents a compiler *phase* rather than a language
 surface, its claims split into two kinds. **User-observable** claims say
 which AST construct lowers to which IR instruction, decoration, or
 diagnostic; those are checkable through the `LOWER-TO-IR` dump
-(`-dump-ir`), through emitted target text, or through a `DIAGNOSTIC_TEST`.
+(`-dump-ir`), through emitted target text, or through a `TEST`.
 **Internal-source** claims name C++ visitors, `LoweredValInfo` flavors,
 caches, flag bits, and the *order* in which lowering does its work; a
 step's effect is observable but its position and its implementation

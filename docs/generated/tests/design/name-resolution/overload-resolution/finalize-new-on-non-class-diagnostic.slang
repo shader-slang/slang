@@ -14,7 +14,7 @@
 // notices the surface form is `new` while the constructed type is a struct.
 // CHECK pins that rejection.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S { int v; }
 

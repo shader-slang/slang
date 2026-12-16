@@ -599,6 +599,25 @@ function(slang_add_target dir type)
     endif()
 
     #
+    # Unattended error reporting
+    #
+    # With SLANG_IGNORE_ABORT_MSG, every Windows binary links an initializer
+    # that reports CRT failures on stderr instead of in a modal dialog. Each
+    # binary needs its own copy because it carries its own statically linked
+    # CRT; see source/slang-unattended-error-reporting.
+    #
+    if(
+        SLANG_IGNORE_ABORT_MSG
+        AND MSVC
+        AND target_type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$"
+    )
+        target_sources(
+            ${target}
+            PRIVATE $<TARGET_OBJECTS:slang-unattended-error-reporting>
+        )
+    endif()
+
+    #
     # Other dependencies
     #
     foreach(requirer ${ARG_REQUIRED_BY})

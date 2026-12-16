@@ -3,9 +3,9 @@
 // be specialized. Linking used to crash on the failed specialization; it now reports the same
 // error as other generic specializations with an existential type (E33180).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -specialize IFoo
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain -specialize IFoo
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cpp -stage compute -entry computeMain -specialize IFoo
+//TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -specialize IFoo
+//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain -specialize IFoo
+//TEST:SIMPLE(diag=CHECK): -target cpp -stage compute -entry computeMain -specialize IFoo
 
 interface IFoo
 {

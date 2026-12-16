@@ -5,11 +5,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/*-container.yml"
+      - ".github/workflows/weekly-cmake-options-build.yml"
       - ".github/workflows/check-container-consistency.yml"
   push:
     branches: [master]
     paths:
       - ".github/workflows/*-container.yml"
+      - ".github/workflows/weekly-cmake-options-build.yml"
       - ".github/workflows/check-container-consistency.yml"
 
 jobs:
@@ -26,7 +28,7 @@ jobs:
 
           # Extract all container images from workflow files
           images=$(grep -h "image: ghcr.io/shader-slang/slang-linux-gpu-ci" \
-            .github/workflows/*-container.yml 2>/dev/null \
+            .github/workflows/*-container.yml .github/workflows/weekly-cmake-options-build.yml 2>/dev/null \
             | sed 's/.*image: //' \
             | sed 's/^[[:space:]]*//' \
             | sort -u)
@@ -52,10 +54,10 @@ jobs:
             echo "Please update all workflow files to use the same container image."
             echo ""
             echo "Files to check:"
-            grep -l "ghcr.io/shader-slang/slang-linux-gpu-ci" .github/workflows/*-container.yml 2>/dev/null || true
+            grep -l "ghcr.io/shader-slang/slang-linux-gpu-ci" .github/workflows/*-container.yml .github/workflows/weekly-cmake-options-build.yml 2>/dev/null || true
             echo ""
             echo "Run this command to find all references:"
-            echo "  grep -n 'ghcr.io/shader-slang/slang-linux-gpu-ci' .github/workflows/*-container.yml"
+            echo "  grep -n 'ghcr.io/shader-slang/slang-linux-gpu-ci' .github/workflows/*-container.yml .github/workflows/weekly-cmake-options-build.yml"
             exit 1
           fi
 

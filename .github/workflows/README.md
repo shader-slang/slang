@@ -35,7 +35,7 @@ in. Every prefix currently in use:
 
 Where a subsystem has an entry point as well as members, the entry point drops
 the suffix and is named for the subsystem alone: `ci.yml` is the umbrella the
-`ci-*` blocks serve, and likewise `release.yml`, `cmake-options.yml`, and
+`ci-*` blocks serve, and likewise `release.yml`, `weekly-cmake-options.yml`, and
 `claude.yml`. Name a new workflow for the subsystem it belongs to rather than
 adding a prefix of one.
 
@@ -47,19 +47,16 @@ changes every caller at once.
 
 ```mermaid
 flowchart LR
-  ci["ci.yml"] --> build & test & suites & san & static
-  sccache["sccache-populate.yml"] --> build & static
-  ncov["nightly-slang-coverage-test.yml"] --> cov
+  ci["ci.yml"] --> build & test & suites & san
+  sccache["sccache-populate.yml"] --> build
   nsan["nightly-slang-sanitizer-test.yml"] --> san
-  copts["cmake-options.yml"] --> coptbuild
+  copts["weekly-cmake-options.yml"] --> coptbuild
 
   build["ci-slang-build.yml<br>ci-slang-build-container.yml"]
   test["ci-slang-test.yml / -container<br>ci-rhi-test.yml / -container"]
   suites["ci-falcor-test.yml<br>ci-falcor-perf-test.yml<br>ci-slang-regression-test.yml<br>ci-mdl-benchmark-test.yml<br>ci-materialx-regression-test.yml"]
   san["ci-slang-sanitizer.yml"]
-  static["ci-slang-static.yml"]
-  cov["ci-slang-coverage-test.yml"]
-  coptbuild["cmake-options-build.yml / -container"]
+  coptbuild["weekly-cmake-options-build.yml"]
 ```
 
 The other structural pattern is a **relay**: an event that cannot do the work
@@ -76,7 +73,7 @@ flowchart LR
     bridge -->|workflow_run| apply["pr-review-fork-apply.yml"]
     cidone["gating workflow finished"] --> callers
     apply --> callers
-    callers["pr-maintenance.yml<br>pr-ci-complete.yml<br>pr-commit-status.yml<br>pr-sweep-nightly.yml"] --> engine["pr-board-sync.yml"]
+    callers["pr-maintenance.yml<br>pr-ci-complete.yml<br>pr-commit-status.yml<br>nightly-pr-sweep.yml"] --> engine["pr-board-sync.yml"]
   end
 
   subgraph cmd["Slash commands"]
@@ -132,18 +129,19 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-formatting.yml`            | yes    | yes         | Checks formatting; comment `/format` to auto-fix.                                                     |
 | `check-python-core.yml`           | yes    | yes         | Compile-checks the repo's Python scripts.                                                             |
 | `check-generated-tests.yml`       | yes    | yes         | Verifies the tests in `tests/generated` match their generators in `extras/test-generators`.           |
-| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the board-sync workflows embed.                                             |
+| `check-workflow-scripts.yml`      | yes    | yes         | Unit-tests the JavaScript the workflows use.                                                          |
 | `ci-slangpy-trigger-test.yml`     | yes    | yes         | Runs SlangPy's CI against this change.                                                                |
 | `check-actionlint.yml`            | yes    | no          | Lints the workflow YAML in this directory.                                                            |
 | `check-submodules.yml`            | yes    | no          | Verifies `external/**` submodule pins are reachable.                                                  |
 | `check-cmake-binary-dir.yml`      | yes    | no          | Rejects `CMAKE_BINARY_DIR` in first-party CMake (use `slang_BINARY_DIR`).                             |
-| `check-doc-gaps.yml`              | yes    | no          | Hard-gates the generated-doc structural lint; reports the doc-gap queue as advisory. Also runs daily. |
+| `nightly-check-doc-gaps.yml`      | yes    | no          | Hard-gates the generated-doc structural lint; reports the doc-gap queue as advisory. Also runs daily. |
 | `check-pr-label.yml`              | yes    | no          | Requires exactly one `pr:` classification label.                                                      |
 | `check-toc.yml`                   | yes    | no          | Checks the user-guide TOC; `/regenerate-toc` auto-fixes.                                              |
 | `check-spirv-generated.yml`       | yes    | no          | Verifies committed SPIR-V generated files are current.                                                |
 | `check-container-consistency.yml` | yes    | no          | Verifies the container workflows pin the same image.                                                  |
 | `reuse-compliance.yml`            | yes    | no          | REUSE/SPDX license-header check.                                                                      |
 | `claude-pr-review.yml`            | yes    | no          | Automated review of the PR diff. Advisory.                                                            |
+| `approve-human-pull-requests.yml` | yes    | no          | Approves a PR a person opened: the first of two approvals, and a committer's sticky approval.         |
 
 Two gates live as jobs **inside** `ci.yml` rather than as their own files, so
 they can reuse an artifact CI already built: `check-cmdline-ref` and
@@ -215,45 +213,51 @@ the community before merging the change.
 No trigger of their own; see the first diagram for who calls them. The
 `*-container` variants run inside the Linux CI container images.
 
-| Workflow                                                       | Purpose                                  |
-| -------------------------------------------------------------- | ---------------------------------------- |
-| `ci-slang-build.yml`, `ci-slang-build-container.yml`           | Build Slang for one matrix entry.        |
-| `ci-slang-test.yml`, `ci-slang-test-container.yml`             | Run `slang-test` for one platform.       |
-| `ci-rhi-test.yml`, `ci-rhi-test-container.yml`                 | Run the slang-rhi test suite.            |
-| `ci-slang-sanitizer.yml`                                       | Sanitizer-instrumented build and test.   |
-| `ci-slang-static.yml`                                          | Static-library build and unit tests.     |
-| `ci-slang-coverage-test.yml`                                   | Instrumented build plus coverage report. |
-| `ci-falcor-test.yml`                                           | Compile Falcor's shaders.                |
-| `ci-falcor-perf-test.yml`                                      | Falcor compiler perf test.               |
-| `ci-slang-regression-test.yml`                                 | Compile-regression suite.                |
-| `ci-mdl-benchmark-test.yml`                                    | MDL benchmark run.                       |
-| `ci-materialx-regression-test.yml`                             | MaterialX integration test.              |
-| `cmake-options-build.yml`, `cmake-options-build-container.yml` | Build one CMake-option combination.      |
-| `pr-board-sync.yml`                                            | The PR-board reconciliation engine.      |
-| `issue-board-onboard.yml`                                      | Onboard a new issue onto Slang-All.      |
+| Workflow                                             | Purpose                                  |
+| ---------------------------------------------------- | ---------------------------------------- |
+| `ci-slang-build.yml`, `ci-slang-build-container.yml` | Build Slang for one matrix entry.        |
+| `ci-slang-test.yml`, `ci-slang-test-container.yml`   | Run `slang-test` for one platform.       |
+| `ci-rhi-test.yml`, `ci-rhi-test-container.yml`       | Run the slang-rhi test suite.            |
+| `ci-slang-sanitizer.yml`                             | Sanitizer-instrumented build and test.   |
+| `ci-slang-wasm.yml`                                  | Build `slang-wasm` and smoke-test it.    |
+| `ci-falcor-test.yml`                                 | Compile Falcor's shaders.                |
+| `ci-falcor-perf-test.yml`                            | Falcor compiler perf test.               |
+| `ci-slang-regression-test.yml`                       | Compile-regression suite.                |
+| `ci-mdl-benchmark-test.yml`                          | MDL benchmark run.                       |
+| `ci-materialx-regression-test.yml`                   | MaterialX integration test.              |
+| `weekly-cmake-options-build.yml`                     | Build one CMake option on each platform. |
+| `pr-board-sync.yml`                                  | The PR-board reconciliation engine.      |
+| `issue-board-onboard.yml`                            | Onboard a new issue onto Slang-All.      |
 
 ## 3. Scheduled
 
 Work too slow, too noisy, or too repetitive to gate a PR. Cadences are in each
-file's `schedule:` block; the nightly hours are staggered so the heavy suites do
-not compete for the same runners.
+file's `schedule:` block, except for the nightly workflows that `nightly.yml`
+calls and the weekly workflows that `weekly.yml` calls, one after another from a
+single cron each. Each of those still has `workflow_dispatch`, so it can run
+alone.
 
 | Workflow                           | Cadence                            | Purpose                                                              |
 | ---------------------------------- | ---------------------------------- | -------------------------------------------------------------------- |
 | `ci-health.yml`                    | sub-hourly                         | Samples runner-cap saturation and publishes a health signal.         |
-| `sccache-populate.yml`             | sub-hourly, recipe changes, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
+| `sccache-populate.yml`             | 4-hourly, on recipe change, manual | Populates missing LLVM prebuilts, then warms Slang's shared sccache. |
 | `ci-retry-yielded-bot.yml`         | hourly                             | Reruns bot CI runs that yielded their runner slot.                   |
+| `nightly.yml`                      | nightly                            | Calls the nightly workflows below, one after another.                |
 | `nightly-slang-coverage-test.yml`  | nightly                            | Full coverage run; publishes the report.                             |
 | `nightly-slang-sanitizer-test.yml` | nightly                            | Sanitizer run over the full test suite.                              |
+| `nightly-slang-static.yml`         | nightly                            | Static-library unit tests on the ci.yml platforms.                   |
+| `nightly-slang-build.yml`          | nightly                            | Builds with CMake options or platforms that ci.yml does not cover.   |
 | `nightly-remix-test.yml`           | nightly                            | Compiles all RTX Remix shaders.                                      |
 | `nightly-slang-test.yml`           | nightly                            | Runs the generated, doc-anchored suite under `docs/`.                |
 | `nightly-slang-sascha-test.yml`    | nightly                            | Compiles the Sascha Willems Vulkan sample shaders.                   |
 | `nightly-slang-vkglcts-test.yml`   | nightly                            | Runs the Vulkan CTS with Slang as the shader compiler.               |
 | `nightly-mdl-perf-test.yml`        | nightly                            | Compile-performance suite for the MDL workloads.                     |
 | `claude-perf-bisect.yml`           | after a red perf nightly           | Shadow bisect of a confirmed compile-perf change.                    |
-| `ci-analytics.yml`                 | daily                              | Collects CI run statistics and publishes them.                       |
-| `pr-sweep-nightly.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
-| `cmake-options.yml`                | weekly                             | Builds the matrix of non-default CMake option combinations.          |
+| `nightly-ci-analytics.yml`         | daily                              | Collects CI run statistics and publishes them.                       |
+| `nightly-pr-sweep.yml`             | nightly                            | Board-sync backstop over every open PR.                              |
+| `weekly.yml`                       | weekly (Saturday)                  | Calls the weekly workflows below, one after another.                 |
+| `weekly-cmake-options.yml`         | weekly                             | Builds the matrix of non-default CMake option combinations.          |
+| `weekly-slang-options.yml`         | weekly                             | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
 
 ## 4. PR board sync and bots
 
@@ -300,13 +304,12 @@ instead.
 
 ## 6. Release, tag, and publishing
 
-| Workflow                                                       | Trigger                | Purpose                                                                                                                                                                |
-| -------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `release.yml`                                                  | version tag            | Builds and publishes the release binaries.                                                                                                                             |
-| `release-linux-glibc-2-27.yml`, `release-linux-glibc-2-28.yml` | version tag, nightly   | Extra Linux builds against older glibc.                                                                                                                                |
-| `container-publish-images.yml`                                 | push/PR on `docker/**` | Publishes the Linux CI container images. A PR validates the version contract only; it never builds a Dockerfile, since that would run PR code on a self-hosted runner. |
-| `scaler-release.yml`                                           | push/PR on scaler code | Validates scaler PRs, then uploads the merged scaler binary as a GitHub artifact for host-side auto-deployment from `gpu-scaler-host`.                                 |
-| `perf-push-benchmark-results.yml`                              | push to master         | Publishes MDL benchmark numbers.                                                                                                                                       |
+| Workflow                          | Trigger                | Purpose                                                                                                                                                                |
+| --------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `release.yml`                     | version tag, nightly   | Builds and publishes the release binaries, including the Linux archives for older glibc versions.                                                                      |
+| `container-publish-images.yml`    | push/PR on `docker/**` | Publishes the Linux CI container images. A PR validates the version contract only; it never builds a Dockerfile, since that would run PR code on a self-hosted runner. |
+| `scaler-release.yml`              | push/PR on scaler code | Validates scaler PRs, then uploads the merged scaler binary as a GitHub artifact for host-side auto-deployment from `gpu-scaler-host`.                                 |
+| `perf-push-benchmark-results.yml` | push to master         | Publishes MDL benchmark numbers.                                                                                                                                       |
 
 ## 7. Manual only
 
@@ -321,20 +324,25 @@ instead.
 Shared step bundles in [`../actions/`](../actions/), used as
 `uses: ./.github/actions/<name>`. Not workflows; they cannot be triggered.
 
-| Action                | Purpose                                                    |
-| --------------------- | ---------------------------------------------------------- |
-| `common-setup`        | Setup shared by every build job.                           |
-| `common-test-setup`   | Setup shared by every test job.                            |
-| `setup-llvm-from-gcs` | Fetches prebuilt LLVM, building only on a cache miss.      |
-| `setup-sccache`       | Installs and configures sccache.                           |
-| `setup-vulkan-icd`    | Works around a driver-specific Vulkan ICD failure.         |
-| `format-setup`        | Installs the formatting tools.                             |
-| `check-disk-space`    | Fails a job early when free disk space is low.             |
-| `claude-code-runner`  | Auth, setup, and result handling for the Claude workflows. |
+| Action                 | Purpose                                                         |
+| ---------------------- | --------------------------------------------------------------- |
+| `common-setup`         | Setup shared by every build job.                                |
+| `common-test-setup`    | Setup shared by every test job.                                 |
+| `check-supported-apis` | Fails a test job early when a backend or API is missing.        |
+| `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.           |
+| `setup-msvc`           | Sets up the MSVC build environment of the latest Visual Studio. |
+| `setup-sccache`        | Installs sccache and sets its size limit per key.               |
+| `sccache-report`       | Prints the sccache size and hit rate of a build.                |
+| `sccache-summary`      | Shows the `sccache-report` numbers of many jobs in a table.     |
+| `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.              |
+| `cmake-option-build`   | Builds and checks one CMake option in one configuration.        |
+| `format-setup`         | Installs the formatting tools.                                  |
+| `check-disk-space`     | Fails a job early when free disk space is low.                  |
+| `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows.      |
 
 ## 9. Other files here
 
 `pr-board-sync.md` is the design document for the board sync. `ci-examples.sh`
 is a helper script the CI jobs call, not a workflow. Related configuration sits
 one level up in `.github/`: `actionlint.yaml`, `cmake-options-matrix.json`,
-`scripts/`, and `pr-board-sync-templates/`.
+`cmake-options-platforms.json`, `cmake-options-plan.jq`, `scripts/`, and `pr-board-sync-templates/`.

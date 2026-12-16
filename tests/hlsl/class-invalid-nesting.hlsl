@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 // Subclasses of `StructDecl` must enforce both parent and child declaration nesting rules.
 // The diagnostic should describe the declaration as an HLSL-style class.

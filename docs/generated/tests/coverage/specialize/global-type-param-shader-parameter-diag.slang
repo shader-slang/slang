@@ -34,7 +34,7 @@
 // the interface conformable; it is never referenced, so nothing binds
 // `TParam`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
 
 interface IBase { float get(); }
 

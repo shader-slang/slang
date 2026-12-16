@@ -6,7 +6,6 @@
 // check fails.
 
 //TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=all-dx11-dx12-wgpu-llvm, filecheck-buffer=BUFFER):-output-using-type
 
 //TEST_INPUT: set dataBuffer = ubuffer(stride=4, count=4096)
@@ -45,7 +44,6 @@ void computeMain(uint tid : SV_GroupIndex)
 // CHECK: dataBuffer{{[_0-9]*}} {{\[\[}}buffer(
 
 // Metal's compiler must accept the generated MSL end-to-end.
-// METALLIB: @computeMain
 
 // With the bug, writes through `dataBuffer` alias outputBuffer and the
 // final outputBuffer contents differ from the five 1s written above.

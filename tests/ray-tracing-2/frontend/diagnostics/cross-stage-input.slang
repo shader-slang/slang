@@ -1,8 +1,8 @@
 // Native entry-point signatures reject structural inputs independently of capability checking.
-//DIAGNOSTIC_TEST:SIMPLE(diag=NATIVE): -experimental-feature -ignore-capabilities -no-codegen
+//TEST:SIMPLE(diag=NATIVE): -experimental-feature -ignore-capabilities -no-codegen
 // A helper's explicit anyhit requirement must conflict with its ClosestHitInput parameter.
 // Re-enable this helper-only run after https://github.com/shader-slang/slang/issues/13579.
-//DISABLE_DIAGNOSTIC_TEST:SIMPLE(filecheck=HELPER): -experimental-feature -DTEST_HELPER=1 -no-codegen
+//DISABLE_TEST:SIMPLE(filecheck=HELPER): -experimental-feature -DTEST_HELPER=1 -no-codegen
 //HELPER: error[E361
 
 #pragma warning(disable: 38040)

@@ -16,7 +16,7 @@
 // naming `Hidden.Differential` must therefore reference a less-visible
 // type; CHECK pins the E30604 rejection at the function declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 internal struct Hidden : IDifferentiable
 {

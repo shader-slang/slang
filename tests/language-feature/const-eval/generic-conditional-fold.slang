@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 // A `?:` in a generic array size is folded once its operands are substituted. When the condition
 // is constant, the size is the selected operand even if the other operand does not fold. For

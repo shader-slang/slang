@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Tuple experiment.
 
@@ -45,11 +45,11 @@ int doThing(Tuple2<float, int> v)
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
 
     let t  = makeTuple(index + 1.0f, index - 1);
-    
+
 	outputBuffer[index] = doThing(t);
 }
 

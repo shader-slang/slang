@@ -9,10 +9,8 @@
 //META: pipeline_stage=emit
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// Same claim as torch-ordinary-entry-has-nothing-to-bind, with the common
-// `SV_DispatchThreadID` parameter. The doc says the unmarked entry point is
-// simply not bound; the compiler instead segfaults (exit 139), see
-// _meta/findings/torch-ordinary-entry-param-sigsegv.yaml.
+// The Torch target emits an empty pybind module for this unmarked compute
+// entry point, even though it takes an SV_DispatchThreadID parameter.
 
 //TEST:SIMPLE(filecheck=TORCH):-target torch -line-directive-mode none
 

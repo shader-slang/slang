@@ -128,6 +128,10 @@ bool opCanBeConstExpr(IROp op)
     case kIROp_ConstexprShl:
     case kIROp_Rsh:
     case kIROp_ConstexprShr:
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
     case kIROp_Select:
     case kIROp_ConstexprSelect:
     case kIROp_MakeVectorFromScalar:

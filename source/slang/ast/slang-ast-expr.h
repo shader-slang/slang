@@ -92,7 +92,8 @@ class LiteralExpr : public Expr
     // used to get the raw text of the literal, including any suffix.
     Token token;
 
-    // The suffix type is used to mark the literal type until a proper AST
+    // The literal's type as determined by its suffix and value, and for GLSL
+    // by the bit-pattern rule; used to mark the literal until a proper AST
     // expression type is attached.
     FIDDLE() BaseType suffixType = BaseType::Void;
 };
@@ -175,6 +176,14 @@ class InitializerListExpr : public Expr
     FIDDLE() List<Expr*> args;
 
     bool useCStyleInitialization = true;
+
+    // Whether this list default-initializes an interface value, such as `IHelper h = {};`, in a
+    // module whose language version predates Slang 2026. That is deprecated rather than an error
+    // there, so semantic checking records it and IR generation reports it (E30521) when it
+    // materializes the value. A default argument that the compiler synthesizes for an interface
+    // member is checked once but materialized at each call that omits it, so only IR generation
+    // knows whether the deprecated default is ever used.
+    FIDDLE() bool isDeprecatedInterfaceDefault = false;
 };
 
 FIDDLE()
@@ -204,6 +213,15 @@ class ExprWithArgsBase : public Expr
 {
     FIDDLE(...)
     FIDDLE() List<Expr*> arguments;
+
+    // Indicates whether a constant fold failure of this expression has been
+    // diagnosed. This avoids diagnosing the same issue by subsequent AST/IR
+    // passes. This is translated as IRConstantFoldFailureDiagnosed in the
+    // AST-to-IR lowering.
+    //
+    // For example, '123 << -1' has a target-defined result and cannot be
+    // constant-folded.
+    bool foldFailureDiagnosed{false};
 };
 
 // An aggregate type constructor

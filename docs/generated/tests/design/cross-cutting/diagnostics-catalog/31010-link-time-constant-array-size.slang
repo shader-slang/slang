@@ -11,7 +11,7 @@
 //META: catalog_name=link-time-constant-array-size
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 extern static const int N;
 struct S { int arr[N]; }

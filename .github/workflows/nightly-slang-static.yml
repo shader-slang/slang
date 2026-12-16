@@ -1,0 +1,255 @@
+name: Nightly Slang Static
+
+# Builds and runs `slang-static-unit-test`, the unit tests that call non-exported
+# `source/slang` entry points directly, once per host toolchain and build
+# configuration. The tests require SLANG_LIB_TYPE=STATIC, a configuration that no
+# other CI job builds, and they cover entry points that change rarely. We run
+# them nightly instead of on every pull request so that these builds do not add
+# to the load of each CI run.
+#
+# It builds only the `slang-static-unit-test` target rather than everything, which
+# is roughly a third of the compile work of a full build.
+#
+# The matrix has the same platforms as the build jobs of ci.yml, in debug and
+# release: gcc on Linux, clang on macOS and cl on Windows, each for x86_64 and
+# aarch64 where ci.yml builds both. A release build compiles out SLANG_ASSERT and
+# enables optimizations, which a debug build cannot check. The wasm build of
+# ci.yml is not part of the matrix, because it builds the `slang-wasm` target with
+# Emscripten and not a static library, and it has no native test executable.
+#
+# These tests do not touch a GPU, so they run on GitHub-hosted runners, and the
+# Linux x86_64 jobs run on the host and not in the GPU container that ci.yml
+# uses. That keeps them off the self-hosted Windows pool, which the GPU build/test
+# jobs of the pull-request CI use.
+
+on:
+  workflow_dispatch:
+  # Called by nightly.yml, which sets the start time of the nightly run.
+  workflow_call:
+
+jobs:
+  static:
+    name: static-${{ matrix.os }}-${{ matrix.config }}-${{ matrix.compiler }}-${{ matrix.platform }}
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            compiler: gcc
+            platform: x86_64
+            config: debug
+            runs-on: ubuntu-22.04
+          - os: linux
+            compiler: gcc
+            platform: x86_64
+            config: release
+            runs-on: ubuntu-22.04
+          - os: linux
+            compiler: gcc
+            platform: aarch64
+            config: debug
+            runs-on: ubuntu-24.04-arm
+          - os: linux
+            compiler: gcc
+            platform: aarch64
+            config: release
+            runs-on: ubuntu-24.04-arm
+          - os: macos
+            compiler: clang
+            platform: aarch64
+            config: debug
+            runs-on: macos-latest
+          - os: macos
+            compiler: clang
+            platform: aarch64
+            config: release
+            runs-on: macos-latest
+          - os: windows
+            compiler: cl
+            platform: x86_64
+            config: debug
+            runs-on: windows-2022
+          - os: windows
+            compiler: cl
+            platform: x86_64
+            config: release
+            runs-on: windows-2022
+          - os: windows
+            compiler: cl
+            platform: aarch64
+            config: debug
+            runs-on: windows-11-vs2026-arm
+          - os: windows
+            compiler: cl
+            platform: aarch64
+            config: release
+            runs-on: windows-11-vs2026-arm
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "false"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Update submodules
+        uses: ./.github/actions/submodule-update-retry
+        timeout-minutes: 15
+        with:
+          fetch-depth: "250"
+
+      - name: Setup
+        uses: ./.github/actions/common-setup
+        with:
+          os: ${{ matrix.os }}
+          compiler: ${{ matrix.compiler }}
+          platform: ${{ matrix.platform }}
+          config: ${{ matrix.config }}
+          build-llvm: false
+
+      - name: Build slang-static-unit-test
+        run: |
+          # The build needs SLANG_ENABLE_TESTS and SLANG_ENABLE_SLANG_RHI, because
+          # CMake defines slang-static-unit-test only when both are ON. The other
+          # options below turn off what this job does not build or does not need:
+          # the examples, the replayer, the installed user skills, the debug info of
+          # release builds, and the separate debug-info files of the executables.
+          cmake --preset default --fresh \
+            -DSLANG_LIB_TYPE=STATIC \
+            -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
+            -DSLANG_ENABLE_DXIL=OFF \
+            -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
+            -DSLANG_ENABLE_EXAMPLES=OFF \
+            -DSLANG_ENABLE_REPLAYER=OFF \
+            -DSLANG_INSTALL_USER_SKILLS=OFF \
+            -DSLANG_ENABLE_RELEASE_DEBUG_INFO=OFF \
+            -DSLANG_ENABLE_SPLIT_DEBUG_INFO=OFF \
+            -DSLANG_IGNORE_ABORT_MSG=ON \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+          cmake --build build --config "$cmake_config" --target slang-static-unit-test
+
+      - name: Run slang-static-unit-test
+        run: |
+          # RUNNER_OS is provided by the runner, so nothing from the workflow
+          # inputs is interpolated into this script.
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            test_path="$bin_dir/slang-static-unit-test.exe"
+          else
+            test_path="$bin_dir/slang-static-unit-test"
+          fi
+
+          if [[ ! -f "$test_path" ]]; then
+            echo "::error::expected slang-static-unit-test at $test_path"
+            ls -la "$bin_dir" || true
+            exit 1
+          fi
+
+          # GitHub runs `shell: bash` as `bash --noprofile --norc -eo pipefail`, so a
+          # non-zero status anywhere in this pipeline already fails the step -- `tee`
+          # does not mask it, and no explicit status check is needed here.
+          "$test_path" | tee ordinary.log
+
+          # The self-checks below ignore themselves in an ordinary run, which is what
+          # exercises SLANG_IGNORE_TEST and the driver's Ignored tally. Assert that
+          # rather than assume it: if Ignored were scored as Pass, the run would still
+          # be green and the skip would simply vanish from the summary.
+          if ! grep -qE "skip[[:space:]]+harnessSelfCheck" ordinary.log; then
+            echo "::error::no self-check reported as skipped; SLANG_IGNORE_TEST may be misclassified"
+            exit 1
+          fi
+          if ! grep -qE "[1-9][0-9]* ignored" ordinary.log; then
+            echo "::error::ignored tests were not counted in the summary"
+            exit 1
+          fi
+
+          # The suite above is written to pass, so passing does not prove the harness
+          # can report a failure. Drive the failure paths deliberately and require the
+          # binary to notice: a driver that always exited 0, or that scored a failed
+          # check as a pass, would keep every job above green while catching nothing.
+          echo "--- harness self-check: failures must fail the run, and not stop it ---"
+          set +e
+          SLANG_STATIC_UNIT_TEST_SELFCHECK=1 "$test_path" harnessSelfCheck \
+            > selfcheck.log 2>&1
+          selfcheck_status=$?
+          set -e
+          cat selfcheck.log
+
+          if [[ $selfcheck_status -eq 0 ]]; then
+            echo "::error::harness self-check passed; deliberately failing tests did not fail the run"
+            exit 1
+          fi
+          # These match whitespace loosely on purpose: the driver prints its label in a
+          # fixed-width field (`printf("  %-6s %s\\n", ...)` in
+          # slang-static-unit-test-main.cpp), and pinning the exact column count here
+          # would turn a harmless formatting change into a CI failure. The labels and
+          # test names are what carry meaning.
+          if ! grep -qE "FAIL[[:space:]]+harnessSelfCheckReportsAFailingCheck" selfcheck.log; then
+            echo "::error::a failed SLANG_CHECK was not reported as a failure"
+            exit 1
+          fi
+          if ! grep -qE "FAIL[[:space:]]+harnessSelfCheckSurvivesAThrowingTest" selfcheck.log; then
+            echo "::error::an exception escaping a test body was not reported as a failure"
+            exit 1
+          fi
+          # Registered after the throwing test, so its `ok` is what proves the driver
+          # carried on rather than dying at the throw. Without this the non-zero exit
+          # alone would not distinguish "reported and continued" from "died".
+          if ! grep -qE "ok[[:space:]]+harnessSelfCheckContinuesAfterAThrow" selfcheck.log; then
+            echo "::error::the run did not continue past a test that threw"
+            exit 1
+          fi
+          # A Slang::Exception -- what SLANG_ASSERT actually throws -- must be reported
+          # with its message. It does not derive from std::exception, so a handler that
+          # caught only that would drop this into the message-less fallback.
+          if ! grep -qE "FAIL[[:space:]]+harnessSelfCheckReportsASlangExceptionMessage" selfcheck.log; then
+            echo "::error::a Slang::Exception escaping a test body was not reported as a failure"
+            exit 1
+          fi
+          if ! grep -q "deliberate self-check slang exception" selfcheck.log; then
+            echo "::error::the Slang::Exception message was not reported"
+            exit 1
+          fi
+          # A failure reported through message() rather than addResult must still fail,
+          # for both message types the driver classifies as failures.
+          if ! grep -qE "FAIL[[:space:]]+harnessSelfCheckFailsOnAReportedRunError" selfcheck.log; then
+            echo "::error::a RunError reported via message() did not fail the test"
+            exit 1
+          fi
+          if ! grep -qE "FAIL[[:space:]]+harnessSelfCheckFailsOnAReportedTestFailure" selfcheck.log; then
+            echo "::error::a TestFailure reported via message() did not fail the test"
+            exit 1
+          fi
+          # The exception detail has to reach the log, or such a failure is not
+          # diagnosable without attaching a debugger.
+          if ! grep -q "deliberate self-check exception" selfcheck.log; then
+            echo "::error::the escaping exception's what() was not reported"
+            exit 1
+          fi
+
+          # A filter matching nothing must also be an error, not a silent empty run.
+          echo "--- harness self-check: an unmatched filter must fail the run ---"
+          set +e
+          "$test_path" __no_such_test__ > filter.log 2>&1
+          filter_status=$?
+          set -e
+          cat filter.log
+          if [[ $filter_status -eq 0 ]]; then
+            echo "::error::an unmatched filter reported success instead of failing"
+            exit 1
+          fi
+          # ...and for the stated reason. A non-zero exit alone would also be produced
+          # by the binary failing to start.
+          if ! grep -q "matched none of the" filter.log; then
+            echo "::error::the unmatched filter failed for some reason other than the filter"
+            exit 1
+          fi

@@ -90,9 +90,7 @@ void fixEntryPointCallsites(IRFunc* entryPoint)
             SLANG_ASSERT(funcType);
             IRBuilder builder(call);
             builder.setInsertBefore(call);
-            List<IRParam*> params;
-            for (auto param : callee->getParams())
-                params.add(param);
+            auto params = collectParams(callee);
             if ((UInt)params.getCount() != call->getArgCount())
                 return;
             for (UInt i = 0; i < call->getArgCount(); i++)

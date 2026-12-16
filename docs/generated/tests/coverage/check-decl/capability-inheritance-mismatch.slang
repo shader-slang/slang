@@ -18,7 +18,7 @@
 // declare; `Narrow` declares a different target than its super-type. CHECK pins
 // both observed messages and the "see declaration of" note each one appends.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 [require(spirv)]
 interface IBase

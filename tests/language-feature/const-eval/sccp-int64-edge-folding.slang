@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
 
 // IR SCCP folds a cast of a floating-point constant to an integer type and the negation of an
 // integer constant, both in `static const` initializers, which are lowered to global constants,

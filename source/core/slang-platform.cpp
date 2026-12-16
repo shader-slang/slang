@@ -383,16 +383,31 @@ SLANG_COMPILE_TIME_ASSERT(E_OUTOFMEMORY == SLANG_E_OUT_OF_MEMORY);
     StringBuilder& out)
 {
 #ifdef _WIN32
-    char* value = nullptr;
-    size_t len = 0;
-    errno_t err = _dupenv_s(&value, &len, String(name).getBuffer());
-    if (err == 0 && value != nullptr)
+    // We read the environment block of the process instead of the copy that the C runtime keeps.
+    // A module that links the C runtime statically has its own copy, which the runtime makes on
+    // the first read and which only a `_putenv` call of the same module changes afterwards. A
+    // variable that the application or another module sets later is absent from that copy, while
+    // every `_putenv` and `SetEnvironmentVariable` call changes the process block.
+    const OSString wideName = String(name).toWString();
+    List<wchar_t> value;
+    value.setCount(128);
+    for (;;)
     {
-        out.append(value);
-        free(value);
-        return SLANG_OK;
+        ::SetLastError(ERROR_SUCCESS);
+        const DWORD length =
+            ::GetEnvironmentVariableW(wideName, value.getBuffer(), DWORD(value.getCount()));
+        if (length == 0 && ::GetLastError() == ERROR_ENVVAR_NOT_FOUND)
+            return SLANG_E_NOT_FOUND;
+
+        // The length counts the characters of the value when the buffer holds it. When the buffer
+        // is too small, the length is the size that the value needs with its terminator.
+        if (length < DWORD(value.getCount()))
+        {
+            out.append(String::fromWString(value.getBuffer(), value.getBuffer() + length));
+            return SLANG_OK;
+        }
+        value.setCount(Index(length));
     }
-    return SLANG_E_NOT_FOUND;
 #else
     const char* value = getenv(String(name).getBuffer());
     if (value)

@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cpu -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -shaderobj -output-using-type
 
 // Unequal conversion costs pick the strictly better type regardless of
 // argument order. This is the positive companion to

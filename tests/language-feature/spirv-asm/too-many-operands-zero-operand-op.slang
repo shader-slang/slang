@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 //TEST:SIMPLE(filecheck=CHECK_NOABORT,exit-code=2):-target spirv
 
 RWStructuredBuffer<float> buf;

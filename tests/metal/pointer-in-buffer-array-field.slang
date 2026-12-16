@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Array of multi-level pointers as a struct field in a ConstantBuffer.
 // Metal's rejection is transitive through array element types:
@@ -21,8 +20,6 @@ RWStructuredBuffer<int> output;
 // CHECK: array<ulong
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

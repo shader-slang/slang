@@ -15,7 +15,7 @@
 // is `warning`, the user-facing name of `Severity::Warning`, distinguishing it
 // from the `error` rendering asserted in severity-name-error.slang.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 int main()
 {
     int x = (1, 2);

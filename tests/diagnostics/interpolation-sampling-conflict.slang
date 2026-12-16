@@ -1,6 +1,6 @@
 // Two sampling locations on one varying conflict (an interpolation mode and a sampling location
 // combine: interpolation-mode-and-sampling.slang).
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage fragment -entry fsMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage fragment -entry fsMain
 
 struct BadIn
 {

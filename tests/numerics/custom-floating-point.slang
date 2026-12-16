@@ -1,12 +1,14 @@
 // Verify that a user-defined scalar can expose floating-point representation operations through
 // the public generic entry points without also claiming elementary functions or ordering.
 
-//TEST:SIMPLE: -target hlsl -entry main -stage compute -o numeric-interfaces-custom-floating-point.hlsl -experimental-feature
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE(no-downstream-validation): -target hlsl -entry main -stage compute -o numeric-interfaces-custom-floating-point.hlsl -experimental-feature
 //TEST:SIMPLE: -target spirv -entry main -stage compute -o numeric-interfaces-custom-floating-point.spv -experimental-feature
 //TEST:SIMPLE: -target hlsl -entry computeMain -stage compute -o numeric-interfaces-custom-integer-part.hlsl -experimental-feature -DTEST_INTEGER_PART
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -o numeric-interfaces-custom-integer-part.spv -experimental-feature -DTEST_INTEGER_PART
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=INTEGER): -output-using-type -Xslang -experimental-feature -Xslang -DTEST_INTEGER_PART
-//TEST:SIMPLE: -target hlsl -entry computeMain -stage compute -o numeric-interfaces-custom-wide-integer-part.hlsl -experimental-feature -DTEST_INTEGER_PART -DTEST_WIDE_INTEGER_PART
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'int64_t'
+//TEST:SIMPLE(no-downstream-validation): -target hlsl -entry computeMain -stage compute -o numeric-interfaces-custom-wide-integer-part.hlsl -experimental-feature -DTEST_INTEGER_PART -DTEST_WIDE_INTEGER_PART
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -o numeric-interfaces-custom-wide-integer-part.spv -experimental-feature -DTEST_INTEGER_PART -DTEST_WIDE_INTEGER_PART
 //TEST:COMPARE_COMPUTE(targets=all-dx11-wgpu, filecheck-buffer=INTEGER): -output-using-type -Xslang -experimental-feature -Xslang -DTEST_INTEGER_PART -Xslang -DTEST_WIDE_INTEGER_PART
 

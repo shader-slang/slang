@@ -14,7 +14,7 @@
 // CHECK asserts the severity word reported at the offending column is `error`,
 // which is the user-facing name of `Severity::Error`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 void main()
 {
     int a = b;

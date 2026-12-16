@@ -3,8 +3,10 @@
 // corresponding shader parameter directly and contain no declaration whose name starts with
 // `cached`.
 
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry main -stage compute -O0 -validate-ir
-//TEST:SIMPLE(filecheck=NOCACHE): -target hlsl -entry main -stage compute -O0 -validate-ir
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4611: RasterizerOrdered objects are only allowed in 5.0+ pixel shaders
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target hlsl -entry main -stage compute -O0 -validate-ir
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4611: RasterizerOrdered objects are only allowed in 5.0+ pixel shaders
+//TEST:SIMPLE(filecheck=NOCACHE,no-downstream-validation): -target hlsl -entry main -stage compute -O0 -validate-ir
 
 //NOCACHE-NOT: cached
 //CHECK-DAG: StructuredBuffer<float4 > [[STRUCTURED:inputStructured_[0-9]+]]

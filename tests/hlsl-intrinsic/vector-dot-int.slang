@@ -3,7 +3,7 @@
 // No 16-bit and 64-bit integer support on DX11.
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -DDX11
 
-//TEST(compute, vulkan):SIMPLE(filecheck=CHECK_SPV): -stage compute -entry computeMain -target spirv
+//TEST:SIMPLE(filecheck=CHECK_SPV): -stage compute -entry computeMain -target spirv
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

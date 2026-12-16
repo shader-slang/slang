@@ -16,7 +16,7 @@
 // use site and each candidate note, which also pins that lookup handed
 // the caller both items rather than picking one itself.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 namespace A { static const int VAL = 1; }
 //CHECK:                       ^^^ candidate: static const int A::VAL

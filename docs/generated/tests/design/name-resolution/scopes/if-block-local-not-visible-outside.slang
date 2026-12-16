@@ -13,7 +13,7 @@
 // does not own a scope, but its body's BlockStmt does. The
 // then-branch local must not escape that BlockStmt.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

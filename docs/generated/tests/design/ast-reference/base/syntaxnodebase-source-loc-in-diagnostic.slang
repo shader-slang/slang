@@ -15,7 +15,7 @@
 // start of the declaration, which is only possible if the parsed node
 // recorded its own location.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {
