@@ -6032,7 +6032,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         if (!declRefExpr)
             return false;
         auto declRef = sharedLoweringContext.resolveAliases(declRefExpr->declRef);
-        return declRef.getDecl() && declRef.getDecl()->findModifier<CudaKernelAttribute>();
+        return declRef.getDecl() && declRef.getDecl()->template findModifier<CudaKernelAttribute>();
     }
 
     LoweredValInfo visitDispatchKernelExpr(DispatchKernelExpr* expr)

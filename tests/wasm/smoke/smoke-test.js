@@ -3,6 +3,34 @@ import { readFileSync } from 'fs';
 import { resolve, basename } from 'path';
 import { runInNewContext } from 'vm';
 
+// Material previews import renderers, integrators and their dependencies. Checking the
+// entry document visits these imports recursively, even when each file is tiny.
+function checkDeepImports(module) {
+    const depth = 32;
+    for (let i = 1; i < depth; ++i) {
+        const source = i === depth - 1 ? 'public struct Material { float roughness; }'
+            : `__exported import level${i + 1};`;
+        module.FS.writeFile(`/level${i}.slang`, source);
+    }
+
+    const uri = 'file:///preview.slang';
+    const source = 'import level1;\nMaterial material;';
+    module.FS.writeFile('/preview.slang', source);
+    const server = module.createLanguageServer();
+    server.setEnableExperimentalFeatures(true);
+    server.didOpenTextDocument(uri, source);
+    const diagnostics = server.getDiagnostics(uri);
+    if (diagnostics.size()) {
+        throw new Error(diagnostics.get(0).message);
+    }
+    diagnostics.delete();
+    const hover = server.hover(uri, { line: 1, character: 2 });
+    if (!hover?.contents.value.includes('struct Material')) {
+        throw new Error('Expected hover to resolve Material through nested imports.');
+    }
+    server.delete();
+}
+
 async function runSmokeTest() {
     try {
         // Get the file path from command line arguments
@@ -24,6 +52,8 @@ async function runSmokeTest() {
         // Load the WASM module
         const module = await wasmModule.default();
         console.log('WASM module loaded successfully');
+        checkDeepImports(module);
+        console.log('Language server nested import test passed');
 
         // Print available compile targets
         const targets = module.getCompileTargets();

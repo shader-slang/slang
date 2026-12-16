@@ -25,10 +25,14 @@ if(EMSCRIPTEN)
     target_link_options(
         slang-wasm
         PUBLIC
-        "--bind"
-        "--emit-tsd" "interface.d.ts"
-        "-sEXPORT_ES6=1"
-        "-sMODULARIZE=1"
-        "-sEXPORTED_RUNTIME_METHODS=['FS']"
+            "--bind"
+            "--emit-tsd"
+            "interface.d.ts"
+            "-sEXPORT_ES6=1"
+            "-sMODULARIZE=1"
+            "-sEXPORTED_RUNTIME_METHODS=['FS']"
+            # Checking nested imports in the language server can exceed the default 64 KiB
+            # stack. Memory growth only expands the heap, so reserve the stack at link time.
+            "-sSTACK_SIZE=1048576"
     )
 endif()
