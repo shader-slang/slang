@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after foldRetainRelease -experimental-feature
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain -experimental-feature
 
@@ -146,14 +146,34 @@ void computeMain()
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     printf("ints: %d, live objects: %d\n", testInts(), int(liveObjectCount()));
+    // CHECK-NEXT: ints: 7056, live objects: 0
     printf("nodes: %d, live objects: %d\n", testNodes(), int(liveObjectCount()));
+    // CHECK-NEXT: nodes: 713, live objects: 0
     printf(
         "struct elements: %d, live objects: %d\n",
         testStructElements(),
         int(liveObjectCount()));
+    // CHECK-NEXT: struct elements: 12, live objects: 0
     printf("guards:\n");
+    // CHECK-NEXT: guards:
     testGuards();
+    // CHECK-NEXT:   create 0
+    // CHECK-NEXT:   create 1
+    // CHECK-NEXT:   create 2
+    // CHECK-NEXT:   drop 1
+    // CHECK-NEXT:   destroy 1
+    // CHECK-NEXT:   take 0
+    // CHECK-NEXT:   end of the scope of 0
+    // CHECK-NEXT:   destroy 0
+    // CHECK-NEXT:   end of the scope of the array
+    // CHECK-NEXT:   destroy 2
     printf("live objects: %d\n", int(liveObjectCount()));
+    // CHECK-NEXT: live objects: 0
     return 0;
+    // CHECK-NEXT: }
 }
