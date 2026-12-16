@@ -139,7 +139,7 @@ jobs:
           key-prefix: sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}
 
       - name: Setup LLVM from GCS
-        if: inputs.platform == 'x86_64'
+        if: inputs.platform != 'wasm'
         uses: ./.github/actions/setup-llvm-from-gcs
         with:
           os: linux
@@ -215,7 +215,7 @@ jobs:
           sccache --show-stats
 
       - name: Build Slang with CUDA
-        if: inputs.platform == 'x86_64'
+        if: inputs.platform != 'wasm'
         run: |
           echo "cmake version: $(cmake --version)"
           echo "CUDA version: $(nvcc --version)"
@@ -259,7 +259,7 @@ jobs:
           fi
 
       - name: Verify Vulkan-Headers was not fetched
-        if: inputs.platform == 'x86_64'
+        if: inputs.platform != 'wasm'
         run: |
           vulkan_headers_fetch_dir="build/_deps/vulkan_headers-src"
           if [[ -e "$vulkan_headers_fetch_dir" ]]; then
@@ -278,7 +278,7 @@ jobs:
           fi
 
       - name: Prepare artifacts for upload
-        if: inputs.platform == 'x86_64'
+        if: inputs.platform != 'wasm'
         run: |
           # Create a staging directory for artifacts with config-specific subdirectory
           mkdir -p "artifacts-staging/${cmake_config}"
@@ -349,7 +349,7 @@ jobs:
           key: sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: inputs.platform == 'x86_64'
+        if: inputs.platform != 'wasm'
         with:
           name: slang-tests-linux-x86_64-gcc-${{ inputs.config }}
           path: artifacts-staging/
