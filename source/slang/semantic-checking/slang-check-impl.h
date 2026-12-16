@@ -4778,7 +4778,7 @@ struct SemanticsStmtVisitor : public SemanticsVisitor,
     void visitReturnStmt(ReturnStmt* stmt);
 
     /// Diagnose `expr`, which a `ref` accessor returns, when it names the location of a local
-    /// variable or of a parameter of the accessor.
+    /// variable or of a parameter of the accessor, or when it is a value and not a location.
     void checkLocationReturnedFromRefAccessor(Expr* expr);
 
     void visitDeferStmt(DeferStmt* stmt);

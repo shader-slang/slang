@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // Checks a `ref` accessor that returns a location inside an object. The accessor reads the
 // reference to the object out of `this`, so it holds a reference of its own while it computes
@@ -108,9 +108,17 @@ void testNestedLastUse()
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     test();
+    // CHECK-NEXT: values: 1 2 10 0
+    // CHECK-NEXT: next: 4
     testLastUse();
     testNestedLastUse();
     printf("live objects: %d\n", int(liveObjectCount()));
+    // CHECK-NEXT: live objects: 0
     return 0;
+    // CHECK-NEXT: }
 }

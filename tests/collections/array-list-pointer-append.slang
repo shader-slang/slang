@@ -3,7 +3,8 @@
 // Checks that the program ends with an error when it appends to a list that
 // `lendElementPointer` has lent out. The list is empty during the call and gets its elements
 // back when the call returns, so an element that the program appends meanwhile would be lost.
-// The error is reported when the call returns.
+// The error is reported when the call returns, and the pointer stays valid until then, because
+// the call holds the array and the append gives the empty list another array.
 
 import slang.collections;
 
