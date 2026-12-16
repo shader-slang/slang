@@ -4264,7 +4264,11 @@ IRInst* emitPackLike(IRModule* module, IRInst* oldInst, ArrayView<IRInst*> eleme
     if (resultType->getOp() == kIROp_TupleType)
         return builder.emitMakeTuple(resultType, elements.getCount(), elements.getBuffer());
 
-    return builder.emitMakeValuePack(resultType, elements.getCount(), elements.getBuffer());
+    return builder.emitIntrinsicInst(
+        resultType,
+        kIROp_ConstexprMakeValuePack,
+        elements.getCount(),
+        elements.getBuffer());
 }
 
 bool isWorkGraphRecordType(IRType* type)

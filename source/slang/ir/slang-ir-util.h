@@ -909,6 +909,8 @@ bool tryGetConstantIntLit(IRInst* inst, Int64& outValue);
 
 bool areKnownEqualShapeElements(IRInst* left, IRInst* right);
 
+/// Emits the value with `elements` that replaces the shape pack transform `oldInst` and has its
+/// type: a tuple for a tuple type, and otherwise a compile-time value pack.
 IRInst* emitPackLike(IRModule* module, IRInst* oldInst, ArrayView<IRInst*> elements);
 
 /// Returns true if `type` is one of the work-graph record types (e.g.

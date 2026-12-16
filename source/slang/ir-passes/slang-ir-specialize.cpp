@@ -906,6 +906,7 @@ struct SpecializationContext
             return maybeSpecializeTypePackOrTupleType(inst);
 
         case kIROp_MakeValuePack:
+        case kIROp_ConstexprMakeValuePack:
         case kIROp_MakeTuple:
             return maybeSpecializeMakeValuePackOrTuple(inst);
 
@@ -932,7 +933,7 @@ struct SpecializationContext
 
     void flattenPackOperand(ShortList<IRInst*>& flattenedList, IRInst* inst)
     {
-        if (auto makeValuePack = as<IRMakeValuePack>(inst))
+        if (auto makeValuePack = as<IRMakeValuePackBase>(inst))
         {
             for (UInt i = 0; i < makeValuePack->getOperandCount(); i++)
             {
@@ -1004,7 +1005,7 @@ struct SpecializationContext
         bool needProcess = false;
         for (UInt i = 0; i < inst->getOperandCount(); i++)
         {
-            if (as<IRMakeValuePack>(inst->getOperand(i)))
+            if (as<IRMakeValuePackBase>(inst->getOperand(i)))
             {
                 needProcess = true;
                 break;
@@ -1025,8 +1026,9 @@ struct SpecializationContext
         IRBuilder builder(module);
         builder.setInsertBefore(inst);
         IRInst* newInst = nullptr;
-        if (inst->getOp() == kIROp_MakeValuePack)
-            newInst = builder.emitMakeValuePack(
+        if (as<IRMakeValuePackBase>(inst))
+            newInst = builder.emitValuePack(
+                inst->getOp(),
                 (UInt)flattendOperands.getCount(),
                 flattendOperands.getArrayView().getBuffer());
         else
@@ -1050,6 +1052,7 @@ struct SpecializationContext
         case kIROp_TypePack:
         case kIROp_TupleType:
         case kIROp_MakeValuePack:
+        case kIROp_ConstexprMakeValuePack:
         case kIROp_MakeTuple:
             for (UInt i = 0; i < pack->getOperandCount(); ++i)
             {
@@ -1068,9 +1071,10 @@ struct SpecializationContext
                 case kIROp_PackBranch:
                     return PackBranchCardinality::Unknown;
                 case kIROp_MakeValuePack:
+                case kIROp_ConstexprMakeValuePack:
                     // A nested MakeValuePack inside another value-level pack container
                     // may represent a symbolic sub-pack whose cardinality is not yet known.
-                    if (pack->getOp() == kIROp_MakeValuePack || pack->getOp() == kIROp_MakeTuple)
+                    if (as<IRMakeValuePackBase>(pack) || pack->getOp() == kIROp_MakeTuple)
                         return PackBranchCardinality::Unknown;
                     break;
                 default:
@@ -1121,6 +1125,7 @@ struct SpecializationContext
         switch (operand->getOp())
         {
         case kIROp_MakeValuePack:
+        case kIROp_ConstexprMakeValuePack:
         case kIROp_MakeTuple:
             operand = operand->getDataType();
             break;
@@ -1422,6 +1427,7 @@ struct SpecializationContext
             switch (packLikeInst->getOperand(i)->getOp())
             {
             case kIROp_MakeValuePack:
+            case kIROp_ConstexprMakeValuePack:
             case kIROp_MakeTuple:
             case kIROp_Expand:
             case kIROp_TypePack:
@@ -1445,6 +1451,7 @@ struct SpecializationContext
         switch (inst->getOp())
         {
         case kIROp_MakeValuePack:
+        case kIROp_ConstexprMakeValuePack:
         case kIROp_MakeTuple:
             return !hasNestedShapePackOperand(inst);
         default:
@@ -3302,8 +3309,9 @@ struct SpecializationContext
         return newInst;
     }
 
-    // A helper function to emit a MakeWitnessPack, MakeTypePack or MakeValuePack inst from
-    // a collection of elements, dependending on `type`.
+    // A helper function to emit a MakeWitnessPack, MakeTypePack, ConstexprMakeValuePack or
+    // MakeValuePack inst from a collection of elements, dependending on `type`, which is the
+    // type of the `Expand` that produced the elements.
     //
     IRInst* makeSpecializedPack(IRBuilder& builder, IRType* type, ArrayView<IRInst*> elements)
     {
@@ -3322,8 +3330,18 @@ struct SpecializationContext
                 builder.getTypePack(elements.getCount(), (IRType* const*)elements.getBuffer());
             resultPack = newTypePack;
         }
+        else if (as<IRValuePackType>(type))
+        {
+            // An `Expand` of `ValuePackType` is the expansion of a generic argument, such as
+            // `expand (each B) + 1` in `Dims<expand (each B) + 1>`, so its elements make the
+            // compile-time pack that `Dims` is specialized with.
+            resultPack =
+                builder.emitConstexprMakeValuePack((UInt)elements.getCount(), elements.getBuffer());
+        }
         else
         {
+            // Any other `Expand` is an `expand` expression, whose type is the pack of the types
+            // of the values that the code computes.
             resultPack = builder.emitMakeValuePack((UInt)elements.getCount(), elements.getBuffer());
         }
         return resultPack;
@@ -3337,7 +3355,7 @@ struct SpecializationContext
         for (UInt i = 0; i < expandInst->getCaptureCount(); i++)
         {
             auto capture = expandInst->getCapture(i);
-            if (!as<IRTypePack>(capture) && !as<IRMakeValuePack>(capture))
+            if (!as<IRTypePack>(capture) && !as<IRMakeValuePackBase>(capture))
                 return false;
         }
 
@@ -3349,7 +3367,7 @@ struct SpecializationContext
         {
             elementCount = firstTypePack->getOperandCount();
         }
-        else if (auto firstValuePack = as<IRMakeValuePack>(expandInst->getCapture(0)))
+        else if (auto firstValuePack = as<IRMakeValuePackBase>(expandInst->getCapture(0)))
         {
             elementCount = firstValuePack->getOperandCount();
         }

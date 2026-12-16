@@ -2239,7 +2239,7 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
             auto loweredVal = lowerSimpleVal(context, valPack->getElement(i));
             irVals.add(loweredVal);
         }
-        auto irMakeValuePack = irBuilder->emitMakeValuePack(
+        auto irMakeValuePack = irBuilder->emitConstexprMakeValuePack(
             (UInt)irVals.getCount(),
             irVals.getArrayView().getBuffer());
         return LoweredValInfo::simple(irMakeValuePack);
@@ -2319,8 +2319,11 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
             auto loweredPack = lowerSimpleVal(context, expandVal->getCapturedPack(i));
             capturedPacks.add(loweredPack);
         }
+        // The expansion of a pattern of type `T` is a compile-time pack of `T` values, so it has
+        // the type that a `let each D : T` generic parameter has. Specialization goes by that
+        // type to build a `constexprMakeValuePack` from the elements.
         return LoweredValInfo::simple(irBuilder->getExpandTypeOrVal(
-            patternVal->getFullType(),
+            irBuilder->getValuePackType(patternVal->getFullType()),
             patternVal,
             capturedPacks.getArrayView().arrayView));
     }
@@ -6463,7 +6466,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         for (auto element : expr->elements)
         {
             auto elementVal = getSimpleVal(context, lowerSubExpr(element));
-            if (auto makeValPack = as<IRMakeValuePack>(elementVal))
+            if (auto makeValPack = as<IRMakeValuePackBase>(elementVal))
             {
                 // If the element is a value pack, we need to flatten it out
                 // into the tuple.
