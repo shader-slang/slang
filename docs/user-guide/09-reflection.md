@@ -1724,6 +1724,14 @@ the `"globalScope"` (for a SPIR-V target) reports the `$Globals` constant buffer
 
 Here the `$Globals` constant buffer occupies `descriptorTableSlot` index 0, which is exactly why `gTex` and `gSamp` land at indices 1 and 2 — a gap the flat `"parameters"` list leaves unexplained.
 
+### The `fullName` field on type objects
+
+Every type object in the output carries a `"fullName"` field with the type's full name, as `TypeReflection::getFullName()` prints it — for example `"Wrapper<uint>"`, `"vector<float,3>"`, or `"Texture2D<vector<float,4>>"`.
+The full name includes the generic arguments, so it distinguishes two instantiations of a generic struct that share the same declared name, and it is the only name that resource types (which have no declared name at all) carry.
+Struct type objects additionally keep their base `"name"` field — the declared name without generic arguments — for compatibility with consumers of the older output shape.
+A pointer whose pointee is not expanded is named by the pointee's full name, so a repeated type stays self-describing.
+The one layout-shaped object without a `"fullName"` is the `{"kind": "None"}` placeholder emitted for a resource type that has no element type layout at all (a GLSL `buffer` block on SPIR-V/GLSL targets); it represents the absence of a type, so there is nothing to name.
+
 ### The flat `parameters` list is retained
 
 The top-level `"parameters"` array, and each entry point's own `"parameters"` and `"bindings"` arrays, are emitted exactly as before.
@@ -1733,7 +1741,8 @@ They remain for backwards compatibility, but they do not describe the binding of
 
 The output carries a top-level `"version"` field using semantic versioning.
 Output *without* a `"version"` field should be treated as implicitly `"1.0"`.
-The scope objects described above were added in `"1.1"`; because they are strictly additive (every `"1.0"` key is emitted unchanged), a consumer that only understands the older schema can ignore them, while a consumer that requires the scope representation can reject output older than `"1.1"`.
+The scope objects described above were added in `"1.1"`, and the `"fullName"` field on type objects in `"1.2"`.
+Because these additions are strictly additive (every key of the older schema is emitted unchanged), a consumer that only understands the older schema can ignore them, while a consumer that requires the newer representation can reject output older than the version it needs.
 
 Conclusion
 ----------
