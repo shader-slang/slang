@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=NOPRIV): -target wgsl -entry computeMain -stage compute
 //TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-output-using-type -compute-dispatch 2,1,1
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -compute-dispatch 2,1,1

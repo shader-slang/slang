@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -whole-program
+//TEST:SIMPLE(filecheck=CHECK): -target wgsl -whole-program -validate-ir
 //TEST:SIMPLE(filecheck=NOCTX): -target wgsl -whole-program
 
 // When a module with several entry points is compiled into one output (`-whole-program`),
@@ -11,7 +11,10 @@
 // CHECK: fn laneCount{{[_0-9]*}}() -> u32
 // CHECK: return [[V]];
 
-// NOCTX-NOT: {{[Kk]}}ernelContext
+// A wrongly-hoisted sole global would take the by-value path and never form a struct, so this
+// NOT-check cannot fire today; it is kept as a guard against a future struct-form regression.
+// The load-bearing pin is the empty parameter signature above.
+// NOCTX-NOT: struct KernelContext
 
 RWStructuredBuffer<uint> outputBuffer;
 

@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir
 //TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-output-using-type -compute-dispatch 2,1,1
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-output-using-type -compute-dispatch 2,1,1
 
@@ -7,7 +7,7 @@
 // bounded by one of its components stays in uniform control flow (shader-slang/slang#8774). Two
 // workgroups run, so the trip count and the output slot depend on the value passed in.
 
-// WGSL: fn barrierLoop{{[_0-9]*}}({{.*}}[[P:[A-Za-z0-9_]+]] : vec3<u32>) -> u32
+// WGSL: fn barrierLoop{{[_0-9]*}}({{.*}}[[P:gGroupId[_0-9]*]] : vec3<u32>) -> u32
 // WGSL: workgroupBarrier()
 // WGSL: fn computeMain(
 // WGSL-SAME: @builtin(workgroup_id) [[GID:[A-Za-z0-9_]+]] : vec3<u32>

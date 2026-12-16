@@ -11,14 +11,15 @@
 
 // Built-in input shadows stay module-scope `var<private>` copies on WGSL unless the value is
 // workgroup-uniform in a compute shader and is never stored to after its initialization:
-// - `subgroup_id` is uniform only within a subgroup, so it cannot share a context with
-//   workgroup-uniform values that a workgroup barrier depends on;
+// - `subgroup_id` is uniform only within a subgroup;
 // - `subgroup_size` is not uniform outside compute shaders;
 // - a user-declared global input that the shader writes to can hold a non-uniform value, whether
 //   the entry point writes it, a callee writes one of its components, or it is passed `inout`.
 
 // No context struct is introduced; the helper signatures below show that no by-value context
-// parameter is added either.
+// parameter is added either. A wrongly-hoisted sole global would take the by-value path and
+// never form a struct, so the NOT-check below is a guard against a future struct-form
+// regression, not the by-value path.
 // NOCTX-NOT: struct KernelContext
 
 // WAVEINDEX: var<private> [[V:[A-Za-z0-9_]+]] : u32;
