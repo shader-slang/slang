@@ -322,6 +322,9 @@ struct IntroduceExplicitGlobalContextPass
     IRPtrType* m_contextPtrType = nullptr;
     bool m_passSoleValueByValue = false;
 
+    // The name hint given to every context variable and parameter.
+    UnownedStringSlice m_contextNameHint = UnownedTerminatedStringSlice("kernelContext");
+
     struct GlobalParamInfo
     {
         // Original global param inst.
@@ -496,6 +499,8 @@ struct IntroduceExplicitGlobalContextPass
             SLANG_ASSERT(!as<IRGroupSharedRate>(globalVar->getRate()));
             m_contextType = globalVar->getDataType()->getValueType();
             m_mapInstToContextFieldInfo.add(globalVar, ContextFieldInfo{});
+            if (auto nameHint = findShadowedInputNameHint(globalVar))
+                m_contextNameHint = nameHint->getName();
         }
         else
         {
@@ -1066,14 +1071,32 @@ struct IntroduceExplicitGlobalContextPass
         return contextPtr;
     }
 
-    // Because we have multiple places where instructions representing
-    // the kernel context get introduced, we have factored out a subroutine
-    // for setting up the name hint to be used by those instructions.
+    // Return the name hint of the built-in input that `globalVar` is a shadow copy of, so a
+    // sole global passed by value is named after it. `translateGlobalVaryingVar` transfers the
+    // global's decorations to its input-struct key and clones them onto the linked parameter,
+    // so the global is left without a hint and the parameter carries it.
+    static IRNameHintDecoration* findShadowedInputNameHint(IRInst* globalVar)
+    {
+        for (auto use = globalVar->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            if (user->getOp() != kIROp_GlobalVariableShadowingGlobalParameterDecoration)
+                continue;
+            if (auto nameHint = user->getParent()->findDecoration<IRNameHintDecoration>())
+                return nameHint;
+        }
+        return nullptr;
+    }
+
+    // Because we have multiple places where instructions representing the context get
+    // introduced, we have factored out a subroutine for applying its name hint:
+    // `kernelContext` for a struct context, or the shadowed input's name when a sole global
+    // is passed by value.
     //
     void addKernelContextNameHint(IRInst* inst)
     {
         IRBuilder builder(m_module);
-        builder.addNameHintDecoration(inst, UnownedTerminatedStringSlice("kernelContext"));
+        builder.addNameHintDecoration(inst, m_contextNameHint);
     }
 };
 
