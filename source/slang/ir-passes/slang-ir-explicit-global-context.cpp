@@ -129,10 +129,13 @@ struct IntroduceExplicitGlobalContextPass
         GlobalObjectKind hoistableGlobalObjectKind = GlobalObjectKind::All;
         bool requiresFuncTypeCorrectionPass = false;
 
-        // When exactly one global is hoisted, the context is that global's value itself rather
-        // than a struct, and functions receive it by value. This is only correct when no
-        // function other than an entry point writes the global, so a policy that sets it must
-        // hoist only such globals.
+        // When exactly one global variable is hoisted and no global parameters exist, the
+        // context is that global's value itself, so a function that needs one built-in input
+        // takes just that value instead of a pointer to a one-field struct — the shape the WGSL
+        // policy needs, since uniformity analysis only proves parameters and function locals
+        // uniform. Only correct when no function other than an entry point writes the global
+        // and the global is not groupshared (groupshared storage needs the allocation machinery
+        // the by-value path bypasses), so a policy that sets this must hoist only such globals.
         bool passSoleValueByValue = false;
         AddressSpace addressSpaceOfLocals = AddressSpace::ThreadLocal;
         CodeGenTarget target;
@@ -152,7 +155,7 @@ struct IntroduceExplicitGlobalContextPass
     IRStructType* m_contextStructType = nullptr;
     IRType* m_contextType = nullptr;
     IRPtrType* m_contextPtrType = nullptr;
-    bool m_passContextByValue = false;
+    bool m_passSoleValueByValue = false;
 
     struct GlobalParamInfo
     {
@@ -317,14 +320,17 @@ struct IntroduceExplicitGlobalContextPass
         // Now that we've capture all the relevant global entities from the IR,
         // we can being to transform them in an appropriate order.
         //
-        m_passContextByValue = m_options.shouldPassSoleValueByValue() &&
+        m_passSoleValueByValue = m_options.shouldPassSoleValueByValue() &&
                                m_globalParams.getCount() == 0 && m_globalVars.getCount() == 1;
-        if (m_passContextByValue)
+        if (m_passSoleValueByValue)
         {
             // A sole hoisted global is its own context: the value stands in for the global in
             // each function, so no field key is needed to reach it.
             //
             auto globalVar = m_globalVars[0];
+            // Groupshared storage needs the allocation machinery the by-value path bypasses,
+            // so a policy that passes by value must not hoist a groupshared global.
+            SLANG_ASSERT(!as<IRGroupSharedRate>(globalVar->getRate()));
             m_contextType = globalVar->getDataType()->getValueType();
             m_mapInstToContextFieldInfo.add(globalVar, ContextFieldInfo{});
         }
@@ -735,7 +741,7 @@ struct IntroduceExplicitGlobalContextPass
             // when a sole global is passed by value.
             //
             IRInst* ptr = contextPtr;
-            if (!m_passContextByValue)
+            if (!m_passSoleValueByValue)
                 ptr = builder.emitFieldAddress(ptrType, contextPtr, fieldInfo.key);
             if (fieldInfo.needDereference)
                 ptr = builder.emitLoad(ptr);
@@ -804,13 +810,17 @@ struct IntroduceExplicitGlobalContextPass
         //
         auto firstOrdinary = firstBlock->getFirstOrdinaryInst();
         IRParam* contextParam =
-            builder.createParam(m_passContextByValue ? m_contextType : m_contextPtrType);
+            builder.createParam(m_passSoleValueByValue ? m_contextType : m_contextPtrType);
         addKernelContextNameHint(contextParam);
         contextParam->insertBefore(firstOrdinary);
         IRInst* contextPtr = contextParam;
-        if (m_passContextByValue)
+        if (m_passSoleValueByValue)
         {
             builder.setInsertBefore(firstOrdinary);
+            // The local keeps the default pointer type, like the struct path's entry-point
+            // local: by-value mode runs only for the WGSL policy, whose source backend emits
+            // the local as a plain `var`; the policy's local address space matters only for
+            // the signature pointer types that `getAddressSpaceOfLocal()` builds.
             contextPtr = builder.emitVar(m_contextType);
             addKernelContextNameHint(contextPtr);
             builder.emitStore(contextPtr, contextParam);
@@ -819,8 +829,8 @@ struct IntroduceExplicitGlobalContextPass
         // Update the type of the function to reflect this new parameter.
         fixUpFuncType(func);
 
-        // The new parameter can be registered as the context value
-        // to be used for `func` right away.
+        // The new context representation can be registered for `func` right away: the context
+        // parameter in struct mode, or the local copy it was stored into in by-value mode.
         //
         // Note: we register the value *before* modifying locations
         // that call `func` to protect against a possible infinite-recursion
@@ -883,7 +893,8 @@ struct IntroduceExplicitGlobalContextPass
             // then used to replace it.
             //
             builder.setInsertBefore(call);
-            args.add(m_passContextByValue ? builder.emitLoad(callerContextPtr) : callerContextPtr);
+            args.add(
+                m_passSoleValueByValue ? builder.emitLoad(callerContextPtr) : callerContextPtr);
             auto newCall = builder.emitCallInst(call->getFullType(), call->getCallee(), args);
             call->replaceUsesWith(newCall);
             call->removeAndDeallocate();

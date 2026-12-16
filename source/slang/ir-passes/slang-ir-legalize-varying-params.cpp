@@ -47,7 +47,9 @@ bool isWGSLWorkgroupUniformSystemValue(SystemValueSemanticName semantic, Stage s
     switch (semantic)
     {
     case SystemValueSemanticName::GroupID:
+    case SystemValueSemanticName::WorkgroupCount:
     case SystemValueSemanticName::WaveLaneCount:
+    case SystemValueSemanticName::WaveCount:
         return true;
     default:
         return false;

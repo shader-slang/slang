@@ -105,9 +105,10 @@ SystemValueSemanticName convertSystemValueSemanticNameToEnum(String rawSemanticN
 /// operations and workgroup barriers alike.
 ///
 /// WGSL §15.2.8 lists `workgroup_id`, `num_workgroups`, `subgroup_size` and `num_subgroups` as the
-/// uniform built-in inputs of a compute shader; `SV_GroupID` and `SV_WaveLaneCount` are the system
-/// values that map to them. `SV_WaveIndex` (`subgroup_id`) is uniform only within a subgroup, and
-/// outside compute shaders none of these values is uniform.
+/// uniform built-in inputs of a compute shader; `SV_GroupID`, `SV_WorkgroupCount`,
+/// `SV_WaveLaneCount` and `SV_WaveCount` are the system values that map to them.
+/// `SV_WaveIndex` (`subgroup_id`) is uniform only within a subgroup, and outside compute shaders
+/// none of these values is uniform.
 bool isWGSLWorkgroupUniformSystemValue(SystemValueSemanticName semantic, Stage stage);
 
 } // namespace Slang
