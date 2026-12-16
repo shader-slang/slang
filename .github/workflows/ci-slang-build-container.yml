@@ -36,8 +36,8 @@ on:
           Build and save the sccache data, and skip the checks that do not
           depend on the architecture: the IR stable names table, the IR
           version constants, the third-party notices and the documented
-          compiler version. sccache-populate.yml sets it. One build of each CI
-          run leaves it off, so that CI runs these checks once.
+          compiler version. sccache-populate.yml and weekly-slang-options.yml
+          set it. ci.yml leaves it off.
         required: false
         type: boolean
         default: false
@@ -123,9 +123,12 @@ jobs:
         if: inputs.config == 'debug' && !inputs.build-only
         run: ./extras/check-ir-stable-names-gh-actions.sh
 
+      # Only the x86_64 build runs this check. The debug builds of both
+      # platforms would upload the same artifact name, and the second upload
+      # would fail.
       - name: Check Version Constants
         id: check-ir-versions
-        if: inputs.config == 'debug' && github.event_name == 'pull_request' && !inputs.build-only
+        if: inputs.platform == 'x86_64' && inputs.config == 'debug' && github.event_name == 'pull_request' && !inputs.build-only
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
