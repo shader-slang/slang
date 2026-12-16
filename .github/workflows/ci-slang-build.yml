@@ -77,16 +77,7 @@ jobs:
       # preprocessor directory, because MSVC compiles do not use that cache.
       # The suffix changes the Actions cache version, so the first master
       # populate build after a change of it starts from an empty cache.
-      #
-      # The Actions cache version includes the path string. The wasm job runs on
-      # the host, so its workspace path depends on the runner: master runs on the
-      # GCP pool, and a pull request from a fork runs on a GitHub-hosted runner.
-      # An absolute path gives each of them another version, and the pull request
-      # never finds the data that master saved. The wasm job therefore uses a
-      # path relative to the workspace, which has the same version on every
-      # runner. The other jobs run in a container or on runners with one fixed
-      # workspace path, so their absolute path is stable.
-      SCCACHE_ARCHIVE_PATH: ${{ inputs.os == 'windows' && 'C:/sccache' || format('{0}/[0-9a-f]', inputs.platform == 'wasm' && '.sccache' || format('{0}/.sccache', github.workspace)) }}
+      SCCACHE_ARCHIVE_SUFFIX: ${{ inputs.os != 'windows' && '/[0-9a-f]' || '' }}
 
     defaults:
       run:
@@ -124,7 +115,7 @@ jobs:
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
+          path: ${{ env.SCCACHE_STORE_DIR }}${{ env.SCCACHE_ARCHIVE_SUFFIX }}
           key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
             sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-
@@ -477,5 +468,5 @@ jobs:
         if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
+          path: ${{ env.SCCACHE_STORE_DIR }}${{ env.SCCACHE_ARCHIVE_SUFFIX }}
           key: sccache-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
