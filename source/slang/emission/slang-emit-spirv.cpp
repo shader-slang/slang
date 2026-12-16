@@ -12220,10 +12220,15 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             // report that conflict here as a hard error, instead of letting the
             // consumer reject the module with a capability error of its own.
             // Every capability the emitted code requires funnels through this
-            // function — the five DrawParameters call sites as well as user
-            // `spirv_asm` OpCapability blocks; only the mandatory `Shader`
-            // front-matter capability bypasses it — and the `m_capabilities.add`
-            // guard above makes the check fire at most once per module.
+            // function — the DrawParameters producers (the BaseVertex and
+            // BaseInstance builtin decorations and the SV_DrawIndex,
+            // SV_StartVertexLocation and SV_StartInstanceLocation system-value
+            // paths) as well as user `spirv_asm` OpCapability blocks; only the
+            // mandatory `Shader` front-matter capability bypasses it — and the
+            // `m_capabilities.add` guard above makes the check fire at most
+            // once per module. The diagnostic carries no source location
+            // because this funnel sees only the SpvCapability, never the
+            // instruction that required it.
             if (capability == SpvCapabilityDrawParameters &&
                 m_targetProgram->getTargetReq()->getTargetCaps().implies(
                     CapabilityAtom::spv_webgpu))

@@ -179,6 +179,27 @@ def _spirv_1_5 : _spirv_1_4;
 def _spirv_1_6 : _spirv_1_5;
 alias _spirv_latest = _spirv_1_6;
 
+// The snake_case spelling of `spv_webgpu` below is load-bearing, not just
+// stylistic: `isSpirvExtensionAtom` classifies any name of the form
+// `spv` followed by an uppercase letter as a SPIR-V extension atom, and such
+// atoms are auto-imported from the profile into the target's capability set —
+// a camelCase `spvWebgpu` would be misclassified and behave differently. The
+// spelling follows the other consumer-intent markers (`hlsl_nvapi`,
+// `optix_coopvec`) rather than the camelCase `spv*` SPIR-V capability family.
+/// Declares that the SPIR-V module is destined for a WebGPU consumer (such as
+/// Tint or naga translating to WGSL). WebGPU has no base-vertex/base-instance
+/// builtins, so the `DrawParameters` SPIR-V capability — pulled in by
+/// `SV_VertexID`/`SV_InstanceID` (lowered to `VertexIndex - BaseVertex` /
+/// `InstanceIndex - BaseInstance`), `SV_DrawIndex`, and
+/// `SV_StartVertexLocation`/`SV_StartInstanceLocation` — is rejected while
+/// this atom is declared; other constructs a WebGPU consumer cannot translate
+/// are not yet diagnosed. Use `SV_VulkanVertexID`/`SV_VulkanInstanceID` for
+/// the raw vertex/instance index, which includes the base vertex/instance
+/// that `SV_VertexID`/`SV_InstanceID` subtract. This atom carries no SPIR-V
+/// version; combine it with the version pin from `-profile`.
+/// [Other]
+def spv_webgpu : spirv;
+
 def _GLSL_130 : glsl;
 def _GLSL_140 : _GLSL_130;
 def _GLSL_150 : _GLSL_140;
@@ -986,22 +1007,6 @@ def spvDemoteToHelperInvocationEXT : SPV_EXT_demote_to_helper_invocation;
 /// Represents the SPIR-V capability for demoting to helper invocation.
 /// [EXT]
 def spvDemoteToHelperInvocation : spvDemoteToHelperInvocationEXT;
-
-/// Declares that the SPIR-V module is destined for a WebGPU consumer (such as
-/// Tint or naga translating to WGSL), so it must stay within the WebGPU-consumable
-/// SPIR-V subset. WebGPU has no base-vertex/base-instance builtins, so the
-/// `DrawParameters` SPIR-V capability — pulled in by `SV_VertexID`/`SV_InstanceID`
-/// (lowered to `VertexIndex - BaseVertex` / `InstanceIndex - BaseInstance`),
-/// `SV_DrawIndex`, and `SV_StartVertexLocation`/`SV_StartInstanceLocation` — is
-/// rejected. Use `SV_VulkanVertexID`/`SV_VulkanInstanceID` for the raw
-/// vertex/instance index, which includes the base vertex/instance that
-/// `SV_VertexID`/`SV_InstanceID` subtract. This atom declares consumer intent
-/// rather than a SPIR-V capability, so it is named like the other intent
-/// markers (`hlsl_nvapi`, `optix_coopvec`) rather than the camelCase `spv*`
-/// family, and it carries no SPIR-V version; combine it with the version pin
-/// from `-profile`.
-/// [Other]
-def spv_webgpu : spirv;
 
 /// Represents the SPIR-V capability for replicated composites
 /// [EXT]
