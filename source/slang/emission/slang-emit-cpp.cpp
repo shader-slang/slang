@@ -2622,7 +2622,7 @@ void CPPSourceEmitter::_emitForwardDeclarationsOfOperandFuncs(
     }
 }
 
-void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
+void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerFuncs(
     const List<EmitAction>& actions,
     HashSet<IRInst*>& ioDeclaredFuncs)
 {
@@ -2653,7 +2653,7 @@ void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
     // The functions that have a forward declaration so far.
     HashSet<IRInst*> declaredFuncs;
     _emitForwardDeclarations(actions, declaredFuncs);
-    _emitForwardDeclarationsOfGlobalVarInitializerCallees(actions, declaredFuncs);
+    _emitForwardDeclarationsOfGlobalVarInitializerFuncs(actions, declaredFuncs);
 
     {
         // Output all the thread locals

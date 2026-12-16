@@ -112,7 +112,7 @@ protected:
 
     /// Emit a forward declaration of every function that the initializer of a global variable
     /// names, because global variables are emitted before function definitions.
-    void _emitForwardDeclarationsOfGlobalVarInitializerCallees(
+    void _emitForwardDeclarationsOfGlobalVarInitializerFuncs(
         const List<EmitAction>& actions,
         HashSet<IRInst*>& ioDeclaredFuncs);
 
