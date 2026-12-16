@@ -12219,9 +12219,10 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             // builtins. When `spv_webgpu` declares the module WebGPU-bound, we
             // report that conflict here as a hard error, instead of letting the
             // consumer reject the module with a capability error of its own.
-            // This function is the funnel every OpCapability emission passes
-            // through — the five DrawParameters call sites as well as user
-            // `spirv_asm` OpCapability blocks — and the `m_capabilities.add`
+            // Every capability the emitted code requires funnels through this
+            // function — the five DrawParameters call sites as well as user
+            // `spirv_asm` OpCapability blocks; only the mandatory `Shader`
+            // front-matter capability bypasses it — and the `m_capabilities.add`
             // guard above makes the check fire at most once per module.
             if (capability == SpvCapabilityDrawParameters &&
                 m_targetProgram->getTargetReq()->getTargetCaps().implies(
