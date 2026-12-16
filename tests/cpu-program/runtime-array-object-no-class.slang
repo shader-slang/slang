@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks that the references to a `RuntimeArrayObject` are counted in a program that declares no
 // class and uses no COM interface, so that the array is the only reference-counted type in it.
@@ -30,7 +30,14 @@ int test()
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     printf("sum: %d\n", test());
+    // CHECK-NEXT: sum: 10
     printf("live objects: %d\n", int(liveObjectCount()));
+    // CHECK-NEXT: live objects: 0
     return 0;
+    // CHECK-NEXT: }
 }

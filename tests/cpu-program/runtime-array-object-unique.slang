@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `__isUniquelyReferenced`, which a container with value semantics uses to decide whether
 // it has to copy its array before a write. `Values` is such a container in miniature: a copy
@@ -173,23 +173,35 @@ int testNestedField()
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     printf("variable: %d, live objects: %d\n", testVariable(), int(liveObjectCount()));
+    // CHECK-NEXT: variable: 21010, live objects: 0
     printf(
         "required reference: %d, live objects: %d\n",
         testRequiredReference(),
         int(liveObjectCount()));
+    // CHECK-NEXT: required reference: 201, live objects: 0
     printf("copy on write: %d, live objects: %d\n", testCopyOnWrite(), int(liveObjectCount()));
+    // CHECK-NEXT: copy on write: 16050721, live objects: 0
     printf(
         "copy on write of references: %d, live objects: %d\n",
         testCopyOnWriteOfReferences(),
         int(liveObjectCount()));
+    // CHECK-NEXT: copy on write of references: 130121, live objects: 0
     printf(
         "aliased arguments: %d, live objects: %d\n",
         testAliasedArguments(),
         int(liveObjectCount()));
+    // CHECK-NEXT: aliased arguments: 194, live objects: 0
     Values<int> values = Values<int>(1);
     values.set(0, 5);
     printf("saved value: %d, live objects: %d\n", testSavedValue(values), int(liveObjectCount()));
+    // CHECK-NEXT: saved value: 185, live objects: 0
     printf("nested field: %d, live objects: %d\n", testNestedField(), int(liveObjectCount()));
+    // CHECK-NEXT: nested field: 143, live objects: 0
     return 0;
+    // CHECK-NEXT: }
 }
