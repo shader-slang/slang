@@ -47,6 +47,18 @@ void SyntaxClassBase::destructInstanceImpl(void* instance) const
 
 /* static */ const TypeExp TypeExp::empty;
 
+std::optional<float> tryGetReflectedFloatAttributeArgValue(Expr* arg)
+{
+    if (auto floatLitExpr = as<FloatingPointLiteralExpr>(arg))
+        return (float)floatLitExpr->value;
+    if (auto implicitCastExpr = as<ImplicitCastExpr>(arg))
+    {
+        if (auto intLitExpr = as<IntegerLiteralExpr>(implicitCastExpr->arguments[0]))
+            return (float)intLitExpr->value;
+    }
+    return std::nullopt;
+}
+
 bool tryGetConstantIntVal(Val* val, IntegerLiteralValue& outValue)
 {
     auto intVal = as<IntVal>(val);

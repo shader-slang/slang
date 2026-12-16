@@ -382,19 +382,10 @@ SLANG_API SlangResult spReflectionUserAttribute_GetArgumentValueFloat(
         return SLANG_E_INVALID_ARG;
     if (index >= (unsigned int)userAttr->args.getCount())
         return SLANG_E_INVALID_ARG;
-    if (auto cexpr = as<FloatingPointLiteralExpr>(userAttr->args[index]))
+    if (auto value = tryGetReflectedFloatAttributeArgValue(userAttr->args[index]))
     {
-        *rs = (float)cexpr->value;
+        *rs = *value;
         return 0;
-    }
-    else if (auto implicitCastExpr = as<ImplicitCastExpr>(userAttr->args[index]))
-    {
-        auto base = implicitCastExpr->arguments[0];
-        if (auto intLit = as<IntegerLiteralExpr>(base))
-        {
-            *rs = (float)intLit->value;
-            return 0;
-        }
     }
     return SLANG_E_INVALID_ARG;
 }
