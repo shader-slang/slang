@@ -4264,11 +4264,10 @@ IRInst* emitPackLike(IRModule* module, IRInst* oldInst, ArrayView<IRInst*> eleme
     if (resultType->getOp() == kIROp_TupleType)
         return builder.emitMakeTuple(resultType, elements.getCount(), elements.getBuffer());
 
-    return builder.emitIntrinsicInst(
-        resultType,
-        kIROp_ConstexprMakeValuePack,
-        elements.getCount(),
-        elements.getBuffer());
+    // The pack gets the type that the builder gives every compile-time pack, and not the
+    // `ValuePackType` of `oldInst`, so that it is the same instruction as the pack written
+    // out: `Dims<__shapeSwap(D, 0, 1)>` with `D` = `(2, 3)` is the type `Dims<3, 2>`.
+    return builder.emitConstexprMakeValuePack((UInt)elements.getCount(), elements.getBuffer());
 }
 
 bool isWorkGraphRecordType(IRType* type)
