@@ -188,9 +188,9 @@ int testArrayOfOptionals()
     leaf.children = none;
     OptionalTree root;
     root.value = 10;
-    // The element in the middle keeps the zero value of a new array, which is `none`.
     let children = new RuntimeArrayObject<Optional<OptionalTree>>(3);
     children[0] = leaf;
+    children[1] = none;
     children[2] = leaf;
     root.children = children;
     return sumOptionalTree(root);
