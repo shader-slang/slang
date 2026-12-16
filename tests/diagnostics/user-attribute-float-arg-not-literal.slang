@@ -174,7 +174,7 @@ static float gProbeVar = 0.0;
 [myVectorProbe(1.0)]
 //CHECK:       ^^^ attribute floating-point argument must be a literal
 //CHECK:       ^^^ argument 0 of attribute 'myVectorProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
-[vecStructProbe(Foo(1))]
+[vecStructProbe(F)]
 // A non-literal default value is reported at the default expression, inside the attribute
 // struct declaration.
 [defaultedProbe]
