@@ -827,6 +827,11 @@ struct SpecializationContext
         switch (inst->getOp())
         {
         default:
+            // Arithmetic is the one family of opcodes that we handle outside of the cases
+            // below, because `isUnsimplifiedArithmeticInst` already lists its members.
+            if (isUnsimplifiedArithmeticInst(inst))
+                return maybeFoldGlobalArithmeticInst(inst);
+
             // By default we assume that specialization is
             // not possible for a given opcode.
             //
@@ -1160,13 +1165,16 @@ struct SpecializationContext
             return false;
         }
 
-        // If none of the element type is a TypePack, we can just return the count.
+        // If none of the element type is a TypePack, we can just return the count. An element of
+        // `ValuePackType` is a compile-time value pack that is not expanded yet, such as the
+        // expansion in `(A, expand (each B) + 1)`.
         for (UInt i = 0; i < operand->getOperandCount(); i++)
         {
             switch (operand->getOperand(i)->getOp())
             {
             case kIROp_Param:
             case kIROp_TypePack:
+            case kIROp_ValuePackType:
             case kIROp_ExpandTypeOrVal:
             case kIROp_TrimFirstOfPack:
             case kIROp_TrimLastOfPack:
@@ -1383,9 +1391,10 @@ struct SpecializationContext
         return true;
     }
 
-    // Fold `inst` with the peephole optimizer and, if the fold changed it, reconsider the users
-    // that `inst` had before the fold.
-    bool maybeSpecializeFoldableInst(IRInst* inst)
+    // Fold `inst` with `fold`, which returns whether it changed `inst`, and if it did, reconsider
+    // the users that `inst` had before the fold.
+    template<typename TFold>
+    bool foldInstAndReconsiderUsers(IRInst* inst, const TFold& fold)
     {
         // We record the users before folding because the fold rewrites `inst`'s use list: the
         // `IRUse`s move onto the replacement value, and `replaceUsesWith` deallocates a user that
@@ -1400,7 +1409,7 @@ struct SpecializationContext
         for (auto use = inst->firstUse; use; use = use->nextUse)
             users.add(use->getUser());
 
-        if (!peepholeOptimizeInst(targetProgram, module, inst))
+        if (!fold())
             return false;
 
         // The `enqueue` + `addUsersToWorkList` pairing is deliberate: a plain `addToWorkList` would
@@ -1412,12 +1421,51 @@ struct SpecializationContext
             // A user that the fold removed from the IR, such as a deduplicated annotation, no
             // longer belongs to the module, so specializing it would act on a detached instruction.
             // A deduplicated annotation has no uses, so nothing downstream of it is left behind.
+            // A deduplicated value, such as a pack that became equal to an existing pack, has
+            // handed its users to that pack; the fold reports a change, so the next drain reaches
+            // them.
             if (!user->getParent())
                 continue;
             enqueue(user);
             addUsersToWorkList(user);
         }
         return true;
+    }
+
+    // Fold `inst` with the peephole optimizer and reconsider its users if the fold changed it.
+    bool maybeSpecializeFoldableInst(IRInst* inst)
+    {
+        return foldInstAndReconsiderUsers(
+            inst,
+            [&]() { return peepholeOptimizeInst(targetProgram, module, inst); });
+    }
+
+    // Replace an arithmetic instruction at module scope whose operands are constants with its
+    // value, and reconsider its users. Specializing a generic leaves such instructions behind
+    // in the arguments of other `specialize` instructions.
+    bool maybeFoldGlobalArithmeticInst(IRInst* inst)
+    {
+        // The arithmetic of a generic argument is hoistable, so it is at module scope once its
+        // operands are constants. Arithmetic inside a function is left to the simplification
+        // of that function.
+        if (inst->getParent() != module->getModuleInst())
+            return false;
+
+        // Consider this example:
+        //
+        //     Dims<expand (each B) + 1> shift<let each B : int>();
+        //     int take(Dims<2, 3, 4> d);
+        //     take(shift<1, 2, 3>());
+        //
+        // Specializing `shift<1, 2, 3>` gives the pack `(1 + 1, 1 + 2, 1 + 3)`. We fold its
+        // elements here, while the pack `(2, 3, 4)` of `take` is still in the module, so that
+        // the two packs become one instruction and `Dims` is specialized once. The constant
+        // propagation that runs between two rounds of specialization would fold them as well,
+        // but only after dead code elimination has removed the pack `(2, 3, 4)`, which nothing
+        // uses once `Dims<2, 3, 4>` is a struct.
+        return foldInstAndReconsiderUsers(
+            inst,
+            [&]() { return tryConstantFoldInst(module, targetProgram, inst) != inst; });
     }
 
     bool hasNestedShapePackOperand(IRInst* packLikeInst)
