@@ -321,15 +321,13 @@ struct IntroduceExplicitGlobalContextPass
         // we can being to transform them in an appropriate order.
         //
         m_passSoleValueByValue = m_options.shouldPassSoleValueByValue() &&
-                               m_globalParams.getCount() == 0 && m_globalVars.getCount() == 1;
+                               m_globalParams.getCount() == 0 && m_globalVars.getCount() == 1 &&
+                               !as<IRGroupSharedRate>(m_globalVars[0]->getRate());
         if (m_passSoleValueByValue)
         {
-            // A sole hoisted global is its own context: the value stands in for the global in
-            // each function, so no field key is needed to reach it.
-            //
+            // A sole hoisted global is its own context; no field key is needed to reach it.
             auto globalVar = m_globalVars[0];
-            // Groupshared storage needs the allocation machinery the by-value path bypasses,
-            // so a policy that passes by value must not hoist a groupshared global.
+            // The groupshared case never reaches here; the assert re-checks the gate.
             SLANG_ASSERT(!as<IRGroupSharedRate>(globalVar->getRate()));
             m_contextType = globalVar->getDataType()->getValueType();
             m_mapInstToContextFieldInfo.add(globalVar, ContextFieldInfo{});
