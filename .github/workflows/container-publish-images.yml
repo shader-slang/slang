@@ -14,12 +14,14 @@ on:
     # on self-hosted runners.
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - "docker/linux-aarch64-ci.Dockerfile"
       - "docker/linux-clang-ci.Dockerfile"
       - "docker/linux-gpu-ci.Dockerfile"
       - "docker/print-env-info.sh"
   push:
     branches: [master]
     paths:
+      - "docker/linux-aarch64-ci.Dockerfile"
       - "docker/linux-clang-ci.Dockerfile"
       - "docker/linux-gpu-ci.Dockerfile"
       - "docker/print-env-info.sh"
@@ -56,13 +58,24 @@ jobs:
           - name: linux-clang-ci
             dockerfile: docker/linux-clang-ci.Dockerfile
             image: ghcr.io/shader-slang/slang-linux-clang-ci
+            platform: linux/amd64
             watched_paths: docker/linux-clang-ci.Dockerfile
           - name: linux-gpu-ci
             dockerfile: docker/linux-gpu-ci.Dockerfile
             image: ghcr.io/shader-slang/slang-linux-gpu-ci
+            platform: linux/amd64
             watched_paths: |
               docker/linux-gpu-ci.Dockerfile
               docker/print-env-info.sh
+          # The aarch64 image builds natively on a GitHub-hosted arm64 runner,
+          # so the `runs_on` field overrides CONTAINER_PUBLISH_RUNS_ON, which
+          # selects an x86_64 pool.
+          - name: linux-aarch64-ci
+            dockerfile: docker/linux-aarch64-ci.Dockerfile
+            image: ghcr.io/shader-slang/slang-linux-aarch64-ci
+            platform: linux/arm64
+            runs_on: '["ubuntu-24.04-arm"]'
+            watched_paths: docker/linux-aarch64-ci.Dockerfile
 
     defaults:
       run:
@@ -208,7 +221,7 @@ jobs:
     # does `docker build` + push to GHCR; GitHub-hosted runners have Docker
     # preinstalled, so it runs on either. NOTE: publishing is master-only, so
     # this never runs untrusted PR code regardless of runner.
-    runs-on: ${{ vars.CONTAINER_PUBLISH_RUNS_ON && fromJSON(vars.CONTAINER_PUBLISH_RUNS_ON) || fromJSON('["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.runs_on && fromJSON(matrix.runs_on) || vars.CONTAINER_PUBLISH_RUNS_ON && fromJSON(vars.CONTAINER_PUBLISH_RUNS_ON) || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 120
     permissions:
       contents: read # Required for actions/checkout.
@@ -223,13 +236,24 @@ jobs:
           - name: linux-clang-ci
             dockerfile: docker/linux-clang-ci.Dockerfile
             image: ghcr.io/shader-slang/slang-linux-clang-ci
+            platform: linux/amd64
             watched_paths: docker/linux-clang-ci.Dockerfile
           - name: linux-gpu-ci
             dockerfile: docker/linux-gpu-ci.Dockerfile
             image: ghcr.io/shader-slang/slang-linux-gpu-ci
+            platform: linux/amd64
             watched_paths: |
               docker/linux-gpu-ci.Dockerfile
               docker/print-env-info.sh
+          # The aarch64 image builds natively on a GitHub-hosted arm64 runner,
+          # so the `runs_on` field overrides CONTAINER_PUBLISH_RUNS_ON, which
+          # selects an x86_64 pool.
+          - name: linux-aarch64-ci
+            dockerfile: docker/linux-aarch64-ci.Dockerfile
+            image: ghcr.io/shader-slang/slang-linux-aarch64-ci
+            platform: linux/arm64
+            runs_on: '["ubuntu-24.04-arm"]'
+            watched_paths: docker/linux-aarch64-ci.Dockerfile
 
     defaults:
       run:
@@ -335,13 +359,14 @@ jobs:
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
           IMAGE_REF: ${{ steps.image.outputs.image-ref }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
 
           created="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           docker build \
             --pull \
-            --platform linux/amd64 \
+            --platform "$PLATFORM" \
             --label "org.opencontainers.image.created=$created" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
