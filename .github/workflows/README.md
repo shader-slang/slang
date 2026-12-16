@@ -56,7 +56,7 @@ flowchart LR
   test["ci-slang-test.yml / -container<br>ci-rhi-test.yml / -container"]
   suites["ci-falcor-test.yml<br>ci-falcor-perf-test.yml<br>ci-slang-regression-test.yml<br>ci-mdl-benchmark-test.yml<br>ci-materialx-regression-test.yml"]
   san["ci-slang-sanitizer.yml"]
-  coptbuild["weekly-cmake-options-build.yml / -container"]
+  coptbuild["weekly-cmake-options-build.yml"]
 ```
 
 The other structural pattern is a **relay**: an event that cannot do the work
@@ -213,20 +213,20 @@ the community before merging the change.
 No trigger of their own; see the first diagram for who calls them. The
 `*-container` variants run inside the Linux CI container images.
 
-| Workflow                                                                     | Purpose                                |
-| ---------------------------------------------------------------------------- | -------------------------------------- |
-| `ci-slang-build.yml`, `ci-slang-build-container.yml`                         | Build Slang for one matrix entry.      |
-| `ci-slang-test.yml`, `ci-slang-test-container.yml`                           | Run `slang-test` for one platform.     |
-| `ci-rhi-test.yml`, `ci-rhi-test-container.yml`                               | Run the slang-rhi test suite.          |
-| `ci-slang-sanitizer.yml`                                                     | Sanitizer-instrumented build and test. |
-| `ci-falcor-test.yml`                                                         | Compile Falcor's shaders.              |
-| `ci-falcor-perf-test.yml`                                                    | Falcor compiler perf test.             |
-| `ci-slang-regression-test.yml`                                               | Compile-regression suite.              |
-| `ci-mdl-benchmark-test.yml`                                                  | MDL benchmark run.                     |
-| `ci-materialx-regression-test.yml`                                           | MaterialX integration test.            |
-| `weekly-cmake-options-build.yml`, `weekly-cmake-options-build-container.yml` | Build one CMake-option combination.    |
-| `pr-board-sync.yml`                                                          | The PR-board reconciliation engine.    |
-| `issue-board-onboard.yml`                                                    | Onboard a new issue onto Slang-All.    |
+| Workflow                                             | Purpose                                  |
+| ---------------------------------------------------- | ---------------------------------------- |
+| `ci-slang-build.yml`, `ci-slang-build-container.yml` | Build Slang for one matrix entry.        |
+| `ci-slang-test.yml`, `ci-slang-test-container.yml`   | Run `slang-test` for one platform.       |
+| `ci-rhi-test.yml`, `ci-rhi-test-container.yml`       | Run the slang-rhi test suite.            |
+| `ci-slang-sanitizer.yml`                             | Sanitizer-instrumented build and test.   |
+| `ci-falcor-test.yml`                                 | Compile Falcor's shaders.                |
+| `ci-falcor-perf-test.yml`                            | Falcor compiler perf test.               |
+| `ci-slang-regression-test.yml`                       | Compile-regression suite.                |
+| `ci-mdl-benchmark-test.yml`                          | MDL benchmark run.                       |
+| `ci-materialx-regression-test.yml`                   | MaterialX integration test.              |
+| `weekly-cmake-options-build.yml`                     | Build one CMake option on each platform. |
+| `pr-board-sync.yml`                                  | The PR-board reconciliation engine.      |
+| `issue-board-onboard.yml`                            | Onboard a new issue onto Slang-All.      |
 
 ## 3. Scheduled
 
@@ -332,6 +332,7 @@ Shared step bundles in [`../actions/`](../actions/), used as
 | `setup-sccache`        | Installs sccache and sets its size limit per key.          |
 | `sccache-report`       | Prints the sccache size and hit rate of a build.           |
 | `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.         |
+| `cmake-option-build`   | Builds and checks one CMake option in one configuration.   |
 | `format-setup`         | Installs the formatting tools.                             |
 | `check-disk-space`     | Fails a job early when free disk space is low.             |
 | `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows. |
@@ -341,4 +342,4 @@ Shared step bundles in [`../actions/`](../actions/), used as
 `pr-board-sync.md` is the design document for the board sync. `ci-examples.sh`
 is a helper script the CI jobs call, not a workflow. Related configuration sits
 one level up in `.github/`: `actionlint.yaml`, `cmake-options-matrix.json`,
-`scripts/`, and `pr-board-sync-templates/`.
+`cmake-options-platforms.json`, `cmake-options-plan.jq`, `scripts/`, and `pr-board-sync-templates/`.
