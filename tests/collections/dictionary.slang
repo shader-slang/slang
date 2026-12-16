@@ -3,9 +3,10 @@
 // Checks `Dictionary<K, V>` of the `collections` module: lookups find what was stored, also
 // after removals and when many keys share a home slot, the entries keep the order in which
 // they were added, a copy of a dictionary has its own entries, dictionaries and lists nest in
-// each other, and a dictionary releases the references of an entry when the entry is removed
-// or its value is replaced. Each case prints what it read, and `main` prints the number of
-// objects that are still alive after each case, which must be zero.
+// each other, a dictionary releases the references of an entry when the entry is removed or
+// its value is replaced, and the `keys` and `values` that a program keeps do not change with
+// the dictionary. Each case prints what it read, and `main` prints the number of objects that
+// are still alive after each case, which must be zero.
 
 import slang.collections;
 
@@ -575,6 +576,59 @@ void testGrowthOfReferences()
     printf("  sum: %d\n", result);
 }
 
+int sumKeys(Dictionary<int, int>.Keys keys, int count)
+{
+    int sum = 0;
+    for (int i = 0; i < count; i++)
+        sum += keys[i];
+    return sum;
+}
+
+Dictionary<int, int>.Values valuesOf(Dictionary<int, int> dictionary)
+{
+    return dictionary.values;
+}
+
+// `keys` and `values` are values: what a program read from the property has the keys and the
+// values that the dictionary had then, whatever happens to the dictionary afterwards, and it
+// keeps the objects alive that it refers to.
+[noinline]
+void testKeptKeysAndValues()
+{
+    Dictionary<int, int> squares;
+    for (int i = 1; i <= 4; i++)
+        squares[i] = i * i;
+    let keys = squares.keys;
+    let values = squares.values;
+    let count = squares.count;
+
+    // The dictionary is modified in every way: a value is written, an entry is removed and
+    // entries are added.
+    squares[2] = 400;
+    squares.remove(1);
+    squares[9] = 81;
+    squares[10] = 100;
+    printf("  kept keys: %d %d %d %d, sum: %d, kept values: %d %d %d %d, dictionary:", keys[0],
+        keys[1], keys[2], keys[3], sumKeys(keys, count), values[0], values[1], values[2],
+        values[3]);
+    printEntries(squares);
+    printf("\n");
+
+    let returned = valuesOf(squares);
+    squares.clear();
+    printf("  returned values: %d %d, count after clear: %d\n", returned[0], returned[4],
+        squares.count);
+
+    Dictionary<int, Guard> guards;
+    guards[1] = new Guard(60);
+    guards[2] = new Guard(61);
+    let keptGuards = guards.values;
+    printf("  clear\n");
+    guards.clear();
+    printf("  end of the scope of the kept values of %d and %d\n", keptGuards[0].id,
+        keptGuards[1].id);
+}
+
 void endCase()
 {
     printf("  live objects: %d\n", int(liveObjectCount()));
@@ -726,6 +780,19 @@ export __extern_cpp int main()
     // CHECK-NEXT: growth of references:
     testGrowthOfReferences();
     // CHECK-NEXT:   sum: 13625
+    endCase();
+    // CHECK-NEXT:   live objects: 0
+    printf("kept keys and values:\n");
+    // CHECK-NEXT: kept keys and values:
+    testKeptKeysAndValues();
+    // CHECK-NEXT:   kept keys: 1 2 3 4, sum: 10, kept values: 1 4 9 16, dictionary: { 2:400 3:9 4:16 9:81 10:100 }
+    // CHECK-NEXT:   returned values: 400 100, count after clear: 0
+    // CHECK-NEXT:   create 60
+    // CHECK-NEXT:   create 61
+    // CHECK-NEXT:   clear
+    // CHECK-NEXT:   end of the scope of the kept values of 60 and 61
+    // CHECK-NEXT:   destroy 60
+    // CHECK-NEXT:   destroy 61
     endCase();
     // CHECK-NEXT:   live objects: 0
     return 0;

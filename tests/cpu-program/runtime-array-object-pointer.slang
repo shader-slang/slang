@@ -1,9 +1,10 @@
 //TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
-// Checks `RuntimeArrayObject<T>.getElementPointer`, which gives native code access to the
-// elements: the C function `memcpy` copies elements between two arrays through such pointers,
-// and Slang code reads and writes elements through one. An array that is only used through a
-// pointer to one of its elements stays alive until the last use of the pointer.
+// Checks `RuntimeArrayObject<T>.pin` and `unpin`, which give native code access to the
+// elements: the C function `memcpy` copies elements between two pinned arrays, and Slang code
+// reads and writes elements through the pointer that `pin` returns. A pinned array object stays
+// alive until it is unpinned, whatever the program does with the pointer and with its
+// references to the array object.
 
 import slang.collections;
 
@@ -37,67 +38,83 @@ int sumThrough(Ptr<int> pointer, int count)
 }
 
 [noinline]
-Ptr<int> pointerToSecond(RuntimeArrayObject<int> array)
+uint readThroughUnsigned(Ptr<uint> pointer)
 {
-    return array.getElementPointer(1);
+    return pointer[0];
 }
 
-struct View
+[noinline]
+Ptr<int> pinNewArray(int count)
 {
-    Ptr<int> pointer;
-    int count;
+    // The function gives up its reference when it returns, so the pin is all that keeps the
+    // array object alive.
+    let array = makeInts(count);
+    return array.pin();
 }
 
 int testNativeCopy()
 {
     let source = makeInts(4);
     let destination = new RuntimeArrayObject<int>(4);
-    copyInts(destination.getElementPointer(0), source.getElementPointer(0), 4);
+    let sourcePointer = source.pin();
+    let destinationPointer = destination.pin();
+    copyInts(destinationPointer, sourcePointer, 4);
     // A pointer to a later element gives access to the elements from there on.
-    copyInts(destination.getElementPointer(0), source.getElementPointer(2), 2);
+    copyInts(destinationPointer, sourcePointer + 2, 2);
+    source.unpin();
+    destination.unpin();
     return destination[0] * 1000 + destination[1] * 100 + destination[2] * 10 + destination[3];
-}
-
-int testTemporary()
-{
-    // The array is a temporary whose only use is the pointer.
-    return sumThrough(makeInts(5).getElementPointer(0), 5);
 }
 
 int testWrite()
 {
     let array = makeInts(3);
-    let pointer = array.getElementPointer(1);
+    let pointer = array.pin() + 1;
     pointer[0] = 20;
     pointer[1] = 30;
+    array.unpin();
     return array[0] + array[1] + array[2];
 }
 
-int testStoredPointer()
+int testCastPointer()
 {
     let array = makeInts(4);
-    View view;
-    view.pointer = array.getElementPointer(0);
-    view.count = array.getCount();
-    let sum = sumThrough(view.pointer, view.count);
-    // The program uses the array after its last use of the pointer, which keeps the array
-    // alive while the struct holds the pointer.
-    return sum + array.getCount();
+    let pointer = Ptr<uint>(array.pin() + 3);
+    let value = readThroughUnsigned(pointer);
+    array.unpin();
+    return int(value);
 }
 
-int testReturnedPointer()
+int testUniqueness()
 {
-    let array = makeInts(4);
-    let pointer = pointerToSecond(array);
-    let sum = sumThrough(pointer, 3);
-    return sum + array.getCount();
+    // The digits of the result tell whether the variable holds the only reference: 1 for yes
+    // and 2 for no. A pin counts as a reference, and the array object stays pinned until both
+    // pins have ended.
+    var array = makeInts(2);
+    int result = __isUniquelyReferenced(array) ? 1 : 2;
+    let first = array.pin();
+    result = result * 10 + (__isUniquelyReferenced(array) ? 1 : 2);
+    let second = array.pin();
+    second[0] = 8;
+    array.unpin();
+    result = result * 10 + (__isUniquelyReferenced(array) ? 1 : 2);
+    first[1] = 9;
+    array.unpin();
+    result = result * 10 + (__isUniquelyReferenced(array) ? 1 : 2);
+    return result * 100 + array[0] * 10 + array[1];
 }
 
-int testEnd()
+int testReplacedVariable()
 {
-    // A pointer to the end of the array is valid and gives access to no element.
-    let array = makeInts(4);
-    return sumThrough(array.getElementPointer(4), 0) + sumThrough(array.getElementPointer(3), 1);
+    // The variable gives up its reference to the pinned array object when it gets another
+    // one, and the program unpins the array object through a second reference to it.
+    var array = makeInts(2);
+    let pinned = array;
+    let pointer = array.pin();
+    array = makeInts(3);
+    let sum = sumThrough(pointer, 2) + array.getCount();
+    pinned.unpin();
+    return sum;
 }
 
 export __extern_cpp int main()
@@ -108,19 +125,29 @@ export __extern_cpp int main()
     // CHECK-NEXT: standard output = {
     printf("native copy: %d, live objects: %d\n", testNativeCopy(), int(liveObjectCount()));
     // CHECK-NEXT: native copy: 3434, live objects: 0
-    printf("temporary: %d, live objects: %d\n", testTemporary(), int(liveObjectCount()));
-    // CHECK-NEXT: temporary: 15, live objects: 0
     printf("write: %d, live objects: %d\n", testWrite(), int(liveObjectCount()));
     // CHECK-NEXT: write: 51, live objects: 0
-    printf("stored pointer: %d, live objects: %d\n", testStoredPointer(), int(liveObjectCount()));
-    // CHECK-NEXT: stored pointer: 14, live objects: 0
+    printf("cast pointer: %d, live objects: %d\n", testCastPointer(), int(liveObjectCount()));
+    // CHECK-NEXT: cast pointer: 4, live objects: 0
+    printf("uniqueness: %d, live objects: %d\n", testUniqueness(), int(liveObjectCount()));
+    // CHECK-NEXT: uniqueness: 122189, live objects: 0
     printf(
-        "returned pointer: %d, live objects: %d\n",
-        testReturnedPointer(),
+        "replaced variable: %d, live objects: %d\n",
+        testReplacedVariable(),
         int(liveObjectCount()));
-    // CHECK-NEXT: returned pointer: 13, live objects: 0
-    printf("end: %d, live objects: %d\n", testEnd(), int(liveObjectCount()));
-    // CHECK-NEXT: end: 4, live objects: 0
+    // CHECK-NEXT: replaced variable: 6, live objects: 0
+
+    // The two array objects below are pinned and never unpinned. Neither has a reference left
+    // once its pointer exists, and both stay alive.
+    let pointer = pinNewArray(4);
+    printf("pinned: %d, live objects: %d\n", sumThrough(pointer, 4), int(liveObjectCount()));
+    // CHECK-NEXT: pinned: 10, live objects: 1
+
+    // The cast hides from the compiler that the pointer leads to the temporary array object,
+    // whose reference is released before the call that reads through the pointer.
+    let value = readThroughUnsigned(Ptr<uint>(makeInts(5).pin() + 4));
+    printf("pinned temporary: %d, live objects: %d\n", int(value), int(liveObjectCount()));
+    // CHECK-NEXT: pinned temporary: 5, live objects: 2
     return 0;
     // CHECK-NEXT: }
 }

@@ -53,8 +53,9 @@ __intrinsic_type(RuntimeArrayObject)
 public class RuntimeArrayObject
 {
     /// Allocate an array with `count` elements. Every element starts out as all zero bits, so
-    /// a reference in an element is null. The program ends with an error message when `count`
-    /// is negative.
+    /// a reference in an element is null. An allocation with a negative `count` ends the
+    /// program with an error message. The compiler removes an allocation whose array the
+    /// program never uses, and such an allocation reports nothing.
     __intrinsic_op(allocRuntimeArrayObject)
     public __init(int count);
 
@@ -71,16 +72,37 @@ public class RuntimeArrayObject
         ref;
     }
 
-    /// Return a pointer to the element at `index`, which a native function can read and write
-    /// the elements from `index` on through. The elements are adjacent in memory.
-    ///
-    /// The pointer is valid while the array object exists. A reference that the program does
-    /// not use again can be released before the end of its scope, so a program that keeps the
-    /// pointer uses the array after its last use of the pointer.
-    ///
-    /// Precondition: `index` is at least zero and at most the number of elements.
+    /// Return a pointer to the element at `index`.
     __intrinsic_op(getRuntimeArrayObjectElementPtr)
-    public Ptr<T> getElementPointer(int index);
+    private Ptr<T> _getElementPointer(int index);
+
+    /// Add one reference to the array object.
+    __intrinsic_op(retain)
+    private void _retain();
+
+    /// Pin the array object and return a pointer to its first element, which native code can
+    /// read and write the elements through. The elements are adjacent in memory.
+    ///
+    /// The pointer is valid while the array object is pinned. A pinned array object stays
+    /// alive even when the program holds no reference to it, and every call of `pin` needs one
+    /// call of `unpin`: an array object that stays pinned is never freed. A pin counts as a
+    /// reference, so `__isUniquelyReferenced` is false for a pinned array object.
+    public Ptr<T> pin()
+    {
+        // The pin is a reference that no variable holds. The compiler releases the reference
+        // in a variable after the last use that it can see, and it does not see a use through
+        // a pointer that the program has cast or stored, which is why a pointer to an element
+        // is only handed out together with a reference of its own.
+        _retain();
+        return _getElementPointer(0);
+    }
+
+    /// End one pin of the array object, which stays pinned while a call of `pin` has no
+    /// matching call of `unpin`.
+    ///
+    /// Precondition: the array object is pinned.
+    __intrinsic_op(release)
+    public void unpin();
 
     /// Move the element at `index` out of the array: return its value and leave the element
     /// as all zero bits, so that the element holds no reference afterwards.
@@ -295,8 +317,11 @@ public struct ArrayList<T> : IRWArray<T>
         let lentCount = _count;
         _buffer = none;
         _count = 0;
+        // The array stays pinned while `body` has the pointer.
+        let pointer = lentBuffer.value.pin();
         defer
         {
+            lentBuffer.value.unpin();
             // Elements that the program gave the list meanwhile would be lost here.
             if (_count != 0)
             {
@@ -308,7 +333,7 @@ public struct ArrayList<T> : IRWArray<T>
             _buffer = lentBuffer;
             _count = lentCount;
         }
-        return body(lentBuffer.value.getElementPointer(0), lentCount);
+        return body(pointer, lentCount);
     }
 
     /// Check that `index` is an index of the list, in a program that is compiled with debug
@@ -740,8 +765,9 @@ public extension<T : IHashable> ArrayList<T> : IHashable
 [require(cpu_host_cpp)]
 public struct Dictionary<K : IHashable, V>
 {
-    /// The keys of a dictionary, by the numbers of their entries. A program gets this type
-    /// only as the operand of a subscript, as in `dictionary.keys[i]`.
+    /// The keys that a dictionary had when the program read its `keys`, by the numbers that
+    /// the entries had then. It is a value like a container: a program can keep it in a
+    /// variable, pass it and return it, and no later operation on the dictionary changes it.
     public struct Keys
     {
         internal ArrayList<K> _list = ArrayList<K>();
@@ -751,7 +777,8 @@ public struct Dictionary<K : IHashable, V>
         /// The key of entry `index`. A key has no `set` or `ref` accessor, because the key of
         /// an entry never changes.
         ///
-        /// Precondition: `index` is at least zero and less than `count` of the dictionary.
+        /// Precondition: `index` is at least zero and less than the `count` that the
+        /// dictionary had when the program read `keys`.
         public __subscript(int index) -> K
         {
             get
@@ -766,8 +793,9 @@ public struct Dictionary<K : IHashable, V>
         }
     }
 
-    /// The values of a dictionary, by the numbers of their entries. A program gets this type
-    /// only as the operand of a subscript, as in `dictionary.values[i]`.
+    /// The values that a dictionary had when the program read its `values`, by the numbers
+    /// that the entries had then. It is a value like a container: a program can keep it in a
+    /// variable, pass it and return it, and no later operation on the dictionary changes it.
     public struct Values
     {
         internal ArrayList<V> _list = ArrayList<V>();
@@ -777,7 +805,8 @@ public struct Dictionary<K : IHashable, V>
         /// A copy of the value of entry `index`. A value has no `set` or `ref` accessor here:
         /// a program changes the value of an entry by assigning to the dictionary at the key.
         ///
-        /// Precondition: `index` is at least zero and less than `count` of the dictionary.
+        /// Precondition: `index` is at least zero and less than the `count` that the
+        /// dictionary had when the program read `values`.
         public __subscript(int index) -> V
         {
             get
@@ -904,13 +933,17 @@ public struct Dictionary<K : IHashable, V>
         _slots.clear();
     }
 
-    /// The keys of the entries: `keys[i]` is the key of entry `i`.
+    /// The keys of the entries: `keys[i]` is the key of entry `i`. Reading the property takes
+    /// constant time and copies no key: the result shares the keys with the dictionary, as a
+    /// copy of a container shares its elements.
     public property Keys keys
     {
         get { return _keys; }
     }
 
-    /// The values of the entries: `values[i]` is a copy of the value of entry `i`.
+    /// The values of the entries: `values[i]` is a copy of the value of entry `i`. Reading the
+    /// property takes constant time and copies no value: the result shares the values with
+    /// the dictionary, as a copy of a container shares its elements.
     public property Values values
     {
         get { return _values; }

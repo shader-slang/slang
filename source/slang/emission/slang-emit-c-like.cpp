@@ -5358,8 +5358,8 @@ bool CLikeSourceEmitter::ensureInstOperand(
     return true;
 }
 
-/// Return the type that `type` points to if `type` is emitted as a pointer to that type, and
-/// null otherwise. Code that names such a pointer needs only a declaration of the pointee.
+/// Return the type whose declaration is enough to name the pointer type `type`: the pointee of
+/// a `Ptr` or the element type of a `RuntimeArrayObject`, and null for any other type.
 static IRInst* getPointeeOfPointerType(IRInst* type)
 {
     switch (type->getOp())
@@ -5494,15 +5494,6 @@ bool CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
     auto pointee = getPointeeOfPointerType(inst);
     for (UInt ii = 0; ii < operandCount; ++ii)
     {
-        // TODO: there are some special cases we can add here,
-        // to avoid outputting full definitions in cases that
-        // can get by with forward declarations.
-        //
-        // For example, true pointer types should (in principle)
-        // only need the type they point to to be forward-declared.
-        // Similarly, a `call` instruction only needs the callee
-        // to be forward-declared, etc.
-
         // A field that holds a class reference holds a pointer, so its class only needs a
         // forward declaration. This lets a class refer to itself, as in
         // `class Node { Node next; }`.
@@ -5634,9 +5625,9 @@ bool CLikeSourceEmitter::ensureGlobalInst(
     if (requiredLevel == EmitAction::Level::Definition)
     {
         // The definition of `inst` is in progress further up the call stack, so it cannot come
-        // before the definition that asks for it here. The caller declares `inst` instead when
-        // `inst` is a function. Otherwise the definition that asks is put off in turn, up to the
-        // nearest pointer type, which needs only a declaration of its pointee
+        // before the definition that asks for it here. `ensureInstOperandsRec` declares `inst`
+        // instead when `inst` is a function. Otherwise the definition that asks is put off in turn,
+        // up to the nearest pointer type, which needs only a declaration of its pointee
         // (`ensurePointeeOfPointerType`).
         if (ctx->openInsts.contains(inst))
             return false;
