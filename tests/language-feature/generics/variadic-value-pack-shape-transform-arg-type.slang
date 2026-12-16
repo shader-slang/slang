@@ -9,6 +9,10 @@
 //TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
+// A value with a compile-time pack of dimensions `D`. `data` has one element for each
+// dimension, so the layout of the struct depends on `D`. `weightedSum` reads the dimensions
+// as the digits of a number, so that their order shows in the result, and reads the last
+// element of `data`, so it needs a pack that is not empty.
 struct Dims<let each D : int>
 {
     int scale;
