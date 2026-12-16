@@ -219,6 +219,7 @@ No trigger of their own; see the first diagram for who calls them. The
 | `ci-slang-test.yml`, `ci-slang-test-container.yml`   | Run `slang-test` for one platform.       |
 | `ci-rhi-test.yml`, `ci-rhi-test-container.yml`       | Run the slang-rhi test suite.            |
 | `ci-slang-sanitizer.yml`                             | Sanitizer-instrumented build and test.   |
+| `ci-slang-build-wasm.yml`                            | Build `slang-wasm` and smoke-test it.    |
 | `ci-falcor-test.yml`                                 | Compile Falcor's shaders.                |
 | `ci-falcor-perf-test.yml`                            | Falcor compiler perf test.               |
 | `ci-slang-regression-test.yml`                       | Compile-regression suite.                |
