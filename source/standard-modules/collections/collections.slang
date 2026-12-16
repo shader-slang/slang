@@ -56,6 +56,17 @@ public class RuntimeArrayObject
         ref;
     }
 
+    /// Return a pointer to the element at `index`, which a native function can read and write
+    /// the elements from `index` on through. The elements are adjacent in memory.
+    ///
+    /// The pointer is valid while the array object exists. A reference that the program does
+    /// not use again can be released before the end of its scope, so a program that keeps the
+    /// pointer uses the array after its last use of the pointer.
+    ///
+    /// Precondition: `index` is at least zero and at most the number of elements.
+    __intrinsic_op(getRuntimeArrayObjectElementPtr)
+    public Ptr<T> getElementPointer(int index);
+
     /// Move the element at `index` out of the array: return its value and leave the element
     /// as all zero bits, so that the element holds no reference afterwards.
     ///

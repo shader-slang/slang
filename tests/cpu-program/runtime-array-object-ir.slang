@@ -90,12 +90,39 @@ void unusedArray(int count)
     printf("%d\n", count);
 }
 
+[noinline]
+RuntimeArrayObject<int> makeInts(int count)
+{
+    return new RuntimeArrayObject<int>(count);
+}
+
+[noinline]
+int readThrough(Ptr<int> pointer)
+{
+    return pointer[0];
+}
+
+// A pointer to an element is an address inside the array. An array that only the pointer
+// keeps in use is therefore released after the last use of the pointer.
+//
+// IR-LABEL: nameHint("pointerToTemporary")
+// IR: [[ARRAY:%[0-9a-zA-Z_]+]]{{.*}}= call %makeInts(
+// IR: [[POINTER:%[0-9a-zA-Z_]+]]{{.*}}= getRuntimeArrayObjectElementPtr([[ARRAY]],
+// IR: call %readThrough([[POINTER]])
+// IR: release([[ARRAY]])
+[noinline]
+int pointerToTemporary()
+{
+    return readThrough(makeInts(2).getElementPointer(0));
+}
+
 void computeMain()
 {
     var nodes = makeNodes(2);
     var ints = new RuntimeArrayObject<int>(1);
     int result = readAroundTest(ints) + readElement(ints, 0) + nodes[0].value;
     unusedArray(3);
+    result += pointerToTemporary();
 }
 
 // The destroy function of an array whose elements hold references releases every element and

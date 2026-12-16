@@ -72,14 +72,17 @@ struct OptionalTypeLoweringContext
 
     bool typeHasNullValue(IRInst* type, LoweredOptionalTypeKind& outKind)
     {
+        // A counted reference is a pointer to an object, so `none` is the null pointer.
+        if (isCountedReferenceType(type))
+        {
+            outKind = LoweredOptionalTypeKind::PtrValue;
+            return true;
+        }
         switch (type->getOp())
         {
-        case kIROp_ComPtrType:
         case kIROp_NativePtrType:
         case kIROp_NativeStringType:
         case kIROp_PtrType:
-        case kIROp_ClassRefType:
-        case kIROp_RuntimeArrayObjectType:
             outKind = LoweredOptionalTypeKind::PtrValue;
             return true;
         case kIROp_InterfaceType:

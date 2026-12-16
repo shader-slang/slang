@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `ArrayList<T>` of the `collections` module: a list grows as elements are added, a copy
 // of a list has its own elements, and a list releases the references that its elements hold
@@ -594,71 +594,204 @@ void endCase()
 
 export __extern_cpp int main()
 {
+    // CHECK: result code = 0
+    // CHECK-NEXT: standard error = {
+    // CHECK-NEXT: }
+    // CHECK-NEXT: standard output = {
     printf("empty:\n");
+    // CHECK-NEXT: empty:
     testEmpty();
+    // CHECK-NEXT:   counts: 0 0, capacities: 0 0
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("append:\n");
+    // CHECK-NEXT: append:
     testAppend();
+    // CHECK-NEXT:   count: 1000, sum: 499500, growths: 9, capacity: 1024
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("subscript:\n");
+    // CHECK-NEXT: subscript:
     testSubscript();
+    // CHECK-NEXT:   list: [ 1 7 3 6 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("insert and remove:\n");
+    // CHECK-NEXT: insert and remove:
     testInsertAndRemove();
+    // CHECK-NEXT:   inserted: [ 1 2 3 4 5 ], removed: 2 5 1, left: [ 3 4 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("clear:\n");
+    // CHECK-NEXT: clear:
     testClear();
+    // CHECK-NEXT:   count: 0, capacity: 8
+    // CHECK-NEXT:   count: 0, capacity: 0, copy: [ 6 ], list: [ 7 ], copy: [ 6 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("reserve:\n");
+    // CHECK-NEXT: reserve:
     testReserve();
+    // CHECK-NEXT:   count: 0, capacity: 100, capacity when full: 100, capacity after one more: 200
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("copy on write:\n");
+    // CHECK-NEXT: copy on write:
     testCopyOnWrite();
+    // CHECK-NEXT:   a: [ 1 2 3 ], b: [ 5 2 6 ], c: [ 1 2 ], d: [ 9 1 2 3 ], e: [ 2 3 ], f: [ 1 2 3 4 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("capacity of a copy:\n");
+    // CHECK-NEXT: capacity of a copy:
     testCapacityOfCopy();
+    // CHECK-NEXT:   capacities: 50 3 4 20
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("parameters:\n");
+    // CHECK-NEXT: parameters:
     testParameters();
+    // CHECK-NEXT:   a: [ 9 2 8 ], b: [ 1 2 3 ], sum that the function saw: 3
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("writes in place:\n");
+    // CHECK-NEXT: writes in place:
     testWritesInPlace();
+    // CHECK-NEXT:   copies: 0, list: [ 4 20 84 340 1364 5460 21844 87380 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("nodes:\n");
+    // CHECK-NEXT: nodes:
     testNodes();
+    // CHECK-NEXT:   a: [ 1 7 4 5 ], b: [ 9 7 3 4 ], kept: 2
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("struct elements:\n");
+    // CHECK-NEXT: struct elements:
     testStructElements();
+    // CHECK-NEXT:   removed: 2 30, left: 1 20 5 10
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("strings:\n");
+    // CHECK-NEXT: strings:
     testStrings();
+    // CHECK-NEXT:   lengths: 5 133 139
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("nested:\n");
+    // CHECK-NEXT: nested:
     testNested();
+    // CHECK-NEXT:   rows: [ 0 ] [ 1 2 ] [ 2 3 4 ], copy: [ 0 8 ] [ 2 9 4 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("elements in place:\n");
+    // CHECK-NEXT: elements in place:
     testElementsInPlace();
+    // CHECK-NEXT:   rows: [ 0 7 ] [ 1 7 ] [ 5 ] [ 18 ], capacities: 8 8 8 8
+    // CHECK-NEXT:   list: [ 11 3 ], copy: [ 1 2 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("field:\n");
+    // CHECK-NEXT: field:
     testField();
+    // CHECK-NEXT:   field: [ 4 2 ], snapshot: [ 1 2 3 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("interface:\n");
+    // CHECK-NEXT: interface:
     testInterface();
+    // CHECK-NEXT:   doubled: [ 2 4 6 8 ], original: [ 1 2 3 4 ]
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("guards:\n");
+    // CHECK-NEXT: guards:
     testGuards();
+    // CHECK-NEXT:   create 0
+    // CHECK-NEXT:   create 1
+    // CHECK-NEXT:   create 2
+    // CHECK-NEXT:   create 3
+    // CHECK-NEXT:   create 4
+    // CHECK-NEXT:   create 5
+    // CHECK-NEXT:   replace 1
+    // CHECK-NEXT:   create 11
+    // CHECK-NEXT:   destroy 1
+    // CHECK-NEXT:   remove the last
+    // CHECK-NEXT:   destroy 5
+    // CHECK-NEXT:   remove 0
+    // CHECK-NEXT:   destroy 0
+    // CHECK-NEXT:   keep the last
+    // CHECK-NEXT:   clear
+    // CHECK-NEXT:   destroy 11
+    // CHECK-NEXT:   destroy 2
+    // CHECK-NEXT:   destroy 3
+    // CHECK-NEXT:   end of the scope of 4
+    // CHECK-NEXT:   destroy 4
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("shared guards:\n");
+    // CHECK-NEXT: shared guards:
     testSharedGuards();
+    // CHECK-NEXT:   create 20
+    // CHECK-NEXT:   create 21
+    // CHECK-NEXT:   clear the first
+    // CHECK-NEXT:   remove 0 from the copy
+    // CHECK-NEXT:   destroy 20
+    // CHECK-NEXT:   end of the scope of the copy
+    // CHECK-NEXT:   destroy 21
+    // CHECK-NEXT:   end of the scope of the first
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("growth of references:\n");
+    // CHECK-NEXT: growth of references:
     testGrowthOfReferences();
+    // CHECK-NEXT:   sum: 4950
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("nested guards:\n");
+    // CHECK-NEXT: nested guards:
     testNestedGuards();
+    // CHECK-NEXT:   create 30
+    // CHECK-NEXT:   create 31
+    // CHECK-NEXT:   create 40
+    // CHECK-NEXT:   create 41
+    // CHECK-NEXT:   replace 30 in the copy
+    // CHECK-NEXT:   create 35
+    // CHECK-NEXT:   remove row 1 from the first
+    // CHECK-NEXT:   replace 31 in the first
+    // CHECK-NEXT:   create 36
+    // CHECK-NEXT:   end of the scope of the copy
+    // CHECK-NEXT:   destroy 35
+    // CHECK-NEXT:   destroy 31
+    // CHECK-NEXT:   destroy 40
+    // CHECK-NEXT:   destroy 41
+    // CHECK-NEXT:   end of the scope of the first
+    // CHECK-NEXT:   destroy 30
+    // CHECK-NEXT:   destroy 36
     endCase();
+    // CHECK-NEXT:   live objects: 0
     printf("struct guards:\n");
+    // CHECK-NEXT: struct guards:
     testStructGuards();
+    // CHECK-NEXT:   create 50
+    // CHECK-NEXT:   create 51
+    // CHECK-NEXT:   create 52
+    // CHECK-NEXT:   assign the field of element 0
+    // CHECK-NEXT:   create 60
+    // CHECK-NEXT:   destroy 50
+    // CHECK-NEXT:   insert at 0
+    // CHECK-NEXT:   create 61
+    // CHECK-NEXT:   grow
+    // CHECK-NEXT:   replace element 1
+    // CHECK-NEXT:   create 62
+    // CHECK-NEXT:   destroy 60
+    // CHECK-NEXT:   remove element 2
+    // CHECK-NEXT:   destroy 51
+    // CHECK-NEXT:   left: 61 9 62 8 52 2
+    // CHECK-NEXT:   end of the scope
+    // CHECK-NEXT:   destroy 61
+    // CHECK-NEXT:   destroy 62
+    // CHECK-NEXT:   destroy 52
     endCase();
+    // CHECK-NEXT:   live objects: 0
     return 0;
+    // CHECK-NEXT: }
 }
