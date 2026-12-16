@@ -6,14 +6,14 @@
 //
 // The pass that lowers `defer` finds those places from the structured control flow of the
 // function: a branch to a block that a `loop`, `ifElse` or `switch` instruction references, such
-// as the target of `break` or `continue`, leaves the scopes that were entered behind that
+// as the target of `break` or `continue`, leaves the scopes that were entered after that
 // instruction. The cases are the shapes where a scope ends somewhere else than at its closing
 // brace: loops without a condition, `continue`, `break` with a label, the cases of a `switch`,
 // errors that a `catch` handles, and code that control never reaches.
 
 // ## Loops
 
-// A `break` runs the `defer`s of the iteration before the code behind the loop, also when the
+// A `break` runs the `defer`s of the iteration before the code after the loop, also when the
 // loop has no condition and `break` is the only way out of it.
 int breakFromEndlessLoop(int stop)
 {
@@ -101,7 +101,7 @@ outer:
     return 400;
 }
 
-// Both branches of an `if` leave the iteration, so no code reaches the statements behind the
+// Both branches of an `if` leave the iteration, so no code reaches the statements after the
 // `if`.
 int bothBranchesLeave(int which)
 {
@@ -286,7 +286,7 @@ int errorInLoop(int stop)
 
 // ## Code that control never reaches
 
-// A `defer` behind a statement that always leaves its scope never runs.
+// A `defer` after a statement that always leaves its scope never runs.
 int unreachableDefers(int stop)
 {
     defer printf(" a");

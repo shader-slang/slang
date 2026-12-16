@@ -2154,6 +2154,7 @@ local insts = {
 			{ glslFragDepthLess = { struct_name = "GLSLFragDepthLessDecoration" } },
 			{ shader64BitIndexing = { struct_name = "Shader64BitIndexingDecoration" } },
 			{ precise = { struct_name = "PreciseDecoration" } },
+			{ vkInvariant = { struct_name = "VkInvariantDecoration" } },
 			{ public = { struct_name = "PublicDecoration" } },
 			{ hlslExport = { struct_name = "HLSLExportDecoration" } },
 			{ downstreamModuleExport = { struct_name = "DownstreamModuleExportDecoration" } },

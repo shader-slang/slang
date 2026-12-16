@@ -916,5 +916,6 @@ return {
 	["holdLifetimeInTempScope"] = 944,
 	["endTempScope"] = 945,
 	["CastTaggedUnionToInterface"] = 946,
-	["MakeValuePackBase.constexprMakeValuePack"] = 947
+	["Decoration.vkInvariant"] = 947,
+	["MakeValuePackBase.constexprMakeValuePack"] = 948
 }

@@ -1213,7 +1213,9 @@ Result linkAndOptimizeIR(
     if (!isKhronosTarget(targetRequest) && requiredLoweringPassSet.glslSSBO)
         SLANG_PASS(lowerGLSLShaderStorageBufferObjectsToStructuredBuffers, sink);
 
-    SLANG_PASS(translateEntryPointInParamToBorrow, sink);
+    // Torch emits host bindings and does not compute shader parameter layouts.
+    if (target != CodeGenTarget::PyTorchCppBinding)
+        SLANG_PASS(translateEntryPointInParamToBorrow, sink);
 
     // Replace any global constants with their values.
     //
@@ -1543,6 +1545,7 @@ Result linkAndOptimizeIR(
     case CodeGenTarget::ShaderLLVMIR:
     case CodeGenTarget::ShaderObjectCode:
     case CodeGenTarget::ShaderHostCallable:
+    case CodeGenTarget::PyTorchCppBinding:
         break;
     }
 
