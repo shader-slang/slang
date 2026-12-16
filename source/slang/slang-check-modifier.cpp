@@ -248,20 +248,18 @@ AttributeDecl* SemanticsVisitor::lookUpAttributeDecl(Name* attributeName, Scope*
     return attrUsageAttr->attributeDecl;
 }
 
-// True when the component type of `type` is a builtin floating-point type: a scalar
-// `half`, `float` or `double`, or a vector or matrix of one.
-static bool _isBuiltinFloatingPointType(Type* type)
+// Return true when `type` is a scalar, vector or matrix whose component type is a builtin
+// floating-point type: `half`, `float` or `double`. A typedef of an attribute field's type
+// (such as `typedef float MyFloat;`) reaches this point as a `NamedExpressionType`, so the
+// type is canonicalized before it is classified.
+static bool _hasFloatingPointElementType(Type* type)
 {
-    if (auto vectorType = as<VectorExpressionType>(type))
-        type = vectorType->getElementType();
-    else if (auto matrixType = as<MatrixExpressionType>(type))
-        type = matrixType->getElementType();
-    if (auto basicType = as<BasicExpressionType>(type))
-    {
-        return (BaseTypeInfo::getInfo(basicType->getBaseType()).flags &
-                BaseTypeInfo::Flag::FloatingPoint) != 0;
-    }
-    return false;
+    auto arithmeticType = as<ArithmeticExpressionType>(type->getCanonicalType());
+    if (!arithmeticType)
+        return false;
+    auto basicType = arithmeticType->getScalarType();
+    return (BaseTypeInfo::getInfo(basicType->getBaseType()).flags &
+            BaseTypeInfo::Flag::FloatingPoint) != 0;
 }
 
 bool SemanticsVisitor::hasFloatArgs(Attribute* attr, int numArgs)
@@ -1035,8 +1033,8 @@ Modifier* SemanticsVisitor::validateAttribute(
                 }
                 if (!typeChecked)
                 {
-                    // An argument that reports its own error (a division by zero, a circular
-                    // constant) keeps that error alone; the literal requirement below would only
+                    // An argument that reports an error of its own, such as a division by
+                    // zero, keeps that error alone; the literal requirement below would only
                     // stack on top of it.
                     Index prevErrorCount = getSink()->getErrorCount();
                     arg = CheckTerm(arg);
@@ -1048,7 +1046,7 @@ Modifier* SemanticsVisitor::validateAttribute(
                     // each target and host, so the argument is reported here instead of letting
                     // reflection report "invalid value".
                     if (getSink()->getErrorCount() == prevErrorCount &&
-                        _isBuiltinFloatingPointType(paramDecl->getType()) &&
+                        _hasFloatingPointElementType(paramDecl->getType()) &&
                         !tryGetReflectedFloatAttributeArgValue(arg))
                     {
                         getSink()->diagnose(
