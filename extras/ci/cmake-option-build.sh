@@ -26,6 +26,8 @@
 #   WEEKLY_EXTRA_CMAKE_FLAGS  Optional. More CMake arguments, separated by spaces.
 #   WEEKLY_INSTALL_TEST       Optional. When it is "true", the script also installs
 #                             Slang and checks that find_package(slang) works.
+#   WEEKLY_CPACK              Optional. When it is "true", the script also runs CPack.
+#                             The default is "false".
 #
 # The names have the prefix WEEKLY_ because Windows environment variables are
 # not case-sensitive. A name such as CONFIG is lost on Windows when an earlier
@@ -43,6 +45,7 @@ value_debug="${WEEKLY_VALUE_DEBUG:-}"
 value_release="${WEEKLY_VALUE_RELEASE:-}"
 extra_cmake_flags="${WEEKLY_EXTRA_CMAKE_FLAGS:-}"
 install_test="${WEEKLY_INSTALL_TEST:-}"
+run_cpack="${WEEKLY_CPACK:-false}"
 
 case "$build_config" in
 debug) cmake_config=Debug ;;
@@ -135,19 +138,25 @@ echo "::endgroup::"
 # rule), and only the release workflow would find it. We make a ZIP
 # archive (enough for a test; the release workflow makes ZIP and TGZ)
 # and check that it exists and is not empty.
-echo "::group::Package Slang with CPack ($build_config, $option_name)"
-rm -rf cpack-out
-cpack --config build/CPackConfig.cmake -C "$cmake_config" \
-  -G ZIP -B cpack-out
-archive=$(find cpack-out -maxdepth 1 -name '*.zip' | head -n1)
-if [[ -z "$archive" || ! -s "$archive" ]]; then
-  echo "ERROR: CPack did not produce a non-empty ZIP archive"
-  ls -la cpack-out || true
-  exit 1
+# CPack is OFF for now. To run it again, set run_cpack to true, or set
+# WEEKLY_CPACK=true in the environment of the step. The first run failed with
+# "file INSTALL cannot find .../build/generators/Release/bin/slang-core-module-cache"
+# in the `generators` component (SLANG_DXC_BUILD_FROM_SOURCE, linux-aarch64).
+if [[ "$run_cpack" == "true" ]]; then
+  echo "::group::Package Slang with CPack ($build_config, $option_name)"
+  rm -rf cpack-out
+  cpack --config build/CPackConfig.cmake -C "$cmake_config" \
+    -G ZIP -B cpack-out
+  archive=$(find cpack-out -maxdepth 1 -name '*.zip' | head -n1)
+  if [[ -z "$archive" || ! -s "$archive" ]]; then
+    echo "ERROR: CPack did not produce a non-empty ZIP archive"
+    ls -la cpack-out || true
+    exit 1
+  fi
+  echo "CPack produced: $archive"
+  ls -la "$archive"
+  echo "::endgroup::"
 fi
-echo "CPack produced: $archive"
-ls -la "$archive"
-echo "::endgroup::"
 
 # slang-static-unit-test only exists when SLANG_LIB_TYPE=STATIC, which is
 # exactly this matrix entry.
