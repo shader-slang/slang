@@ -4,13 +4,18 @@
 // A module compiled for a WebGPU consumer (declared with `-capability spv_webgpu`)
 // cannot use the SPIR-V `DrawParameters` capability: Tint and naga both reject it.
 // SV_VertexID lowers to `VertexIndex - BaseVertex`, so it must be diagnosed;
-// SV_VulkanVertexID provides the un-rebased index and must stay clean.
+// SV_VulkanVertexID reads the raw index and must stay clean.
 
 // CHECK: error[E36121]
+// CHECK: SV_VulkanVertexID
 
+// The NOTs are the first directives so their window is [start-of-input,
+// OpMemoryModel], covering the entire OpCapability section regardless of
+// capability emission order (see tests/spirv/nonuniform-constant-index-no-leak.slang).
+// SPIRV-NOT: OpCapability DrawParameters
+// SPIRV-NOT: BuiltIn BaseVertex
+// SPIRV: OpMemoryModel
 // SPIRV-DAG: BuiltIn VertexIndex
-// SPIRV-NOT: DrawParameters
-// SPIRV-NOT: BaseVertex
 
 [shader("vertex")]
 float4 vsMain(uint vid : SV_VertexID) : SV_Position

@@ -12214,11 +12214,15 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     UnownedStringSlice("SPV_KHR_physical_storage_buffer"));
             }
 
-            // `spv_webgpu` declares that a WebGPU consumer (Tint, naga) translates the
-            // module, and WebGPU has no base-vertex/base-instance builtins, so a module
-            // requiring DrawParameters is rejected downstream with a capability error
-            // better reported here, at the single funnel every SPIR-V capability
-            // requirement passes through.
+            // A WebGPU consumer (Tint, naga) cannot translate a module that
+            // requires DrawParameters: WebGPU has no base-vertex/base-instance
+            // builtins. When `spv_webgpu` declares the module WebGPU-bound, we
+            // report that conflict here as a hard error, instead of letting the
+            // consumer reject the module with a capability error of its own.
+            // This function is the funnel every OpCapability emission passes
+            // through — the five DrawParameters call sites as well as user
+            // `spirv_asm` OpCapability blocks — and the `m_capabilities.add`
+            // guard above makes the check fire at most once per module.
             if (capability == SpvCapabilityDrawParameters &&
                 m_targetProgram->getTargetReq()->getTargetCaps().implies(
                     CapabilityAtom::spv_webgpu))

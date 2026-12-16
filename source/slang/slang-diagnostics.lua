@@ -2887,7 +2887,7 @@ err(
 err(
     "webgpu-spirv-draw-parameters-unsupported",
     36121,
-    "the module requires the SPIR-V 'DrawParameters' capability (used by the BaseVertex/BaseInstance/DrawIndex builtins, which 'SV_VertexID'/'SV_InstanceID', 'SV_DrawID' and 'SV_StartVertexLocation'/'SV_StartInstanceLocation' lower to), but WebGPU consumers cannot translate it when capability 'spv_webgpu' is declared; use 'SV_VulkanVertexID'/'SV_VulkanInstanceID' for the un-rebased vertex/instance index"
+    "capability 'spv_webgpu' marks this module as destined for a WebGPU consumer, which cannot translate the SPIR-V 'DrawParameters' capability; 'SV_VertexID'/'SV_InstanceID' (lowered to 'VertexIndex - BaseVertex'/'InstanceIndex - BaseInstance'), 'SV_DrawIndex' and 'SV_StartVertexLocation'/'SV_StartInstanceLocation' require it — use 'SV_VulkanVertexID'/'SV_VulkanInstanceID' for the raw vertex/instance index"
 )
 
 
