@@ -5,15 +5,22 @@ A container of this module is a value, like a value of a builtin type: a copy of
 its own elements, and modifying either leaves the other alone. A copy takes constant time,
 because the copies share their arrays on the heap until one of them is modified.
 
+The module also declares the storage that its containers are built from: `RuntimeArrayObject<T>`,
+an array on the heap, and `__isUniquelyReferenced`, which tells a container whether it may write
+to its array in place. An array object is a reference and not a value: a copy of the reference
+refers to the same elements.
+
 @remarks Importers must enable experimental features. The containers keep their elements on the
 heap, which only host C++ code has today, so every container requires the capability
 `cpu_host_cpp`.
 
 @remarks A *precondition* of an operation is a condition that has to be true when the operation
-begins. A program that is compiled with debug information (`-g`) checks the preconditions that
-the comments in this module state, and ends with an error message when one is false. A program
-without debug information does not check them, and its behavior is undefined when one is false.
-An operation whose comment states no precondition has none.
+begins. A program that is compiled with debug information (`-g`) checks the preconditions of
+the operations of a container, and ends with an error message when one is false. Nothing checks
+the preconditions of `RuntimeArrayObject<T>`, because a container checks before it reaches its
+array, and a program without debug information checks no precondition. The behavior of a
+program is undefined when a precondition that is not checked is false. An operation whose
+comment states no precondition has none.
 */
 [ExperimentalModule]
 module collections;
@@ -45,8 +52,9 @@ __generic<T>
 __intrinsic_type(RuntimeArrayObject)
 public class RuntimeArrayObject
 {
-    /// Allocate an array with `count` elements, which is not negative. Every element starts
-    /// out as all zero bits, so a reference in an element is null.
+    /// Allocate an array with `count` elements. Every element starts out as all zero bits, so
+    /// a reference in an element is null. The program ends with an error message when `count`
+    /// is negative.
     __intrinsic_op(allocRuntimeArrayObject)
     public __init(int count);
 
@@ -54,7 +62,9 @@ public class RuntimeArrayObject
     __intrinsic_op(getRuntimeArrayObjectCount)
     public int getCount();
 
-    /// The element at `index`, which has to be at least zero and below the number of elements.
+    /// The element at `index`.
+    ///
+    /// Precondition: `index` is at least zero and less than the number of elements.
     public __subscript(int index) -> T
     {
         __intrinsic_op(getRuntimeArrayObjectElementPtr)
@@ -63,6 +73,8 @@ public class RuntimeArrayObject
 
     /// Move the element at `index` out of the array: return its value and leave the element
     /// as all zero bits, so that the element holds no reference afterwards.
+    ///
+    /// Precondition: `index` is at least zero and less than the number of elements.
     __intrinsic_op(takeRuntimeArrayObjectElement)
     public T take(int index);
 }
