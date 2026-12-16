@@ -7,6 +7,11 @@ array in place.
 
 @remarks Importers must enable experimental features. An array object is on the heap, which
 only host C++ code has today.
+
+@remarks A *precondition* of an operation is a condition that has to be true when the operation
+begins. No operation checks its preconditions, and the behavior of a program that performs an
+operation whose precondition is false is undefined. An operation whose comment states no
+precondition has none.
 */
 [ExperimentalModule]
 module collections;
@@ -18,8 +23,9 @@ __generic<T>
 __intrinsic_type(RuntimeArrayObject)
 public class RuntimeArrayObject
 {
-    /// Allocate an array with `count` elements, which is not negative. Every element starts
-    /// out as all zero bits, so a reference in an element is null.
+    /// Allocate an array with `count` elements. Every element starts out as all zero bits, so
+    /// a reference in an element is null. The program ends with an error message when `count`
+    /// is negative.
     __intrinsic_op(allocRuntimeArrayObject)
     public __init(int count);
 
@@ -27,7 +33,9 @@ public class RuntimeArrayObject
     __intrinsic_op(getRuntimeArrayObjectCount)
     public int getCount();
 
-    /// The element at `index`, which has to be at least zero and below the number of elements.
+    /// The element at `index`.
+    ///
+    /// Precondition: `index` is at least zero and less than the number of elements.
     public __subscript(int index) -> T
     {
         __intrinsic_op(getRuntimeArrayObjectElementPtr)
