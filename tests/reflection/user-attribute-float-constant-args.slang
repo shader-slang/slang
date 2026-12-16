@@ -70,8 +70,9 @@ static const int INT_VALUE = 6;
 // CHECK-NEXT: {{^ *}}4,{{$}}
 // CHECK-NEXT: {{^ *}}0.500000{{$}}
 [halfProbe(4, 0.5h)]
-// A negative literal is one token, so it stays a literal; only the unary-minus operator
-// on a parenthesized expression needs floating-point evaluation.
+// A prefix `-` on a bare literal folds into the literal in the parser, so it stays a
+// literal; the unary-minus operator on a parenthesized expression needs floating-point
+// evaluation and is reported instead.
 // CHECK: "name": "floatProbe"
 // CHECK-NEXT: "arguments": [
 // CHECK-NEXT: {{^ *}}5,{{$}}
