@@ -6,6 +6,12 @@ on:
       runs-on:
         required: true
         type: string
+      build-only:
+        # Build and save the sccache data, and skip the smoke test.
+        # sccache-populate.yml sets it.
+        required: false
+        type: boolean
+        default: false
       save-sccache:
         description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
         required: false
@@ -151,13 +157,8 @@ jobs:
           cmake --install build --config Release --component generators --prefix generators
           emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
           cmake --build --preset emscripten --config Release --target slang-wasm
-          mkdir build.em/Release/bin/smoke
-          cp tests/wasm/smoke/* build.em/Release/bin/smoke/
-          pushd build.em/Release/bin
-            [ -f "slang-wasm.wasm" ]
-            [ -f "slang-wasm.js" ]
-            node smoke/smoke-test.js smoke/rand_float.slang computeMain
-          popd
+          [ -f "build.em/Release/bin/slang-wasm.wasm" ]
+          [ -f "build.em/Release/bin/slang-wasm.js" ]
 
           echo "📊 sccache statistics (post-build):"
           sccache --show-stats
@@ -174,3 +175,14 @@ jobs:
         with:
           path: ${{ env.SCCACHE_ARCHIVE_PATH }}
           key: sccache-linux-gcc-wasm-release-${{ github.sha }}
+
+      # The build step activates the emsdk in its own shell, so this step
+      # activates it again to run the smoke test with the node of the emsdk.
+      - name: Run the smoke test
+        if: ${{ !inputs.build-only }}
+        run: |
+          source emsdk/emsdk_env.sh
+          mkdir build.em/Release/bin/smoke
+          cp tests/wasm/smoke/* build.em/Release/bin/smoke/
+          cd build.em/Release/bin
+          node smoke/smoke-test.js smoke/rand_float.slang computeMain

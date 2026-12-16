@@ -519,7 +519,8 @@ jobs:
   # It runs in the CI container, as the wasm job in ci.yml does. The container
   # gives both jobs the same workspace path and the same g++, so CI finds the
   # objects that this job saves on any runner. It uses the runner selection of
-  # ci.yml (the LINUX_BUILD_RUNS_ON repository variable).
+  # ci.yml (the LINUX_BUILD_RUNS_ON repository variable). The build-only input
+  # skips the smoke test, because this workflow needs only the objects.
   build-linux-release-gcc-wasm:
     needs: [check-changes]
     if: >-
@@ -531,6 +532,7 @@ jobs:
       packages: read
     with:
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+      build-only: true
       save-sccache: true
 
   build-windows-release-cl-x86_64:
