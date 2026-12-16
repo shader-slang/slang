@@ -1,8 +1,10 @@
 // Regression test for shader-slang/slang#14722: an unscoped HLSL enum member
 // used as the shift count of `<<`, in an enum initializer (the reported shape)
-// and in a function body. The shift-count operand coerces to the enum's tag
-// type through the concrete shift overloads, the same argument-coercion path
-// that already lets `+` take an enum operand. Before the fix this failed with
+// and in a function body. The shift-count operand reaches the shift-amount
+// parameter of the generic shift overloads through the same mechanism as
+// `let x : int = E.A;`: generic argument inference nominates the enum's tag
+// type, and argument coercion applies the implicit enum-to-tag conversion.
+// Before the fix this failed with
 // `no overload for '<<' applicable to arguments of type (int, Options)`.
 
 // Positive (compile, GPU target): the shifts compile on the Vulkan path.

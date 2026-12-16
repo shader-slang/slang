@@ -1,26 +1,22 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv
+//TEST:SIMPLE(diag=CHECK,exit-code=2):-target spirv
 
-// Pin today's boundary of the enum-as-shift-count fix (shader-slang/slang#14722):
-// the compound form `x <<= SomeEnum` still finds no overload, because
-// `operator<<=` is declared only as the fully generic
-// `__generic<L, R : __BuiltinIntegerType>` in the `kShiftOps` section of
-// core.meta.slang, and a generic's type argument must conform before
-// argument coercion can apply the implicit enum-to-tag conversion. The
-// E40026 note now fires alongside the error — `x << SomeEnum` type-checks
-// through the concrete overloads, so the compiler can offer the
-// `x = x << y` rewrite — which is also why this diagnostic is pinned here:
-// the note only exists when the binary form applies.
-// The compound gap itself is tracked as shader-slang/slang#14727; once that
-// is fixed this test is expected to succeed, and the pins below should be
-// replaced by coverage of the then-working compound form.
+// Pin the remaining boundary of the compound shift form with an enum operand
+// (shader-slang/slang#14722): `acc <<= SomeEnum` type-checks when `acc` has a
+// builtin integer type — generic argument inference decays the enum operand to
+// its tag type while solving the operator's type parameters, so the parameter
+// accepts the coerced value. An *enum* left operand is the shape that stays
+// rejected: it binds the `in out` parameter exactly, and an enum lvalue cannot
+// be converted in place to its scalar tag type, so no candidate applies.
 
 enum Options { Shift = 6 };
 
-int shiftAssign(int x)
+int shiftAssignEnumLhs()
 {
-    x <<= Options.Shift;
-    return x;
+    Options x = Options.Shift;
+    x <<= 1;
+/*CHECK:
+    ^ argument must be l-value
+    ^ argument passed to parameter '0' must be l-value.
+*/
+    return int(x);
 }
-
-// CHECK: error[E39999]: no overload for '<<=' applicable to arguments of type (int, Options)
-// CHECK: note[E40026]: '<<' applies to these arguments, but '<<=' is not derived from it: declare 'operator<<=' with an 'inout' first parameter, or write 'x = x << y'

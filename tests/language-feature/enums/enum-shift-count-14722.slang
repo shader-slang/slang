@@ -1,13 +1,16 @@
-// Regression test for shader-slang/slang#14722: an enum-typed expression used as
-// the shift count of `<<`/`>>` coerces to `int` through the implicit
-// enum-to-tag-type conversion at the concrete per-type shift overloads (the
-// default tag type being `int`), the same argument-coercion path that already
-// lets `+` and `|` take an enum operand. Before the fix this failed with
+// Regression test for shader-slang/slang#14722: an enum-typed expression used
+// as the shift count of `<<`/`>>` type-checks through the generic shift
+// overloads, which infer the enum's tag type for the shift-amount parameter
+// (constrained to `__BuiltinIntegerType`), after which argument coercion
+// applies the implicit enum-to-tag conversion — the same conversion that
+// already lets `+` and `|` take an enum operand, and that makes
+// `let x : int = E.A;` compile. Before the fix this failed with
 // `no overload for '<<' applicable to arguments of type (int, Options)`.
-// The compound form (`x <<= SomeEnum`) is a known remaining gap, pinned in
-// tests/diagnostics/enum-shift-compound-assign-14722.slang.
+// The inference mechanism itself is covered by
+// enum-generic-builtin-arg-14722.slang; its gates by
+// tests/diagnostics/enum-generic-builtin-arg-invalid-14722.slang.
 
-//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
 
 enum Options
 {
@@ -22,7 +25,7 @@ uint64_t shiftLeft(uint64_t value, Options count)
     return value << count;
 }
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
@@ -46,4 +49,8 @@ void computeMain()
     outputBuffer[7] = int((int4(1, 1, 1, 1) << Options.Shift).w >> 2);
     // CHECK: 32
     outputBuffer[8] = Options.Mask >> 1;
+    uint acc = 0xF0;
+    acc <<= Options.Shift; // the compound form accepts an enum shift amount too
+    // CHECK: 15360
+    outputBuffer[9] = acc;
 }
