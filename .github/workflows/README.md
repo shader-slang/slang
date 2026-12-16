@@ -323,19 +323,21 @@ instead.
 Shared step bundles in [`../actions/`](../actions/), used as
 `uses: ./.github/actions/<name>`. Not workflows; they cannot be triggered.
 
-| Action                 | Purpose                                                    |
-| ---------------------- | ---------------------------------------------------------- |
-| `common-setup`         | Setup shared by every build job.                           |
-| `common-test-setup`    | Setup shared by every test job.                            |
-| `check-supported-apis` | Fails a test job early when a backend or API is missing.   |
-| `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.      |
-| `setup-sccache`        | Installs sccache and sets its size limit per key.          |
-| `sccache-report`       | Prints the sccache size and hit rate of a build.           |
-| `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.         |
-| `cmake-option-build`   | Builds and checks one CMake option in one configuration.   |
-| `format-setup`         | Installs the formatting tools.                             |
-| `check-disk-space`     | Fails a job early when free disk space is low.             |
-| `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows. |
+| Action                 | Purpose                                                         |
+| ---------------------- | --------------------------------------------------------------- |
+| `common-setup`         | Setup shared by every build job.                                |
+| `common-test-setup`    | Setup shared by every test job.                                 |
+| `check-supported-apis` | Fails a test job early when a backend or API is missing.        |
+| `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.           |
+| `setup-msvc`           | Sets up the MSVC build environment of the latest Visual Studio. |
+| `setup-sccache`        | Installs sccache and sets its size limit per key.               |
+| `sccache-report`       | Prints the sccache size and hit rate of a build.                |
+| `sccache-summary`      | Shows the `sccache-report` numbers of many jobs in a table.     |
+| `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.              |
+| `cmake-option-build`   | Builds and checks one CMake option in one configuration.        |
+| `format-setup`         | Installs the formatting tools.                                  |
+| `check-disk-space`     | Fails a job early when free disk space is low.                  |
+| `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows.      |
 
 ## 9. Other files here
 

@@ -155,9 +155,7 @@ jobs:
       # require standard-library symbols absent from that consumer's toolset.
       - name: Select Windows x64 consumer toolset
         if: matrix.os == 'windows' && matrix.platform == 'x86_64'
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
-        env:
-          FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+        uses: ./.github/actions/setup-msvc
         with:
           arch: x64
           toolset: 14.43
