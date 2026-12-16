@@ -36,6 +36,9 @@ on:
 
 jobs:
   sanitizer:
+    # The name lists what this job builds: an ASan build with clang on Linux
+    # x86_64, in the same form as the job names of ci.yml.
+    name: sanitizer-asan-linux-clang-x86_64
     outputs:
       sccache-row: ${{ steps.sccache-report.outputs.row }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
