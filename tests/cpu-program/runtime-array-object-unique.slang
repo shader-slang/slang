@@ -24,7 +24,7 @@ struct Values<T>
     Optional<RuntimeArrayObject<T>> elements = none;
     int count = 0;
 
-    // Count how often a write had to copy the array.
+    // The number of times a write had to copy the array.
     int copies = 0;
 
     [mutating]

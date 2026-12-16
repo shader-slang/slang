@@ -2932,9 +2932,9 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     }
 
     // The output is the result code of the program, followed by what the program wrote to the
-    // standard error and to the standard output. A test line with `filecheck=` checks it against
-    // the `CHECK` lines of the test file, and any other line compares it with the `.expected`
-    // file.
+    // standard error and to the standard output. `_validateOutput` checks it as it checks the
+    // output of every other kind of test: with the annotations or the `CHECK` lines that the
+    // test line names (`diag=`, `filecheck=`), and against the `.expected` file otherwise.
     return _validateOutput(context, input, actualOutput);
 }
 

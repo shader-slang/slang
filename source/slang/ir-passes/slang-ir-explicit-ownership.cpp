@@ -23,7 +23,9 @@
 // * "Applying the plan" inserts the `retain` and `release` instructions.
 // * "Destroy functions" completes the function that the front end generates for each class,
 //   which is processed like any other function: the fields of an object are released before the
-//   object is freed.
+//   object is freed. It also generates the destroy function of each array object type, which
+//   has no declaration that the front end could generate one for, and names it in the
+//   allocations of that type.
 // * "Lifetimes of local variables" decides which of the `keepAliveUntilHere` markers that
 //   lowering emitted for local variables extend the lifetime of a value.
 // * "Lifetimes of temporaries" gives the temp scopes that lowering emitted for full

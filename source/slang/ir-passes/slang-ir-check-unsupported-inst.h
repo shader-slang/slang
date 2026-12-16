@@ -65,8 +65,8 @@ void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink);
 /// so that no target receives a class that it cannot represent.
 void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink);
 
-/// Report E41048 for every `isUniquelyReferenced` in a function of `module` whose operand is not
-/// the address of a counted reference.
+/// Report E41048 for every `isUniquelyReferenced` in a function or in the initializer of a
+/// global variable of `module` whose operand is not the address of a counted reference.
 ///
 /// A target that supports class instances runs the check once `lowerOptionalType` and
 /// `lowerComInterfaces` are done, which is when the code is specialized and every counted
