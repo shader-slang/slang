@@ -90,7 +90,10 @@ docs/generated/tests/conformance/types-pointer/pointer-arithmetic-spirv-emission
 # undeclared `shared_0`, so clang rejects the generated file. (Will become
 # a tracking issue after human triage.) The LLVM CPU backend reports the same
 # shape of failure: _meta/findings/llvm-cpu-switch-case-decl-undeclared-local.yaml
+# `slang-test` also runs the test for CUDA on a machine that has NVRTC, and
+# NVRTC rejects the same undeclared `shared_0`.
 docs/generated/tests/design/ast-reference/statements/switchstmt-case-decl-used-in-later-case.slang (cpu)
+docs/generated/tests/design/ast-reference/statements/switchstmt-case-decl-used-in-later-case.slang.1 (cuda)
 
 # Pending: docs/generated/tests/_meta/findings/metal-append-buffer-params-missing-binding-slot.yaml
 # On `-target metal` the element and counter pointers that

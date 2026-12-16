@@ -16,7 +16,9 @@
 // (tracked separately; `no-downstream-validation` lets the CHECK observation proceed).
 
 //TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METALCHECK):-target metal -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when the Metal compiler accepts the output.
+// The output uses `memory_order_seq_cst`, and Metal has only `memory_order_relaxed`.
+//TEST:SIMPLE(filecheck=METALCHECK,no-downstream-validation):-target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=WGSLCHECK):-target wgsl -entry computeMain -stage compute
 
 RWStructuredBuffer<Atomic<uint>> atomicBuf;

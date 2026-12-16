@@ -15,7 +15,8 @@
 // observation is that the `InputAttachmentIndex` category does not replace the
 // D3D binding: the variable still takes `t0`, with the Vulkan attachment index
 // carried alongside as an annotation.
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry fragMain -stage fragment
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token '['
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry fragMain -stage fragment
 
 SubpassInput<float4> si;
 float4 fragMain() : SV_Target

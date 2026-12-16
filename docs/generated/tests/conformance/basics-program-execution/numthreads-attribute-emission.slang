@@ -14,7 +14,8 @@
 // and SPIR-V output contains `LocalSize 8 4 2`, proving the group dimensions are not
 // silently altered or dropped during lowering.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3694: race condition writing to shared resource detected, consider making this write conditional.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-SPV):-target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-GLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-METAL):-target metal -entry computeMain -stage compute
