@@ -824,6 +824,8 @@ LoweredValInfo emitDeclRef(IRGenContext* context, Decl* decl, DeclRefBase* subst
 // any needed specializations in place.
 LoweredValInfo emitDeclRef(IRGenContext* context, DeclRef<Decl> declRef, IRType* type);
 
+static bool doesDeclRefLowerToAGeneric(DeclRef<Decl> declRef);
+
 
 bool isFunctionVarDecl(VarDeclBase* decl)
 {
@@ -10986,32 +10988,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         return nullptr;
     }
 
-    // Check whether a function-like witness-table target (`FunctionDeclBase`) belongs to a
-    // member-level `GenericDecl` that has not been applied in `funcDeclRef`.
-    //
-    // A generic method or generic subscript accessor requirement is stored in the witness table
-    // via its inner `FunctionDeclBase` without applying its own member-level `GenericDecl`.
-    // Specializing only the enclosing type or extension generic still yields an unspecialized
-    // `IRGeneric`, whose IR type is `GenericKind` rather than `IRFuncType`.
-    //
-    // An `AccessorDecl` (`get`/`set`/`ref`) lives inside its owning `SubscriptDecl` or
-    // `PropertyDecl` (enforced by `validateDeclNesting`), so we step up once from an accessor to
-    // its owning member declaration before checking whether its immediate parent is an unapplied
-    // `GenericDecl`. Non-generic methods inside a generic container (`struct S<T> : I`) have the
-    // container (`StructDecl`) as their immediate parent, and non-generic interface default
-    // methods have an already-applied `InterfaceDefaultImplDecl`, so both return `false`.
-    static bool hasUnappliedMemberGeneric(DeclRef<FunctionDeclBase> funcDeclRef)
-    {
-        Decl* memberDecl = funcDeclRef.getDecl();
-        if (as<AccessorDecl>(memberDecl))
-            memberDecl = memberDecl->parentDecl;
-
-        if (auto genericParent = memberDecl ? as<GenericDecl>(memberDecl->parentDecl) : nullptr)
-            return !SubstitutionSet(funcDeclRef).findGenericAppDeclRef(genericParent);
-
-        return false;
-    }
-
     // Lower the IR result type of a declaration referenced by a witness-table entry
     // (`RequirementWitness::Flavor::declRef`).
     //
@@ -11041,14 +11017,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         auto witnessBuilder = witnessContext->irBuilder;
         auto astBuilder = witnessContext->astBuilder;
 
+        if (doesDeclRefLowerToAGeneric(satisfyingDeclRef))
+            return witnessBuilder->getGenericKind();
+
         if (auto varDeclRef = satisfyingDeclRef.as<VarDeclBase>())
             return lowerType(witnessContext, getType(astBuilder, varDeclRef));
 
         if (auto funcDeclRef = satisfyingDeclRef.as<FunctionDeclBase>())
         {
-            if (hasUnappliedMemberGeneric(funcDeclRef))
-                return witnessBuilder->getGenericKind();
-
             FuncDeclBaseTypeInfo funcTypeInfo;
             _lowerFuncDeclBaseTypeInfo(witnessContext, funcDeclRef, funcTypeInfo);
             return funcTypeInfo.type;
@@ -15449,6 +15425,60 @@ bool canDeclLowerToAGeneric(Decl* decl)
         }
     }
 
+    return false;
+}
+
+// Does `emitDeclRef` for `declRef` produce a value that is still an `IRGeneric` (whose IR type
+// is `GenericKind`)?
+//
+// `emitOuterGenerics` wraps one `IRGeneric` per enclosing `GenericDecl` ancestor and one
+// `ThisType` `IRGeneric` per enclosing `extension IFoo` (`emitOuterInterfaceGeneric`), while
+// `emitDeclRef` peels one layer per `GenericAppDeclRef` and peels `ThisType` via `LookupDeclRef`.
+// If any enclosing generic layer is not peeled by `declRef`'s substitutions, the result of
+// `emitDeclRef` remains an `IRGeneric`.
+//
+// Unlike `isUnspecializedGenericFuncDeclRef` (which is used for entry-point layout generation and
+// treats a generic applied to its own parameters as unspecialized), a `GenericAppDeclRef` whose
+// arguments are still generic parameters (e.g., `S<T>.f` inside `S<T>`'s generic witness table)
+// still emits `specialize` and therefore peels that `IRGeneric` layer.
+static bool doesDeclRefLowerToAGeneric(DeclRef<Decl> declRef)
+{
+    auto decl = declRef.getDecl();
+    if (!canDeclLowerToAGeneric(decl))
+        return false;
+
+    SubstitutionSet substSet(declRef);
+    for (auto pp = decl->parentDecl; pp; pp = pp->parentDecl)
+    {
+        if (auto genericAncestor = as<GenericDecl>(pp))
+        {
+            if (!substSet.findGenericAppDeclRef(genericAncestor))
+                return true;
+        }
+        else if (auto extensionAncestor = as<ExtensionDecl>(pp))
+        {
+            // `emitOuterInterfaceGeneric` wraps concrete members of `extension IFoo` in a
+            // `ThisType` `IRGeneric`, which `emitDeclRef` peels via a `LookupDeclRef` rather than
+            // a `GenericAppDeclRef`.
+            if (auto targetDeclRefType = as<DeclRefType>(extensionAncestor->targetType))
+            {
+                if (targetDeclRefType->getDeclRef().as<InterfaceDecl>() &&
+                    !substSet.findLookupDeclRef())
+                {
+                    return true;
+                }
+            }
+        }
+        else if (
+            as<InterfaceDecl>(pp) && isInterfaceRequirement(decl) && substSet.findLookupDeclRef())
+        {
+            // `emitDeclRef` lowers an interface requirement lookup as a single `lookupWitness`
+            // and ignores any outer `GenericDecl` enclosing the interface (e.g.,
+            // `interface IBase<A>`), because the interface arguments are already baked into the
+            // witness table.
+            break;
+        }
+    }
     return false;
 }
 
