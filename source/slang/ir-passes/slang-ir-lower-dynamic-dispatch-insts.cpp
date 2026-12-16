@@ -4,6 +4,7 @@
 #include "slang-ir-inst-pass-base.h"
 #include "slang-ir-specialize.h"
 #include "slang-ir-typeflow-set.h"
+#include "slang-ir-typeflow-specialize.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-layout.h"
 #include "slang/ir/slang-ir-util.h"
@@ -694,6 +695,13 @@ struct UntaggedUnionLoweringContext : public InstPassBase
 
     void lowerUntaggedUnionType(IRUntaggedUnionType* untaggedUnionType)
     {
+        // An `AnyValue` cannot hold an interface, so type-flow must have replaced each member by
+        // its payload type.
+        forEachInSet(
+            module,
+            untaggedUnionType->getSet(),
+            [](IRInst* type) { SLANG_RELEASE_ASSERT(isConcreteType(type)); });
+
         // `none` has no payload, so a set with one real type needs no AnyValue container. For
         // example, `UntaggedUnion({Foo, none})` can store `Foo` directly while the tagged union's
         // separate witness-table tag continues to record whether the value is `Foo` or `none`.
