@@ -4,6 +4,7 @@
 #include "slang/ir/slang-ir-clone.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
+#include "slang/ir-passes/slang-ir-legalize-varying-params.h"
 
 namespace Slang
 {
@@ -12,6 +13,150 @@ namespace Slang
 // that are actually scoped to a single shader thread or
 // thread-group, and wrap them up in an explicit "context"
 // type that gets passed between functions.
+//
+// WGSL can keep thread-local globals as `var<private>`, but its uniformity analysis treats
+// every read of one as possibly non-uniform. On WGSL the pass therefore moves only the shadow
+// copies of workgroup-uniform built-in inputs, so that subgroup operations and barriers whose
+// control flow depends on those values still validate.
+
+// Return whether `user`, an instruction that uses an address, only reads the memory at that
+// address, either directly or through element and field addresses derived from it.
+static bool isReadOnlyAddressUse(IRInst* user)
+{
+    switch (user->getOp())
+    {
+    case kIROp_Load:
+        return true;
+    case kIROp_GetElementPtr:
+    case kIROp_FieldAddress:
+        for (auto use = user->firstUse; use; use = use->nextUse)
+        {
+            if (!isReadOnlyAddressUse(use->getUser()))
+                return false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Return whether `param` is a parameter of a compute entry point whose system-value semantic
+// holds a workgroup-uniform value.
+static bool isWorkgroupUniformEntryPointInput(IRInst* param)
+{
+    auto func = getParentFunc(param);
+    auto entryPointDecor = func ? func->findDecoration<IREntryPointDecoration>() : nullptr;
+    if (!entryPointDecor)
+        return false;
+
+    // `translateGlobalVaryingVar` gives every parameter it creates for a global input a layout.
+    auto varLayout = findVarLayout(param);
+    SLANG_RELEASE_ASSERT(varLayout);
+    auto semanticAttr = varLayout->findSystemValueSemanticAttr();
+    if (!semanticAttr)
+        return false;
+    return isWGSLWorkgroupUniformSystemValue(
+        convertSystemValueSemanticNameToEnum(String(semanticAttr->getName())),
+        entryPointDecor->getProfile().getStage());
+}
+
+// Return whether `func`, or any function it calls, uses `globalVar`. A call through anything other
+// than a known function counts as a use, because its callee cannot be inspected.
+static bool doesFuncReachGlobal(IRFunc* func, IRInst* globalVar, HashSet<IRFunc*>& visited)
+{
+    if (!visited.add(func))
+        return false;
+    for (auto block : func->getBlocks())
+    {
+        for (auto inst : block->getChildren())
+        {
+            for (UInt i = 0; i < inst->getOperandCount(); i++)
+            {
+                if (inst->getOperand(i) == globalVar)
+                    return true;
+            }
+            if (auto call = as<IRCall>(inst))
+            {
+                auto callee = as<IRFunc>(call->getCallee());
+                if (!callee || doesFuncReachGlobal(callee, globalVar, visited))
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Return whether `globalVar` is a shadow copy that `translateGlobalVaryingVar` made of a
+// workgroup-uniform built-in input, and whether its value stays uniform.
+//
+// Consider this example:
+//
+//     in uint gLaneCount : SV_WaveLaneCount;
+//     [noinline] uint numWaves() { return 256 / gLaneCount; }
+//
+// `translateGlobalVaryingVar` gives the entry point a `gLaneCount` parameter, stores that
+// parameter into the global at the top of the entry block, and links the two with a
+// `GlobalVariableShadowingGlobalParameterDecoration` on the parameter. The global qualifies when
+// at least one such link exists, every linked parameter belongs to a compute entry point and has
+// a workgroup-uniform semantic, and the only stores are those initializations. A shader can
+// also write to a global input (`gLaneCount = 3;`), and such a write could make the value
+// non-uniform, so any other store, or any use that lets the address escape, disqualifies it.
+//
+// `translateGlobalVaryingVar` emits exactly one initialization per linked entry point, at the top
+// of its first block, so equal counts with every store in a linked entry block identify those
+// initializations without matching their values. An entry point that reaches a read of the global
+// without being linked to it would read an uninitialized context, so such a module keeps the
+// `var<private>` (see shader-slang/slang#13687).
+static bool isWorkgroupUniformInputShadow(IRInst* globalVar)
+{
+    List<IRFunc*> shadowingEntryPoints;
+    List<IRStore*> stores;
+    for (auto use = globalVar->firstUse; use; use = use->nextUse)
+    {
+        auto user = use->getUser();
+        if (user->getOp() == kIROp_GlobalVariableShadowingGlobalParameterDecoration)
+        {
+            auto param = user->getParent();
+            if (!isWorkgroupUniformEntryPointInput(param))
+                return false;
+            shadowingEntryPoints.add(getParentFunc(param));
+            continue;
+        }
+        if (as<IRDecoration>(user))
+            continue;
+        if (auto store = as<IRStore>(user))
+        {
+            if (use != store->getPtrUse())
+                return false;
+            stores.add(store);
+            continue;
+        }
+        if (!isReadOnlyAddressUse(user))
+            return false;
+    }
+
+    if (shadowingEntryPoints.getCount() == 0 ||
+        stores.getCount() != shadowingEntryPoints.getCount())
+        return false;
+    for (auto store : stores)
+    {
+        auto func = getParentFunc(store);
+        if (!shadowingEntryPoints.contains(func) || store->getParent() != func->getFirstBlock())
+            return false;
+    }
+
+    HashSet<IRFunc*> visited;
+    for (auto inst : globalVar->getModule()->getGlobalInsts())
+    {
+        auto func = as<IRFunc>(inst);
+        if (!func || !func->findDecoration<IREntryPointDecoration>() ||
+            shadowingEntryPoints.contains(func))
+            continue;
+        if (doesFuncReachGlobal(func, globalVar, visited))
+            return false;
+    }
+    return true;
+}
 
 enum class GlobalObjectKind : UInt
 {
@@ -52,6 +197,16 @@ struct IntroduceExplicitGlobalContextPass
                 addressSpaceOfLocals = AddressSpace::Function;
                 hoistGlobalVarOptions = HoistGlobalVarOptions::PlainGlobal;
                 break;
+            case CodeGenTarget::WGSL:
+                // WGSL keeps resource bindings and `var<workgroup>` at module scope, and keeps
+                // every other thread-local global as a `var<private>` except the shadows of
+                // workgroup-uniform built-in inputs, passed by value or in one context.
+                hoistableGlobalObjectKind = GlobalObjectKind::GlobalVar;
+                hoistGlobalVarOptions = HoistGlobalVarOptions::PlainGlobal;
+                addressSpaceOfLocals = AddressSpace::Function;
+                hoistOnlyWorkgroupUniformInputShadows = true;
+                passSoleValueByValue = true;
+                break;
             case CodeGenTarget::CUDASource:
             case CodeGenTarget::CUDAHeader:
                 hoistableGlobalObjectKind = GlobalObjectKind::GlobalVar;
@@ -70,6 +225,11 @@ struct IntroduceExplicitGlobalContextPass
                     (UInt)HoistGlobalVarOptions::RaytracingGlobal);
                 break;
             }
+
+            // A global passed by value loses writes made outside the entry point, so that option
+            // is only combined with the filter that admits globals no other function writes.
+            SLANG_ASSERT(!passSoleValueByValue || hoistOnlyWorkgroupUniformInputShadows);
+            SLANG_ASSERT(!passSoleValueByValue || !requiresFuncTypeCorrectionPass);
         }
 
         bool canHoistType(GlobalObjectKind hoistable)
@@ -79,6 +239,9 @@ struct IntroduceExplicitGlobalContextPass
 
         bool canHoistGlobalVar(IRInst* inst)
         {
+            if (hoistOnlyWorkgroupUniformInputShadows && !isWorkgroupUniformInputShadow(inst))
+                return false;
+
             if (!((UInt)hoistGlobalVarOptions & (UInt)HoistGlobalVarOptions::SharedGlobal) &&
                 as<IRGroupSharedRate>(inst->getRate()))
                 return false;
@@ -128,6 +291,7 @@ struct IntroduceExplicitGlobalContextPass
         HoistGlobalVarOptions hoistGlobalVarOptions = HoistGlobalVarOptions::All;
         GlobalObjectKind hoistableGlobalObjectKind = GlobalObjectKind::All;
         bool requiresFuncTypeCorrectionPass = false;
+        bool hoistOnlyWorkgroupUniformInputShadows = false;
 
         // When exactly one global variable is hoisted and no global parameters exist, the
         // context is that global's value itself, so a function that needs one built-in input
@@ -156,6 +320,9 @@ struct IntroduceExplicitGlobalContextPass
     IRType* m_contextType = nullptr;
     IRPtrType* m_contextPtrType = nullptr;
     bool m_passSoleValueByValue = false;
+
+    // The name hint given to every context variable and parameter.
+    UnownedStringSlice m_contextNameHint = UnownedTerminatedStringSlice("kernelContext");
 
     struct GlobalParamInfo
     {
@@ -331,6 +498,8 @@ struct IntroduceExplicitGlobalContextPass
             SLANG_ASSERT(!as<IRGroupSharedRate>(globalVar->getRate()));
             m_contextType = globalVar->getDataType()->getValueType();
             m_mapInstToContextFieldInfo.add(globalVar, ContextFieldInfo{});
+            if (auto nameHint = findShadowedInputNameHint(globalVar))
+                m_contextNameHint = nameHint->getName();
         }
         else
         {
@@ -901,14 +1070,30 @@ struct IntroduceExplicitGlobalContextPass
         return contextPtr;
     }
 
-    // Because we have multiple places where instructions representing
-    // the kernel context get introduced, we have factored out a subroutine
-    // for setting up the name hint to be used by those instructions.
+    // Return the name hint of the built-in input that `globalVar` is a shadow copy of, so a
+    // sole global passed by value is named after it. `translateGlobalVaryingVar` transfers the
+    // global's decorations to its input-struct key and clones them onto the linked parameter,
+    // so the global is left without a hint and the parameter carries it.
+    static IRNameHintDecoration* findShadowedInputNameHint(IRInst* globalVar)
+    {
+        for (auto use = globalVar->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            if (user->getOp() != kIROp_GlobalVariableShadowingGlobalParameterDecoration)
+                continue;
+            if (auto nameHint = user->getParent()->findDecoration<IRNameHintDecoration>())
+                return nameHint;
+        }
+        return nullptr;
+    }
+
+    // Applies the context's name hint (`kernelContext`, or the shadowed input's name when a
+    // sole global is passed by value).
     //
     void addKernelContextNameHint(IRInst* inst)
     {
         IRBuilder builder(m_module);
-        builder.addNameHintDecoration(inst, UnownedTerminatedStringSlice("kernelContext"));
+        builder.addNameHintDecoration(inst, m_contextNameHint);
     }
 };
 
