@@ -23,6 +23,9 @@ const char* getCstr(Name* name)
 
 Name* NamePool::getName(UnownedStringSlice text)
 {
+    // We may see the same identifier many times while lexing a file.
+    // We look up the borrowed slice first and allocate a `Name` and its
+    // spelling only when the spelling first appears in this pool.
     RefPtr<Name> name;
     if (names.tryGetValue(text, name))
         return name;

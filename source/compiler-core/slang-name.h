@@ -50,7 +50,10 @@ const char* getCstr(Name* name);
 //
 struct NamePool
 {
-    // Find or create the `Name` that represents the given `text`.
+    /// Finds or creates the `Name` for the bytes in `text`.
+    ///
+    /// The caller supplies a buffer that only needs to remain valid during
+    /// the call. The pool owns the returned `Name` and its spelling.
     Name* getName(UnownedStringSlice text);
     Name* getName(String const& text);
     // Try find the `Name` that represents the given `text`.
@@ -58,10 +61,12 @@ struct NamePool
     Name* tryGetName(String const& text);
 
 private:
-    // The hash and comparison both opt in to lookup by slice. `Dictionary` can then
-    // search for a spelling without constructing the `String` used for a stored key.
+    // `NamePool` owns its keys, but many lookups come from slices that point
+    // into a file being lexed. We give `Dictionary` a hash and an equality
+    // function that accept both forms so a successful lookup can use the
+    // bytes in the caller's slice without making a copy.
 
-    /// Hashes a name spelling identically in a `String` or `UnownedStringSlice`.
+    /// Hashes the same spelling identically in a `String` and an `UnownedStringSlice`.
     struct NameTextHash : Hash<String>
     {
         using is_transparent = void;
@@ -69,9 +74,10 @@ private:
         HashCode operator()(UnownedStringSlice text) const { return text.getHashCode(); }
     };
 
-    /// Compares name spellings by length and byte contents.
+    /// An equality function that compares the length and bytes of two name spellings.
     ///
-    /// For a borrowed lookup, `Dictionary` passes the slice first and the stored key second.
+    /// When `Dictionary` delegates a lookup to `unordered_dense::map::find`,
+    /// the map passes the caller's slice first and the stored `String` key second.
     struct NameTextEqual
     {
         using is_transparent = void;
@@ -87,7 +93,7 @@ private:
         }
     };
 
-    // The dictionary owns the key bytes for each interned name.
+    // The keys own their spelling bytes. The values keep the interned `Name` objects alive.
     Dictionary<String, RefPtr<Name>, NameTextHash, NameTextEqual> names;
 };
 
