@@ -3541,6 +3541,13 @@ err(
     span { loc = "decl:Decl", message = "initializer of static const global '~decl' does not evaluate to a compile-time constant" }
 )
 
+err(
+    "static-const-variable-holds-class-reference",
+    31233,
+    "a static const variable cannot hold a class reference",
+    span { loc = "decl:Decl", message = "static const variable '~decl' of type '~type:Type' holds a class reference; an object is created when the program runs, so it cannot be the value of a constant. Declare the variable 'static' without 'const'" }
+)
+
 warning(
     "constexpr-unsupported",
     31227,
@@ -5754,6 +5761,20 @@ err(
     41046,
     "variable that holds a class reference is used before it is assigned",
     span { loc = "location", message = "variable '~name' holds a class reference and is used before it is assigned" }
+)
+
+err(
+    "constant-holds-class-reference",
+    41049,
+    "a static const variable cannot hold a class reference",
+    span { loc = "location", message = "the value of a static const variable has type '~typeName' here, which holds a class reference; an object is created when the program runs, so it cannot be the value of a constant. Declare the variable 'static' without 'const'" }
+)
+
+err(
+    "is-uniquely-referenced-requires-counted-reference",
+    41048,
+    "'__isUniquelyReferenced' requires a counted reference",
+    span { loc = "location", message = "'__isUniquelyReferenced' is applied to a value of type '~type:IRInst', which is not a counted reference; the value has to be a reference to a class instance or to a COM interface, or an 'Optional' of one" }
 )
 
 err(

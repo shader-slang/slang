@@ -23,7 +23,9 @@
 // * "Applying the plan" inserts the `retain` and `release` instructions.
 // * "Destroy functions" completes the function that the front end generates for each class,
 //   which is processed like any other function: the fields of an object are released before the
-//   object is freed.
+//   object is freed. It also generates the destroy function of each array object type, which
+//   has no declaration that the front end could generate one for, and names it in the
+//   allocations of that type.
 // * "Lifetimes of local variables" decides which of the `keepAliveUntilHere` markers that
 //   lowering emitted for local variables extend the lifetime of a value.
 // * "Lifetimes of temporaries" gives the temp scopes that lowering emitted for full
@@ -107,8 +109,9 @@ struct UserList
     }
 };
 
-/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a class
-/// reference, so that every reference in a value it builds is null.
+/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a counted
+/// reference that the builder has no default value for, so that every reference in a value it
+/// builds is null.
 struct NullReferencePolicy : DefaultConstructLeafPolicy
 {
     explicit NullReferencePolicy(ExplicitOwnershipContext& context)
@@ -118,7 +121,7 @@ struct NullReferencePolicy : DefaultConstructLeafPolicy
 
     IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const override
     {
-        if (unwrapAttributedType(type)->getOp() == kIROp_ClassRefType)
+        if (isCountedReferenceType(unwrapAttributedType(type)))
             return builder.getNullPtrValue(type);
 
         // The builder also asks about every other type it has no default value for, such as
@@ -263,6 +266,126 @@ struct ExplicitOwnershipPass
         }
     }
 
+    /// Return the function that destroys an array object of type `arrayType`: it releases the
+    /// references in the elements and then frees the object.
+    IRFunc* getRuntimeArrayObjectDestroyFunc(IRRuntimeArrayObjectType* arrayType)
+    {
+        if (auto destroyFunc = m_runtimeArrayObjectDestroyFuncs.tryGetValue(arrayType))
+            return *destroyFunc;
+
+        // A class has a destroy function that the front end generates, and the pass completes
+        // it with the releases of the fields (see `emitFieldReleasesBefore`). An array object
+        // has no declaration that the front end could generate a function for, and only the
+        // specialized element type tells whether an element holds references, so we generate
+        // the whole function here, one for each array type. For `RuntimeArrayObject<Node>`,
+        // where `Node` is a class, it is:
+        //
+        //     func _destroyRuntimeArrayObject(%array : RuntimeArrayObject<Node>)
+        //     {
+        //         for each %index below getRuntimeArrayObjectCount(%array):
+        //             release(load(getRuntimeArrayObjectElementPtr(%array, %index)))
+        //         freeObject(%array)
+        //         return
+        //     }
+        //
+        // The function needs no counting of its own, like the releases that
+        // `emitFieldReleasesBefore` emits, and is not processed.
+        IRBuilder builder(m_module);
+        builder.setInsertInto(m_module->getModuleInst());
+        IRType* paramType = arrayType;
+        auto func = builder.createFunc();
+        func->setFullType(builder.getFuncType(1, &paramType, builder.getVoidType()));
+        builder.addNameHintDecoration(func, UnownedStringSlice("_destroyRuntimeArrayObject"));
+        m_runtimeArrayObjectDestroyFuncs[arrayType] = func;
+
+        builder.setInsertInto(func);
+        builder.emitBlock();
+        auto array = builder.emitParam(paramType);
+
+        auto elementType = arrayType->getElementType();
+        if (holdsCountedReferences(m_context, elementType))
+        {
+            // The loop counter lives in a variable rather than a block parameter;
+            // `eliminatePhis` would turn a block parameter into the same variable.
+            auto counterType = builder.getInt64Type();
+            auto counter = builder.emitVar(counterType);
+            builder.emitStore(counter, builder.getIntValue(counterType, 0));
+            auto elementCount = builder.emitGetRuntimeArrayObjectCount(counterType, array);
+
+            auto headerBlock = builder.createBlock();
+            auto bodyBlock = builder.createBlock();
+            auto exitBlock = builder.createBlock();
+            auto continueBlock = builder.createBlock();
+            auto breakBlock = builder.createBlock();
+            builder.emitLoop(headerBlock, breakBlock, continueBlock);
+
+            headerBlock->insertAtEnd(func);
+            builder.setInsertInto(headerBlock);
+            auto inRange = builder.emitLess(builder.emitLoad(counter), elementCount);
+            builder.emitIfElse(inRange, bodyBlock, exitBlock, exitBlock);
+
+            bodyBlock->insertAtEnd(func);
+            builder.setInsertInto(bodyBlock);
+            auto elementAddress =
+                builder.emitGetRuntimeArrayObjectElementPtr(array, builder.emitLoad(counter));
+            builder.emitRelease(builder.emitLoad(elementAddress));
+            builder.emitBranch(continueBlock);
+
+            exitBlock->insertAtEnd(func);
+            builder.setInsertInto(exitBlock);
+            builder.emitBranch(breakBlock);
+
+            continueBlock->insertAtEnd(func);
+            builder.setInsertInto(continueBlock);
+            builder.emitStore(
+                counter,
+                builder.emitAdd(
+                    counterType,
+                    builder.emitLoad(counter),
+                    builder.getIntValue(counterType, 1)));
+            builder.emitBranch(headerBlock);
+
+            breakBlock->insertAtEnd(func);
+            builder.setInsertInto(breakBlock);
+        }
+        builder.emitFreeObject(array);
+        builder.emitReturn();
+        return func;
+    }
+
+    /// Give every `allocRuntimeArrayObject` of `func` the destroy function of the object that it
+    /// allocates as its second operand.
+    void bindRuntimeArrayObjectDestroyFuncs(IRGlobalValueWithCode* func)
+    {
+        List<IRAllocRuntimeArrayObject*> allocations;
+        for (auto block : func->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (auto allocation = as<IRAllocRuntimeArrayObject>(inst))
+                    allocations.add(allocation);
+            }
+        }
+
+        IRBuilder builder(m_module);
+        for (auto allocation : allocations)
+        {
+            // Lowering emits the instruction with the element count only, because the destroy
+            // function depends on the specialized element type.
+            SLANG_RELEASE_ASSERT(!allocation->getDestroyFunc());
+            auto arrayType =
+                cast<IRRuntimeArrayObjectType>(unwrapAttributedType(allocation->getDataType()));
+            builder.setInsertBefore(allocation);
+            auto boundAllocation = builder.emitAllocRuntimeArrayObject(
+                allocation->getFullType(),
+                allocation->getCount(),
+                getRuntimeArrayObjectDestroyFunc(arrayType));
+            allocation->transferDecorationsTo(boundAllocation);
+            allocation->replaceUsesWith(boundAllocation);
+            allocation->removeAndDeallocate();
+        }
+    }
+
     // ## Lifetimes of local variables
 
     /// Remove the `keepAliveUntilHere` markers of `func` whose effect the program cannot observe:
@@ -336,8 +459,7 @@ struct ExplicitOwnershipPass
             }
             return;
         }
-        SLANG_RELEASE_ASSERT(
-            type->getOp() == kIROp_ClassRefType || type->getOp() == kIROp_ComPtrType);
+        SLANG_RELEASE_ASSERT(isCountedReferenceType(type));
         references.add(value);
     }
 
@@ -640,6 +762,7 @@ struct ExplicitOwnershipPass
         switch (inst->getOp())
         {
         case kIROp_AllocObj:
+        case kIROp_AllocRuntimeArrayObject:
         case kIROp_Call:
         case kIROp_MakeStruct:
         case kIROp_MakeArray:
@@ -733,6 +856,7 @@ struct ExplicitOwnershipPass
         case kIROp_FieldAddress:
         case kIROp_GetElementPtr:
         case kIROp_GetOffsetPtr:
+        case kIROp_GetRuntimeArrayObjectElementPtr:
             return true;
         default:
             return false;
@@ -1085,6 +1209,9 @@ struct ExplicitOwnershipPass
         // The stores that do so are counted in the steps below like the stores of the program.
         clearOutArguments(func);
 
+        // An array object is destroyed by the function that its allocation names.
+        bindRuntimeArrayObjectDestroyFuncs(func);
+
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
         // parameters are owned. A borrowed result is retained right after it, which makes it
@@ -1388,9 +1515,8 @@ struct ExplicitOwnershipPass
         List<IRGlobalVar*> globalVarsWithoutInitializer;
         for (auto inst : m_module->getGlobalInsts())
         {
-            // A module can hold COM references without declaring a class, when the objects
-            // behind them come from native code.
-            if (as<IRClassDataType>(inst) || as<IRComPtrType>(inst))
+            // A module without a type of counted references has nothing to count.
+            if (isCountedReferenceType(inst))
                 hasCountedReferenceType = true;
             else if (auto func = as<IRFunc>(inst))
             {
@@ -1420,6 +1546,9 @@ struct ExplicitOwnershipPass
     // What the pass has found out about types; see `ExplicitOwnershipContext`.
     ExplicitOwnershipContext& m_context;
     NullReferencePolicy m_nullReferencePolicy;
+    // Maps the type of an array object to its destroy function; see
+    // `getRuntimeArrayObjectDestroyFunc`.
+    Dictionary<IRRuntimeArrayObjectType*, IRFunc*> m_runtimeArrayObjectDestroyFuncs;
 
     // The state below describes the function that `processFunction` is working on.
 
@@ -1457,10 +1586,7 @@ bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type)
         {
             return doesTypeOrAnyNestedComponentSatisfyPredicate(
                 type,
-                [](IRType* candidate) {
-                    return candidate->getOp() == kIROp_ClassRefType ||
-                           candidate->getOp() == kIROp_ComPtrType;
-                });
+                [](IRType* candidate) { return isCountedReferenceType(candidate); });
         });
 }
 
@@ -1498,8 +1624,8 @@ static bool hasDeinitializer(IRClassDataType* classType)
 }
 
 /// Return whether releasing a value of `type` may run code of the program, given that the
-/// classes in `visitedClasses` are already being examined.
-static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRClassDataType*>& visitedClasses)
+/// classes and the array object types in `visitedClasses` are already being examined.
+static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRType*>& visitedClasses)
 {
     return doesTypeOrAnyNestedComponentSatisfyPredicate(
         type,
@@ -1509,6 +1635,17 @@ static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRClassDataType*>& vis
             // code when the last reference to the object is released.
             if (candidate->getOp() == kIROp_ComPtrType)
                 return true;
+
+            // Destroying an array object releases the references in its elements. An element
+            // can refer to an array of the same type, as the `children` of
+            // `struct Tree { Optional<RuntimeArrayObject<Tree>> children; }` do, and a type
+            // that we are already examining adds nothing, like a class below.
+            if (auto arrayObjectType = as<IRRuntimeArrayObjectType>(candidate))
+            {
+                if (!visitedClasses.add(arrayObjectType))
+                    return false;
+                return mayRunUserCodeOnRelease(arrayObjectType->getElementType(), visitedClasses);
+            }
 
             auto classType = getReferencedClassDataType(candidate);
             if (!classType)
@@ -1538,7 +1675,7 @@ bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type)
         type,
         [&]()
         {
-            HashSet<IRClassDataType*> visitedClasses;
+            HashSet<IRType*> visitedClasses;
             return mayRunUserCodeOnRelease(type, visitedClasses);
         });
 }

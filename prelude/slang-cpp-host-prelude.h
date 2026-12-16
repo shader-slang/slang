@@ -7,9 +7,11 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdarg>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 #ifdef SLANG_LLVM
 #include "slang-llvm.h"
@@ -101,8 +103,8 @@ static_assert(
 
 typedef void (*SlangDestroyObjectFunc)(SlangObjectHeader* object);
 
-// Counts the class instances that are allocated and not yet freed, so that tests can check that
-// a program releases every object it creates.
+// Counts the class instances and array objects that are allocated and not yet freed, so that
+// tests can check that a program releases every object it creates.
 inline std::atomic<int64_t>& slang_getLiveObjectCounter()
 {
     static std::atomic<int64_t> counter{0};
@@ -210,6 +212,24 @@ inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFun
     state.depth--;
 }
 
+// Ends the program with exit code 1 after printing an error message, which is given like the
+// arguments of `printf`. Generated code calls it when the program cannot continue.
+[[noreturn]] inline void slang_endProgramWithError(const char* format, ...)
+{
+    // We end the process with `_Exit` rather than `abort` so that every platform reports the
+    // same exit code and none opens a dialog. `_Exit` does not write out buffered output, so we
+    // flush what the program has printed so far, and then the error.
+    fflush(nullptr);
+    fputs("error: ", stderr);
+    va_list arguments;
+    va_start(arguments, format);
+    vfprintf(stderr, format, arguments);
+    va_end(arguments);
+    fputc('\n', stderr);
+    fflush(stderr);
+    _Exit(1);
+}
+
 // Prepares `object`, whose last reference was released, for the `__deinit` of its class. The
 // destroy function of a class that declares `__deinit` calls this function, then the
 // deinitializer, then `slang_endDeinit`.
@@ -247,17 +267,10 @@ inline void slang_endDeinit(SlangObjectHeader* object, const char* className)
         return;
 
     // The program cannot continue: the object must not be freed while something refers to it,
-    // and it cannot live on, because its deinitializer has already run. We end the process
-    // with `_Exit` rather than `abort` so that every platform reports the same exit code and
-    // none opens a dialog. `_Exit` does not write out buffered output, so we flush what the
-    // program has printed so far, and then the error.
-    fflush(nullptr);
-    fprintf(
-        stderr,
-        "error: `__deinit` of class `%s` stored a reference to `this`, which is being destroyed\n",
+    // and it cannot live on, because its deinitializer has already run.
+    slang_endProgramWithError(
+        "`__deinit` of class `%s` stored a reference to `this`, which is being destroyed",
         className);
-    fflush(stderr);
-    _Exit(1);
 }
 
 // Adds one reference to `object` and returns the new count. A null reference is ignored.
@@ -288,6 +301,120 @@ inline int64_t slang_releaseObject(T* object)
     return count;
 }
 
+// An array object, which a Slang `RuntimeArrayObject<T>` refers to, holds a number of elements
+// that is fixed when the object is allocated. It begins with the header of a class instance, so
+// `slang_retainObject` counts the references to it as well. The element count and the destroy
+// function follow the header, and the elements follow those.
+//
+// A release of a class reference names the destroy function of the class. An array object has
+// no class, so it remembers the destroy function that the compiler generated for its element
+// type, and a release needs nothing but the reference.
+struct SlangRuntimeArrayObjectHeader : SlangObjectHeader
+{
+    int64_t elementCount;
+    SlangDestroyObjectFunc destroy;
+};
+
+template<typename T>
+struct SlangRuntimeArrayObject : SlangRuntimeArrayObjectHeader
+{
+    // The elements begin at the first offset behind the header that suits their alignment.
+    static size_t getElementsOffset()
+    {
+        return (sizeof(SlangRuntimeArrayObjectHeader) + alignof(T) - 1) / alignof(T) * alignof(T);
+    }
+
+    T* getElements()
+    {
+        return reinterpret_cast<T*>(reinterpret_cast<char*>(this) + getElementsOffset());
+    }
+};
+
+// Allocates an array object with `count` elements of type `T`, with a reference count of one
+// and with every element zero, which is what `allocRuntimeArrayObject` promises: the elements
+// of a new object hold no references. `destroy` is the function that the compiler generated to
+// destroy an array object with elements of type `T`.
+template<typename T, void (*destroy)(SlangRuntimeArrayObject<T>*)>
+inline SlangRuntimeArrayObject<T>* slang_allocRuntimeArrayObject(int64_t count)
+{
+    static_assert(
+        alignof(T) <= alignof(std::max_align_t),
+        "the allocator aligns an array object for every element type it supports");
+    // The size of the object has to fit in `size_t`. A product that wraps would allocate less
+    // memory than the loop below initializes, so we compare `count` with the largest count
+    // whose size fits instead of computing the size first.
+    const size_t elementsOffset = SlangRuntimeArrayObject<T>::getElementsOffset();
+    if (count < 0 || uint64_t(count) > (~size_t(0) - elementsOffset) / sizeof(T))
+    {
+        slang_endProgramWithError(
+            "an array object with %lld elements cannot be allocated",
+            static_cast<long long>(count));
+    }
+    slang_getLiveObjectCounter().fetch_add(1, std::memory_order_relaxed);
+    size_t size = elementsOffset + size_t(count) * sizeof(T);
+    auto object = new (::operator new(size)) SlangRuntimeArrayObject<T>();
+    object->elementCount = count;
+    object->destroy = &slang_destroyObjectThunk<SlangRuntimeArrayObject<T>, destroy>;
+    // `new T()` value-initializes an element: it sets the element to zero and then runs the
+    // constructors of the C++ objects in it, which are the fields of type `String`.
+    T* elements = object->getElements();
+    for (int64_t i = 0; i < count; i++)
+        new (elements + i) T();
+    return object;
+}
+
+// Frees an array object whose counted references the compiler-generated destroy function has
+// already released.
+template<typename T>
+inline void slang_freeRuntimeArrayObject(SlangRuntimeArrayObject<T>* object)
+{
+    slang_getLiveObjectCounter().fetch_sub(1, std::memory_order_relaxed);
+    // The destructor of `T` releases what the IR does not count: the strings that fields of
+    // type `String` hold.
+    T* elements = object->getElements();
+    for (int64_t i = 0; i < object->elementCount; i++)
+        elements[i].~T();
+    object->~SlangRuntimeArrayObject<T>();
+    ::operator delete(object);
+}
+
+// Drops one reference to an array object and returns the new count. When that was the last
+// reference, the object is destroyed with the function it was allocated with. A null reference
+// is ignored.
+inline int64_t slang_releaseRuntimeArrayObject(SlangRuntimeArrayObjectHeader* object)
+{
+    if (!object)
+        return 0;
+    // See `slang_releaseObject` for the ordering of the decrement.
+    int64_t count = object->rc.fetch_sub(1, std::memory_order_acq_rel) - 1;
+    if (count == 0)
+        slang_destroyObject(object, object->destroy);
+    return count;
+}
+
+// Returns whether `object` has exactly one reference, which is the one that the caller read
+// `object` from. A null reference is not unique.
+inline bool slang_isUniquelyReferenced(SlangObjectHeader* object)
+{
+    // A thread that dropped its reference may have written to the object before, and the
+    // caller is about to use the object as its own, so the load has to observe those writes.
+    return object && object->rc.load(std::memory_order_acquire) == 1;
+}
+
+// Returns the number of elements of an array object as a value of the integer type `TCount`.
+template<typename TCount, typename T>
+inline TCount slang_getRuntimeArrayObjectCount(SlangRuntimeArrayObject<T>* object)
+{
+    return TCount(object->elementCount);
+}
+
+// Returns the address of the element at `index` of an array object.
+template<typename T, typename TIndex>
+inline T* slang_getRuntimeArrayObjectElementPtr(SlangRuntimeArrayObject<T>* object, TIndex index)
+{
+    return object->getElements() + index;
+}
+
 // A reference to a COM interface is a raw pointer to the interface as well, and the compiler
 // inserts the same `retain` and `release` operations for it. The object behind the interface
 // counts its references itself, so the two functions below call its `addRef` and `release`,
@@ -307,6 +434,19 @@ inline void slang_releaseComObject(TInterface* comInterface)
 {
     if (comInterface)
         comInterface->release();
+}
+
+// Returns whether the object behind `comInterface` has exactly one reference, which is the one
+// that the caller read `comInterface` from. A null reference is not unique. The object reports
+// its count only as the result of `addRef` and `release`, so the function adds a reference and
+// drops it again.
+template<typename TInterface>
+inline bool slang_isComObjectUniquelyReferenced(TInterface* comInterface)
+{
+    if (!comInterface)
+        return false;
+    comInterface->addRef();
+    return comInterface->release() == 1;
 }
 
 // A class that implements COM interfaces keeps them in a `ComInterfaces` member named

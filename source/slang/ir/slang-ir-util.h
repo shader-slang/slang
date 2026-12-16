@@ -129,6 +129,10 @@ bool isPtrToClassRefType(IRInst* type);
 /// to a class instance or the class is still the `specialize` of a generic.
 IRClassDataType* getReferencedClassDataType(IRInst* type);
 
+/// Return whether `type` is the type of one counted reference: a class reference, a reference to
+/// an array object, or a reference to a COM interface.
+bool isCountedReferenceType(IRInst* type);
+
 bool isPtrToArrayType(IRInst* type);
 
 // True if ptrType is a pointer type to elementType

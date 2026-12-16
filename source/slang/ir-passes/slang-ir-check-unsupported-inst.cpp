@@ -748,7 +748,9 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
 
     for (auto globalInst : module->getGlobalInsts())
     {
-        if (!as<IRClassDataType>(globalInst))
+        // `RuntimeArrayObject<T>` is a class without a `class` instruction: its values have a
+        // type of their own.
+        if (!as<IRClassDataType>(globalInst) && !as<IRRuntimeArrayObjectType>(globalInst))
             continue;
         auto loc =
             globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findFirstUseLoc(globalInst);
@@ -756,6 +758,33 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
             .type = globalInst,
             .target = target->getTarget(),
             .location = loc});
+    }
+}
+
+void checkIsUniquelyReferencedOperands(IRModule* module, DiagnosticSink* sink)
+{
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        // The emitter receives the functions and the initializers of global variables. A generic
+        // that remains in the module is not emitted, and the types in it are not concrete.
+        if (!as<IRFunc>(globalInst) && !as<IRGlobalVar>(globalInst))
+            continue;
+        for (auto block : cast<IRGlobalValueWithCode>(globalInst)->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                auto query = as<IRIsUniquelyReferenced>(inst);
+                if (!query)
+                    continue;
+                auto addressType = cast<IRPtrTypeBase>(query->getAddress()->getDataType());
+                auto referenceType = unwrapAttributedType(addressType->getValueType());
+                if (isCountedReferenceType(referenceType))
+                    continue;
+                sink->diagnose(Diagnostics::IsUniquelyReferencedRequiresCountedReference{
+                    .type = referenceType,
+                    .location = query->sourceLoc});
+            }
+        }
     }
 }
 

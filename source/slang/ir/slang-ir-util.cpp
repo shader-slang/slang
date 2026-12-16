@@ -371,6 +371,19 @@ IRClassDataType* getReferencedClassDataType(IRInst* type)
     return as<IRClassDataType>(classRefType->getClassDataType());
 }
 
+bool isCountedReferenceType(IRInst* type)
+{
+    switch (type->getOp())
+    {
+    case kIROp_ClassRefType:
+    case kIROp_RuntimeArrayObjectType:
+    case kIROp_ComPtrType:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool isPtrToArrayType(IRInst* type)
 {
     return isPointerOfType(type, kIROp_ArrayType) || isPointerOfType(type, kIROp_UnsizedArrayType);
@@ -1083,6 +1096,11 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
         // User code names the type of a reference to an instance by the class itself.
         getTypeNameHint(sb, as<IRClassRefType>(type)->getClassDataType());
         break;
+    case kIROp_RuntimeArrayObjectType:
+        sb << "RuntimeArrayObject<";
+        getTypeNameHint(sb, as<IRRuntimeArrayObjectType>(type)->getElementType());
+        sb << ">";
+        break;
     case kIROp_ParameterBlockType:
         sb << "ParameterBlock<";
         getTypeNameHint(sb, as<IRParameterBlockType>(type)->getElementType());
@@ -1674,9 +1692,12 @@ bool isPtrLikeOrHandleType(IRInst* type)
         return true;
     if (as<IRHLSLStructuredBufferTypeBase>(type))
         return true;
+    // A counted reference refers to an object that any other reference to it can read and write,
+    // so it is a handle to mutable storage just like a pointer.
+    if (isCountedReferenceType(type))
+        return true;
     switch (type->getOp())
     {
-    case kIROp_ComPtrType:
     case kIROp_RawPointerType:
     case kIROp_RTTIPointerType:
     case kIROp_OutParamType:
@@ -1686,9 +1707,6 @@ bool isPtrLikeOrHandleType(IRInst* type)
     case kIROp_BorrowInParamType:
     case kIROp_ByValueBorrowInParamType:
     case kIROp_GLSLShaderStorageBufferType:
-    // A class reference refers to an object that any other reference to it can read and write,
-    // so it is a handle to mutable storage just like a pointer.
-    case kIROp_ClassRefType:
     // Work-graph output records are mutable handles, so treat them as pointer-like.
     case kIROp_ThreadNodeOutputRecordsType:
     case kIROp_GroupNodeOutputRecordsType:
