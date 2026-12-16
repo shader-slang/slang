@@ -683,53 +683,61 @@ void SemanticsStmtVisitor::visitDiscardStmt(DiscardStmt*)
     // Nothing to do
 }
 
-/// Return the local variable or parameter whose storage `expr` names a part of. The result
-/// is null when `expr` names other storage, or storage that the expression does not show.
-static Decl* findLocalStorageOfLocation(Expr* expr)
+/// Return the expression at the base of the storage that `expr` names a part of: the `x` of
+/// `x.field[2]`. The result is null when `expr` names storage that is reached through a class
+/// reference or a pointer, because such storage is not a part of what holds the reference.
+static Expr* findBaseOfStorage(Expr* expr)
 {
-    // We unwrap `(e)`, `e.name` and `e[index]` down to the variable at the base. Storage that
-    // is reached through a class reference or a pointer is not a part of the variable that
-    // holds the reference, so the walk ends there. A subscript that a type declares decides
-    // itself where its storage is, so the walk does not look through a call of one.
+    // We unwrap `(e)`, `e.field` and `e[index]`. A property or a subscript that a type
+    // declares decides itself where its storage is, so the walk does not look through a use
+    // of one: such a use is the base that the walk returns.
     Expr* e = expr;
     for (;;)
     {
+        Expr* inner = nullptr;
         if (auto parenExpr = as<ParenExpr>(e))
-            e = parenExpr->base;
-        else if (auto memberExpr = as<MemberExpr>(e))
-            e = memberExpr->baseExpression;
+            inner = parenExpr->base;
+        else if (auto memberExpr = as<MemberExpr>(e);
+                 memberExpr && memberExpr->declRef.is<VarDeclBase>())
+            inner = memberExpr->baseExpression;
         else if (auto indexExpr = as<IndexExpr>(e))
-            e = indexExpr->baseExpression;
+            inner = indexExpr->baseExpression;
         else
-            break;
+            return e;
 
-        if (isClassHandleType(e->type.type) || as<PtrTypeBase>(e->type.type))
+        if (isClassHandleType(inner->type.type) || as<PtrTypeBase>(inner->type.type))
             return nullptr;
+        e = inner;
     }
-
-    auto varExpr = as<VarExpr>(e);
-    if (!varExpr)
-        return nullptr;
-    auto decl = varExpr->declRef.getDecl();
-    if (as<ParamDecl>(decl) || isLocalVar(decl))
-        return decl;
-    return nullptr;
 }
 
 void SemanticsStmtVisitor::checkLocationReturnedFromRefAccessor(Expr* expr)
 {
     // The caller of a `ref` accessor reads and writes the returned location after the
-    // accessor has returned. Consider:
+    // accessor has returned, so the location has to be storage that still exists then.
+    // Consider:
     //
     //     ref { int local = 1; return local; }
     //
     // The location of `local` ends with the call, so a write through it would land in
-    // storage that is no longer the variable's.
-    if (auto localDecl = findLocalStorageOfLocation(expr))
+    // storage that is no longer the variable's. A `static` local variable outlives the call.
+    auto base = findBaseOfStorage(expr);
+    if (auto varExpr = as<VarExpr>(base))
     {
-        getSink()->diagnose(
-            Diagnostics::RefAccessorReturnsLocalLocation{.decl = localDecl, .expr = expr});
+        auto decl = varExpr->declRef.getDecl();
+        if (as<ParamDecl>(decl) || (isLocalVar(decl) && !decl->hasModifier<HLSLStaticModifier>()))
+        {
+            getSink()->diagnose(
+                Diagnostics::RefAccessorReturnsLocalLocation{.decl = decl, .expr = expr});
+            return;
+        }
     }
+
+    // A value, such as the `0` of `ref { return 0; }` or the result of a call, is not storage
+    // at all. A part of an immutable `this` is not an l-value either, and we accept it,
+    // because existing code declares `ref { return field; }` without `[mutating]`.
+    if (!expr->type.isLeftValue && !as<ThisExpr>(base))
+        getSink()->diagnose(Diagnostics::RefAccessorReturnsNonLocation{.expr = expr});
 }
 
 void SemanticsStmtVisitor::visitReturnStmt(ReturnStmt* stmt)
@@ -764,6 +772,8 @@ void SemanticsStmtVisitor::visitReturnStmt(ReturnStmt* stmt)
                 stmt->expression =
                     coerce(CoercionSite::Return, expectedReturnType, stmt->expression, getSink());
             }
+            // A `return` inside a lambda returns from the lambda, and `getParentFunc` still
+            // gives the accessor that contains the lambda.
             if (!m_parentLambdaDecl && as<RefAccessorDecl>(function) &&
                 !as<ErrorType>(stmt->expression->type.type))
             {

@@ -4435,6 +4435,13 @@ err(
     span { loc = "expr:Expr", message = "'~decl:Decl' does not exist after the accessor returns" }
 )
 
+err(
+    "ref-accessor-returns-non-location",
+    31168,
+    "a 'ref' accessor has to return a location",
+    span { loc = "expr:Expr", message = "this expression is a value, not a location that the caller can write to" }
+)
+
 --
 -- 313xx: bit fields
 --
@@ -5535,6 +5542,13 @@ err(
     40008,
     "the form of this l-value argument is not valid for a `ref` parameter",
     span { loc = "location", message = "the form of this l-value argument is not valid for a `ref` parameter" }
+)
+
+err(
+    "invalid-l-value-for-ref-accessor-result",
+    40027,
+    "the form of this l-value is not valid as the result of a `ref` accessor",
+    span { loc = "location", message = "this l-value has no single address that a `ref` accessor can return" }
 )
 
 err(
