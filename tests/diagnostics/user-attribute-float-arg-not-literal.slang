@@ -45,6 +45,35 @@ struct pairProbeAttribute
     float second;
 };
 
+typedef float MyFloat;
+
+[__AttributeUsage(_AttributeTargets.Function)]
+struct myProbeAttribute
+{
+    MyFloat value;
+};
+
+[__AttributeUsage(_AttributeTargets.Function)]
+struct myVectorProbeAttribute
+{
+    vector<MyFloat, 2> value;
+};
+
+[__AttributeUsage(_AttributeTargets.Var)]
+struct varProbeAttribute
+{
+    float value;
+};
+
+// An omitted argument takes the parameter's default value.
+[__AttributeUsage(_AttributeTargets.Function)]
+struct defaultedProbeAttribute
+{
+    float v = 1.0 / 2.0;
+//CHECK:          ^ attribute floating-point argument must be a literal
+//CHECK:          ^ argument 0 of attribute 'defaultedProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+};
+
 static const float FLOAT_VALUE = 1.5;
 static const int INT_VALUE = 6;
 static float NON_CONST_VALUE = 1.0;
@@ -52,53 +81,60 @@ static float NON_CONST_VALUE = 1.0;
 static const float CIRCULAR_A = CIRCULAR_B;
 static const float CIRCULAR_B = CIRCULAR_A;
 
+// The check applies to every attribute target; this one is on a global variable.
+[varProbe(FLOAT_VALUE)]
+//CHECK:  ^^^^^^^^^^^ attribute floating-point argument must be a literal
+//CHECK:  ^^^^^^^^^^^ argument 0 of attribute 'varProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+static float gProbeVar = 0.0;
+
 // Arithmetic needs floating-point evaluation.
 [floatProbe(0, 1.0 / 2.0)]
 //CHECK:           ^ attribute floating-point argument must be a literal
-//CHECK:           ^ argument 1 of attribute 'floatProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:           ^ argument 1 of attribute 'floatProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // A referenced constant has no value until the target evaluates it.
 [floatProbe(1, FLOAT_VALUE)]
 //CHECK:       ^^^^^^^^^^^ attribute floating-point argument must be a literal
-//CHECK:       ^^^^^^^^^^^ argument 1 of attribute 'floatProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:       ^^^^^^^^^^^ argument 1 of attribute 'floatProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // A referenced integer constant converts to the parameter type, and the conversion is
 // floating-point math too.
 [floatProbe(2, INT_VALUE)]
 //CHECK:       ^^^^^^^^^ attribute floating-point argument must be a literal
-//CHECK:       ^^^^^^^^^ argument 1 of attribute 'floatProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:       ^^^^^^^^^ argument 1 of attribute 'floatProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // Negation is floating-point math, even on a literal.
 [floatProbe(3, -(1.5))]
 //CHECK:       ^ attribute floating-point argument must be a literal
-//CHECK:       ^ argument 1 of attribute 'floatProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:       ^ argument 1 of attribute 'floatProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // An explicit conversion is floating-point math.
 [floatProbe(4, float(2))]
 //CHECK:            ^ attribute floating-point argument must be a literal
-//CHECK:            ^ argument 1 of attribute 'floatProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:            ^ argument 1 of attribute 'floatProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // A `float` literal converted to a `double` parameter no longer reads as a literal.
 [doubleProbe(5, 0.25)]
 //CHECK:        ^^^^ attribute floating-point argument must be a literal
-//CHECK:        ^^^^ argument 1 of attribute 'doubleProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:        ^^^^ argument 1 of attribute 'doubleProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // A `float` literal converted to a `half` parameter no longer reads as a literal either; the
 // conversion warns on its own.
 [halfProbe(6, 0.5)]
 //CHECK:      ^^^ implicit conversion not recommended
 //CHECK:      ^^^ implicit conversion from 'float' to 'half' is not recommended
 //CHECK:      ^^^ attribute floating-point argument must be a literal
-//CHECK:      ^^^ argument 1 of attribute 'halfProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:      ^^^ argument 1 of attribute 'halfProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // A vector parameter needs the same evaluation to produce its components.
 [vectorProbe(1.0 / 2.0)]
 //CHECK:         ^ attribute floating-point argument must be a literal
-//CHECK:         ^ argument 0 of attribute 'vectorProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
-// A scalar converted to a matrix is a conversion of a literal, so the argument is not a
-// literal of the parameter type.
+//CHECK:         ^ argument 0 of attribute 'vectorProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+// The splat coercion wraps the scalar in a cast around a floating-point literal, which is
+// not one of the shapes the reader reads; a cast around an integer literal is (the
+// reflection test pins `[vectorProbe(1)]`).
 [matrixProbe(1.0)]
 //CHECK:     ^^^ attribute floating-point argument must be a literal
-//CHECK:     ^^^ argument 0 of attribute 'matrixProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:     ^^^ argument 0 of attribute 'matrixProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // Each argument of a multi-parameter attribute reports on its own.
 [pairProbe(NON_CONST_VALUE, 2.0 * 3.0)]
 //CHECK:   ^^^^^^^^^^^^^^^ attribute floating-point argument must be a literal
-//CHECK:   ^^^^^^^^^^^^^^^ argument 0 of attribute 'pairProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:   ^^^^^^^^^^^^^^^ argument 0 of attribute 'pairProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 //CHECK:                        ^ attribute floating-point argument must be a literal
-//CHECK:                        ^ argument 1 of attribute 'pairProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:                        ^ argument 1 of attribute 'pairProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
 // A division by zero reports its own error, without the literal requirement stacked on top.
 [halfProbe(10, 1 / 0)]
 //CHECK:         ^ divide by zero
@@ -107,7 +143,26 @@ static const float CIRCULAR_B = CIRCULAR_A;
 // A reference to a constant that never evaluates is still not a literal.
 [floatProbe(11, CIRCULAR_A)]
 //CHECK:        ^^^^^^^^^^ attribute floating-point argument must be a literal
-//CHECK:        ^^^^^^^^^^ argument 1 of attribute 'floatProbe' must be a floating-point literal to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+//CHECK:        ^^^^^^^^^^ argument 1 of attribute 'floatProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+// A `float` literal splat into a vector parameter is wrapped in a cast around a floating-point
+// literal, which the reader does not read.
+[vectorProbe(1.0)]
+//CHECK:     ^^^ attribute floating-point argument must be a literal
+//CHECK:     ^^^ argument 0 of attribute 'vectorProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+// A constructor call is not a literal shape, whatever its arguments are.
+[vectorProbe(float2(1.0, 2.0))]
+//CHECK:           ^ attribute floating-point argument must be a literal
+//CHECK:           ^ argument 0 of attribute 'vectorProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+// A typedef of the parameter type does not hide the floating-point parameter from the check.
+[myProbe(FLOAT_VALUE)]
+//CHECK: ^^^^^^^^^^^ attribute floating-point argument must be a literal
+//CHECK: ^^^^^^^^^^^ argument 0 of attribute 'myProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+[myVectorProbe(1.0)]
+//CHECK:       ^^^ attribute floating-point argument must be a literal
+//CHECK:       ^^^ argument 0 of attribute 'myVectorProbe' must be an integer literal or a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts
+// A non-literal default value is reported at the default expression, inside the attribute
+// struct declaration.
+[defaultedProbe]
 [numthreads(1, 1, 1)]
 void main()
 {
