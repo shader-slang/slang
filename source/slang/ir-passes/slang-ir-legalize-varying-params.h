@@ -100,15 +100,18 @@ enum class SystemValueSemanticName
 
 SystemValueSemanticName convertSystemValueSemanticNameToEnum(String rawSemanticName);
 
-/// Return whether a system-value input holds the same value for every invocation of a workgroup of
-/// a `stage` shader, so that control flow depending only on it stays uniform for subgroup
-/// operations and workgroup barriers alike.
+/// Return whether WGSL's uniformity analysis treats the built-in input that `semantic` maps to as
+/// uniform across a whole workgroup of a `stage` shader, so that control flow depending only on it
+/// stays uniform for subgroup operations and workgroup barriers alike.
 ///
-/// WGSL §15.2.8 lists `workgroup_id`, `num_workgroups`, `subgroup_size` and `num_subgroups` as the
-/// uniform built-in inputs of a compute shader; `SV_GroupID`, `SV_WorkgroupCount`,
-/// `SV_WaveLaneCount` and `SV_WaveCount` are the system values that map to them.
-/// `SV_WaveIndex` (`subgroup_id`) is uniform only within a subgroup, and outside compute shaders
-/// none of these values is uniform.
+/// The WGSL specification's "Uniformity Rules for Expressions"
+/// (https://www.w3.org/TR/WGSL/#uniformity) lists `workgroup_id`,
+/// `num_workgroups`, `subgroup_size` and `num_subgroups` as uniform built-in inputs of a compute
+/// shader. Each of the four has a Slang system-value semantic (`SV_GroupID`, `SV_WorkgroupCount`,
+/// `SV_WaveLaneCount`, `SV_WaveCount`), and the predicate recognizes all four.
+/// `subgroup_id` (`SV_WaveIndex`) is uniform only within a subgroup, and outside compute shaders
+/// none of these values is uniform. Other targets can differ; for example, whether the lane count
+/// is workgroup-uniform on Vulkan depends on subgroup-size control.
 bool isWGSLWorkgroupUniformSystemValue(SystemValueSemanticName semantic, Stage stage);
 
 } // namespace Slang

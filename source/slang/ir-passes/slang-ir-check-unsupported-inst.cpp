@@ -787,7 +787,8 @@ void checkUnsupportedInst(IRModule* module, TargetRequest* target, DiagnosticSin
                     }
                 }
             }
-            // WGSL does not run that pass, so its globals stay module-scope variables.
+            // WGSL hoists only workgroup-uniform input shadows, which are never
+            // function-typed, so its function-typed globals stay module-scope variables.
             else if (globalInst->getOp() == kIROp_GlobalVar)
             {
                 if (as<IRFuncType>(unwrapArrayAndPointers(globalInst->getDataType())))

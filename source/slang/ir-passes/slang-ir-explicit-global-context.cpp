@@ -9,18 +9,28 @@
 namespace Slang
 {
 
-// The job of this pass is take global-scope declarations
+// The job of this pass is to take global-scope declarations
 // that are actually scoped to a single shader thread or
 // thread-group, and wrap them up in an explicit "context"
 // type that gets passed between functions.
 //
-// WGSL can keep thread-local globals as `var<private>`, but its uniformity analysis treats
-// every read of one as possibly non-uniform. On WGSL the pass therefore moves only the shadow
-// copies of workgroup-uniform built-in inputs, so that subgroup operations and barriers whose
-// control flow depends on those values still validate.
+// WGSL can keep thread-local globals as `var<private>` — a legal module-scope home for a value
+// that Metal or CUDA must hoist into a context — but its uniformity analysis treats every read
+// of one as possibly non-uniform. On WGSL the pass therefore moves only the shadow copies that
+// `translateGlobalVaryingVar` makes of inputs with a workgroup-uniform system-value semantic —
+// a module-scope var initialized from a linked entry-point parameter — so subgroup
+// operations and barriers whose control flow depends on those values still validate. In the
+// struct mode the analysis is the binding constraint: it does not track fields separately, so
+// a single non-uniform field, or a store under divergent control flow, would make every read
+// through the context non-uniform. In the by-value mode — a sole shadow, where there are no
+// fields — the binding constraint is write-loss, which `isWorkgroupUniformInputShadow`
+// excludes and the policy asserts in `ExplicitContextPolicy` tie to `passSoleValueByValue`.
 
-// Return whether `user`, an instruction that uses an address, only reads the memory at that
-// address, either directly or through element and field addresses derived from it.
+// Return true when `user`, an instruction that uses an address, is known to only read the memory
+// at that address, either directly or through element and field addresses derived from it. Any
+// other use returns false, so a caller that needs a proof of read-only access stays
+// conservative. Each derived-address instruction has exactly one address operand, so the
+// reachable uses form a finite tree and the recursion below is linear.
 static bool isReadOnlyAddressUse(IRInst* user)
 {
     switch (user->getOp())
@@ -40,8 +50,16 @@ static bool isReadOnlyAddressUse(IRInst* user)
     }
 }
 
-// Return whether `param` is a parameter of a compute entry point whose system-value semantic
-// holds a workgroup-uniform value.
+// Return whether `param` belongs to a compute entry point and has a system-value semantic
+// whose WGSL built-in is workgroup-uniform — the classification is WGSL's uniformity rules,
+// not a target-neutral property, so a policy for another target must not reuse this helper.
+// Nothing in the body needs the shadowing decoration; callers reach this for the parameter
+// that carries a `GlobalVariableShadowingGlobalParameterDecoration`. Consider a `[noinline]`
+// compute entry point that reads a workgroup-uniform built-in and is called directly by
+// another entry point: the copy `fixEntryPointCallsites` makes for that call keeps the
+// parameter's shadowing decoration but has no entry-point decoration, and without the check
+// below the copy's reads would qualify the shadow for hoisting even though the copy never
+// initializes it.
 static bool isWorkgroupUniformEntryPointInput(IRInst* param)
 {
     auto func = getParentFunc(param);
@@ -49,7 +67,9 @@ static bool isWorkgroupUniformEntryPointInput(IRInst* param)
     if (!entryPointDecor)
         return false;
 
-    // `translateGlobalVaryingVar` gives every parameter it creates for a global input a layout.
+    // `translateGlobalVaryingVar` gives every parameter it creates for a global input a layout,
+    // and WGSL entry-point legalization may rewrite such a parameter's type in place; either
+    // way the parameter, its layout and the decoration survive.
     auto varLayout = findVarLayout(param);
     SLANG_RELEASE_ASSERT(varLayout);
     auto semanticAttr = varLayout->findSystemValueSemanticAttr();
@@ -61,7 +81,12 @@ static bool isWorkgroupUniformEntryPointInput(IRInst* param)
 }
 
 // Return whether `func`, or any function it calls, uses `globalVar`. A call through anything other
-// than a known function counts as a use, because its callee cannot be inspected.
+// than a known function counts as a use, because its callee cannot be inspected — which is why
+// this is not `buildEntryPointReferenceGraph`: that graph resolves every callee exactly, while
+// this walk needs the conservative unknown-callee treatment for the admission decision. The
+// `visited` set is shared across entry-point walks: a fully-explored function that did not reach
+// `globalVar` proves no path from it does, so a later root need not re-walk it, and a walk that
+// does reach it returns before re-querying the set.
 static bool doesFuncReachGlobal(IRFunc* func, IRInst* globalVar, HashSet<IRFunc*>& visited)
 {
     if (!visited.add(func))
@@ -104,9 +129,13 @@ static bool doesFuncReachGlobal(IRFunc* func, IRInst* globalVar, HashSet<IRFunc*
 //
 // `translateGlobalVaryingVar` emits exactly one initialization per linked entry point, at the top
 // of its first block, so equal counts with every store in a linked entry block identify those
-// initializations without matching their values. An entry point that reaches a read of the global
-// without being linked to it would read an uninitialized context, so such a module keeps the
-// `var<private>` (see shader-slang/slang#13687).
+// initializations without matching their values.
+//
+// An entry point that reaches a read of the global without being linked to it gets no
+// initialization (shader-slang/slang#13687). Keeping the `var<private>` preserves the module's
+// pre-context behavior: no worse than before, and loud exactly when WGSL's uniformity analysis
+// rejects the module anyway, while hoisting would manufacture a plausible-looking context that
+// hides the defect unconditionally.
 static bool isWorkgroupUniformInputShadow(IRInst* globalVar)
 {
     List<IRFunc*> shadowingEntryPoints;
@@ -122,6 +151,9 @@ static bool isWorkgroupUniformInputShadow(IRInst* globalVar)
             shadowingEntryPoints.add(getParentFunc(param));
             continue;
         }
+        // `translateGlobalVaryingVar` transfers every other decoration off the global when it
+        // builds the shadow, so only the shadowing decoration can remain here; skipping
+        // decorations without inspection is safe.
         if (as<IRDecoration>(user))
             continue;
         if (auto store = as<IRStore>(user))
@@ -198,9 +230,15 @@ struct IntroduceExplicitGlobalContextPass
                 hoistGlobalVarOptions = HoistGlobalVarOptions::PlainGlobal;
                 break;
             case CodeGenTarget::WGSL:
-                // WGSL keeps resource bindings and `var<workgroup>` at module scope, and keeps
-                // every other thread-local global as a `var<private>` except the shadows of
-                // workgroup-uniform built-in inputs, passed by value or in one context.
+                // WGSL keeps every thread-local global as a `var<private>` except the shadows
+                // of workgroup-uniform built-in inputs, which the filter below selects;
+                // resource bindings are global parameters and are excluded by kind, and
+                // `var<workgroup>` fails the filter, so both stay at module scope. A single
+                // such value reaches the functions that read it as an ordinary parameter, so
+                // a function that needs one built-in takes just that value rather than a
+                // pointer to a one-field struct; several are combined in one context. Locals
+                // and the context pointer use the `function` address space, which WGSL
+                // requires for a pointer parameter to a function-local variable.
                 hoistableGlobalObjectKind = GlobalObjectKind::GlobalVar;
                 hoistGlobalVarOptions = HoistGlobalVarOptions::PlainGlobal;
                 addressSpaceOfLocals = AddressSpace::Function;
@@ -229,6 +267,10 @@ struct IntroduceExplicitGlobalContextPass
             // A global passed by value loses writes made outside the entry point, so that option
             // is only combined with the filter that admits globals no other function writes.
             SLANG_ASSERT(!passSoleValueByValue || hoistOnlyWorkgroupUniformInputShadows);
+            // A sole global passed by value makes every function's context a local `Var`, and
+            // the function-type fix-up in `processModule` skips `Var` entries because in struct
+            // mode only entry points have one — with the fix-up requested it would silently fix
+            // no types, so by-value mode does its own type fixing when it registers a callee.
             SLANG_ASSERT(!passSoleValueByValue || !requiresFuncTypeCorrectionPass);
         }
 
@@ -291,6 +333,10 @@ struct IntroduceExplicitGlobalContextPass
         HoistGlobalVarOptions hoistGlobalVarOptions = HoistGlobalVarOptions::All;
         GlobalObjectKind hoistableGlobalObjectKind = GlobalObjectKind::All;
         bool requiresFuncTypeCorrectionPass = false;
+
+        // Reject every global except shadow copies of workgroup-uniform entry-point inputs; a
+        // policy that sets `passSoleValueByValue` must set this too, because a sole value
+        // passed by value loses writes made outside the entry point.
         bool hoistOnlyWorkgroupUniformInputShadows = false;
 
         // When exactly one global variable is hoisted and no global parameters exist, the
@@ -321,7 +367,8 @@ struct IntroduceExplicitGlobalContextPass
     IRPtrType* m_contextPtrType = nullptr;
     bool m_passSoleValueByValue = false;
 
-    // The name hint given to every context variable and parameter.
+    // The struct form names every context variable and parameter `kernelContext`; a sole
+    // by-value context is instead named after the shadowed input in `processModule`.
     UnownedStringSlice m_contextNameHint = UnownedTerminatedStringSlice("kernelContext");
 
     struct GlobalParamInfo
@@ -497,6 +544,9 @@ struct IntroduceExplicitGlobalContextPass
             // The groupshared case never reaches here; the assert re-checks the gate.
             SLANG_ASSERT(!as<IRGroupSharedRate>(globalVar->getRate()));
             m_contextType = globalVar->getDataType()->getValueType();
+            // Register the sole global in the same map the struct path uses, so both paths read
+            // identically (the empty value is what the lookups' operator[] would
+            // default-construct).
             m_mapInstToContextFieldInfo.add(globalVar, ContextFieldInfo{});
             if (auto nameHint = findShadowedInputNameHint(globalVar))
                 m_contextNameHint = nameHint->getName();
@@ -550,6 +600,10 @@ struct IntroduceExplicitGlobalContextPass
         }
     }
 
+    // Create the `KernelContext` struct and its `ptr<KernelContext>` passing type, add a field
+    // for every hoisted global parameter and global variable, and record each field's key in
+    // `m_mapInstToContextFieldInfo` for the later rewrites of their uses.
+    //
     void createContextStructType(IRBuilder& builder)
     {
         m_contextStructType = builder.createStructType();
@@ -569,12 +623,10 @@ struct IntroduceExplicitGlobalContextPass
         //
         m_contextPtrType = builder.getPtrType(m_contextStructType, getAddressSpaceOfLocal());
 
-        // The first step will be to create fields in the `KernelContext`
-        // type to represent any global parameters or global variables.
-        //
-        // The keys for the fields that are created will be remembered
-        // in a dictionary, so that we can find them later based on
-        // the global parameter/variable.
+        // Create fields in the `KernelContext` type to represent any global
+        // parameters or global variables. The keys for the fields that are
+        // created will be remembered in a dictionary, so that we can find
+        // them later based on the global parameter/variable.
         //
         for (auto globalParam : m_globalParams)
         {
@@ -722,8 +774,9 @@ struct IntroduceExplicitGlobalContextPass
             placeholderParam->insertBefore(firstOrdinary);
         }
 
-        // The `KernelContext` to use inside the entry point
-        // will be a local variable declared in the first block.
+        // The context to use inside the entry point (a `KernelContext`,
+        // or the sole hoisted global's value) will be a local variable
+        // declared in the first block.
         //
         auto contextVarPtr = builder.emitVar(m_contextType);
         addKernelContextNameHint(contextVarPtr);
@@ -873,8 +926,9 @@ struct IntroduceExplicitGlobalContextPass
     {
         IRBuilder builder(m_module);
 
-        // A global variable was mapped to a field
-        // in the context structure, so we find the appropriate key.
+        // A global variable was either mapped to a context field or, in by-value mode, stands
+        // in as the context itself; `m_passSoleValueByValue` selects between the two where
+        // the address is formed below.
         //
         auto fieldInfo = m_mapInstToContextFieldInfo[globalVar];
 
@@ -904,12 +958,16 @@ struct IntroduceExplicitGlobalContextPass
 
             // The address of the variable can be produced by
             // taking the address of the corresponding field
-            // in the context struct, or is the context itself
-            // when a sole global is passed by value.
+            // in the context struct. When a sole global is passed
+            // by value, the function's local copy of that value
+            // already stands in for the global.
             //
             IRInst* ptr = contextPtr;
             if (!m_passSoleValueByValue)
                 ptr = builder.emitFieldAddress(ptrType, contextPtr, fieldInfo.key);
+            // In by-value mode this is always false: the sole global's entry is the
+            // default-constructed value the registration created, and the gate excludes
+            // the groupshared globals that are the only hoisted shapes needing the load.
             if (fieldInfo.needDereference)
                 ptr = builder.emitLoad(ptr);
             use->set(ptr);
@@ -1087,9 +1145,9 @@ struct IntroduceExplicitGlobalContextPass
         return nullptr;
     }
 
-    // Applies the context's name hint (`kernelContext`, or the shadowed input's name when a
-    // sole global is passed by value).
-    //
+    // Applies the context's name hint: `kernelContext` for a struct context, or the shadowed
+    // input's name when a sole global is passed by value. The helper's name predates the
+    // by-value mode.
     void addKernelContextNameHint(IRInst* inst)
     {
         IRBuilder builder(m_module);

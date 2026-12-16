@@ -3,9 +3,11 @@
 
 // When a module with several entry points is compiled into one output (`-whole-program`),
 // `translateGlobalVaryingVar` links the lane-count shadow to the parameter of only the first entry
-// point that reads it (shader-slang/slang#13687). If the shadow were moved into a context, `mainB`
-// would pass an uninitialized value to `laneCount`, so the shadow stays a `var<private>` until
-// every entry point that reaches a read is linked.
+// point that reads it (shader-slang/slang#13687), so `mainB` gets no parameter for the shadow
+// and never initializes it. Keeping the `var<private>` buys what the filter's comment on
+// `isWorkgroupUniformInputShadow` explains (pre-context behavior preserved, loud exactly
+// when uniformity analysis rejects the module anyway); these checks pin output known to be
+// wrong for `mainB`, and a fix for shader-slang/slang#13687 is expected to change them.
 
 // CHECK: var<private> [[V:[A-Za-z0-9_]+]] : u32;
 // CHECK: fn laneCount{{[_0-9]*}}() -> u32
