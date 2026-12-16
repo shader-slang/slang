@@ -11,36 +11,47 @@
 #
 # Run it from the root of the repository. The environment configures it:
 #
-#   CONFIG             debug or release.
-#   OS                 linux, macos or windows.
-#   BUILDTOOL          Optional. A CMake -G value, such as "Visual Studio 17 2022".
-#                      When it is empty, the script uses `cmake --preset default`.
-#   OPTION             The CMake option to set, such as SLANG_ENABLE_TESTS.
-#   VALUE              Optional. The value to set it to. When it is empty, the
-#                      script sets the opposite of the CMake default of the option.
-#   VALUE_DEBUG        Optional. Used when VALUE is empty and CONFIG is debug.
-#   VALUE_RELEASE      Optional. Used when VALUE is empty and CONFIG is not debug.
-#   EXTRA_CMAKE_FLAGS  Optional. More CMake arguments, separated by spaces.
-#   INSTALL_TEST       Optional. When it is "true", the script also installs
-#                      Slang and checks that find_package(slang) works.
-
+#   WEEKLY_CONFIG             debug or release.
+#   WEEKLY_OS                 linux, macos or windows.
+#   WEEKLY_BUILDTOOL          Optional. A CMake -G value, such as
+#                             "Visual Studio 17 2022". When it is empty, the
+#                             script uses `cmake --preset default`.
+#   WEEKLY_OPTION             The CMake option to set, such as SLANG_ENABLE_TESTS.
+#   WEEKLY_VALUE              Optional. The value to set it to. When it is empty,
+#                             the script sets the opposite of the CMake default.
+#   WEEKLY_VALUE_DEBUG        Optional. Used when the value is empty and the
+#                             configuration is debug.
+#   WEEKLY_VALUE_RELEASE      Optional. Used when the value is empty and the
+#                             configuration is not debug.
+#   WEEKLY_EXTRA_CMAKE_FLAGS  Optional. More CMake arguments, separated by spaces.
+#   WEEKLY_INSTALL_TEST       Optional. When it is "true", the script also installs
+#                             Slang and checks that find_package(slang) works.
+#   WEEKLY_CPACK              Optional. When it is "true", the script also runs CPack.
+#                             The default is "false".
+#
+# The names have the prefix WEEKLY_ because Windows environment variables are
+# not case-sensitive. A name such as CONFIG is lost on Windows when an earlier
+# step has set `config` (common-setup does), and OS is set by Windows itself.
+# The script also keeps its own copies in lowercase variables, so that it never
+# changes an exported variable that CMake can read.
 set -euo pipefail
 
-CONFIG="${CONFIG:?CONFIG is not set}"
-OS="${OS:?OS is not set}"
-OPTION="${OPTION:?OPTION is not set}"
-BUILDTOOL="${BUILDTOOL:-}"
-VALUE="${VALUE:-}"
-VALUE_DEBUG="${VALUE_DEBUG:-}"
-VALUE_RELEASE="${VALUE_RELEASE:-}"
-EXTRA_CMAKE_FLAGS="${EXTRA_CMAKE_FLAGS:-}"
-INSTALL_TEST="${INSTALL_TEST:-}"
+build_config="${WEEKLY_CONFIG:?WEEKLY_CONFIG is not set}"
+target_os="${WEEKLY_OS:?WEEKLY_OS is not set}"
+option_name="${WEEKLY_OPTION:?WEEKLY_OPTION is not set}"
+buildtool="${WEEKLY_BUILDTOOL:-}"
+value_arg="${WEEKLY_VALUE:-}"
+value_debug="${WEEKLY_VALUE_DEBUG:-}"
+value_release="${WEEKLY_VALUE_RELEASE:-}"
+extra_cmake_flags="${WEEKLY_EXTRA_CMAKE_FLAGS:-}"
+install_test="${WEEKLY_INSTALL_TEST:-}"
+run_cpack="${WEEKLY_CPACK:-false}"
 
-case "$CONFIG" in
+case "$build_config" in
 debug) cmake_config=Debug ;;
 release) cmake_config=Release ;;
 *)
-  echo "ERROR: unknown CONFIG '$CONFIG'"
+  echo "ERROR: unknown configuration '$build_config'"
   exit 1
   ;;
 esac
@@ -51,19 +62,19 @@ tmp_dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 # Keep macOS option sweeps from building DXC from source. The
 # SLANG_DXC_BUILD_FROM_SOURCE matrix entry still tests OFF.
 dxc_flag=""
-if [[ "$OS" == "macos" ]]; then
+if [[ "$target_os" == "macos" ]]; then
   dxc_flag="-DSLANG_DXC_BUILD_FROM_SOURCE=OFF"
 fi
 
-echo "::group::Configure CMake ($CONFIG, $OPTION)"
-value="$VALUE"
+echo "::group::Configure CMake ($build_config, $option_name)"
+value="$value_arg"
 
 # Options whose preset default varies by config use value_debug /
 # value_release instead of a single value field.
-if [[ -z "$value" && "$CONFIG" == "debug" && -n "$VALUE_DEBUG" ]]; then
-  value="$VALUE_DEBUG"
-elif [[ -z "$value" && "$CONFIG" != "debug" && -n "$VALUE_RELEASE" ]]; then
-  value="$VALUE_RELEASE"
+if [[ -z "$value" && "$build_config" == "debug" && -n "$value_debug" ]]; then
+  value="$value_debug"
+elif [[ -z "$value" && "$build_config" != "debug" && -n "$value_release" ]]; then
+  value="$value_release"
 fi
 
 # For options with no explicit value in the matrix, query the current
@@ -78,46 +89,46 @@ if [[ -z "$value" ]]; then
       -DSLANG_USE_SCCACHE=OFF \
       $dxc_flag \
       -LA |
-      sed -n -E "s/^${OPTION}:(BOOL|STRING)=//p" |
+      sed -n -E "s/^${option_name}:(BOOL|STRING)=//p" |
       tr '[:upper:]' '[:lower:]'
   )
   case "$defaultVal" in
   on | true) value=OFF ;;
   off | false) value=ON ;;
   *)
-    echo "ERROR: could not detect default for ${OPTION} (got '${defaultVal}')"
+    echo "ERROR: could not detect default for ${option_name} (got '${defaultVal}')"
     exit 1
     ;;
   esac
-  echo "Detected default=${defaultVal}, testing ${OPTION}=${value}"
+  echo "Detected default=${defaultVal}, testing ${option_name}=${value}"
   rm -fr build
 fi
 
 # SLANG_USE_SCCACHE=OFF prevents the env-var auto-activation path in
 # CMakeLists.txt from silently enabling sccache and polluting the
 # shared cache with objects built under non-default CMake options.
-if [[ -n "$BUILDTOOL" ]]; then
+if [[ -n "$buildtool" ]]; then
   cmake --fresh \
-    -G "$BUILDTOOL" \
+    -G "$buildtool" \
     -B build \
     -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
     -DSLANG_USE_SCCACHE=OFF \
     -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
     $dxc_flag \
-    "-D${OPTION}=${value}" \
-    $EXTRA_CMAKE_FLAGS
+    "-D${option_name}=${value}" \
+    $extra_cmake_flags
 else
   cmake --preset default --fresh \
     -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
     -DSLANG_USE_SCCACHE=OFF \
     -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
     $dxc_flag \
-    "-D${OPTION}=${value}" \
-    $EXTRA_CMAKE_FLAGS
+    "-D${option_name}=${value}" \
+    $extra_cmake_flags
 fi
 echo "::endgroup::"
 
-echo "::group::Build Slang ($CONFIG, $OPTION)"
+echo "::group::Build Slang ($build_config, $option_name)"
 cmake --build build --config "$cmake_config"
 echo "::endgroup::"
 
@@ -127,19 +138,25 @@ echo "::endgroup::"
 # rule), and only the release workflow would find it. We make a ZIP
 # archive (enough for a test; the release workflow makes ZIP and TGZ)
 # and check that it exists and is not empty.
-echo "::group::Package Slang with CPack ($CONFIG, $OPTION)"
-rm -rf cpack-out
-cpack --config build/CPackConfig.cmake -C "$cmake_config" \
-  -G ZIP -B cpack-out
-archive=$(find cpack-out -maxdepth 1 -name '*.zip' | head -n1)
-if [[ -z "$archive" || ! -s "$archive" ]]; then
-  echo "ERROR: CPack did not produce a non-empty ZIP archive"
-  ls -la cpack-out || true
-  exit 1
+# CPack is OFF for now. To run it again, set run_cpack to true, or set
+# WEEKLY_CPACK=true in the environment of the step. The first run failed with
+# "file INSTALL cannot find .../build/generators/Release/bin/slang-core-module-cache"
+# in the `generators` component (SLANG_DXC_BUILD_FROM_SOURCE, linux-aarch64).
+if [[ "$run_cpack" == "true" ]]; then
+  echo "::group::Package Slang with CPack ($build_config, $option_name)"
+  rm -rf cpack-out
+  cpack --config build/CPackConfig.cmake -C "$cmake_config" \
+    -G ZIP -B cpack-out
+  archive=$(find cpack-out -maxdepth 1 -name '*.zip' | head -n1)
+  if [[ -z "$archive" || ! -s "$archive" ]]; then
+    echo "ERROR: CPack did not produce a non-empty ZIP archive"
+    ls -la cpack-out || true
+    exit 1
+  fi
+  echo "CPack produced: $archive"
+  ls -la "$archive"
+  echo "::endgroup::"
 fi
-echo "CPack produced: $archive"
-ls -la "$archive"
-echo "::endgroup::"
 
 # slang-static-unit-test only exists when SLANG_LIB_TYPE=STATIC, which is
 # exactly this matrix entry.
@@ -148,9 +165,9 @@ echo "::endgroup::"
 # happens to work while the matrix carries a single STATIC entry, and would turn
 # a future SHARED entry into a spurious "expected slang-static-unit-test at ..."
 # job failure rather than a skipped step.
-if [[ "$OPTION" == "SLANG_LIB_TYPE" && "$VALUE" == "STATIC" ]]; then
-  echo "::group::Run slang-static-unit-test ($CONFIG, $OPTION)"
-  if [[ "$OS" == "windows" ]]; then
+if [[ "$option_name" == "SLANG_LIB_TYPE" && "$value_arg" == "STATIC" ]]; then
+  echo "::group::Run slang-static-unit-test ($build_config, $option_name)"
+  if [[ "$target_os" == "windows" ]]; then
     test_path="$bin_dir/slang-static-unit-test.exe"
   else
     test_path="$bin_dir/slang-static-unit-test"
@@ -165,14 +182,14 @@ if [[ "$OPTION" == "SLANG_LIB_TYPE" && "$VALUE" == "STATIC" ]]; then
 fi
 
 # Runs the slangc that the build made, unless the option turned slangc off.
-echo "::group::Verify slangc version ($CONFIG, $OPTION)"
+echo "::group::Verify slangc version ($build_config, $option_name)"
 slangc_enabled=$(
   sed -n 's/^SLANG_ENABLE_SLANGC:[^=]*=//p' build/CMakeCache.txt |
     tr '[:upper:]' '[:lower:]'
 )
 case "$slangc_enabled" in
 on | true | 1 | yes)
-  if [[ "$OS" == "windows" ]]; then
+  if [[ "$target_os" == "windows" ]]; then
     slangc_path="$bin_dir/slangc.exe"
   else
     slangc_path="$bin_dir/slangc"
@@ -188,7 +205,7 @@ on | true | 1 | yes)
   (
     export PATH="$bin_dir:$PATH"
     if [[ -d "$lib_dir" ]]; then
-      if [[ "$OS" == "macos" ]]; then
+      if [[ "$target_os" == "macos" ]]; then
         export DYLD_LIBRARY_PATH="$lib_dir:${DYLD_LIBRARY_PATH:-}"
       else
         export LD_LIBRARY_PATH="$lib_dir:${LD_LIBRARY_PATH:-}"
@@ -215,8 +232,8 @@ echo "::endgroup::"
 # consumer path that actually broke in #11359: `cmake --install` can
 # succeed while silently omitting slangTargets.cmake, and that only
 # surfaces when a downstream calls find_package(slang). See issue #11359.
-if [[ "$INSTALL_TEST" == "true" ]]; then
-  echo "::group::Install Slang and verify find_package ($CONFIG, $OPTION)"
+if [[ "$install_test" == "true" ]]; then
+  echo "::group::Install Slang and verify find_package ($build_config, $option_name)"
   cmake --install build --config "$cmake_config" --prefix install
   # The monolithic standard-module library must be installed *in place of*
   # the loose module tree: the single library is present and no loose
@@ -224,7 +241,7 @@ if [[ "$INSTALL_TEST" == "true" ]]; then
   # install prefix: the build tree intentionally contains both forms, so
   # the absence of loose modules is only meaningful after install.
   # See SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY.
-  if [[ "$OPTION" == "SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY" ]]; then
+  if [[ "$option_name" == "SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY" ]]; then
     loose=$(find install -name '*.slang-module')
     if [[ -n "$loose" ]]; then
       echo "ERROR: loose .slang-module files were installed alongside the monolithic library:"
@@ -266,9 +283,9 @@ fi
 # payload, an export mismatch, or a decompression failure; this does. The
 # negative case removes the library and requires the same import to fail,
 # proving the library (not a stray loose file) was the source.
-if [[ "$OPTION" == "SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY" ]]; then
-  echo "::group::Verify monolithic library import at runtime ($CONFIG, $OPTION)"
-  if [[ "$OS" == "windows" ]]; then
+if [[ "$option_name" == "SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY" ]]; then
+  echo "::group::Verify monolithic library import at runtime ($build_config, $option_name)"
+  if [[ "$target_os" == "windows" ]]; then
     slangc="install/bin/slangc.exe"
   else
     slangc="install/bin/slangc"

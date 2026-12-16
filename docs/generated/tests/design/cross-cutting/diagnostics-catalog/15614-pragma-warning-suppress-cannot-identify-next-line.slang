@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E15614.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 //CHECK: E15614
 void main() {}
 #pragma warning(suppress: 41024)

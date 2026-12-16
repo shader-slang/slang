@@ -14,7 +14,9 @@
 // Mesh-shader vertex/index outputs must use the `out` direction.
 // Declaring them with `in` triggers the must-be-out warning.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage mesh
+// `no-downstream-validation` is permanent here: without a shader model 6 profile,
+// `slang-test` validates HLSL with FXC, and FXC has no mesh stage (X3506).
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0,no-downstream-validation):-target hlsl -entry main -stage mesh
 
 struct V { float4 pos : SV_POSITION; };
 

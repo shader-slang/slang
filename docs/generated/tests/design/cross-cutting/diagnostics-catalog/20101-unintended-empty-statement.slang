@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E20101.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 void main() { if (true); }
 
 //CHECK: E20101

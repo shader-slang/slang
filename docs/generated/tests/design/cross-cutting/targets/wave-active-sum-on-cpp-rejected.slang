@@ -24,7 +24,7 @@ RWStructuredBuffer<int> outBuf;
 [numthreads(32, 1, 1)]
 void main(uint3 tid : SV_DispatchThreadID)
 /*CHECK:
-     ^^^^ entrypoint 'main' uses features that are not available in 'compute' stage for 'cpp' compilation target.
+     ^^^^ entrypoint 'main' uses features that are not available in 'compute' stage for 'cpu_kernel_cpp' compilation target.
 */
 //CHECK: E36107
 {

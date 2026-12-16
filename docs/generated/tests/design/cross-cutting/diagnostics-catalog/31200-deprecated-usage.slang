@@ -11,7 +11,7 @@
 //META: catalog_name=deprecated-usage
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 
 [deprecated("use newF instead")] void oldF() {}
 [shader("compute")][numthreads(1,1,1)]

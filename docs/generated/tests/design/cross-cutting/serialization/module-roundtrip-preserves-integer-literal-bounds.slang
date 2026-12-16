@@ -18,8 +18,8 @@
 // -dump-module to print each of those values back unchanged and with
 // its original type tag.
 
-//TEST:COMPILE: docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-integer-literal-bounds.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-integer-literal-bounds.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-integer-literal-bounds.slang-module
+//TEST:COMPILE(id=compile): docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-integer-literal-bounds.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-integer-literal-bounds.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-integer-literal-bounds.slang-module
 
 module module_roundtrip_preserves_integer_literal_bounds;
 

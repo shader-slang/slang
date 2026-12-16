@@ -14,7 +14,7 @@
 // Applying `register(...)` to an entry-point parameter is
 // unsupported and triggers E38010.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):-target hlsl -stage vertex -entry main
 
 float4 main(uniform float4 v : register(c0)) : SV_Position
 {
