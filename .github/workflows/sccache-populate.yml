@@ -429,6 +429,7 @@ jobs:
       config: release
       runs-on: '["ubuntu-22.04"]'
       save-sccache: true
+      build-only: true
 
   build-linux-debug-gcc-x86_64:
     needs: [check-changes, llvm-ready]
@@ -445,6 +446,7 @@ jobs:
       config: debug
       runs-on: '["ubuntu-22.04"]'
       save-sccache: true
+      build-only: true
 
   build-macos-release-clang-aarch64:
     needs: [check-changes, llvm-ready]
@@ -504,6 +506,7 @@ jobs:
       config: release
       runs-on: '["ubuntu-24.04-arm"]'
       save-sccache: true
+      build-only: true
 
   build-linux-debug-gcc-aarch64:
     needs: [check-changes, llvm-ready]
@@ -521,6 +524,7 @@ jobs:
       config: debug
       runs-on: '["ubuntu-24.04-arm"]'
       save-sccache: true
+      build-only: true
 
   # The wasm build needs no LLVM prebuilt, so it does not wait for llvm-ready.
   # It runs in the CI container, as the wasm job in ci.yml does. The container

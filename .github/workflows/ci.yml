@@ -152,6 +152,7 @@ jobs:
       config: debug
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+      build-only: true
 
   # Runner selection and container-user tracking: see build-linux-debug-gcc-x86_64
   # above (both keyed off the `LINUX_BUILD_RUNS_ON` repository variable).
@@ -174,6 +175,7 @@ jobs:
       config: release
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+      build-only: true
 
   # WASM build runs in the clang CI container as `--user root`, like the
   # sanitizer job below, so there is no container-user concern. The container
@@ -257,7 +259,7 @@ jobs:
   # changes often, and a host build missed the cache when two runs got
   # different image versions. The jobs run as UID 1001, which owns the _work
   # directory on the GitHub-hosted runners. These jobs also run the checks
-  # that do not depend on the architecture (run-repository-checks).
+  # that do not depend on the architecture, because build-only is off.
   build-linux-debug-gcc-aarch64:
     needs: [filter, wait-for-human-priority]
     if: >-
@@ -275,7 +277,6 @@ jobs:
       platform: aarch64
       config: debug
       runs-on: '["ubuntu-24.04-arm"]'
-      run-repository-checks: true
 
   build-linux-release-gcc-aarch64:
     needs: [filter, wait-for-human-priority]
@@ -292,7 +293,6 @@ jobs:
       platform: aarch64
       config: release
       runs-on: '["ubuntu-24.04-arm"]'
-      run-repository-checks: true
 
   # Windows builds (self-hosted)
   build-windows-debug-cl-x86_64:

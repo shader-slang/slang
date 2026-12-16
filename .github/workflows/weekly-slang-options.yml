@@ -40,6 +40,7 @@ jobs:
       config: debug
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+      build-only: true
 
   build-linux-release-gcc-x86_64:
     uses: ./.github/workflows/ci-slang-build-container.yml
@@ -51,6 +52,7 @@ jobs:
       config: release
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+      build-only: true
 
   # macOS builds
   build-macos-debug-clang-aarch64:

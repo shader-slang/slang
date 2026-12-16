@@ -31,12 +31,13 @@ on:
         required: false
         type: string
         default: x86_64
-      run-repository-checks:
+      build-only:
         description: >-
-          Run the checks that do not depend on the architecture: the IR stable
-          names table, the IR version constants, the third-party notices and
-          the documented compiler version. One platform of each CI run needs
-          to set this.
+          Build and save the sccache data, and skip the checks that do not
+          depend on the architecture: the IR stable names table, the IR
+          version constants, the third-party notices and the documented
+          compiler version. sccache-populate.yml sets it. One build of each CI
+          run leaves it off, so that CI runs these checks once.
         required: false
         type: boolean
         default: false
@@ -92,12 +93,12 @@ jobs:
           df -h || true
 
       # The IR version check compares the commit with its base branch, and it
-      # needs more history than the other builds.
+      # needs more history than a build-only job.
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
           persist-credentials: false
           submodules: "false"
-          fetch-depth: ${{ inputs.run-repository-checks && '250' || '2' }}
+          fetch-depth: ${{ inputs.build-only && '2' || '250' }}
 
       - name: Update submodules
         uses: ./.github/actions/submodule-update-retry
@@ -119,12 +120,12 @@ jobs:
 
       # Debug builds only: the check does not depend on the configuration.
       - name: Check Stable Names Table
-        if: inputs.run-repository-checks && inputs.config == 'debug'
+        if: inputs.config == 'debug' && !inputs.build-only
         run: ./extras/check-ir-stable-names-gh-actions.sh
 
       - name: Check Version Constants
         id: check-ir-versions
-        if: inputs.run-repository-checks && inputs.config == 'debug' && github.event_name == 'pull_request'
+        if: inputs.config == 'debug' && github.event_name == 'pull_request' && !inputs.build-only
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
@@ -249,7 +250,7 @@ jobs:
           fi
 
       - name: Verify third-party notices ship in the metadata component
-        if: inputs.run-repository-checks
+        if: ${{ !inputs.build-only }}
         run: |
           # The third-party-notices install rules live in the metadata CPack
           # component (EXCLUDE_FROM_ALL), otherwise materialized only by
@@ -272,7 +273,7 @@ jobs:
           done
 
       - name: Check documented compiler versions
-        if: inputs.run-repository-checks
+        if: ${{ !inputs.build-only }}
         run: bash extras/verify-documented-compiler-version.sh
 
       - name: Prepare artifacts for upload
