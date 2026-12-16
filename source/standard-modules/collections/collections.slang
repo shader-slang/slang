@@ -724,8 +724,9 @@ public extension<T : IHashable> ArrayList<T> : IHashable
 [require(cpu_host_cpp)]
 public struct Dictionary<K : IHashable, V>
 {
-    /// The keys of a dictionary, by the numbers of their entries. A program gets this type
-    /// only as the operand of a subscript, as in `dictionary.keys[i]`.
+    /// The keys that a dictionary had when the program read its `keys`, by the numbers that
+    /// the entries had then. It is a value like a container: a program can keep it in a
+    /// variable, pass it and return it, and no later operation on the dictionary changes it.
     public struct Keys
     {
         internal ArrayList<K> _list = ArrayList<K>();
@@ -735,15 +736,17 @@ public struct Dictionary<K : IHashable, V>
         /// The key of entry `index`. A key has no `set` or `ref` accessor, because the key of
         /// an entry never changes.
         ///
-        /// Precondition: `index` is at least zero and less than `count` of the dictionary.
+        /// Precondition: `index` is at least zero and less than the `count` that the
+        /// dictionary had when the program read `keys`.
         public __subscript(int index) -> K
         {
             get { return _list[index]; }
         }
     }
 
-    /// The values of a dictionary, by the numbers of their entries. A program gets this type
-    /// only as the operand of a subscript, as in `dictionary.values[i]`.
+    /// The values that a dictionary had when the program read its `values`, by the numbers
+    /// that the entries had then. It is a value like a container: a program can keep it in a
+    /// variable, pass it and return it, and no later operation on the dictionary changes it.
     public struct Values
     {
         internal ArrayList<V> _list = ArrayList<V>();
@@ -753,7 +756,8 @@ public struct Dictionary<K : IHashable, V>
         /// A copy of the value of entry `index`. A value has no `set` or `ref` accessor here:
         /// a program changes the value of an entry by assigning to the dictionary at the key.
         ///
-        /// Precondition: `index` is at least zero and less than `count` of the dictionary.
+        /// Precondition: `index` is at least zero and less than the `count` that the
+        /// dictionary had when the program read `values`.
         public __subscript(int index) -> V
         {
             get { return _list[index]; }
@@ -872,13 +876,17 @@ public struct Dictionary<K : IHashable, V>
         _slots.clear();
     }
 
-    /// The keys of the entries: `keys[i]` is the key of entry `i`.
+    /// The keys of the entries: `keys[i]` is the key of entry `i`. Reading the property takes
+    /// constant time and copies no key: the result shares the keys with the dictionary, as a
+    /// copy of a container shares its elements.
     public property Keys keys
     {
         get { return _keys; }
     }
 
-    /// The values of the entries: `values[i]` is a copy of the value of entry `i`.
+    /// The values of the entries: `values[i]` is a copy of the value of entry `i`. Reading the
+    /// property takes constant time and copies no value: the result shares the values with
+    /// the dictionary, as a copy of a container shares its elements.
     public property Values values
     {
         get { return _values; }
