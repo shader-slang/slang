@@ -18,6 +18,16 @@ on:
       runs-on:
         required: true
         type: string
+      container:
+        description: >-
+          Run the job as root in the clang CI container, the image of the
+          sanitizer job. Use it only for a Linux job. The workspace of a
+          container job is /__w/slang/slang on every runner, so the sccache
+          data that sccache-populate saves matches the data that CI restores,
+          and the compiler comes from the image and not from the runner.
+        required: false
+        type: boolean
+        default: false
       warnings-as-errors:
         required: false
         type: boolean
@@ -55,6 +65,7 @@ jobs:
     permissions:
       id-token: write # Required for Workload Identity
       contents: read
+    container: ${{ inputs.container && fromJSON('{"image":"ghcr.io/shader-slang/slang-linux-clang-ci:v1.0.1","options":"--user root"}') || null }}
 
     env:
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
@@ -92,6 +103,11 @@ jobs:
         run: |
           Add-Content -Path $env:GITHUB_PATH -Value "C:\\Program Files\\Git\\bin"
           Add-Content -Path $env:GITHUB_PATH -Value "C:\\Program Files\\Git\\usr\\bin"
+
+      # The container runs as root, but the runner owns the workspace.
+      - name: Configure Git safe directory
+        if: inputs.container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:

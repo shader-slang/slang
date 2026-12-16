@@ -516,11 +516,9 @@ jobs:
       save-sccache: true
 
   # The wasm build needs no LLVM prebuilt, so it does not wait for llvm-ready.
-  # It runs directly on the host, not in a container, so sccache keys include the
-  # host g++ of the runner image, and the Actions cache version includes the
-  # workspace path of the runner. It runs on a GitHub-hosted runner, as the wasm
-  # job of a pull request from a fork does, so that these pull requests find the
-  # objects that this job saves. The GCP pool has another workspace path.
+  # It runs in the clang CI container, as the wasm job in ci.yml does. The
+  # container gives both jobs the same workspace path and the same g++, so CI
+  # finds the objects that this job saves on any runner.
   build-linux-release-gcc-wasm:
     needs: [check-changes]
     if: >-
@@ -537,7 +535,8 @@ jobs:
       platform: wasm
       build-llvm: false
       config: release
-      runs-on: '["ubuntu-22.04"]'
+      container: true
+      runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       save-sccache: true
 
   build-windows-release-cl-x86_64:

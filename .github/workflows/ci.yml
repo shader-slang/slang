@@ -175,10 +175,12 @@ jobs:
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
 
-  # WASM build runs directly on the host (no container). It needs the gcc host
-  # toolchain (g++) for the native generators build; emsdk is downloaded by the
-  # build itself. Both GitHub-hosted `ubuntu-22.04` and the GCP linux-cpu-runner
-  # image provide g++, so this job runs on either.
+  # WASM build runs in the clang CI container, as the sanitizer job does. It
+  # needs the gcc host toolchain (g++) for the native generators build, which the
+  # image provides; emsdk is downloaded by the build itself. The container gives
+  # the job the same workspace path and the same compiler on every runner, so
+  # the sccache data that sccache-populate saves also matches a pull request
+  # from a fork, which runs on a GitHub-hosted runner.
   #
   # RUNNER SELECTION — switchable via the `LINUX_BUILD_RUNS_ON` repository
   # variable, same as the x86_64 builds above: unset → GitHub-hosted
@@ -202,6 +204,7 @@ jobs:
       platform: wasm
       build-llvm: false
       config: release
+      container: true
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
 
   # Sanitizer build+test (blocking via check-ci, runs on every PR). Runs in the
