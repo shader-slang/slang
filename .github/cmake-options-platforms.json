@@ -26,7 +26,7 @@
       "os": "windows",
       "compiler": "cl",
       "platform": "x86_64",
-      "runs_on": ["Windows", "self-hosted", "build"],
+      "runs_on": ["windows-2022"],
       "buildtool": "Visual Studio 17 2022"
     },
     {
@@ -34,7 +34,7 @@
       "os": "windows",
       "compiler": "cl",
       "platform": "x86_64",
-      "runs_on": ["Windows", "self-hosted", "build"],
+      "runs_on": ["windows-2025-vs2026"],
       "buildtool": "Visual Studio 18 2026"
     }
   ],
