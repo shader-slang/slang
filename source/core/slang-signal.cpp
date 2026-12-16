@@ -103,8 +103,9 @@ void handleAssert(char const* message, char const* file, int line, bool isReleas
         if (_caseInsensitiveEquals(envValue, "release-asserts-only") ||
             _caseInsensitiveEquals(envValue, "release-assert-only"))
         {
-            // Ignore the assert and continue execution, letting a Debug build run on with its
-            // debug-flagged checks quieted.
+            // In this mode a debug assert (isReleaseAssert == false) is skipped here and
+            // execution continues, approximating a Release build's assert behavior; a release
+            // assert falls through to handleSignal.
             if (!isReleaseAssert)
             {
                 return;
@@ -114,16 +115,18 @@ void handleAssert(char const* message, char const* file, int line, bool isReleas
         {
 #if !SLANG_HAS_EXCEPTIONS
             // In this build nothing can be thrown, so report that the mode cannot be honored
-            // before the same print-breakpoint-exit path as every other assert reaching
-            // handleSignal.
+            // before the same terminating path as every other assert reaching handleSignal.
             fprintf(
                 stderr,
                 "SLANG_ASSERT=throw-exception is unsupported in this build: it is compiled without "
                 "exception support\n");
 #else
-            // With exceptions enabled this branch is deliberately empty: the throw happens in
-            // handleSignal below, and recognizing the name is what makes the mode's selection
-            // contractual — an unrecognized value takes the same throw path only incidentally.
+            // With exceptions enabled this arm is empty on purpose. The branch still exists in
+            // both configurations — it hosts the unsupported-mode notice above when exceptions
+            // are compiled out — and keeping the recognized spelling in this one dispatch
+            // chain is what lets the docs and tests promise this name always selects the
+            // default throw path; an unrecognized value reaches that path only because
+            // nothing else matches it.
 #endif
         }
 #if _WIN32 && defined(_MSC_VER)
