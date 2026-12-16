@@ -90,12 +90,13 @@ tests/bugs/uav-write-index.hlsl
 tests/bugs/vec-init-list.hlsl
 tests/bugs/vk-structured-buffer-load.hlsl
 
-# tests/collections/: The test builds and runs a host executable, which fails at -g3 like the host executables of tests/cpu-program/ below.
+# tests/collections/: The test builds and runs a host executable, which fails at -g3 like the host executables of tests/cpu-program/ below; or it checks that a program without debug information has no code for the precondition checks of the containers, which the option turns on.
 tests/collections/array-list-pointer-append.slang (cpu)
 tests/collections/array-list-pointer-assign.slang (cpu)
 tests/collections/array-list-pointer.slang (cpu)
 tests/collections/array-list-recursive.slang (cpu)
 tests/collections/array-list.slang (cpu)
+tests/collections/debug-checks.slang.1
 tests/collections/dictionary-recursive.slang (cpu)
 tests/collections/dictionary.slang (cpu)
 tests/collections/hashable.slang (cpu)

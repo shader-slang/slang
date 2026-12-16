@@ -2056,12 +2056,14 @@ struct PeepholeContext : InstPassBase
             }
         case kIROp_IsDebugInfoEnabled:
             {
-                // The debug level is an option of the target, so we fold the query only once
-                // the module is linked for one. A module that is compiled on its own keeps the
-                // instruction, which lets one compiled library serve both kinds of build.
+                // The debug info level is an option of the target, so we fold the query only
+                // once the module is linked for one. A module that is compiled on its own keeps
+                // the instruction, which lets one compiled library serve a program with debug
+                // information and a program without it.
                 if (!targetProgram)
                     break;
 
+                // The constant is a global value, so the builder needs no insertion point.
                 IRBuilder builder(module);
                 bool isEnabled =
                     targetProgram->getOptionSet().getDebugInfoLevel() != DebugInfoLevel::None;

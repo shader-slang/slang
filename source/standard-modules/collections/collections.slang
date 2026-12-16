@@ -16,11 +16,12 @@ heap, which only host C++ code has today, so every container requires the capabi
 
 @remarks A *precondition* of an operation is a condition that has to be true when the operation
 begins. A program that is compiled with debug information (`-g`) checks the preconditions of
-the operations of a container, and ends with an error message when one is false. Nothing checks
-the preconditions of `RuntimeArrayObject<T>`, because a container checks before it reaches its
-array, and a program without debug information checks no precondition. The behavior of a
-program is undefined when a precondition that is not checked is false. An operation whose
-comment states no precondition has none.
+the operations of a container, and ends with an error message when one is false. A program
+without debug information checks no precondition. No program checks the preconditions of
+`RuntimeArrayObject<T>`: a container checks before it reaches its array, and a program that
+uses an array object itself gets no check. The behavior of a program is undefined when a
+precondition that is not checked is false. An operation whose comment states no precondition
+has none.
 */
 [ExperimentalModule]
 module collections;
@@ -34,8 +35,8 @@ internal void _fail(NativeString format, int first, int second)
 }
 
 /// End the program with an error when `condition` is false and the program is compiled with
-/// debug information. `format` is the message, in which `%d` stands for `first` and then for
-/// `second`.
+/// debug information, and do nothing otherwise. `format` is the message, in which `%d` stands
+/// for `first` and then for `second`.
 [ForceInline]
 internal void _debugCheck(bool condition, NativeString format, int first = 0, int second = 0)
 {
@@ -342,7 +343,8 @@ public struct ArrayList<T> : IRWArray<T>
     }
 
     /// Check that `index` is an index of the list, in a program that is compiled with debug
-    /// information. `format` is the message of the operation, as `_debugCheck` takes it.
+    /// information. `format` is the message of the operation, in which the first `%d` stands
+    /// for `index` and the second for the `count` of the list.
     [ForceInline]
     private void _checkIndex(int index, NativeString format)
     {
@@ -791,6 +793,8 @@ public struct Dictionary<K : IHashable, V>
         {
             get
             {
+                // The list checks the index as well. This check comes first, so that the
+                // message names `keys`, which the program wrote, and not the list.
                 _debugCheck(
                     index >= 0 && index < _list.count,
                     "`Dictionary.keys` was read at index %d, which is out of range for count %d",
@@ -819,6 +823,7 @@ public struct Dictionary<K : IHashable, V>
         {
             get
             {
+                // As for `keys`, this check comes before the check of the list.
                 _debugCheck(
                     index >= 0 && index < _list.count,
                     "`Dictionary.values` was read at index %d, which is out of range for count %d",

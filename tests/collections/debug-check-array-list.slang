@@ -37,6 +37,7 @@ export __extern_cpp int main()
     printf("count %d\n", list.count);
     // CHECK-NEXT: count 0
 
+    // The list has one element again, so the read at index 1 is out of range.
     list.append(5);
     printf("%d\n", list[1]);
     printf("not reached: the program ended at the read\n");

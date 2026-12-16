@@ -1,10 +1,12 @@
 //TEST:SIMPLE(filecheck=DEBUG):-target host-cpp -stage compute -entry computeMain -experimental-feature -g
 //TEST:SIMPLE(filecheck=PLAIN):-target host-cpp -stage compute -entry computeMain -experimental-feature
 
-// Checks which operations of the containers check their arguments. A program that is compiled
-// with debug information ends with an error when an index is out of range, or when an empty
-// list is asked for its last element. A program without debug information has no code for
-// these checks.
+// Checks which operations of the containers check their preconditions. A program that is
+// compiled with debug information ends with an error when an index is out of range, or when an
+// empty list is asked for its last element. A program without debug information has no code
+// for these checks. This test reads the generated code for every checked operation, and
+// `debug-check-array-list.slang` and `debug-check-dictionary.slang` each run a program that
+// one of the checks ends.
 
 import slang.collections;
 
@@ -71,8 +73,10 @@ void computeMain()
 // DEBUG-DAG: slang_endProgramWithError({{.*}}"`Dictionary.keys` was read at index %d, which is out of range for count %d"
 // DEBUG-DAG: slang_endProgramWithError({{.*}}"`Dictionary.values` was read at index %d, which is out of range for count %d"
 
-// The messages share these two endings. The first directive that is not a `-NOT` splits the
-// generated code in two parts, and each part is searched.
+// The messages share these two endings, and the code of a program without debug information
+// has neither of them anywhere. FileCheck needs a directive that is not a `-NOT`, for which any
+// declaration that the code always has would do: it splits the generated code in two parts,
+// and the `-NOT` directives before it and after it search one part each.
 
 // PLAIN-NOT: which is out of range for count
 // PLAIN-NOT: was called on an empty list

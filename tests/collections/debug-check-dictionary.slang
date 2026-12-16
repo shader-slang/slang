@@ -38,6 +38,7 @@ export __extern_cpp int main()
     printf("%d\n", table.values[table.count - 1]);
     // CHECK-NEXT: 99
 
+    // The read one entry after the last is out of range.
     printf("%d\n", table.values[table.count]);
     printf("not reached: the program ended at the read\n");
     return 0;

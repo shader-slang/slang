@@ -2288,9 +2288,10 @@ __intrinsic_type($(kIROp_DynamicType))
 struct __Dynamic
 {};
 
-/// Return whether the program is being compiled with debug information (`-g`). Library code
-/// guards the run-time checks that only a debug build performs with it, and a build without
-/// debug information contains no code for a check that is guarded this way.
+/// Return whether the code is being generated with debug information, which is every level
+/// of `-g` but `-g0`. The compiler replaces the call by a constant when it links the program
+/// for a target, so a check that library code guards with this function leaves no code in a
+/// program without debug information.
 __intrinsic_op($(kIROp_IsDebugInfoEnabled))
 bool __isDebugInfoEnabled();
 
