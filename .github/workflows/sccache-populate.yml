@@ -52,7 +52,8 @@ jobs:
 
           configurations = [
               {"os": "linux", "compiler": "gcc", "platform": "x86_64", "runner": "ubuntu-22.04"},
-              {"os": "linux", "compiler": "gcc", "platform": "aarch64", "runner": "ubuntu-24.04-arm"},
+              # The Linux aarch64 prebuilt is built on Ubuntu 22.04, like the CI container that uses it. A prebuilt from Ubuntu 24.04 references glibc 2.38 symbols, which the container does not have. The suffix gives it a key of its own.
+              {"os": "linux", "compiler": "gcc", "platform": "aarch64", "runner": "ubuntu-22.04-arm", "toolset": "ubuntu22.04"},
               {"os": "macos", "compiler": "clang", "platform": "aarch64", "runner": "macos-latest"},
               {"os": "windows", "compiler": "cl", "platform": "x86_64", "runner": ["Windows", "self-hosted", "build"]},
               # The toolset is the MSVC toolset that common-setup selects on Windows ARM64. The prebuilt key includes it.
@@ -225,16 +226,25 @@ jobs:
           cmake --build build/llvm-prebuilt-smoke/native
           build/llvm-prebuilt-smoke/native/llvm-prebuilt-smoke
 
-      - name: Validate Linux prebuilt in both CI consumer containers
-        if: matrix.os == 'linux' && matrix.platform == 'x86_64'
+      - name: Validate Linux prebuilt in the CI consumer containers
+        if: matrix.os == 'linux'
         shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          # Match both consumers of the Linux GCC x64 archive: normal builds
-          # and the Clang sanitizer build. Keep separate CMake build trees.
-          for consumer in gpu clang; do
+          # Match the consumers of the Linux GCC archive. The x64 archive has
+          # two: normal builds and the Clang sanitizer build. The aarch64
+          # archive has one: normal builds. Keep separate CMake build trees.
+          if [[ "$PLATFORM" == "x86_64" ]]; then
+            consumers="gpu clang"
+          else
+            consumers="aarch64"
+          fi
+          for consumer in $consumers; do
             case "$consumer" in
               gpu) image=ghcr.io/shader-slang/slang-linux-gpu-ci:v1.7.0; cc=gcc; cxx=g++ ;;
               clang) image=ghcr.io/shader-slang/slang-linux-clang-ci:v1.0.1; cc=clang; cxx=clang++ ;;
+              aarch64) image=ghcr.io/shader-slang/slang-linux-aarch64-ci:v1.0.0; cc=gcc; cxx=g++ ;;
             esac
             docker run --rm --volume "$(pwd):/workspace" --workdir /workspace \
               --env "CC=$cc" --env "CXX=$cxx" --env "CONSUMER=$consumer" \
@@ -387,7 +397,8 @@ jobs:
               "windows-aarch64": "windows-cl-aarch64",
           }
           # The Windows ARM64 prebuilt key names the MSVC toolset that built it.
-          toolsets = {"windows-aarch64": "-msvc14.44"}
+          # The Linux aarch64 prebuilt key names the Ubuntu release that built it.
+          toolsets = {"windows-aarch64": "-msvc14.44", "linux-aarch64": "-ubuntu22.04"}
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               for name, platform in configurations.items():
                   key = f"llvm-{platform}-{os.environ['LLVM_HASH']}{toolsets.get(name, '')}"
@@ -475,24 +486,23 @@ jobs:
       build-llvm: true
       save-sccache: true
 
+  # The Linux aarch64 builds run in the CI container, as the CI jobs do, so
+  # the saved sccache data matches the toolchain that the CI jobs use.
   build-linux-release-gcc-aarch64:
     needs: [check-changes, llvm-ready]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
       needs.llvm-ready.result == 'success' && needs.llvm-ready.outputs.linux-aarch64 == 'true' &&
       needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-build.yml
+    uses: ./.github/workflows/ci-slang-build-container.yml
     permissions:
       id-token: write
       contents: read
+      packages: read
     with:
-      os: linux
-      compiler: gcc
       platform: aarch64
       config: release
       runs-on: '["ubuntu-24.04-arm"]'
-      warnings-as-errors: false
-      build-llvm: true
       save-sccache: true
 
   build-linux-debug-gcc-aarch64:
@@ -501,18 +511,15 @@ jobs:
       !cancelled() && needs.check-changes.result == 'success' &&
       needs.llvm-ready.result == 'success' && needs.llvm-ready.outputs.linux-aarch64 == 'true' &&
       needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-build.yml
+    uses: ./.github/workflows/ci-slang-build-container.yml
     permissions:
       id-token: write
       contents: read
+      packages: read
     with:
-      os: linux
-      compiler: gcc
       platform: aarch64
       config: debug
       runs-on: '["ubuntu-24.04-arm"]'
-      warnings-as-errors: false
-      build-llvm: true
       save-sccache: true
 
   # The wasm build needs no LLVM prebuilt, so it does not wait for llvm-ready.
