@@ -200,8 +200,7 @@ struct IntroduceExplicitGlobalContextPass
             case CodeGenTarget::WGSL:
                 // WGSL keeps resource bindings and `var<workgroup>` at module scope, and keeps
                 // every other thread-local global as a `var<private>` except the shadows of
-                // workgroup-uniform built-in inputs. A single such value reaches the functions
-                // that read it as an ordinary parameter; several are combined in one context.
+                // workgroup-uniform built-in inputs, passed by value or in one context.
                 hoistableGlobalObjectKind = GlobalObjectKind::GlobalVar;
                 hoistGlobalVarOptions = HoistGlobalVarOptions::PlainGlobal;
                 addressSpaceOfLocals = AddressSpace::Function;
@@ -1088,10 +1087,8 @@ struct IntroduceExplicitGlobalContextPass
         return nullptr;
     }
 
-    // Because we have multiple places where instructions representing the context get
-    // introduced, we have factored out a subroutine for applying its name hint:
-    // `kernelContext` for a struct context, or the shadowed input's name when a sole global
-    // is passed by value.
+    // Applies the context's name hint (`kernelContext`, or the shadowed input's name when a
+    // sole global is passed by value).
     //
     void addKernelContextNameHint(IRInst* inst)
     {
