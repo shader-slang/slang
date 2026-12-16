@@ -436,6 +436,19 @@ inline void slang_releaseComObject(TInterface* comInterface)
         comInterface->release();
 }
 
+// Returns whether the object behind `comInterface` has exactly one reference, which is the one
+// that the caller read `comInterface` from. A null reference is not unique. The object reports
+// its count only as the result of `addRef` and `release`, so the function adds a reference and
+// drops it again.
+template<typename TInterface>
+inline bool slang_isComObjectUniquelyReferenced(TInterface* comInterface)
+{
+    if (!comInterface)
+        return false;
+    comInterface->addRef();
+    return comInterface->release() == 1;
+}
+
 // A class that implements COM interfaces keeps them in a `ComInterfaces` member named
 // `comInterfaces`, which follows the object header:
 //

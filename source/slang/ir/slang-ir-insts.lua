@@ -1166,7 +1166,13 @@ local insts = {
 	-- `isUniquelyReferenced(address)` returns whether the reference in the memory at `address`
 	-- is the only reference to its object, in which case code that owns that memory may change
 	-- the object in place without any other code seeing the change. The result is false for a
-	-- null reference. The reference is a `RuntimeArrayObject`.
+	-- null reference.
+	--
+	-- The reference is a counted reference of any kind (see `isCountedReferenceType`), or an
+	-- `Optional` of one until `lowerOptionalType` makes the two the same type. The front end
+	-- accepts a reference of every type, because the type can be a generic parameter, so
+	-- `checkIsUniquelyReferencedOperands` reports the instructions whose operand has another
+	-- type once the code is specialized.
 	--
 	-- The operand is the address of the reference rather than its value, because the answer
 	-- depends on the count of the object: a value that is loaded from the memory holds a

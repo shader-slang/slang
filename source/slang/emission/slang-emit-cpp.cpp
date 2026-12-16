@@ -1586,7 +1586,13 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
         }
     case kIROp_IsUniquelyReferenced:
         {
-            m_writer->emit("slang_isUniquelyReferenced(");
+            // As for `retain`, the object behind a COM interface answers for itself, and the
+            // object header answers for a class instance and for an array object.
+            auto addressType = cast<IRPtrTypeBase>(inst->getOperand(0)->getDataType());
+            if (as<IRComPtrType>(unwrapAttributedType(addressType->getValueType())))
+                m_writer->emit("slang_isComObjectUniquelyReferenced(");
+            else
+                m_writer->emit("slang_isUniquelyReferenced(");
             emitDereferenceOperand(inst->getOperand(0), getInfo(EmitOp::General));
             m_writer->emit(")");
             return true;

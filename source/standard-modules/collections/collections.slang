@@ -54,16 +54,18 @@ public class RuntimeArrayObject
     public Ptr<T> getElementPointer(int index);
 }
 
-/// Return whether the variable or field `array` holds the only reference to its array, in
-/// which case the code that owns `array` may change the elements in place without any other
+/// Return whether the variable or field `reference` holds the only reference to its object, in
+/// which case the code that owns `reference` may change the object in place without any other
 /// code seeing the change. A container with value semantics copies its array before a write
-/// when the result is false.
+/// when the result is false. The result is false when `reference` is `none`.
+///
+/// `T` is a counted reference type: a class, which includes `RuntimeArrayObject`, a COM
+/// interface, or an `Optional` of one of those. Every other type is an error. The object behind
+/// a COM interface counts its references itself, so the result for one is what that object
+/// reports. A call states a COM interface `I` explicitly, as in
+/// `__isUniquelyReferenced<I>(variable)`, because `T` is not inferred from an argument whose
+/// type is an interface.
 __generic<T>
 __intrinsic_op(isUniquelyReferenced)
-public bool __isUniquelyReferenced(__ref RuntimeArrayObject<T> array);
-
-/// Return whether `array` holds the only reference to its array. The result is false when
-/// `array` is `none`.
-__generic<T>
-__intrinsic_op(isUniquelyReferenced)
-public bool __isUniquelyReferenced(__ref Optional<RuntimeArrayObject<T>> array);
+[require(cpu_host_cpp)]
+public bool __isUniquelyReferenced(__ref T reference);
