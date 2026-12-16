@@ -5,6 +5,10 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -stage vertex -entry vsStartInstance -target spirv -emit-spirv-directly -capability spv_webgpu
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -stage vertex -entry vsAsm -target spirv -emit-spirv-directly -capability spv_webgpu
 //TEST:SIMPLE(filecheck=SPIRV): -stage vertex -entry vsVulkan -target spirv -emit-spirv-directly -capability spv_webgpu
+// The guard lives in the direct SPIR-V emitter only: on the via-glsl path the
+// module still compiles with DrawParameters (documented in a2-01). This arm
+// pins that boundary — no E36121, DrawParameters still present.
+//TEST:SIMPLE(filecheck=OK): -stage vertex -entry vsMain -target spirv -emit-spirv-via-glsl -capability spv_webgpu
 
 // A module compiled for a WebGPU consumer (declared with `-capability spv_webgpu`)
 // cannot use the SPIR-V `DrawParameters` capability: Tint and naga both reject it.
@@ -17,13 +21,17 @@
 // The error message must name SV_VulkanVertexID as the alternative.
 // CHECK: SV_VulkanVertexID
 
+// OK: OpCapability DrawParameters
+
 // The OpCapability NOT precedes the first positive match, so its window is
 // [start-of-input, OpMemoryModel] — the whole OpCapability section, which
 // precedes OpMemoryModel (see tests/spirv/nonuniform-constant-index-no-leak.slang).
 // SPIRV-NOT: OpCapability DrawParameters
 // SPIRV: OpMemoryModel
-// The BuiltIn NOT trails the last positive match, so its window covers the
-// annotations section (OpDecorate builtins appear after OpMemoryModel) through EOF.
+// BuiltIn decorations live in the annotations section after OpMemoryModel, so
+// the BaseVertex NOTs bracket the region: this one checks [OpMemoryModel, the
+// VertexIndex match below], the trailing one checks [VertexIndex match, EOF].
+// SPIRV-NOT: BuiltIn BaseVertex
 // SPIRV-DAG: BuiltIn VertexIndex
 // SPIRV-NOT: BuiltIn BaseVertex
 

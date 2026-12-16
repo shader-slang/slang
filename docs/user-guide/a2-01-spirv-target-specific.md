@@ -122,7 +122,7 @@ void myVertexShader(
 }
 ```
 
-### SPIR-V destined for WebGPU translation
+## SPIR-V destined for WebGPU translation
 
 The `VertexIndex - BaseVertex` / `InstanceIndex - BaseInstance` lowering requires the
 SPIR-V `DrawParameters` capability, which WebGPU consumers (Tint, naga) cannot translate:

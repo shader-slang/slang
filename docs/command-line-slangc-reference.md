@@ -1434,7 +1434,6 @@ A capability describes an optional feature that a target may or may not support.
 * `glsl_spirv_1_4` 
 * `glsl_spirv_1_5` 
 * `glsl_spirv_1_6` 
-* `spv_webgpu` 
 * `metallib_2_3` 
 * `metallib_2_4` 
 * `metallib_3_0` 
@@ -1524,6 +1523,7 @@ A capability describes an optional feature that a target may or may not support.
 * `spvDescriptorHeapEXT` 
 * `spvShader64BitIndexingEXT` 
 * `ser_hlsl_native` 
+* `spv_webgpu` 
 * `cpp` 
 * `metallib_latest` 
 * `dxil_lib` 
