@@ -9,6 +9,15 @@ inputs:
     description: "GitHub Actions cache key of the sccache data, without the commit hash. It selects the size limit."
     required: false
     default: ""
+  cache-dir:
+    description: >-
+      Directory of the sccache data on Linux and macOS. The default is
+      /tmp/.cache/sccache. A caller that saves and restores the data with
+      actions/cache on runners that have different workspace paths must pass a
+      directory inside the workspace, because actions/cache stores a path
+      outside the workspace relative to the workspace.
+    required: false
+    default: /tmp/.cache/sccache
 
 runs:
   using: composite
@@ -140,6 +149,8 @@ runs:
     - name: Configure sccache (Unix)
       if: inputs.platform != 'windows'
       shell: bash
+      env:
+        SCCACHE_CACHE_DIR_INPUT: ${{ inputs.cache-dir }}
       run: |
         echo "SCCACHE_CACHE_ZSTD_LEVEL=3" >> $GITHUB_ENV
         echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1" >> $GITHUB_ENV
@@ -148,9 +159,9 @@ runs:
         echo "SCCACHE_CACHE_MULTIARCH=1" >> $GITHUB_ENV
         echo "SCCACHE_IDLE_TIMEOUT=0" >> $GITHUB_ENV
         echo "SCCACHE_BASE_DIR=$PWD" >> $GITHUB_ENV
-        echo "SCCACHE_DIR=/tmp/.cache/sccache" >> $GITHUB_ENV
-        echo "sccache_cache_dir=/tmp/.cache/sccache" >> $GITHUB_ENV
-        mkdir -p /tmp/.cache/sccache
+        echo "SCCACHE_DIR=$SCCACHE_CACHE_DIR_INPUT" >> $GITHUB_ENV
+        echo "sccache_cache_dir=$SCCACHE_CACHE_DIR_INPUT" >> $GITHUB_ENV
+        mkdir -p "$SCCACHE_CACHE_DIR_INPUT"
 
         sccache_path=$(which sccache)
         echo "sccache_path=$sccache_path" >> $GITHUB_ENV

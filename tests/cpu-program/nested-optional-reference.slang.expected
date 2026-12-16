@@ -1,0 +1,25 @@
+result code = 0
+standard error = {
+}
+standard output = {
+class
+  none
+  some(none)
+  some(some(5))
+  deinit 5
+pointer
+  none
+  some(none)
+  some(some(8))
+generic
+  some(none)
+  some(some(6))
+  some(none)
+  deinit 6
+assign
+  some(some(5))
+  deinit 5
+  some(none)
+  none
+live objects: 0
+}

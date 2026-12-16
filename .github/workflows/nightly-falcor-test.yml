@@ -26,11 +26,7 @@ name: Nightly Falcor Test
 
 on:
   workflow_dispatch:
-  schedule:
-    # Run nightly at 5:00 AM UTC, after the other nightly-* Windows/Linux
-    # suites so it isn't competing with them for the same self-hosted
-    # runner pools (falcor-bridge and the Windows GPU build runner).
-    - cron: "0 5 * * *"
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
