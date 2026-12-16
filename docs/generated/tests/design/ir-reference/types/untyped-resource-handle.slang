@@ -18,7 +18,8 @@
 // call, and for the concrete buffer type appearing only on the following
 // conversion — the handle type itself never names an element type.
 
-//TEST:SIMPLE(filecheck=IR):-target hlsl -stage compute -entry main -dump-ir -o -
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'ResourceDescriptorHeap'
+//TEST:SIMPLE(filecheck=IR,no-downstream-validation):-target hlsl -stage compute -entry main -dump-ir -o -
 
 uniform uint heapIndex;
 RWStructuredBuffer<uint> outputBuffer;

@@ -21,7 +21,8 @@
 // (order matters: they must be visible to the guarded include that
 // follows) and that the NVAPI call itself reaches the body.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X1507: failed to open source file: 'nvHLSLExtns.h'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
 
 RWByteAddressBuffer buf;
 RWStructuredBuffer<float> outBuf;

@@ -14,7 +14,7 @@
 // `#pragma warning(push/pop)` maintains a stack of diagnostic states. A `pop`
 // with an empty stack is unmatched, and the CHECK pins that warning code.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 #pragma warning(pop)
 void main() {}
 

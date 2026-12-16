@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E15601.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
 #pragma unknown_pragma_xyz
 void main() {}
 

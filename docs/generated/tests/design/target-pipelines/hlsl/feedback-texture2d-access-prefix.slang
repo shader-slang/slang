@@ -16,7 +16,8 @@
 // the angle brackets rather than being rewritten to an integer, and
 // that the resource is classified as unordered-access.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'FeedbackTexture2D'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
 
 FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP> fb;
 Texture2D<float4> tex;
