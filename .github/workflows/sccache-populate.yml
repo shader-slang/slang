@@ -516,27 +516,23 @@ jobs:
       save-sccache: true
 
   # The wasm build needs no LLVM prebuilt, so it does not wait for llvm-ready.
-  # It runs directly on the host, not in a container, so sccache keys include the
-  # host g++ of the runner image. It uses the same runner as the wasm job in ci.yml
-  # (the LINUX_BUILD_RUNS_ON repository variable), so that CI finds the objects
-  # that this job saves.
+  # It runs in the CI container, as the wasm job in ci.yml does. The container
+  # gives both jobs the same workspace path and the same g++, so CI finds the
+  # objects that this job saves on any runner. It uses the runner selection of
+  # ci.yml (the LINUX_BUILD_RUNS_ON repository variable). The build-only input
+  # skips the smoke test, because this workflow needs only the objects.
   build-linux-release-gcc-wasm:
     needs: [check-changes]
     if: >-
       !cancelled() && needs.check-changes.result == 'success' &&
       needs.check-changes.outputs.should-build == 'true'
-    uses: ./.github/workflows/ci-slang-build.yml
+    uses: ./.github/workflows/ci-slang-wasm.yml
     permissions:
-      id-token: write
       contents: read
       packages: read
     with:
-      os: linux
-      compiler: gcc
-      platform: wasm
-      build-llvm: false
-      config: release
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+      build-only: true
       save-sccache: true
 
   build-windows-release-cl-x86_64:

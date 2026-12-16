@@ -175,33 +175,26 @@ jobs:
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
 
-  # WASM build runs directly on the host (no container). It needs the gcc host
-  # toolchain (g++) for the native generators build; emsdk is downloaded by the
-  # build itself. Both GitHub-hosted `ubuntu-22.04` and the GCP linux-cpu-runner
-  # image provide g++, so this job runs on either.
+  # WASM build runs in the clang CI container as `--user root`, like the
+  # sanitizer job below, so there is no container-user concern. The container
+  # gives the job the same workspace path and the same g++ for the native
+  # generators on every runner, so the sccache data that sccache-populate saves
+  # also matches a pull request from a fork. emsdk is downloaded by the build
+  # itself.
   #
-  # RUNNER SELECTION — switchable via the `LINUX_BUILD_RUNS_ON` repository
-  # variable, same as the x86_64 builds above: unset → GitHub-hosted
-  # `ubuntu-22.04`; set to a runs-on JSON string → the GCP build pool. id-token
-  # is requested for the reusable workflow's GCP Workload Identity auth step
-  # (never part of the default GITHUB_TOKEN); it is harmless on GitHub-hosted.
+  # RUNNER SELECTION: the `LINUX_BUILD_RUNS_ON` repository variable, as for the
+  # x86_64 builds above.
   build-linux-release-gcc-wasm:
     needs: [filter, wait-for-human-priority]
     if: >-
       needs.filter.outputs.should-run == 'true' &&
       (needs.wait-for-human-priority.result == 'success' ||
        needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-build.yml
+    uses: ./.github/workflows/ci-slang-wasm.yml
     permissions:
-      id-token: write
       contents: read
       packages: read
     with:
-      os: linux
-      compiler: gcc
-      platform: wasm
-      build-llvm: false
-      config: release
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
 
   # Sanitizer build+test (blocking via check-ci, runs on every PR). Runs in the
