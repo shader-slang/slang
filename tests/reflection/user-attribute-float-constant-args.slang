@@ -65,7 +65,7 @@ static const int INT_VALUE = 6;
 // CHECK-NEXT: {{^ *}}3,{{$}}
 // CHECK-NEXT: {{^ *}}0.250000{{$}}
 [doubleProbe(3, 0.25l)]
-// CHECK: "name": "floatProbe"
+// CHECK: "name": "halfProbe"
 // CHECK-NEXT: "arguments": [
 // CHECK-NEXT: {{^ *}}4,{{$}}
 // CHECK-NEXT: {{^ *}}0.500000{{$}}
