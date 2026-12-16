@@ -69,20 +69,25 @@ TokenReader::TokenReader(Token const* begin, Token const* end)
 TokenReader::TokenReader(Token const* begin, Token const* end, const EndOfFileToken& rangeEnd)
     : m_cursor(begin), m_end(end)
 {
+    // A reader for the first argument in `M(2, 3)` stops at the comma.
+    // The comma belongs to the argument list, so we report EOF at its location.
+    // We use one spelling-free EOF for all such ranges to avoid looking up
+    // a new lexeme and token for every range.
     SLANG_RELEASE_ASSERT(begin);
     SLANG_RELEASE_ASSERT(end);
     const Token& excludedToken = *end;
 
-    // A replacement list's EOF can carry the spelling of the directive's final
-    // newline. We keep the complete occurrence when the range reaches that EOF.
+    // When the range reaches an EOF already stored in the array, we keep
+    // the entire occurrence. A macro definition's EOF can carry the spelling
+    // of the newline that ended its directive.
     if (excludedToken.is<EndOfFileToken>())
     {
         m_endOfFile = excludedToken;
     }
     else
     {
-        // A comma that ends an argument belongs to the enclosing token stream.
-        // We use the shared EOF record and copy the comma's location and flags onto the occurrence.
+        // Each range uses the shared EOF spelling and the location and flags
+        // of its own excluded token.
         SLANG_RELEASE_ASSERT(excludedToken);
         SLANG_RELEASE_ASSERT(rangeEnd);
         SLANG_ASSERT(rangeEnd.getPool() == excludedToken.getPool());

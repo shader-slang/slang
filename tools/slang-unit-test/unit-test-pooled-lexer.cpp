@@ -130,8 +130,9 @@ SLANG_UNIT_TEST(lexerBoundedReaderUsesSharedEndOfFile, NoRenderApi)
         TokenFlag::AtStartOfLine);
     const Token tokens[] = {comma, definitionEnd};
 
-    // An empty argument at a comma borrows the comma's location and flags.
-    // Its EOF uses the shared record, so it has no spelling of its own.
+    // An empty argument before a comma uses a range with equal start and
+    // end pointers. The reader reports the shared EOF at the comma, with
+    // the comma's flags.
     TokenReader argument(tokens, tokens, rangeEnd);
     const auto argumentEnd = argument.advanceIf<EndOfFileToken>();
     SLANG_CHECK_ABORT(bool(argumentEnd));
@@ -141,12 +142,12 @@ SLANG_UNIT_TEST(lexerBoundedReaderUsesSharedEndOfFile, NoRenderApi)
     SLANG_CHECK(argumentEnd.getLogicalSpellingLength() == 0);
     SLANG_CHECK(argument.peekToken().getObject() == rangeEnd.getObject());
 
-    // A reader that needs spelling uses the two-argument overload.
+    // The two-argument overload copies the spelling from the excluded comma.
     TokenReader spellingReader(tokens, tokens);
     SLANG_CHECK(spellingReader.peekToken().getLogicalSpelling() == ",");
 
-    // A replacement span that reaches the definition's EOF keeps that
-    // occurrence, including its spelling and flags.
+    // A reader that reaches an EOF already in the array returns that token
+    // with its original spelling, location, and flags.
     TokenReader replacement(tokens, tokens + 1, rangeEnd);
     SLANG_CHECK(bool(replacement.advanceIf<CommaToken>()));
     SLANG_CHECK(replacement.peekToken().getObject() == definitionEnd.getObject());

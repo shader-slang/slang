@@ -66,13 +66,14 @@ struct TokenReader
     /// and flags of the entry at `end`.
     TokenReader(Token const* begin, Token const* end);
 
-    /// Reads tokens up to the excluded entry at `end`, then repeats EOF.
+    /// Reads tokens in `[begin, end)` and returns EOF once it reaches `end`.
     ///
-    /// `begin` and `end` are entries in the same array and may be equal. If
-    /// `*end` is already EOF, the reader repeats that occurrence. Otherwise the
-    /// reader repeats a copy of `rangeEnd` with the location and flags of
-    /// `*end`. In that case, `rangeEnd` must be an EOF from
-    /// `TokenPool::createEndOfFile` in the same pool as `*end`.
+    /// Both pointers must refer to entries in the same array. They may be
+    /// equal for an empty range. If `*end` is EOF, the reader returns that
+    /// token. Otherwise it returns `rangeEnd` with the location and flags
+    /// of `*end`. This overload is for callers that only need the location
+    /// and flags of an excluded non-EOF token. They must pass a `rangeEnd`
+    /// from `TokenPool::createEndOfFile` in the same pool as `*end`.
     TokenReader(Token const* begin, Token const* end, const EndOfFileToken& rangeEnd);
 
     struct ParsingCursor
