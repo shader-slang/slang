@@ -181,7 +181,7 @@ return {
 	["makeStruct"] = 182,
 	["makeTuple"] = 183,
 	["makeTargetTuple"] = 184,
-	["makeValuePack"] = 185,
+	["MakeValuePackBase.makeValuePack"] = 185,
 	["getTargetTupleElement"] = 186,
 	["getTupleElement"] = 187,
 	["LoadResourceDescriptorFromHeap"] = 188,
@@ -916,5 +916,6 @@ return {
 	["holdLifetimeInTempScope"] = 944,
 	["endTempScope"] = 945,
 	["CastTaggedUnionToInterface"] = 946,
-	["Decoration.vkInvariant"] = 947
+	["Decoration.vkInvariant"] = 947,
+	["MakeValuePackBase.constexprMakeValuePack"] = 948
 }

@@ -2947,6 +2947,13 @@ Val* CountOfIntVal::tryFoldOrNull(ASTBuilder* astBuilder, Type* intType, Val* ne
     }
     else if (auto valPack = as<ConcreteIntValPack>(newVal))
     {
+        // An element that is itself a pack stands for a number of elements that is not known
+        // yet: `(A, expand (each B) + 1)` has one element more than `B`.
+        for (Index i = 0; i < valPack->getCount(); i++)
+        {
+            if (isAbstractValuePack(valPack->getElement(i)))
+                return nullptr;
+        }
         return astBuilder->getIntVal(intType, valPack->getCount());
     }
     return nullptr;

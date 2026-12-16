@@ -1231,7 +1231,21 @@ local insts = {
 	{ makeStruct = {} },
 	{ makeTuple = {} },
 	{ makeTargetTuple = { struct_name = "MakeTargetTuple" } },
-	{ makeValuePack = { hoistable=true } },
+	{
+		-- A pack of values. Like a `TypePack`, a value pack flattens: a pack that has a pack as
+		-- an operand stands for the pack of all the elements.
+		MakeValuePackBase = {
+			-- The pack of values that code computes when it runs, such as the arguments that a
+			-- call passes for a parameter `expand each T v`. It is an ordinary instruction of the
+			-- block that computes it.
+			{ makeValuePack = {} },
+			-- The pack of compile-time values that a variadic generic value parameter such as
+			-- `let each D : int` is specialized with, as in `Dims<1, 2, 3>`. It is the hoistable
+			-- variant of `makeValuePack`, as the constexpr arithmetic ops are of the arithmetic
+			-- ops, so that equal packs are one instruction and `Dims<1, 2, 3>` is one type.
+			{ constexprMakeValuePack = { hoistable = true } },
+		},
+	},
 	{ makeCombinedTextureSampler = { operands = { {"texture"}, {"sampler"} } } },
 	{ getTargetTupleElement = {} },
 	{

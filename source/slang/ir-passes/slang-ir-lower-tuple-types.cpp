@@ -486,6 +486,7 @@ struct TupleLoweringContext
         {
         case kIROp_MakeTuple:
         case kIROp_MakeValuePack:
+        case kIROp_ConstexprMakeValuePack:
             processMakeTuple((IRMakeTuple*)inst);
             break;
         case kIROp_GetTupleElement:

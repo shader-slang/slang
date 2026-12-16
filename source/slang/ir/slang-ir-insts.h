@@ -4012,8 +4012,17 @@ $(type_info.return_type) $(type_info.method_name)(
         return cast<IRMakeTaggedUnion>(emitIntrinsicInst(type, kIROp_MakeTaggedUnion, 3, args));
     }
 
+    /// Emits the pack of the values `args` that the code at the insert location computes.
     IRInst* emitMakeValuePack(IRType* type, UInt count, IRInst* const* args);
     IRInst* emitMakeValuePack(UInt count, IRInst* const* args);
+
+    /// Emits the pack of the compile-time values `args`, as a `let each D : int` generic
+    /// parameter is specialized with.
+    IRInst* emitConstexprMakeValuePack(UInt count, IRInst* const* args);
+
+    /// Emits a value pack of `args` with the opcode `packOp` of another value pack, so that a
+    /// pass that rebuilds a pack keeps it a run-time or a compile-time pack.
+    IRInst* emitValuePack(IROp packOp, UInt count, IRInst* const* args);
 
     IRInst* emitMakeWitnessPack(IRType* type, ArrayView<IRInst*> args)
     {

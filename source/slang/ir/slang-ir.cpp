@@ -4849,12 +4849,24 @@ IRInst* IRBuilder::emitMakeValuePack(IRType* type, UInt count, IRInst* const* ar
 
 IRInst* IRBuilder::emitMakeValuePack(UInt count, IRInst* const* args)
 {
+    return emitValuePack(kIROp_MakeValuePack, count, args);
+}
+
+IRInst* IRBuilder::emitConstexprMakeValuePack(UInt count, IRInst* const* args)
+{
+    return emitValuePack(kIROp_ConstexprMakeValuePack, count, args);
+}
+
+IRInst* IRBuilder::emitValuePack(IROp packOp, UInt count, IRInst* const* args)
+{
+    SLANG_ASSERT(packOp == kIROp_MakeValuePack || packOp == kIROp_ConstexprMakeValuePack);
+
     ShortList<IRType*> types;
     for (UInt i = 0; i < count; ++i)
         types.add(args[i]->getFullType());
 
     auto type = getTypePack((UInt)types.getCount(), types.getArrayView().getBuffer());
-    return emitIntrinsicInst(type, kIROp_MakeValuePack, count, args);
+    return emitIntrinsicInst(type, packOp, count, args);
 }
 
 IRInst* IRBuilder::emitMakeTuple(IRType* type, UInt count, IRInst* const* args)
@@ -4924,6 +4936,7 @@ IRInst* IRBuilder::emitGetTupleElement(IRType* type, IRInst* tuple, UInt element
     {
     case kIROp_MakeTuple:
     case kIROp_MakeValuePack:
+    case kIROp_ConstexprMakeValuePack:
     case kIROp_MakeWitnessPack:
     case kIROp_TypePack:
         if (element < tuple->getOperandCount())
@@ -4931,7 +4944,8 @@ IRInst* IRBuilder::emitGetTupleElement(IRType* type, IRInst* tuple, UInt element
             bool hasNestedPack = false;
             for (UInt i = 0; i < tuple->getOperandCount(); i++)
             {
-                if (as<IRMakeValuePack>(tuple->getOperand(i)) || as<IRExpand>(tuple->getOperand(i)))
+                if (as<IRMakeValuePackBase>(tuple->getOperand(i)) ||
+                    as<IRExpand>(tuple->getOperand(i)))
                 {
                     hasNestedPack = true;
                     break;
@@ -9768,6 +9782,7 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_MakeDifferentialPair:
     case kIROp_MakeTuple:
     case kIROp_MakeValuePack:
+    case kIROp_ConstexprMakeValuePack:
     case kIROp_GetTupleElement:
     case kIROp_StructuredBufferLoad:
     case kIROp_RWStructuredBufferLoad:

@@ -104,6 +104,7 @@ public:
         case kIROp_FloatLit:
             return true;
         case kIROp_MakeValuePack:
+        case kIROp_ConstexprMakeValuePack:
             {
                 for (UInt i = 0; i < inst->getOperandCount(); i++)
                 {

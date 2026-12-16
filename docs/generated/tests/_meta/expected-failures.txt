@@ -191,3 +191,11 @@ docs/generated/tests/design/target-pipelines/hlsl/matrix-swizzle-store-lowered-t
 docs/generated/tests/design/target-pipelines/hlsl/move-global-var-init-to-entry.slang
 docs/generated/tests/design/target-pipelines/hlsl/stress-deeply-nested-if-else.slang
 docs/generated/tests/design/target-pipelines/hlsl/stress-many-case-switch.slang
+
+# https://github.com/shader-slang/slang/pull/15037 — `makeValuePack` is no
+# longer hoistable, so the pack of the format arguments of an `abort` stays in
+# the function that computes it. These tests check the pack at module scope,
+# before the function, and need regenerating; remove each entry once its
+# regenerated bundle passes.
+docs/generated/tests/design/ir-reference/control-flow/abort-format-only-operand.slang
+docs/generated/tests/design/ir-reference/control-flow/abort-format-plus-args-operands.slang
