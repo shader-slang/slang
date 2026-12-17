@@ -701,6 +701,9 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         if (sink)
             reconcilePointerSlots();
 
+        // The callers of the functions whose result changed its address space in the current
+        // round. They are the work list of the next round, because the result of their calls
+        // has a new address space.
         HashSet<IRFunc*> newWorkList;
         while (workList.getCount())
         {
@@ -722,6 +725,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
             workList.clear();
             for (auto f : newWorkList)
                 workList.add(f);
+            newWorkList.clear();
         }
 
         applyAddressSpaceToInstType();
