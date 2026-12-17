@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // Regression test for the old crash/ICE path. `bwd_diff(s.distance)` resolves
 // to a static derivative function, so omitting `s` should be diagnosed at this

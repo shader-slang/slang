@@ -4,7 +4,7 @@
 // interface whose matching requirement is `internal` is not offered either: the constraint would
 // not make the requirement accessible here.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 module "suggest-constraint-imports";
 

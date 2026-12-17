@@ -25,7 +25,7 @@ struct RemoveUnusedGenericParamContext : InstPassBase
                 switch (returnVal->getOp())
                 {
                 case kIROp_StructType:
-                case kIROp_ClassType:
+                case kIROp_ClassDataType:
                     break;
                 case kIROp_Func:
                 case kIROp_FuncType:

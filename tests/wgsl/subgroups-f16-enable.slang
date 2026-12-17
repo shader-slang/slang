@@ -1,7 +1,9 @@
 //TEST:SIMPLE(filecheck=BALLOT): -target wgsl -entry ballotMain -stage compute
-//TEST:SIMPLE(filecheck=SUM): -target wgsl -entry sumMain -stage compute
+// TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
+// The bundled Tint (Dawn 2024-09) does not know that `subgroupAdd` on `f16` needs only `enable subgroups;`.
+//TEST:SIMPLE(filecheck=SUM,no-downstream-validation): -target wgsl -entry sumMain -stage compute
 //TEST:SIMPLE(filecheck=NOEXT): -target wgsl -entry ballotMain -stage compute
-//TEST:SIMPLE(filecheck=NOEXT): -target wgsl -entry sumMain -stage compute
+//TEST:SIMPLE(filecheck=NOEXT,no-downstream-validation): -target wgsl -entry sumMain -stage compute
 
 // A shader that uses f16 values and subgroup operations needs only `enable f16;`
 // and `enable subgroups;`. WGSL has no `subgroups_f16` extension (Dawn/Tint removed

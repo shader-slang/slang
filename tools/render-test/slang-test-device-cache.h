@@ -113,6 +113,10 @@ public:
     // cache releases that device.
     static void releaseDevicesOfType(rhi::DeviceType deviceType);
 
+    // Releases `device` when the cache holds it. A test that fails on a device calls this, because
+    // the failure can leave the device unusable for the tests that follow.
+    static void releaseDevice(rhi::IDevice* device);
+
     static void cleanCache();
 };
 

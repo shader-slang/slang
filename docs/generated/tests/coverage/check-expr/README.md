@@ -19,7 +19,7 @@ Strategy: focus on the under-tested swizzle-checking paths
 expression checking funnels distinct mistakes into (member-not-found,
 non-l-value assignment, no-call-operator, non-array subscript, ambiguous
 call, comma-operator warning). Error paths are pinned with
-`DIAGNOSTIC_TEST` (which validate locally without FileCheck); positive
+`TEST` (which validate locally without FileCheck); positive
 swizzle value/permutation behaviour is pinned with `INTERPRET`; the
 target-dependent matrix-swizzle lowering shape is pinned with a `SIMPLE`
 HLSL emit (FileCheck — ignored locally, validated in CI).

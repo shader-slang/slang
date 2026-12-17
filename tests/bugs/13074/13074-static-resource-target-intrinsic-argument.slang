@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -O0 -target dxil -profile ps_6_0 -entry main -validate-ir
+//TEST:SIMPLE(diag=CHECK): -O0 -target dxil -profile ps_6_0 -entry main -validate-ir
 
 // The applicable target-intrinsic definition of `loadThroughIntrinsic` reads its resource argument,
 // while the ordinary IR body deliberately returns a constant. The D3D resource-input inlining step

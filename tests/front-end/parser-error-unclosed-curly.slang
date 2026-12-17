@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 void foo() {
 // Note: no closing curly brace
 //CHECK: unexpected token

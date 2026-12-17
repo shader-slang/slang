@@ -224,7 +224,7 @@ its checker-attached type are the same regardless of backend). So:
 - `//TEST:INTERPRET(filecheck=CHECK):` — **primary** directive. Use
   `printf` to observe a typed value, the result of an operator, the
   branch a `SelectExpr` took, the value an `IndexExpr` produced, etc.
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for negative claims:
+- `//TEST:SIMPLE(diag=CHECK):` — for negative claims:
   assignment to non-l-value, undeclared decl-ref, unconvertible
   explicit cast, member-access of a non-existent field.
 - Multi-target `//TEST:SIMPLE` is appropriate only when **expression

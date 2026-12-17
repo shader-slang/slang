@@ -1040,9 +1040,17 @@ public:
                 IRIntegerValue offset = 0;
                 auto field = findStructField(structType, fieldKey);
                 getNaturalOffset(codeGenContext->getTargetReq(), field, &offset);
+                IRSizeAndAlignment fieldSizeAlignment = {};
+                getNaturalSizeAndAlignment(
+                    codeGenContext->getTargetReq(),
+                    field->getFieldType(),
+                    &fieldSizeAlignment);
 
+                // The operand of the field records the size of the field, not of the struct,
+                // because `print` reads as many bytes as each of its operands records.
                 auto baseOperand = ensureInst(base);
                 baseOperand.offset += (uint32_t)offset;
+                baseOperand.size = (uint32_t)fieldSizeAlignment.size;
                 mapInstToOperand[inst] = baseOperand;
             }
             break;
@@ -1061,7 +1069,9 @@ public:
                 auto baseOperand = ensureInst(base);
                 if (as<IRIntLit>(index))
                 {
+                    // As for a field, the operand records the size of the element.
                     baseOperand.offset += (uint32_t)(stride * getIntVal(index));
+                    baseOperand.size = (uint32_t)sizeAlignment.size;
                     mapInstToOperand[inst] = baseOperand;
                     break;
                 }
@@ -1263,20 +1273,8 @@ public:
         case kIROp_Printf:
             {
                 List<VMOperand> operands;
-                operands.add(ensureInst(inst->getOperand(0)));
-                auto tuple = inst->getOperand(1);
-                if (auto makeTuple = as<IRMakeStruct>(tuple))
-                {
-                    for (UInt i = 0; i < makeTuple->getOperandCount(); i++)
-                    {
-                        operands.add(ensureInst(makeTuple->getOperand(i)));
-                    }
-                }
-                else
-                {
-                    // If not a tuple, it should be a single value.
-                    operands.add(ensureInst(tuple));
-                }
+                for (UInt i = 0; i < inst->getOperandCount(); i++)
+                    operands.add(ensureInst(inst->getOperand(i)));
                 writeInst(funcBuilder, VMOp::Print, 0, operands.getArrayView());
             }
             break;

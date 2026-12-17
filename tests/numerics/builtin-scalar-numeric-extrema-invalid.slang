@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
 
 // Verify that builtin scalar numeric constraints exclude Boolean and user-defined values.
 

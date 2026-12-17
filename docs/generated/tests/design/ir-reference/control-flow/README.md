@@ -55,7 +55,7 @@ patterns are anchored at `func %main` or a user-named callee to cut
 through the IR-dump preamble, and cross-operand identities (break label,
 merge block, asm-arm block) are asserted with FileCheck captures rather
 than by trusting a literal block id. The two claims about diagnostics use
-`DIAGNOSTIC_TEST`, and the two DCE-survival claims use `-O3` target text
+`TEST`, and the two DCE-survival claims use `-O3` target text
 emit, because neither is visible in an unoptimised IR snapshot.
 
 ## Claims

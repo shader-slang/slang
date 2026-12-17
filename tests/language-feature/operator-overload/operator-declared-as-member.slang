@@ -5,7 +5,7 @@
 // operator functions, remain valid with no diagnostic; those are covered by the exhaustive
 // companion test `operator-declared-as-member-allowed.slang`. (shader-slang/slang#12761)
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // Plain struct member operator. The caret pins that E30073 is attached to the operator
 // declaration itself (a `decl:Decl` span), not to some later use.

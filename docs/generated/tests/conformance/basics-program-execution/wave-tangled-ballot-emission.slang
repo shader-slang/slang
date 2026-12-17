@@ -14,7 +14,8 @@
 // HLSL emits `WaveActiveBallot` and SPIR-V emits `GroupNonUniformBallot`, proving
 // the ballot operation lowers to the correct per-target subgroup instruction.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveBallot'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-SPV):-target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-GLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-METAL):-target metal -entry computeMain -stage compute

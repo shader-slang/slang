@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hgbc
+//TEST:SIMPLE(diag=CHECK): -target hgbc
 
 import slang.pipeline_rt;
 

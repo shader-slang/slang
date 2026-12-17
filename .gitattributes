@@ -1,5 +1,6 @@
 # indicate generated files so they don't appear in GitHub diffs
 *.slang.cpp linguist-generated
+generated/source/compiler-core/*.h.fiddle linguist-generated text eol=lf
 
 # Temporary browser runtime snapshot: preserve the exact bytes covered by its manifest.
 javascript/docs-runtime/** -text linguist-generated

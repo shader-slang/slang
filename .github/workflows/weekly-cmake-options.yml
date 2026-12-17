@@ -1,0 +1,146 @@
+name: CMake Options
+
+# Verifies that each CMake option compiles successfully when set to its
+# non-default value (one option changed at a time, all others at their
+# defaults). This is "depth-1" coverage: no multi-option combinations are
+# tested. The option/value cases are defined in .github/cmake-options-matrix.json;
+# list-valued options use a representative non-empty value there.
+#
+# The options run one after another (max-parallel: 1 on the `each` job). For one
+# option, weekly-cmake-options-build.yml builds every platform at the same time,
+# one job per platform, and each job builds release and then debug. So at most 9
+# runners are busy at once, however many options there are. Raising max-parallel
+# raises that number in steps of 9, and shortens the run in the same proportion.
+
+on:
+  # Called by weekly.yml, which sets the start time of the weekly run.
+  workflow_call:
+  workflow_dispatch:
+  # The merge_group trigger was removed because the 10-job matrix consumed
+  # half of the org's 20-runner GitHub-hosted budget per merge-queue attempt,
+  # starving every other workflow (including CI gate jobs) for hours when the
+  # merge queue had multiple entries lined up. Weekly Saturday coverage is
+  # retained through weekly.yml; ad-hoc validation is available via
+  # workflow_dispatch.
+
+# One run at a time in the whole repository, on any branch, whether it starts from
+# weekly.yml or by hand. The group name is fixed, because a name with the branch
+# in it lets a run on another branch start at the same time. A new run cancels the
+# run in progress. To queue the new run behind the old one, set cancel-in-progress
+# to false.
+concurrency:
+  group: weekly-cmake-options
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  # Expands the option list into one entry per option, each with the platforms
+  # that the option applies to. The rules are in .github/cmake-options-plan.jq.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Checkout (attempt 1)
+        id: checkout
+        continue-on-error: true
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/cmake-options-matrix.json
+            .github/cmake-options-platforms.json
+            .github/cmake-options-plan.jq
+          sparse-checkout-cone-mode: false
+
+      - name: Wait before retrying checkout
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: sleep 30
+
+      - name: Checkout (attempt 2)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/cmake-options-matrix.json
+            .github/cmake-options-platforms.json
+            .github/cmake-options-plan.jq
+          sparse-checkout-cone-mode: false
+
+      - id: plan
+        run: |
+          matrix=$(jq -c \
+            --argjson platforms "$(cat .github/cmake-options-platforms.json)" \
+            -f .github/cmake-options-plan.jq \
+            .github/cmake-options-matrix.json)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "$matrix" | jq -r '.include[] | "\(.entry.option): \(.hosted.include | length) hosted platforms, container=\(.container)"'
+
+  # One instance per option. max-parallel: 1 makes the options run one after
+  # another; the platforms of one option run at the same time inside the called
+  # workflow.
+  each:
+    needs: plan
+    name: ${{ matrix.entry.option }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/weekly-cmake-options-build.yml
+    with:
+      entry: ${{ toJSON(matrix.entry) }}
+      hosted-platforms: ${{ toJSON(matrix.hosted) }}
+      has-hosted: ${{ matrix.has_hosted }}
+      container: ${{ matrix.container }}
+      glibc-platforms: ${{ toJSON(matrix.glibc) }}
+      has-glibc: ${{ matrix.has_glibc }}
+
+  check-cmake:
+    needs: [plan, each]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Check CI Results
+        run: |
+          results='${{ toJSON(needs.*.result) }}'
+          echo "=== CMake Options CI Results ==="
+          echo "$results"
+          if echo "$results" | grep -qE '"(failure|cancelled)"'; then
+            echo "One or more CMake option builds failed or were cancelled"
+            exit 1
+          fi
+          echo "All CMake option builds completed successfully!"
+
+      # Requires the SLACK_WEBHOOK_CMAKE_OPTIONS repository secret pointing at
+      # this weekly's own Slack Workflow webhook, whose variable key is
+      # "CMake-Options-Weekly". A dedicated webhook (rather than a shared one)
+      # is needed because a Slack Workflow webhook carries the sender name of
+      # the Slack workflow that owns it, which the payload cannot override,
+      # and it accepts only that workflow's own variable keys.
+      - name: success notification
+        id: slack-notify-success
+        if: ${{ github.event_name == 'schedule' && success() }}
+        uses: slackapi/slack-github-action@70cd7be8e40a46e8b0eced40b0de447bdb42f68e # v1.26.0
+        with:
+          payload: |
+            {
+              "CMake-Options-Weekly": ":green-check-mark: CMake options weekly status: ${{ job.status }}"
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_CMAKE_OPTIONS }}
+      - name: failure notification
+        id: slack-notify-failure
+        if: ${{ github.event_name == 'schedule' && !success() }}
+        uses: slackapi/slack-github-action@70cd7be8e40a46e8b0eced40b0de447bdb42f68e # v1.26.0
+        with:
+          payload: |
+            {
+              "CMake-Options-Weekly": ":alert: :alert: :alert: :alert: :alert: :alert:\nCMake options weekly status: ${{ job.status }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_CMAKE_OPTIONS }}

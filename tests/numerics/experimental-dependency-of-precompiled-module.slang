@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // `slang.tensor` is not an experimental module, but its precompiled module imports the
 // experimental `slang.numerics`. Without `-experimental-feature` that dependency is refused, so

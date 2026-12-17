@@ -12,7 +12,7 @@
 // Edge case: `private` only makes sense inside a container. A
 // top-level struct declared `private` fires diagnostic 30603.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 private struct TopLevel
 /*CHECK:

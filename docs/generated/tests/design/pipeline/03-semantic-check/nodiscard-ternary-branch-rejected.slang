@@ -14,7 +14,7 @@
 // top-level expression would miss both branches. CHECK pins one E30059 per
 // branch.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [NoDiscard]
 int f()

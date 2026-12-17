@@ -2,10 +2,10 @@
 // (e.g. outer.Inner.Value), the compiler must still emit error 33180.
 // This exercises the recursive existential-derived detection (#9934).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target glsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target glsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
 
 #lang slang 2025
 

@@ -15,7 +15,7 @@
 // containing body) so it can proceed to the next decl and report the
 // second error too.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void foo() { return @@; }
 //CHECK: syntax error

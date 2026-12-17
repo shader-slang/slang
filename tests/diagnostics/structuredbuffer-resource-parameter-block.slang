@@ -2,16 +2,16 @@
 // `ParameterBlock<S>` / `ConstantBuffer<S>` wrapper used to bypass validation
 // and crash type legalization with `non-simple operand(s)`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIRECT): -target spirv -entry main_direct -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PB):     -target spirv -entry main_pb -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CB):     -target spirv -entry main_cb -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PBARR):  -target spirv -entry main_pbarr -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=DUP):    -target spirv -entry main_dup -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=RW):     -target spirv -entry main_rw -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=FN):     -target spirv -entry main_fn -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=DEEP):   -target spirv -entry main_deep -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=GEN):    -target spirv -entry main_gen -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=NEG,exit-code=0):    -target spirv -entry main_neg -stage compute
+//TEST:SIMPLE(diag=DIRECT): -target spirv -entry main_direct -stage compute
+//TEST:SIMPLE(diag=PB):     -target spirv -entry main_pb -stage compute
+//TEST:SIMPLE(diag=CB):     -target spirv -entry main_cb -stage compute
+//TEST:SIMPLE(diag=PBARR):  -target spirv -entry main_pbarr -stage compute
+//TEST:SIMPLE(diag=DUP):    -target spirv -entry main_dup -stage compute
+//TEST:SIMPLE(diag=RW):     -target spirv -entry main_rw -stage compute
+//TEST:SIMPLE(diag=FN):     -target spirv -entry main_fn -stage compute
+//TEST:SIMPLE(diag=DEEP):   -target spirv -entry main_deep -stage compute
+//TEST:SIMPLE(diag=GEN):    -target spirv -entry main_gen -stage compute
+//TEST:SIMPLE(diag=NEG,exit-code=0):    -target spirv -entry main_neg -stage compute
 
 RWStructuredBuffer<float> output;
 

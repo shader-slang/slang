@@ -8,8 +8,8 @@
 
 class Node
 {
-    // The tail node never assigns `next`, so its field keeps the null handle of a new object.
-    Node next;
+    // The tail node never assigns `next`, so its field stays `none`.
+    Optional<Node> next;
     uint value;
 
     __init(uint nodeValue) { value = nodeValue; }

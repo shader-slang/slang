@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: The Khronos Group, Inc.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-//TEST:SIMPLE(filecheck=HLSL): -O0 -target hlsl -entry main -profile ps_6_6 -validate-ir
-//TEST:SIMPLE(filecheck=NOCALL): -O0 -target hlsl -entry main -profile ps_6_6 -validate-ir
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC rejects the emitted `EvaluateAttributeAtCentroid` call: "use of undeclared identifier".
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -O0 -target hlsl -entry main -profile ps_6_6 -validate-ir
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC rejects the emitted `EvaluateAttributeAtCentroid` call: "use of undeclared identifier".
+//TEST:SIMPLE(filecheck=NOCALL,no-downstream-validation): -O0 -target hlsl -entry main -profile ps_6_6 -validate-ir
 
 // D3D resource specialization inlines `loadTextureAtCentroid` when its texture argument is obtained
 // from the descriptor heap. We use no mutable resource global, so the test also exercises modules

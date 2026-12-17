@@ -21,7 +21,7 @@
 // The diagnostic is attached to the accessor that carried the body, which is
 // why it points at `get` rather than at the property.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 interface IFoo
 {

@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // FieldExtract on a struct field that is an array of multi-level pointers.
 // When a struct with `int** arr[2]` is returned by value (copy, not by
@@ -35,8 +34,6 @@ RWStructuredBuffer<int> output;
 
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

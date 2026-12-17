@@ -804,7 +804,7 @@ void WGSLSourceEmitter::emitGlobalParamDefaultVal(IRGlobalParam* varDecl)
         if (auto defaultValDecor = varDecl->findDecoration<IRDefaultValueDecoration>())
         {
             m_writer->emit(" = ");
-            emitInstExpr(defaultValDecor->getOperand(0), EmitOpInfo());
+            emitOperand(defaultValDecor->getOperand(0), getInfo(EmitOp::General));
         }
     }
 }

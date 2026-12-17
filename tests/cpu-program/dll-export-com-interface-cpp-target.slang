@@ -1,11 +1,11 @@
 //TEST:SIMPLE(filecheck=CHECK): -target cpp -whole-program -line-directive-mode none
 
 // For `-target cpp`, `lowerComInterfaces` rewrites a `[COM]` interface in a signature to
-// `NativeRef<ICounter>`, a raw `ICounter*`, because the target has no `ComPtr`. A `[DllExport]`
-// signature accepts that form as a parameter and a result, and a struct may hold one as a field,
-// as `SlangDesc` in `gfx.slang` does, defaulting to a null pointer through `__default`.
-// `dll-signature-managed-types.slang` checks the rejected forms, including an ordinary interface
-// and a struct holding a reference-counted `[COM]` value.
+// `NativeRef<ICounter>`, a raw `ICounter*`, because the target does not count references. A
+// `[DllExport]` signature accepts that form as a parameter and a result, and a struct may hold
+// one as a field, as `SlangDesc` in `gfx.slang` does, defaulting to a null pointer through
+// `__default`. `dll-signature-managed-types.slang` checks the rejected forms, including an
+// ordinary interface and a struct holding a reference-counted `[COM]` value.
 
 [COM("9C3F5E2A-4B7D-4E21-9A8B-2F6C1D3E5A70")]
 interface ICounter

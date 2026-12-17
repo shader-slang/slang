@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 8ab8bbe9091c2f5b7cdba8789fd7fe31e3c94786be663f97327c6d08d614df5b
+generated_at: 2026-12-14T23:11:52Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 75b560c8e6886a946ac7ba207fe6c00f55252c0ceeb9185674ca957a06743c78
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 

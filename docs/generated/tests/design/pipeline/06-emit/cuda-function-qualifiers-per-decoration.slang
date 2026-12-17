@@ -16,7 +16,8 @@
 // functions is caught. The ordinary helper is matched as `__device__ int`
 // to confirm it is not promoted to a kernel or host function.
 
-//TEST:SIMPLE(filecheck=CUDA):-target cuda -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when NVRTC accepts the output. NVRTC: error: A function explicitly marked as a __host__ function is not allowed in JIT mode
+//TEST:SIMPLE(filecheck=CUDA,no-downstream-validation):-target cuda -entry main -stage compute
 
 RWStructuredBuffer<int> outBuf;
 

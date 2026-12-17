@@ -16,7 +16,7 @@
 // returned expression, which fires only if the checker compared the
 // expression's type against the declared return type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S
 {

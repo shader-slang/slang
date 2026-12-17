@@ -14,7 +14,7 @@
 // checker emits an "undefined identifier" diagnostic at the use
 // site.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

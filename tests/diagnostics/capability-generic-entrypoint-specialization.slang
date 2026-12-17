@@ -1,10 +1,10 @@
 // An unused specialization argument still contributes its capability requirement.
 // Selecting a specialized entry point must check it just like an ordinary call.
-//DIAGNOSTIC_TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry genericMain<MetalOnly>
-//DIAGNOSTIC_TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry genericMain -specialize MetalOnly
-//DIAGNOSTIC_TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry genericMain<MetalOnly> -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry genericMain -specialize MetalOnly -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry wrapperMain
+//TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry genericMain<MetalOnly>
+//TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry genericMain -specialize MetalOnly
+//TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry genericMain<MetalOnly> -no-codegen
+//TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry genericMain -specialize MetalOnly -no-codegen
+//TEST:SIMPLE(diag=UNAVAILABLE,non-exhaustive): -target hlsl -entry wrapperMain
 //TEST:SIMPLE: -target hlsl -entry genericMain -no-codegen
 //TEST:SIMPLE: -target hlsl -entry genericMain<Plain> -no-codegen
 //TEST:SIMPLE: -target hlsl -entry genericMain -specialize Plain -no-codegen
@@ -13,22 +13,22 @@
 //TEST:SIMPLE: -target metal -entry wrapperMain -no-codegen
 
 // Incompatible requirements must remain incompatible regardless of argument order.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry pairMain<HlslOnly,MetalOnly>
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry pairMain -specialize HlslOnly -specialize MetalOnly
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry pairMain<MetalOnly,HlslOnly>
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry pairMain -specialize MetalOnly -specialize HlslOnly
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry pairMain<HlslOnly,MetalOnly>
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry pairMain -specialize HlslOnly -specialize MetalOnly
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry pairMain<MetalOnly,HlslOnly>
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry pairMain -specialize MetalOnly -specialize HlslOnly
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry pairMain<HlslOnly,MetalOnly>
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry pairMain -specialize HlslOnly -specialize MetalOnly
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry pairMain<MetalOnly,HlslOnly>
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry pairMain -specialize MetalOnly -specialize HlslOnly
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry pairMain<HlslOnly,MetalOnly>
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry pairMain -specialize HlslOnly -specialize MetalOnly
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry pairMain<MetalOnly,HlslOnly>
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry pairMain -specialize MetalOnly -specialize HlslOnly
 // An argument requirement must also be combined with requirements from the body.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry bodyMain<MetalOnly>
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry bodyMain -specialize MetalOnly
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry bodyMain<MetalOnly>
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry bodyMain -specialize MetalOnly
 // Generic signature types contribute requirements before the selected arguments are combined.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry signatureMain<MetalOnly>
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry signatureMain -specialize MetalOnly
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry signatureMain<MetalOnly>
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry signatureMain -specialize MetalOnly
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry signatureMain<MetalOnly>
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target hlsl -entry signatureMain -specialize MetalOnly
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry signatureMain<MetalOnly>
+//TEST:SIMPLE(diag=CONFLICT,non-exhaustive): -target metal -entry signatureMain -specialize MetalOnly
 
 //UNAVAILABLE: E36107
 //UNAVAILABLE: MetalOnly

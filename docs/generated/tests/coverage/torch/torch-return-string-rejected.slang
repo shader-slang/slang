@@ -16,7 +16,7 @@
 // line 92), the pass diagnoses InvalidTorchKernelReturnType (E55101) and bails.
 // The CHECK pins the error code on the return-type token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target torch -line-directive-mode none
+//TEST:SIMPLE(diag=CHECK):-target torch -line-directive-mode none
 
 [TorchEntryPoint]
 export __extern_cpp String runCompute()

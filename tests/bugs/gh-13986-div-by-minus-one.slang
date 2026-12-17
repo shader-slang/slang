@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [__AttributeUsage(_AttributeTargets.Function)]
 struct uint8ProbeAttribute { uint8_t value; };

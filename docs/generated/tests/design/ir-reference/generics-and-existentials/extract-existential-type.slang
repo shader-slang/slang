@@ -4,7 +4,7 @@
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/ir-reference/generics-and-existentials.md#existential-destructuring
 //META: doc_section_digest=59ca2bd8731bf919acc61227eb63a2db1afddf7a5ef57d94dd8669ddfc2dfd15
-//META: purpose=Dispatching through an interface-typed value produces extractExistentialType(%i) whose result type is Type.
+//META: purpose=Dispatching through an interface-typed value produces extractExistentialType of that value, whose result type is Type.
 //META: intent=functional
 //META: pipeline_stage=lower
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
@@ -28,4 +28,5 @@ void main()
     buf[0] = i.run(inVal);
 }
 
-// CHECK: let  %{{[0-9]+}} : Type = extractExistentialType(%i)
+// CHECK: let  [[E:%[A-Za-z0-9_]+]] : %IFoo = makeExistential(
+// CHECK: let  %{{[A-Za-z0-9_]+}} : Type = extractExistentialType([[E]])

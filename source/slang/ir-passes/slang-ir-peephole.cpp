@@ -374,6 +374,20 @@ struct PeepholeContext : InstPassBase
 
         switch (inst->getOp())
         {
+        case kIROp_Retain:
+        case kIROp_Release:
+            // A null reference refers to no object, so counting it does nothing. The operand
+            // becomes the null reference when `none` is stored into a variable and the next
+            // store releases the value that it loads from the variable first. The instruction
+            // has no result that a simplified value could replace, so it is removed or left
+            // alone.
+            if (auto ptrLit = as<IRPtrLit>(inst->getOperand(0));
+                ptrLit && !ptrLit->getValue() && removeOldInst)
+            {
+                inst->removeAndDeallocate();
+                changed = true;
+            }
+            break;
         case kIROp_AlignOf:
         case kIROp_SizeOf:
             {
@@ -1487,33 +1501,16 @@ struct PeepholeContext : InstPassBase
             {
                 if (inst->getOperand(0)->getOp() == kIROp_MakeOptionalValue)
                 {
-                    auto getHasValue = as<IROptionalHasValue>(inst);
-                    auto optionalType =
-                        as<IROptionalType>(getHasValue->getOptionalOperand()->getDataType());
-                    if (!optionalType)
-                        break;
-                    if (as<IROptionalType>(optionalType->getValueType()))
-                    {
-                        // HasValue(o : Optional<Optional<T>>) ==> HasValue(o.value).
-                        IRBuilder builder(module);
-                        IRBuilderSourceLocRAII srcLocRAII(&builder, inst->sourceLoc);
-                        builder.setInsertBefore(inst);
-                        auto newVal = builder.emitOptionalHasValue(
-                            builder.emitGetOptionalValue(getHasValue->getOptionalOperand()));
-                        inst->replaceUsesWith(newVal);
-                        maybeRemoveOldInst(inst);
-                        changed = true;
-                    }
-                    else
-                    {
-                        IRBuilder builder(module);
-                        IRBuilderSourceLocRAII srcLocRAII(&builder, inst->sourceLoc);
-                        builder.setInsertBefore(inst);
-                        auto trueVal = builder.getBoolValue(true);
-                        inst->replaceUsesWith(trueVal);
-                        maybeRemoveOldInst(inst);
-                        changed = true;
-                    }
+                    // An optional made from a value has a value, whatever that value is: for
+                    // an `Optional<Optional<T>>`, `some(none)` has a value just as `some(some(x))`
+                    // does.
+                    IRBuilder builder(module);
+                    IRBuilderSourceLocRAII srcLocRAII(&builder, inst->sourceLoc);
+                    builder.setInsertBefore(inst);
+                    auto trueVal = builder.getBoolValue(true);
+                    inst->replaceUsesWith(trueVal);
+                    maybeRemoveOldInst(inst);
+                    changed = true;
                 }
                 else if (inst->getOperand(0)->getOp() == kIROp_MakeOptionalNone)
                 {
@@ -1523,16 +1520,6 @@ struct PeepholeContext : InstPassBase
                     builder.setInsertBefore(inst);
                     auto falseVal = builder.getBoolValue(false);
                     inst->replaceUsesWith(falseVal);
-                    maybeRemoveOldInst(inst);
-                    changed = true;
-                }
-            }
-            break;
-        case kIROp_GetNativePtr:
-            {
-                if (inst->getOperand(0)->getOp() == kIROp_PtrLit)
-                {
-                    inst->replaceUsesWith(inst->getOperand(0));
                     maybeRemoveOldInst(inst);
                     changed = true;
                 }

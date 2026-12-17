@@ -13,7 +13,7 @@
 // before SPIR-V emit. The diagnostic comes from the IR pipeline,
 // not the SPIR-V backend.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
 
 int factorial(int n)
 {

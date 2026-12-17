@@ -16,7 +16,7 @@
 // the semicolon-less `throw`, which is where ParseThrowStatement's
 // ReadToken(TokenType::Semicolon) reports.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 enum TErr
 {

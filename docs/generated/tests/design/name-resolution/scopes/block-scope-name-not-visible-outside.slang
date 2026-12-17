@@ -12,7 +12,7 @@
 // The scope-bearing-AST-nodes table lists BlockStmt as a fresh scope.
 // A local declared inside it must not be visible outside.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

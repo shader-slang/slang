@@ -1,7 +1,7 @@
 // Checks the placement restriction of the [RootSignature] attribute:
 // it is only valid on functions, not on other declarations.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target hlsl
+//TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target hlsl
 
 [RootSignature("x")]
 /*CHECK:

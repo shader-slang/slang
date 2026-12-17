@@ -158,24 +158,116 @@ IRInst* cloneInstAndOperands(IRCloneEnv* env, IRBuilder* builder, IRInst* oldIns
     return newInst;
 }
 
-// Preserve the existing code-linkage behavior for operands outside the concrete identity
-// encoder (for example, unresolved witnesses). This is never used for runtime type identity.
-static String getLegacySpecializationLinkageName(IRSpecialize* specialize)
+// Append `text` to `digestBuilder` with its length in front, so that two strings appended one
+// after the other cannot be read as a different pair of strings.
+static void appendDelimitedString(DigestBuilder<SHA1>& digestBuilder, UnownedStringSlice text)
 {
-    DigestBuilder<SHA1> digest;
-    for (UInt i = 0; i < specialize->getArgCount(); ++i)
+    digestBuilder.append(text.getLength());
+    digestBuilder.append(text);
+}
+
+// Return a digest that describes `inst`, which is an argument of a `specialize` or an instruction
+// that such an argument is built from. `knownDigests` holds the result for each instruction that
+// was described before.
+static SHA1::Digest getSpecializationArgDigest(
+    Dictionary<IRInst*, SHA1::Digest>& knownDigests,
+    IRInst* inst)
+{
+    SHA1::Digest digest;
+    if (knownDigests.tryGetValue(inst, digest))
+        return digest;
+
+    // We start each form with its own tag and put the length of a string in front of it, so that
+    // two different lists of fields give different bytes.
+    enum class Form : uint8_t
     {
-        auto argument = specialize->getArg(i);
-        if (auto linkage = argument->findDecoration<IRLinkageDecoration>())
-            digest.append(linkage->getMangledName());
-        else
-        {
-            StringBuilder hint;
-            getTypeNameHint(hint, argument);
-            digest.append(hint.getUnownedSlice());
-        }
+        None,
+        Declaration,
+        Constant,
+        Structural,
+        Unnamed,
+    };
+
+    DigestBuilder<SHA1> digestBuilder;
+    if (!inst)
+    {
+        digestBuilder.append(Form::None);
     }
-    return digest.finalize().toString();
+    else if (auto linkage = inst->findDecoration<IRLinkageDecoration>())
+    {
+        // The mangled name of a declaration includes its module, so it identifies the declaration
+        // in the whole program. The result of an earlier specialization is such a declaration too.
+        digestBuilder.append(Form::Declaration);
+        appendDelimitedString(digestBuilder, linkage->getMangledName());
+    }
+    else if (auto constant = as<IRConstant>(inst))
+    {
+        digestBuilder.append(Form::Constant);
+        appendDelimitedString(digestBuilder, UnownedStringSlice(getIROpInfo(inst->getOp()).name));
+        switch (constant->getOp())
+        {
+        case kIROp_BoolLit:
+        case kIROp_IntLit:
+        case kIROp_FloatLit:
+            // The three kinds of literal store their value in the same 64 bits.
+            SLANG_COMPILE_TIME_ASSERT(sizeof(IRFloatingPointValue) == sizeof(IRIntegerValue));
+            digestBuilder.append(constant->value.intVal);
+            break;
+        case kIROp_PtrLit:
+            digestBuilder.append(uint64_t(uintptr_t(constant->value.ptrVal)));
+            break;
+        case kIROp_BlobLit:
+        case kIROp_StringLit:
+            appendDelimitedString(digestBuilder, constant->getStringSlice());
+            break;
+        case kIROp_VoidLit:
+            break;
+        default:
+            SLANG_UNEXPECTED("unhandled constant in a specialization argument");
+        }
+        digestBuilder.append(getSpecializationArgDigest(knownDigests, constant->getFullType()));
+    }
+    else if (getIROpInfo(inst->getOp()).isHoistable())
+    {
+        // The IR keeps one instruction for each combination of a hoistable opcode, a type and a
+        // list of operands, so these three are the identity of a type such as `Ptr<S>`, `S[2]` or
+        // a tuple. The type and each operand go in as a digest of their own, so an instruction
+        // that several operands share, such as `T` in `Tuple<T, T>`, is described once.
+        digestBuilder.append(Form::Structural);
+        appendDelimitedString(digestBuilder, UnownedStringSlice(getIROpInfo(inst->getOp()).name));
+        digestBuilder.append(getSpecializationArgDigest(knownDigests, inst->getFullType()));
+        for (UInt i = 0; i < inst->getOperandCount(); ++i)
+            digestBuilder.append(getSpecializationArgDigest(knownDigests, inst->getOperand(i)));
+    }
+    else
+    {
+        // Any other instruction has no identity that holds across modules, so we describe it with
+        // its opcode and name hint, and two such instructions with one name hint get one digest.
+        // The instruction is a parameter or a local value when a `specialize` is cloned before its
+        // arguments are known, in which case specializing that clone replaces the name. It can
+        // also be a function or struct that a pass such as automatic differentiation made without
+        // a linkage name.
+        digestBuilder.append(Form::Unnamed);
+        appendDelimitedString(digestBuilder, UnownedStringSlice(getIROpInfo(inst->getOp()).name));
+        if (auto nameHint = inst->findDecoration<IRNameHintDecoration>())
+            appendDelimitedString(digestBuilder, nameHint->getName());
+    }
+
+    digest = digestBuilder.finalize();
+    knownDigests.add(inst, digest);
+    return digest;
+}
+
+// Append to `strBuilder` a digest of the arguments of `specInst`, which is the part of the linkage
+// name of a specialization that follows the name of the generic.
+static void getSpecializedLinkageName(StringBuilder& strBuilder, IRSpecialize* specInst)
+{
+    Dictionary<IRInst*, SHA1::Digest> knownDigests;
+    DigestBuilder<SHA1> digestBuilder;
+    for (UInt i = 0; i < specInst->getArgCount(); ++i)
+        digestBuilder.append(getSpecializationArgDigest(knownDigests, specInst->getArg(i)));
+
+    strBuilder.append(digestBuilder.finalize().toString());
 }
 
 // Copy the linkage decoration of oldInst (if present) and specialize it for target.
@@ -221,10 +313,14 @@ static void specializeLinkageDecoration(IRInst* target, IRSpecialize* oldInst, I
             StringBuilder sb;
             sb.append(genLinkage->getMangledName());
             sb.append("G");
+            // The concrete identity encoder names a specialization whose arguments all have a
+            // runtime identity. Any other specialization, such as one with an unresolved witness,
+            // gets the digest of its arguments, which is never used as a runtime type identity.
             String specLinkName;
-            if (!getSpecializationArgumentIdentity(specializationProvider, specLinkName))
-                specLinkName = getLegacySpecializationLinkageName(specializationProvider);
-            sb.append(specLinkName);
+            if (getSpecializationArgumentIdentity(specializationProvider, specLinkName))
+                sb.append(specLinkName);
+            else
+                getSpecializedLinkageName(sb, specializationProvider);
 
             if (auto previousLinkage = target->findDecoration<IRLinkageDecoration>())
             {

@@ -13,7 +13,7 @@
 // message names the source vector type and the missing component
 // name, demonstrating the per-width range check.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform float3 v;
 uniform RWStructuredBuffer<float> buf;

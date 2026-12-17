@@ -333,7 +333,7 @@ workflow jobs are pointed at their labels. Recommended staged rollout:
      (`build-linux-debug-gcc-x86_64`, `build-linux-release-gcc-x86_64`,
      `build-linux-release-gcc-wasm`, `sanitizer-linux-clang-x86_64`) →
      `'["Linux", "self-hosted", "build", "GCP"]'`.
-   - `.github/workflows/ci-health.yml` and `.github/workflows/ci-analytics.yml`:
+   - `.github/workflows/ci-health.yml` and `.github/workflows/nightly-ci-analytics.yml`:
      `runs-on: ubuntu-latest` →
      `runs-on: ["Linux", "self-hosted", "analytics", "GCP"]`.
    - The `analytics` and `GCP` labels must be registered in

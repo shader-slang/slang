@@ -11,7 +11,7 @@
 //META: catalog_name=derivative-group-quad-must-be-multiple-2-for-xy-threads
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [DerivativeGroupQuad][shader("compute")][numthreads(3,3,1)]
 void main() {}

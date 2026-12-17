@@ -7,7 +7,7 @@
 
 class Node
 {
-    Node other;
+    Optional<Node> other;
     __init() {}
 }
 

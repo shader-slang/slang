@@ -116,7 +116,7 @@ struct HGBCBuilder
     Dictionary<String, HGBCId> renderTarget2DTypeIds;
     Dictionary<uint32_t, HGBCId> surfaceTypeIds;
     Dictionary<IRStructType*, HGBCId> structTypeIds;
-    Dictionary<IRClassType*, HGBCId> classTypeIds;
+    Dictionary<IRClassDataType*, HGBCId> classTypeIds;
     Dictionary<HGBCId, bool> aggregateTypeIds;
     Dictionary<HGBCId, bool> slangTypeNameIds;
     Dictionary<IRHGVMRuntimeArrayType*, HGBCId> runtimeArrayTypeIds;
@@ -698,7 +698,7 @@ struct HGBCBuilder
         emitInst(HGBCOpcode::StructType, operands.getBuffer(), operands.getCount());
     }
 
-    HGBCId beginClassTypeId(IRClassType* type)
+    HGBCId beginClassTypeId(IRClassDataType* type)
     {
         if (auto existingId = classTypeIds.tryGetValue(type))
             return *existingId;
@@ -1320,7 +1320,7 @@ struct HGBCEmitter
     Dictionary<IRBlock*, HGBCId> blockIds;
     Dictionary<IRFunc*, bool> emittedFuncs;
     Dictionary<IRStructType*, bool> exportedStructTypes;
-    Dictionary<IRClassType*, bool> exportedClassTypes;
+    Dictionary<IRClassDataType*, bool> exportedClassTypes;
     Dictionary<String, bool> exportedFunctionSignatures;
     List<IRFunc*> pendingFuncs;
     List<SerializedModuleRecord> serializedModules;
@@ -2424,7 +2424,7 @@ struct HGBCEmitter
         return SLANG_OK;
     }
 
-    SlangResult lowerClassType(IRClassType* classType, HGBCId& outTypeId)
+    SlangResult lowerClassType(IRClassDataType* classType, HGBCId& outTypeId)
     {
         if (auto existingId = builder.classTypeIds.tryGetValue(classType))
         {
@@ -2559,8 +2559,8 @@ struct HGBCEmitter
         case kIROp_StructType:
             return lowerStructType(cast<IRStructType>(type), outTypeId);
 
-        case kIROp_ClassType:
-            return lowerClassType(cast<IRClassType>(type), outTypeId);
+        case kIROp_ClassRefType:
+            return lowerClassType(getReferencedClassDataType(type), outTypeId);
 
         case kIROp_HGVMRuntimeArrayType:
             return lowerRuntimeArrayType(cast<IRHGVMRuntimeArrayType>(type), outTypeId);
@@ -3521,6 +3521,19 @@ struct HGBCEmitter
                 return SLANG_OK;
             }
 
+        case kIROp_PtrLit:
+            {
+                // An `Optional<C>` of a class `C` is a reference to a `C` object, and its `none`
+                // is the null reference, which is the only pointer constant HGBC represents.
+                if (cast<IRPtrLit>(inst)->getValue() || !as<IRClassRefType>(inst->getDataType()))
+                    break;
+                HGBCId typeId = 0;
+                SLANG_RETURN_ON_FAIL(lowerType(inst->getDataType(), typeId));
+                outValueId = builder.getNullLiteralId(typeId);
+                registerValueId(inst, outValueId);
+                return SLANG_OK;
+            }
+
         case kIROp_FloatLit:
             {
                 IROp typeOp = inst->getDataType()->getOp();
@@ -3582,7 +3595,7 @@ struct HGBCEmitter
 
         case kIROp_AllocObj:
             {
-                if (inst->getOperandCount() != 0 || !as<IRClassType>(inst->getDataType()))
+                if (inst->getOperandCount() != 0 || !as<IRClassRefType>(inst->getDataType()))
                     return fail(inst, "malformed class-object allocation");
 
                 HGBCId typeId = 0;
@@ -4734,7 +4747,7 @@ struct HGBCEmitter
     /// opaque methods remain ordinary graph functions callable by the compiled program.
     bool isExportableAggregateType(IRType* type)
     {
-        if (as<IRClassType>(type))
+        if (as<IRClassRefType>(type))
             return true;
         if (!as<IRStructType>(type))
             return false;
@@ -4933,7 +4946,7 @@ struct HGBCEmitter
     {
         for (auto globalInst : linkedIR.module->getGlobalInsts())
         {
-            auto classType = as<IRClassType>(globalInst);
+            auto classType = as<IRClassDataType>(globalInst);
             if (!classType || !isHGBCExportedAPI(classType) ||
                 exportedClassTypes.containsKey(classType))
             {

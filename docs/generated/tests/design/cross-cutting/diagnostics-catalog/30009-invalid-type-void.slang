@@ -14,7 +14,7 @@
 // `void` is not a storable type, so it cannot be the type of a variable. The
 // CHECK pins the invalid-void-type error that rejects the declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { void v; }
 
 //CHECK: E30009

@@ -26,7 +26,7 @@
 // emitted twice for the one parameter; exhaustive mode requires every
 // emitted diagnostic to be annotated, so both copies are pinned.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target metal -entry main -stage callable
+//TEST:SIMPLE(diag=CHECK):-target metal -entry main -stage callable
 
 struct CallData
 {

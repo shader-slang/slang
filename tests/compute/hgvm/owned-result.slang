@@ -71,9 +71,8 @@ void main()
 // CHECK-NEXT: 7
 // CHECK-NEXT: 51
 
+// A result lowers to a struct that holds a tag and one typed field for each payload, so both
+// payloads keep their class type and neither is packed into an AnyValue.
 // BYTECODE-NOT: AnyValue
-// BYTECODE-DAG: OpBoxType
-// BYTECODE-DAG: OpTaggedUnionType
-// BYTECODE-DAG: OpBox
-// BYTECODE-DAG: OpExtractTaggedUnion
+// BYTECODE: %ResultType = OpStructType %{{.*}} %{{.*}} %{{.*}} %Counter %{{.*}} %Counter
 // BYTECODE-NOT: AnyValue
