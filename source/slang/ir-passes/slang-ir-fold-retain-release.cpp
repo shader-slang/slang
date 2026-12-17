@@ -208,6 +208,8 @@ bool mayDropReference(IRInst* inst)
         // A retain only raises a count.
     case kIROp_SwizzledStore:
         // A swizzled store writes elements of a vector, which holds no references.
+    case kIROp_TakeRuntimeArrayObjectElement:
+        // Taking an element moves its references from the array to the result.
     case kIROp_Printf:
     case kIROp_IncrementCoverageCounter:
         // Printing and coverage counting write to an output stream and to a counter buffer,

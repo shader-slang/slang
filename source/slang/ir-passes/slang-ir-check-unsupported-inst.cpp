@@ -736,6 +736,38 @@ static void checkUnsupportedMetalInsts(IRModule* module, DiagnosticSink* sink)
     }
 }
 
+/// Return the location of the nearest instruction that uses `type`, directly or as a part of
+/// another type, and has a location.
+static SourceLoc findNearestUseLoc(IRInst* type)
+{
+    // A type that the core module or a precompiled module declares has no location, and neither
+    // do the types that are built from it, so the nearest location can be several uses away.
+    // For a field of type `ArrayList<int>` in a struct of the program, the way leads from
+    // `RuntimeArrayObject<int>` over `Optional<RuntimeArrayObject<int>>` and the struct
+    // `ArrayList<int>` to that field.
+    List<IRInst*> workList;
+    HashSet<IRInst*> visited;
+    workList.add(type);
+    visited.add(type);
+    for (Index i = 0; i < workList.getCount(); i++)
+    {
+        for (auto use = workList[i]->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            // Nothing uses a field. When the field has no location itself, as a field of a
+            // struct in a precompiled module, the walk goes on from the struct that the field
+            // belongs to, because the type of the field is a part of that struct.
+            if (as<IRStructField>(user) && !user->sourceLoc.isValid())
+                user = user->getParent();
+            if (user->sourceLoc.isValid())
+                return user->sourceLoc;
+            if (visited.add(user))
+                workList.add(user);
+        }
+    }
+    return SourceLoc();
+}
+
 // The capability system rejects a class on an unsupported target in the front end (see
 // `getDeclaredCapabilitySet`), so this check is only a backstop: it reports the classes that
 // reach a back end that cannot represent them because the front-end check was turned off with
@@ -753,7 +785,7 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
         if (!as<IRClassDataType>(globalInst) && !as<IRRuntimeArrayObjectType>(globalInst))
             continue;
         auto loc =
-            globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findFirstUseLoc(globalInst);
+            globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findNearestUseLoc(globalInst);
         sink->diagnose(Diagnostics::ClassTypeNotSupportedOnTarget{
             .type = globalInst,
             .target = target->getTarget(),

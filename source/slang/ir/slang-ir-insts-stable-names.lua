@@ -921,5 +921,6 @@ return {
 	["allocRuntimeArrayObject"] = 949,
 	["getRuntimeArrayObjectCount"] = 950,
 	["getRuntimeArrayObjectElementPtr"] = 951,
-	["isUniquelyReferenced"] = 952
+	["isUniquelyReferenced"] = 952,
+	["takeRuntimeArrayObjectElement"] = 953
 }

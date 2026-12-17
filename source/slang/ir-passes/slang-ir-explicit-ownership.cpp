@@ -266,9 +266,9 @@ struct ExplicitOwnershipPass
         }
     }
 
-    /// Return the function that destroys an array object of type `arrayType`: it releases the
-    /// references in the elements and then frees the object.
-    IRFunc* getRuntimeArrayObjectDestroyFunc(IRRuntimeArrayObjectType* arrayType)
+    /// Return the function that destroys an array object of type `arrayType`, and create it on
+    /// the first request: it releases the references in the elements and then frees the object.
+    IRFunc* getOrCreateRuntimeArrayObjectDestroyFunc(IRRuntimeArrayObjectType* arrayType)
     {
         if (auto destroyFunc = m_runtimeArrayObjectDestroyFuncs.tryGetValue(arrayType))
             return *destroyFunc;
@@ -355,7 +355,7 @@ struct ExplicitOwnershipPass
 
     /// Give every `allocRuntimeArrayObject` of `func` the destroy function of the object that it
     /// allocates as its second operand.
-    void bindRuntimeArrayObjectDestroyFuncs(IRGlobalValueWithCode* func)
+    void augmentAllocRuntimeArrayObjectInstsWithArrayDestroyFunc(IRGlobalValueWithCode* func)
     {
         List<IRAllocRuntimeArrayObject*> allocations;
         for (auto block : func->getBlocks())
@@ -376,12 +376,12 @@ struct ExplicitOwnershipPass
             auto arrayType =
                 cast<IRRuntimeArrayObjectType>(unwrapAttributedType(allocation->getDataType()));
             builder.setInsertBefore(allocation);
-            auto boundAllocation = builder.emitAllocRuntimeArrayObject(
+            auto augmentedAllocation = builder.emitAllocRuntimeArrayObject(
                 allocation->getFullType(),
                 allocation->getCount(),
-                getRuntimeArrayObjectDestroyFunc(arrayType));
-            allocation->transferDecorationsTo(boundAllocation);
-            allocation->replaceUsesWith(boundAllocation);
+                getOrCreateRuntimeArrayObjectDestroyFunc(arrayType));
+            allocation->transferDecorationsTo(augmentedAllocation);
+            allocation->replaceUsesWith(augmentedAllocation);
             allocation->removeAndDeallocate();
         }
     }
@@ -763,6 +763,7 @@ struct ExplicitOwnershipPass
         {
         case kIROp_AllocObj:
         case kIROp_AllocRuntimeArrayObject:
+        case kIROp_TakeRuntimeArrayObjectElement:
         case kIROp_Call:
         case kIROp_MakeStruct:
         case kIROp_MakeArray:
@@ -863,6 +864,17 @@ struct ExplicitOwnershipPass
         }
     }
 
+    /// Return whether `inst` is a call that returns an address, as a call of a `ref` accessor
+    /// does. The address can lie inside the storage of any argument, or inside an object that
+    /// an argument holds, so uses of the address keep the arguments alive.
+    static bool isCallReturningAddress(IRInst* inst)
+    {
+        // The test accepts every call that returns a pointer, also one whose result lies in
+        // none of its arguments. An extra user can only keep a reference alive for longer,
+        // and never releases it early.
+        return inst->getOp() == kIROp_Call && as<IRPtrTypeBase>(inst->getDataType());
+    }
+
     /// Collect the instructions that use `value` directly, through addresses derived from it, or
     /// through borrowed projections of it.
     void collectUsers(IRInst* value, UserList& users)
@@ -874,6 +886,18 @@ struct ExplicitOwnershipPass
                 continue;
             if (!users.add(user))
                 continue;
+
+            // Consider `handle.next = new Storage();` as the last use of `handle`, where the
+            // `ref` accessor of `next` returns the address of a field of the object that
+            // `handle` refers to. The call of the accessor is the last instruction that names
+            // `handle`, and the `store` to the address that it returns comes after it, so the
+            // users of that address count as users of `handle`.
+            if (isCallReturningAddress(user))
+            {
+                collectUsers(user, users);
+                continue;
+            }
+
             if (user->getOperand(0) != value)
                 continue;
             if (isAddressProjection(user) || m_borrowedProjections.contains(user))
@@ -1047,11 +1071,26 @@ struct ExplicitOwnershipPass
         setInsertAfterOrdinaryInst(&builder, inst);
     }
 
-    /// Emit a release of the references `value` holds right after `inst`.
-    void emitReleaseAfter(IRInst* inst, IRInst* value)
+    /// Position `builder` where a value whose last user is `lastUser` gives up its references:
+    /// after `lastUser`, or before it when `lastUser` ends its block.
+    void setInsertAtDeathPoint(IRBuilder& builder, IRInst* lastUser)
+    {
+        // Consider the `ref` accessor of a list, whose body is `return _buffer.value[index];`.
+        // The last user of the array object is the `return` of the address of its element,
+        // and nothing can run after a `return`. The address stays valid because the list that
+        // the caller holds still refers to the array, so the function gives up its own
+        // reference before it returns.
+        if (as<IRTerminatorInst>(lastUser))
+            builder.setInsertBefore(lastUser);
+        else
+            setInsertAfterRetainOf(builder, lastUser);
+    }
+
+    /// Emit a release of the references `value` holds where `lastUser`, its last user, is done.
+    void emitReleaseAtDeathPoint(IRInst* lastUser, IRInst* value)
     {
         IRBuilder builder(m_module);
-        setInsertAfterRetainOf(builder, inst);
+        setInsertAtDeathPoint(builder, lastUser);
         builder.emitRelease(value);
     }
 
@@ -1210,7 +1249,7 @@ struct ExplicitOwnershipPass
         clearOutArguments(func);
 
         // An array object is destroyed by the function that its allocation names.
-        bindRuntimeArrayObjectDestroyFuncs(func);
+        augmentAllocRuntimeArrayObjectInstsWithArrayDestroyFunc(func);
 
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
@@ -1358,7 +1397,6 @@ struct ExplicitOwnershipPass
                     deathPoint.after == value ? 0 : countAcquiringUses(deathPoint.after, value);
                 if (acquiringUses == 0)
                 {
-                    SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
                     releases.add(PlannedRelease{deathPoint.after, value});
                     continue;
                 }
@@ -1394,7 +1432,6 @@ struct ExplicitOwnershipPass
                     getEdgeReleases(deathPoint.edgeUse).variables.add(variable);
                     continue;
                 }
-                SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
                 variableReleases.add(PlannedRelease{deathPoint.after, variable});
             }
             if (auto store = findInitializingStore(variable, users.list))
@@ -1421,10 +1458,10 @@ struct ExplicitOwnershipPass
         for (auto retain : retains)
             emitRetainsBefore(retain.before, retain.value, retain.count);
         for (auto release : releases)
-            emitReleaseAfter(release.after, release.value);
+            emitReleaseAtDeathPoint(release.after, release.value);
         for (auto release : variableReleases)
         {
-            setInsertAfterRetainOf(builder, release.after);
+            setInsertAtDeathPoint(builder, release.after);
             emitReleaseContents(builder, cast<IRVar>(release.value));
         }
         for (auto& edge : edgeReleases)
@@ -1547,7 +1584,7 @@ struct ExplicitOwnershipPass
     ExplicitOwnershipContext& m_context;
     NullReferencePolicy m_nullReferencePolicy;
     // Maps the type of an array object to its destroy function; see
-    // `getRuntimeArrayObjectDestroyFunc`.
+    // `getOrCreateRuntimeArrayObjectDestroyFunc`.
     Dictionary<IRRuntimeArrayObjectType*, IRFunc*> m_runtimeArrayObjectDestroyFuncs;
 
     // The state below describes the function that `processFunction` is working on.

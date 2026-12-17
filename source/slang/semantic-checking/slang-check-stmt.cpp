@@ -683,6 +683,63 @@ void SemanticsStmtVisitor::visitDiscardStmt(DiscardStmt*)
     // Nothing to do
 }
 
+/// Return the expression at the base of the storage that `expr` names a part of: the `x` of
+/// `x.field[2]`. The result is null when `expr` names storage that is reached through a class
+/// reference or a pointer, because such storage is not a part of what holds the reference.
+static Expr* findBaseOfStorage(Expr* expr)
+{
+    // We unwrap `(e)`, `e.field` and `e[index]`. A property or a subscript that a type
+    // declares decides itself where its storage is, so the walk does not look through a use
+    // of one: such a use is the base that the walk returns.
+    Expr* e = expr;
+    for (;;)
+    {
+        Expr* inner = nullptr;
+        if (auto parenExpr = as<ParenExpr>(e))
+            inner = parenExpr->base;
+        else if (auto memberExpr = as<MemberExpr>(e);
+                 memberExpr && memberExpr->declRef.is<VarDeclBase>())
+            inner = memberExpr->baseExpression;
+        else if (auto indexExpr = as<IndexExpr>(e))
+            inner = indexExpr->baseExpression;
+        else
+            return e;
+
+        if (isClassHandleType(inner->type.type) || as<PtrTypeBase>(inner->type.type))
+            return nullptr;
+        e = inner;
+    }
+}
+
+void SemanticsStmtVisitor::checkLocationReturnedFromRefAccessor(Expr* expr)
+{
+    // The caller of a `ref` accessor reads and writes the returned location after the
+    // accessor has returned, so the location has to be storage that still exists then.
+    // Consider:
+    //
+    //     ref { int local = 1; return local; }
+    //
+    // The location of `local` ends with the call, so a write through it would land in
+    // storage that is no longer the variable's. A `static` local variable outlives the call.
+    auto base = findBaseOfStorage(expr);
+    if (auto varExpr = as<VarExpr>(base))
+    {
+        auto decl = varExpr->declRef.getDecl();
+        if (as<ParamDecl>(decl) || (isLocalVar(decl) && !decl->hasModifier<HLSLStaticModifier>()))
+        {
+            getSink()->diagnose(
+                Diagnostics::RefAccessorReturnsLocalLocation{.decl = decl, .expr = expr});
+            return;
+        }
+    }
+
+    // A value, such as the `0` of `ref { return 0; }` or the result of a call, is not storage
+    // at all. A part of an immutable `this` is not an l-value either, and we accept it,
+    // because existing code declares `ref { return field; }` without `[mutating]`.
+    if (!expr->type.isLeftValue && !as<ThisExpr>(base))
+        getSink()->diagnose(Diagnostics::RefAccessorReturnsNonLocation{.expr = expr});
+}
+
 void SemanticsStmtVisitor::visitReturnStmt(ReturnStmt* stmt)
 {
     auto function = getParentFunc();
@@ -714,6 +771,13 @@ void SemanticsStmtVisitor::visitReturnStmt(ReturnStmt* stmt)
             {
                 stmt->expression =
                     coerce(CoercionSite::Return, expectedReturnType, stmt->expression, getSink());
+            }
+            // A `return` inside a lambda returns from the lambda, and `getParentFunc` still
+            // gives the accessor that contains the lambda.
+            if (!m_parentLambdaDecl && as<RefAccessorDecl>(function) &&
+                !as<ErrorType>(stmt->expression->type.type))
+            {
+                checkLocationReturnedFromRefAccessor(stmt->expression);
             }
         }
     }

@@ -1597,6 +1597,15 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
             m_writer->emit(")");
             return true;
         }
+    case kIROp_TakeRuntimeArrayObjectElement:
+        {
+            m_writer->emit("slang_takeRuntimeArrayObjectElement(");
+            emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
+            m_writer->emit(", ");
+            emitOperand(inst->getOperand(1), getInfo(EmitOp::General));
+            m_writer->emit(")");
+            return true;
+        }
     case kIROp_GetRuntimeArrayObjectElementPtr:
         {
             m_writer->emit("slang_getRuntimeArrayObjectElementPtr(");
@@ -2613,7 +2622,7 @@ void CPPSourceEmitter::_emitForwardDeclarationsOfOperandFuncs(
     }
 }
 
-void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerCallees(
+void CPPSourceEmitter::_emitForwardDeclarationsOfGlobalVarInitializerFuncs(
     const List<EmitAction>& actions,
     HashSet<IRInst*>& ioDeclaredFuncs)
 {
@@ -2644,7 +2653,7 @@ void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
     // The functions that have a forward declaration so far.
     HashSet<IRInst*> declaredFuncs;
     _emitForwardDeclarations(actions, declaredFuncs);
-    _emitForwardDeclarationsOfGlobalVarInitializerCallees(actions, declaredFuncs);
+    _emitForwardDeclarationsOfGlobalVarInitializerFuncs(actions, declaredFuncs);
 
     {
         // Output all the thread locals
