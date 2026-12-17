@@ -101,10 +101,13 @@ struct FloatAtomicCompareExchangeLegalizer
 
     // Find the buffer and word index that `ptr` addresses. Every step of the address must be a
     // whole number of words, which holds for a 4- or 8-byte scalar under the buffer layouts.
+    // `bufferRules`, when not null, gives the strides and offsets of every step instead of the
+    // layout each pointer type carries (see `getDeclaredBufferLayoutRules`).
     bool findBufferLocation(
         IRBuilder& builder,
         IRInst* ptr,
         IRIntegerValue wordSize,
+        IRTypeLayoutRules* bufferRules,
         BufferLocation& outLocation)
     {
         switch (ptr->getOp())
@@ -120,7 +123,7 @@ struct FloatAtomicCompareExchangeLegalizer
                     return false;
                 IRIntegerValue stride = 0;
                 if (!getElementStrideInWords(
-                        getLayoutRules(ptrType),
+                        bufferRules ? bufferRules : getLayoutRules(ptrType),
                         bufferType->getElementType(),
                         wordSize,
                         stride))
@@ -142,12 +145,12 @@ struct FloatAtomicCompareExchangeLegalizer
                 if (!field)
                     return false;
                 IRIntegerValue offset = 0;
-                if (SLANG_FAILED(
-                        getOffset(m_targetReq, getLayoutRules(basePtrType), field, &offset)))
+                auto rules = bufferRules ? bufferRules : getLayoutRules(basePtrType);
+                if (SLANG_FAILED(getOffset(m_targetReq, rules, field, &offset)))
                     return false;
                 if (offset % wordSize != 0)
                     return false;
-                if (!findBufferLocation(builder, base, wordSize, outLocation))
+                if (!findBufferLocation(builder, base, wordSize, bufferRules, outLocation))
                     return false;
                 outLocation.constantIndex += offset / wordSize;
                 return true;
@@ -163,12 +166,12 @@ struct FloatAtomicCompareExchangeLegalizer
                     return false;
                 IRIntegerValue stride = 0;
                 if (!getElementStrideInWords(
-                        getLayoutRules(basePtrType),
+                        bufferRules ? bufferRules : getLayoutRules(basePtrType),
                         arrayType->getElementType(),
                         wordSize,
                         stride))
                     return false;
-                if (!findBufferLocation(builder, base, wordSize, outLocation))
+                if (!findBufferLocation(builder, base, wordSize, bufferRules, outLocation))
                     return false;
                 addScaledIndex(builder, outLocation, ptr->getOperand(1), stride);
                 return true;
@@ -190,6 +193,26 @@ struct FloatAtomicCompareExchangeLegalizer
         if (!ruleName)
             return IRTypeLayoutRules::getStd430();
         return IRTypeLayoutRules::get(*ruleName);
+    }
+
+    // The layout rules that the structured buffer at the root of `ptr` declares, or null when it
+    // declares none (or the default one). The GLSL emitter writes the buffer block with that
+    // layout (e.g. `layout(std140)`), while the element pointers on that path carry the natural
+    // layout, so for an explicit layout the declared rules are the ones that place the bytes.
+    IRTypeLayoutRules* getDeclaredBufferLayoutRules(IRInst* ptr)
+    {
+        while (ptr->getOp() == kIROp_FieldAddress || ptr->getOp() == kIROp_GetElementPtr)
+            ptr = ptr->getOperand(0);
+        if (ptr->getOp() != kIROp_RWStructuredBufferGetElementPtr)
+            return nullptr;
+        auto bufferType = as<IRHLSLStructuredBufferTypeBase>(ptr->getOperand(0)->getDataType());
+        if (!bufferType || !bufferType->getDataLayout())
+            return nullptr;
+        auto op = bufferType->getDataLayout()->getOp();
+        if (op == kIROp_DefaultBufferLayoutType)
+            return nullptr;
+        auto ruleName = getTypeLayoutRuleNameFromOp(op, IRTypeLayoutRuleName::Std430);
+        return ruleName ? IRTypeLayoutRules::get(*ruleName) : nullptr;
     }
 
     // A second declaration of `buffer`, with elements of `intType` and the same binding. Its layout
@@ -257,7 +280,12 @@ struct FloatAtomicCompareExchangeLegalizer
 
         IRIntegerValue wordSize = getIntTypeInfo(m_targetReq, intType).width / 8;
         BufferLocation location;
-        if (!findBufferLocation(builder, ptr, wordSize, location))
+        if (!findBufferLocation(
+                builder,
+                ptr,
+                wordSize,
+                getDeclaredBufferLayoutRules(ptr),
+                location))
             return nullptr;
         auto alias = getAliasParam(location.buffer, intType);
         auto elementPtrType = location.elementPtrType;
