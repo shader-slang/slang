@@ -4,9 +4,10 @@
 // after removals and when many keys share a home slot, the entries keep the order in which
 // they were added, a copy of a dictionary has its own entries, dictionaries and lists nest in
 // each other, a dictionary releases the references of an entry when the entry is removed or
-// its value is replaced, and the `keys` and `values` that a program keeps do not change with
-// the dictionary. Each case prints what it read, and `main` prints the number of objects that
-// are still alive after each case, which must be zero.
+// its value is replaced, a loop over a dictionary visits the entries that the dictionary had
+// when the loop began, and a value that is an optional can be a stored `none`. Each case prints
+// what it read, and `main` prints the number of objects that are still alive after each case,
+// which must be zero.
 
 import slang.collections;
 
@@ -48,17 +49,42 @@ struct CrowdedKey : IHashable
 void printEntries(Dictionary<int, int> dictionary)
 {
     printf(" {");
-    for (int i = 0; i < dictionary.count; i++)
-        printf(" %d:%d", dictionary.keys[i], dictionary.values[i]);
+    for (entry in dictionary)
+        printf(" %d:%d", entry.key, entry.value);
     printf(" }");
 }
 
 void printNodes(Dictionary<int, Node> dictionary)
 {
     printf(" {");
-    for (int i = 0; i < dictionary.count; i++)
-        printf(" %d:%d", dictionary.keys[i], dictionary.values[i].value);
+    for (entry in dictionary)
+        printf(" %d:%d", entry.key, entry.value.value);
     printf(" }");
+}
+
+// Return the entry that a loop over `dictionary` visits after `position` other entries.
+KeyValuePair<int, int> entryAt(Dictionary<int, int> dictionary, int position)
+{
+    var iterator = dictionary.makeIterator();
+    for (int i = 0; i < position; i++)
+        iterator.next();
+    return iterator.next().value;
+}
+
+// Return the key of the entry that a loop over `dictionary` visits first.
+K firstKey<K : IHashable, V>(Dictionary<K, V> dictionary)
+{
+    var iterator = dictionary.makeIterator();
+    return iterator.next().value.key;
+}
+
+// A dictionary is a sequence of its entries for generic code.
+int sumValues<S : IEnumerable<KeyValuePair<int, int>>>(S entries)
+{
+    int sum = 0;
+    for (entry in entries)
+        sum += entry.value;
+    return sum;
 }
 
 int valueOr(Dictionary<int, int> dictionary, int key, int fallback)
@@ -152,10 +178,11 @@ void testOrder()
     printf(", added: %d %d\n", int(addedNew), int(addedOld));
     for (int i = 0; i < 100; i++)
         dictionary[1000 - i] = i;
+    let last = entryAt(dictionary, 103);
     printf("  after growth: count %d, first: %d %d %d %d, then: %d %d, last: %d:%d\n",
-        dictionary.count, dictionary.keys[0], dictionary.keys[1], dictionary.keys[2],
-        dictionary.keys[3], dictionary.keys[4], dictionary.keys[5], dictionary.keys[103],
-        dictionary.values[103]);
+        dictionary.count, entryAt(dictionary, 0).key, entryAt(dictionary, 1).key,
+        entryAt(dictionary, 2).key, entryAt(dictionary, 3).key, entryAt(dictionary, 4).key,
+        entryAt(dictionary, 5).key, last.key, last.value);
 }
 
 // The table grows with the dictionary, and every key is found before and after removals. The
@@ -187,11 +214,13 @@ void testManyKeys()
         }
     }
     int inOrder = 0;
-    for (int i = 0; i < dictionary.count; i++)
+    int position = 0;
+    for (entry in dictionary)
     {
-        let odd = 2 * i + 1;
-        if (dictionary.keys[i] == odd * 7919 && dictionary.values[i] == odd)
+        let odd = 2 * position + 1;
+        if (entry.key == odd * 7919 && entry.value == odd)
             inOrder++;
+        position++;
     }
     printf("  found: %d, after removals: count %d, odd %d, even %d, absent %d, in order %d\n",
         found, dictionary.count, foundOdd, foundEven, int(dictionary.containsKey(7918)),
@@ -282,11 +311,16 @@ void testCrowdedKeys()
             else if (present[i] && value.value != values[i])
                 mismatches++;
         }
-        for (int i = 0; i < count; i++)
+        int position = 0;
+        for (entry in dictionary)
         {
-            if (dictionary.keys[i].id != order[i] || dictionary.values[i] != values[order[i]])
+            if (position >= count || entry.key.id != order[position] ||
+                entry.value != values[order[position]])
                 mismatches++;
+            position++;
         }
+        if (position != count)
+            mismatches++;
     }
     printf("  mismatches: %d, count: %d\n", mismatches, dictionary.count);
 }
@@ -401,11 +435,11 @@ void testListValues()
     b[2] = modified;
     b.remove(0);
     printf("  a:");
-    for (int i = 0; i < a.count; i++)
-        printf(" %d:%d", a.keys[i], a.values[i].count);
+    for (entry in a)
+        printf(" %d:%d", entry.key, entry.value.count);
     printf(", b:");
-    for (int i = 0; i < b.count; i++)
-        printf(" %d:%d", b.keys[i], b.values[i].count);
+    for (entry in b)
+        printf(" %d:%d", entry.key, entry.value.count);
     printf(", last of each: %d %d\n", a[2].value[2], b[2].value[3]);
 }
 
@@ -451,16 +485,16 @@ void testNestedDictionaries()
     copy[2] = modified;
     copy.remove(1);
     printf("  outer:");
-    for (int i = 0; i < outer.count; i++)
+    for (entry in outer)
     {
-        printf(" %d:", outer.keys[i]);
-        printEntries(outer.values[i]);
+        printf(" %d:", entry.key);
+        printEntries(entry.value);
     }
     printf(", copy:");
-    for (int i = 0; i < copy.count; i++)
+    for (entry in copy)
     {
-        printf(" %d:", copy.keys[i]);
-        printEntries(copy.values[i]);
+        printf(" %d:", entry.key);
+        printEntries(entry.value);
     }
     printf("\n");
 
@@ -489,14 +523,14 @@ void testNestedDictionaries()
 [noinline]
 void replaceFirstValue(inout Dictionary<Guard, int> dictionary)
 {
-    let key = dictionary.keys[0];
+    let key = firstKey(dictionary);
     dictionary[key] = 9;
 }
 
 [noinline]
 void removeFirstKey(inout Dictionary<Guard, int> dictionary)
 {
-    let key = dictionary.keys[0];
+    let key = firstKey(dictionary);
     dictionary.remove(key);
 }
 
@@ -513,8 +547,8 @@ void testGuardKeys()
     printf("  remove the first key\n");
     removeFirstKey(dictionary);
     printf("  left:");
-    for (int i = 0; i < dictionary.count; i++)
-        printf(" %d:%d", dictionary.keys[i].id, dictionary.values[i]);
+    for (entry in dictionary)
+        printf(" %d:%d", entry.key.id, entry.value);
     printf("\n  end of the scope\n");
 }
 
@@ -556,8 +590,9 @@ void testGuardLists()
     printf("  end of the scope of the first\n");
 }
 
-// The entries move when the dictionary grows and when an entry before them is removed, and
-// each object is released once in the end.
+// The entries move when the dictionary grows, and when it drops the entries that were removed,
+// which it does here once more entries are removed than are left. Each object is released once
+// in the end.
 [noinline]
 void testGrowthOfReferences()
 {
@@ -565,42 +600,93 @@ void testGrowthOfReferences()
     for (int i = 0; i < 100; i++)
         dictionary[new Node(i)] = new Node(i * 2);
     int result = 0;
-    while (dictionary.count > 50)
+    while (dictionary.count > 40)
     {
-        let key = dictionary.keys[0];
+        let key = firstKey(dictionary);
         result += dictionary[key].value.value;
         dictionary.remove(key);
     }
-    for (int i = 0; i < dictionary.count; i++)
-        result += dictionary.keys[i].value + dictionary.values[i].value;
+    for (entry in dictionary)
+        result += entry.key.value + entry.value.value;
     printf("  sum: %d\n", result);
 }
 
-int sumKeys(Dictionary<int, int>.Keys keys, int count)
-{
-    int sum = 0;
-    for (int i = 0; i < count; i++)
-        sum += keys[i];
-    return sum;
-}
-
-Dictionary<int, int>.Values valuesOf(Dictionary<int, int> dictionary)
-{
-    return dictionary.values;
-}
-
-// `keys` and `values` are values: what a program read from the property has the keys and the
-// values that the dictionary had then, whatever happens to the dictionary afterwards, and it
-// keeps the objects alive that it refers to.
+// A removed entry keeps its place among the entries until the dictionary drops the removed
+// entries, which it does when they outnumber the entries that are left and when the table is
+// full. Lookups, the order of the entries and the count are the same before and after.
 [noinline]
-void testKeptKeysAndValues()
+void testRemovedEntries()
+{
+    // More entries are removed than are left.
+    Dictionary<int, int> dictionary;
+    for (int i = 0; i < 100; i++)
+        dictionary[i] = i * 3;
+    for (int i = 0; i < 100; i++)
+    {
+        if (i % 10 != 7)
+            dictionary.remove(i);
+    }
+    printf("  left:");
+    printEntries(dictionary);
+    int found = 0;
+    for (int i = 0; i < 100; i++)
+    {
+        if (dictionary.containsKey(i))
+            found++;
+    }
+    printf(", found: %d\n", found);
+
+    // A key that was removed is added again as the last entry, and the entries that are
+    // added afterwards follow it.
+    dictionary[17] = none;
+    dictionary[17] = 1;
+    for (int i = 0; i < 20; i++)
+        dictionary[200 + i] = i;
+    printf("  count: %d, first: %d %d, then: %d:%d %d:%d, sum: %d\n", dictionary.count,
+        entryAt(dictionary, 0).key, entryAt(dictionary, 1).key, entryAt(dictionary, 9).key,
+        entryAt(dictionary, 9).value, entryAt(dictionary, 10).key,
+        entryAt(dictionary, 10).value, sumValues(dictionary));
+
+    // One key is removed and added again many times, so the removed entries fill the table
+    // over and over while the dictionary holds five entries.
+    Dictionary<int, int> small;
+    for (int i = 0; i < 5; i++)
+        small[i] = i;
+    int mismatches = 0;
+    for (int step = 0; step < 1000; step++)
+    {
+        let key = step % 5;
+        if (!small.remove(key))
+            mismatches++;
+        if (small.containsKey(key) || small.count != 4)
+            mismatches++;
+        small[key] = step;
+        if (small[key].value != step || small.count != 5)
+            mismatches++;
+    }
+    printf("  small:");
+    printEntries(small);
+    printf(", mismatches: %d\n", mismatches);
+
+    // A dictionary whose entries were all removed has no entry to visit.
+    for (int i = 0; i < 5; i++)
+        small.remove(i);
+    int visited = 0;
+    for (entry in small)
+        visited++;
+    printf("  after removing all: count %d, visited %d\n", small.count, visited);
+}
+
+// An iterator has the entries that the dictionary had when the iterator was made, whatever
+// happens to the dictionary afterwards, and it keeps the objects alive that they refer to. A
+// loop over a dictionary can therefore modify the dictionary.
+[noinline]
+void testIteration()
 {
     Dictionary<int, int> squares;
     for (int i = 1; i <= 4; i++)
         squares[i] = i * i;
-    let keys = squares.keys;
-    let values = squares.values;
-    let count = squares.count;
+    var iterator = squares.makeIterator();
 
     // The dictionary is modified in every way: a value is written, an entry is removed and
     // entries are added.
@@ -608,25 +694,90 @@ void testKeptKeysAndValues()
     squares.remove(1);
     squares[9] = 81;
     squares[10] = 100;
-    printf("  kept keys: %d %d %d %d, sum: %d, kept values: %d %d %d %d, dictionary:", keys[0],
-        keys[1], keys[2], keys[3], sumKeys(keys, count), values[0], values[1], values[2],
-        values[3]);
+    printf("  the iterator produces:");
+    for (;;)
+    {
+        if (let entry = iterator.next())
+            printf(" %d:%d", entry.key, entry.value);
+        else
+            break;
+    }
+    printf(", then a value: %d, dictionary:", int(iterator.next().hasValue));
+    printEntries(squares);
+    printf(", sum: %d\n", sumValues(squares));
+
+    // The loop removes the entries with an even key and adds an entry for each other one. It
+    // visits neither the entries that it adds nor an entry twice.
+    int visited = 0;
+    for (entry in squares)
+    {
+        visited++;
+        if (entry.key % 2 == 0)
+            squares.remove(entry.key);
+        else
+            squares[entry.key * 100] = entry.value;
+    }
+    printf("  visited: %d, after the loop:", visited);
     printEntries(squares);
     printf("\n");
 
-    let returned = valuesOf(squares);
-    squares.clear();
-    printf("  returned values: %d %d, count after clear: %d\n", returned[0], returned[4],
-        squares.count);
+    Dictionary<int, int> empty;
+    for (entry in empty)
+        visited = -1;
+    printf("  visited after a loop over an empty dictionary: %d\n", visited);
 
     Dictionary<int, Guard> guards;
     guards[1] = new Guard(60);
     guards[2] = new Guard(61);
-    let keptGuards = guards.values;
-    printf("  clear\n");
-    guards.clear();
-    printf("  end of the scope of the kept values of %d and %d\n", keptGuards[0].id,
-        keptGuards[1].id);
+    {
+        var keptIterator = guards.makeIterator();
+        printf("  clear\n");
+        guards.clear();
+        printf("  end of the scope of the iterator, whose first entry has %d\n",
+            keptIterator.next().value.value.id);
+    }
+    printf("  end of the scope of the dictionary\n");
+}
+
+void printOptionalEntry(Dictionary<int, Optional<int>> dictionary, int key)
+{
+    if (let stored = dictionary[key])
+    {
+        if (let value = stored)
+            printf(" %d:%d", key, value);
+        else
+            printf(" %d:none", key);
+    }
+    else
+    {
+        printf(" %d:absent", key);
+    }
+}
+
+// The value type can be an optional. The subscript then has the type
+// `Optional<Optional<int>>`: writing its own `none` removes the entry, and a value that is
+// itself `none` is stored like any other value.
+[noinline]
+void testOptionalValues()
+{
+    Dictionary<int, Optional<int>> dictionary;
+    dictionary[1] = Optional<int>(5);
+    dictionary[2] = Optional<int>(none);
+    dictionary[3] = Optional<int>(7);
+    printf("  count: %d,", dictionary.count);
+    for (int key = 1; key <= 4; key++)
+        printOptionalEntry(dictionary, key);
+
+    // Replacing a value with a stored `none` keeps the entry, and the `none` of the subscript
+    // removes one.
+    dictionary[3] = Optional<int>(none);
+    dictionary[1] = none;
+    dictionary[2] = none;
+    printf(", then count: %d,", dictionary.count);
+    for (int key = 1; key <= 4; key++)
+        printOptionalEntry(dictionary, key);
+    printf(", contains: %d %d\n", int(dictionary.containsKey(2)),
+        int(dictionary.containsKey(3)));
 }
 
 void endCase()
@@ -779,20 +930,37 @@ export __extern_cpp int main()
     printf("growth of references:\n");
     // CHECK-NEXT: growth of references:
     testGrowthOfReferences();
-    // CHECK-NEXT:   sum: 13625
+    // CHECK-NEXT:   sum: 13080
     endCase();
     // CHECK-NEXT:   live objects: 0
-    printf("kept keys and values:\n");
-    // CHECK-NEXT: kept keys and values:
-    testKeptKeysAndValues();
-    // CHECK-NEXT:   kept keys: 1 2 3 4, sum: 10, kept values: 1 4 9 16, dictionary: { 2:400 3:9 4:16 9:81 10:100 }
-    // CHECK-NEXT:   returned values: 400 100, count after clear: 0
+    printf("removed entries:\n");
+    // CHECK-NEXT: removed entries:
+    testRemovedEntries();
+    // CHECK-NEXT:   left: { 7:21 17:51 27:81 37:111 47:141 57:171 67:201 77:231 87:261 97:291 }, found: 10
+    // CHECK-NEXT:   count: 30, first: 7 27, then: 17:1 200:0, sum: 1700
+    // CHECK-NEXT:   small: { 0:995 1:996 2:997 3:998 4:999 }, mismatches: 0
+    // CHECK-NEXT:   after removing all: count 0, visited 0
+    endCase();
+    // CHECK-NEXT:   live objects: 0
+    printf("iteration:\n");
+    // CHECK-NEXT: iteration:
+    testIteration();
+    // CHECK-NEXT:   the iterator produces: 1:1 2:4 3:9 4:16, then a value: 0, dictionary: { 2:400 3:9 4:16 9:81 10:100 }, sum: 606
+    // CHECK-NEXT:   visited: 5, after the loop: { 3:9 9:81 300:9 900:81 }
+    // CHECK-NEXT:   visited after a loop over an empty dictionary: 5
     // CHECK-NEXT:   create 60
     // CHECK-NEXT:   create 61
     // CHECK-NEXT:   clear
-    // CHECK-NEXT:   end of the scope of the kept values of 60 and 61
+    // CHECK-NEXT:   end of the scope of the iterator, whose first entry has 60
     // CHECK-NEXT:   destroy 60
     // CHECK-NEXT:   destroy 61
+    // CHECK-NEXT:   end of the scope of the dictionary
+    endCase();
+    // CHECK-NEXT:   live objects: 0
+    printf("optional values:\n");
+    // CHECK-NEXT: optional values:
+    testOptionalValues();
+    // CHECK-NEXT:   count: 3, 1:5 2:none 3:7 4:absent, then count: 1, 1:absent 2:absent 3:none 4:absent, contains: 0 1
     endCase();
     // CHECK-NEXT:   live objects: 0
     return 0;

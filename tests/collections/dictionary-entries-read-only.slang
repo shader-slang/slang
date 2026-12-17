@@ -1,35 +1,40 @@
 //TEST:SIMPLE(diag=CHECK):-experimental-feature
 
-// `keys[i]` and `values[i]` of a dictionary are read-only, and so are `keys` and `values` as a
-// whole: a program changes the value of an entry by assigning to the dictionary at the key of
-// the entry, which the first statement does. Every other statement tries to write through
-// `keys` or `values` and is rejected.
+// The entry that a loop over a dictionary gives to its body is a copy of the key and the value,
+// and it is read-only: a program changes the value of an entry by assigning to the dictionary
+// at the key of the entry, which the first statement of the first loop does. Every other
+// statement tries to write through an entry and is rejected.
 
 import slang.collections;
 
 void writeEntries(
     inout Dictionary<int, int> dictionary,
-    inout Dictionary<int, ArrayList<int>> lists,
-    Dictionary<int, int> other)
+    inout Dictionary<int, ArrayList<int>> lists)
 {
-    dictionary[dictionary.keys[0]] = dictionary.values[0] + 1;
+    for (entry in dictionary)
+    {
+        dictionary[entry.key] = entry.value + 1;
 
-    dictionary.values[0] = 1;
-//CHECK:                 ^ left of '=' is not an l-value
-//CHECK:                 ^ left of '=' is not an l-value.
-    dictionary.keys[0] = 1;
-//CHECK:               ^ left of '=' is not an l-value
-//CHECK:               ^ left of '=' is not an l-value.
-    dictionary.values = other.values;
-//CHECK:              ^ left of '=' is not an l-value
-//CHECK:              ^ left of '=' is not an l-value.
-    dictionary.keys = other.keys;
+        entry.value = 1;
 //CHECK:            ^ left of '=' is not an l-value
 //CHECK:            ^ left of '=' is not an l-value.
-    lists.values[0].append(3);
+        entry.key = 1;
+//CHECK:          ^ left of '=' is not an l-value
+//CHECK:          ^ left of '=' is not an l-value.
+    }
+
+    for (entry in lists)
+    {
+        entry.value.append(3);
 //CHECK:                  ^ mutating method cannot be called on immutable value
 //CHECK:                  ^ mutating method 'append' cannot be called on an immutable value
-    lists.values[0][0] = 3;
+        entry.value[0] = 3;
 //CHECK:               ^ left of '=' is not an l-value
 //CHECK:               ^ left of '=' is not an l-value.
+    }
+
+    var iterator = dictionary.makeIterator();
+    iterator.next().value.value = 1;
+//CHECK:                        ^ left of '=' is not an l-value
+//CHECK:                        ^ left of '=' is not an l-value.
 }
