@@ -134,7 +134,8 @@ def analyze_job_chains(jobs: List[Dict[str, Any]], workflow_start: datetime) -> 
     # Group jobs by platform/configuration prefix
     chains = defaultdict(list)
     for job in jobs:
-        # Extract platform identifier (everything before the last " / ")
+        # Extract the category identifier (the first " / "-separated segment,
+        # for example "linux-debug-gcc-x86_64", which holds a build and its tests)
         parts = job["name"].split(" / ")
         if len(parts) >= 2:
             platform = parts[0]
@@ -177,7 +178,7 @@ def analyze_job_chains(jobs: List[Dict[str, Any]], workflow_start: datetime) -> 
 
         for job in platform_jobs:
             rel_start = (job["start_time"] - workflow_start).total_seconds() / 60
-            stage = job["name"].split(" / ")[-1] if " / " in job["name"] else job["name"]
+            stage = " / ".join(job["name"].split(" / ")[1:]) if " / " in job["name"] else job["name"]
             status = "OK" if job["conclusion"] == "success" else "FAIL"
             print(f"    {status} +{rel_start:5.1f}m: {stage:40s} ({job['duration_min']:5.1f}m)")
 
