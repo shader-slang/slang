@@ -16,7 +16,7 @@ struct Holder
 {
     Node<float>* first;
     Node<float>* second;
-    Ptr<float4> unnamed;
+    Ptr<float4> unnamedPointee;
     float4 vec;
 }
 
