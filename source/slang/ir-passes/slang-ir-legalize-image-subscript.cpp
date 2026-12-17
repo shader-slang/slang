@@ -124,12 +124,12 @@ static void diagnoseUnavailableCUDASurfaceAccess(
         return;
     }
 
-    // Only the read of a read-modify-write can lack a conversion: converting writes exist for
-    // every format, so there is no write-side check to make.
+    // Only the read of a read-modify-write can lack a conversion — converting writes exist
+    // for every format whose element the prelude instantiates — so there is no write-side
+    // check to make.
     if (readsTexel && !getCUDASurfaceAccessInfo(image, /*isWrite=*/false).isConversionAvailable)
     {
         sink->diagnose(Diagnostics::CudaSurfaceFormatConversionUnavailable{
-            .access = "read",
             .location = storeInst->sourceLoc,
         });
     }
@@ -168,9 +168,10 @@ void legalizeStore(
         (isMetalTarget(target) && textureType->isArray());     // seperate array param
     bool seperateSampleCoord = (textureType->isMultisample()); // seperate sample param
 
-    // On CUDA a multisampled write is normally rejected earlier, by the entry-point capability
-    // check; this diagnostic is the backstop for compilations that suppress capability
-    // diagnostics, so the emitter never receives a multisample it cannot spell.
+    // For Metal this is the primary diagnostic for a multisampled write. On CUDA the entry-point
+    // capability check normally rejects it earlier, and this diagnostic is the backstop for
+    // compilations that suppress capability diagnostics, so the emitter never receives a
+    // multisample it cannot spell.
     if (textureType->isMultisample() && (isMetalTarget(target) || isCUDATarget(target)))
     {
         sink->diagnose(Diagnostics::MultiSampledTextureDoesNotAllowWrites{

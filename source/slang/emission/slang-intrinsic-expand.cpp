@@ -322,9 +322,10 @@ CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrit
     const bool isLayered = textureType->isArray();
     if (isWrite)
     {
-        // Every converting write is available: `sust.p` converts in hardware to the surface's
-        // format and keeps the channels the format stores, whatever the source width. Only the
-        // read can lack a conversion, so the write returns before the read's checks.
+        // A converting write is available for every element the prelude instantiates —
+        // `float`, `uint` and `int` of width 1, 2 or 4 — because `sust.p` converts in hardware
+        // to the surface's format and keeps the channels the format stores. Only the read can
+        // lack a conversion, so the write returns before the read's checks.
         info.xScale = 1;
         return info;
     }

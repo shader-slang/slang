@@ -28,11 +28,13 @@ struct CUDASurfaceAccessInfo
     bool isFormatConversion = false;
 
     /// The `_convert` call performs the conversion correctly. The prelude's converting read
-    /// reinterprets the texel as `half`, so it is correct only where the element width matches
-    /// the format — `float` on `r16f`, `float2` on `rg16f`, `float4` on `rgba16f` — and has no
-    /// converting read for array textures. Converting writes exist for every format: `sust.p`
-    /// converts in hardware and keeps the channels the format stores, so writes never lack a
-    /// conversion. Always true when `isFormatConversion` is false.
+    /// reads a `ushortN` value with the same component count as the element type and
+    /// reinterprets it as `halfN`, so it is correct only where the element width matches the
+    /// format — `float` on `r16f`, `float2` on `rg16f`, `float4` on `rgba16f` — and has no
+    /// converting read for array textures. Converting writes exist for every format whose
+    /// element the prelude instantiates — `float`, `uint` and `int` of width 1, 2 or 4 —
+    /// because `sust.p` converts in hardware and keeps the channels the format stores, so such
+    /// a write never lacks a conversion. Always true when `isFormatConversion` is false.
     bool isConversionAvailable = true;
 
     /// The emitted call uses the CUDA `half` type, so the caller must enable it. Only converting
