@@ -455,6 +455,10 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto irConstant = as<IRConstant>(v0.value);
+        // A constant lattice value can also be a make tree of constants, which has no
+        // scalar value to cast. Casting it is left to the pass that owns composite casts.
+        if (!irConstant)
+            return LatticeVal::getAny();
 
         IRInst* resultVal = nullptr;
         if (type->getOp() == irConstant->getOp())
@@ -836,6 +840,13 @@ struct SCCPContext
         { return as<IRConstant>(v.value); };
         auto ctuple = std::make_tuple(toIrConstant(vparams)...);
 
+        // A constant lattice value can also be a make tree of constants (a constant vector
+        // or matrix), which has no scalar value this evaluator can consume.
+        const bool everyOperandIsScalarConstant =
+            std::apply([](auto... x) { return (x && ...); }, ctuple);
+        if (!everyOperandIsScalarConstant)
+            return LatticeVal::getAny();
+
         // result
         IRType* const type = inst->getDataType();
         IRInst* resultVal = nullptr;
@@ -958,6 +969,9 @@ struct SCCPContext
         auto c0 = as<IRConstant>(v0.value);
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v1)
         auto c1 = as<IRConstant>(v1.value);
+        // A make tree of constants is not a scalar the comparison can read.
+        if (!c0 || !c1)
+            return LatticeVal::getAny();
         IRInst* resultVal = nullptr;
 
         // Check the operand types, not the result type (which is always bool for comparisons)
@@ -1148,6 +1162,9 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto c0 = as<IRConstant>(v0.value);
+        // A make tree of constants is not a scalar whose bits the bit-cast can read.
+        if (!c0)
+            return LatticeVal::getAny();
 
         uint64_t sourceValueBits = 0;
         switch (c0->getDataType()->getOp())
@@ -1228,6 +1245,10 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto c0 = as<IRConstant>(v0.value);
+        // A make tree of constants is not a condition the select can decide on here; a
+        // composite select folds component-wise in the caller instead.
+        if (!c0)
+            return LatticeVal::getAny();
         return c0->value.intVal != 0 ? v1 : v2;
     }
 
