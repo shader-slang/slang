@@ -266,9 +266,9 @@ struct ExplicitOwnershipPass
         }
     }
 
-    /// Return the function that destroys an array object of type `arrayType`: it releases the
-    /// references in the elements and then frees the object.
-    IRFunc* getRuntimeArrayObjectDestroyFunc(IRRuntimeArrayObjectType* arrayType)
+    /// Return the function that destroys an array object of type `arrayType`, and create it on
+    /// the first request: it releases the references in the elements and then frees the object.
+    IRFunc* getOrCreateRuntimeArrayObjectDestroyFunc(IRRuntimeArrayObjectType* arrayType)
     {
         if (auto destroyFunc = m_runtimeArrayObjectDestroyFuncs.tryGetValue(arrayType))
             return *destroyFunc;
@@ -355,7 +355,7 @@ struct ExplicitOwnershipPass
 
     /// Give every `allocRuntimeArrayObject` of `func` the destroy function of the object that it
     /// allocates as its second operand.
-    void bindRuntimeArrayObjectDestroyFuncs(IRGlobalValueWithCode* func)
+    void augmentAllocRuntimeArrayObjectInstsWithArrayDestroyFunc(IRGlobalValueWithCode* func)
     {
         List<IRAllocRuntimeArrayObject*> allocations;
         for (auto block : func->getBlocks())
@@ -376,12 +376,12 @@ struct ExplicitOwnershipPass
             auto arrayType =
                 cast<IRRuntimeArrayObjectType>(unwrapAttributedType(allocation->getDataType()));
             builder.setInsertBefore(allocation);
-            auto boundAllocation = builder.emitAllocRuntimeArrayObject(
+            auto augmentedAllocation = builder.emitAllocRuntimeArrayObject(
                 allocation->getFullType(),
                 allocation->getCount(),
-                getRuntimeArrayObjectDestroyFunc(arrayType));
-            allocation->transferDecorationsTo(boundAllocation);
-            allocation->replaceUsesWith(boundAllocation);
+                getOrCreateRuntimeArrayObjectDestroyFunc(arrayType));
+            allocation->transferDecorationsTo(augmentedAllocation);
+            allocation->replaceUsesWith(augmentedAllocation);
             allocation->removeAndDeallocate();
         }
     }
@@ -1249,7 +1249,7 @@ struct ExplicitOwnershipPass
         clearOutArguments(func);
 
         // An array object is destroyed by the function that its allocation names.
-        bindRuntimeArrayObjectDestroyFuncs(func);
+        augmentAllocRuntimeArrayObjectInstsWithArrayDestroyFunc(func);
 
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
@@ -1584,7 +1584,7 @@ struct ExplicitOwnershipPass
     ExplicitOwnershipContext& m_context;
     NullReferencePolicy m_nullReferencePolicy;
     // Maps the type of an array object to its destroy function; see
-    // `getRuntimeArrayObjectDestroyFunc`.
+    // `getOrCreateRuntimeArrayObjectDestroyFunc`.
     Dictionary<IRRuntimeArrayObjectType*, IRFunc*> m_runtimeArrayObjectDestroyFuncs;
 
     // The state below describes the function that `processFunction` is working on.
