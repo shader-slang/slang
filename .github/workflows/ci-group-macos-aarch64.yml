@@ -1,0 +1,52 @@
+# This workflow is part of ci.yml. It groups the build of one configuration with
+# the test jobs that need that build, so the check list of a run shows one entry
+# for each configuration, for example "macos-debug-clang-aarch64", with a "build" entry and a
+# "test-*" entry for each test inside it. The test jobs wait for the build of
+# the same configuration only, as they did before the grouping.
+name: CI macOS aarch64 Group Workflow
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: debug or release
+        required: true
+        type: string
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action of the build, as one-line JSON.
+        value: ${{ jobs.build.outputs.sccache-row }}
+
+jobs:
+  build:
+    name: "\u200b"
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: ${{ inputs.config }}
+      runs-on: '["macos-latest"]'
+
+  test-metal:
+    name: "\u200b"
+    needs: build
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: ${{ inputs.config }}
+      runs-on: '["macos-latest"]'
+      gpu-tier: metal
+
+  test-rhi:
+    name: "\u200b"
+    needs: build
+    uses: ./.github/workflows/ci-rhi-test.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: ${{ inputs.config }}
+      runs-on: '["macos-latest"]'

@@ -1,0 +1,52 @@
+# This workflow is part of ci.yml. It groups the build of one configuration with
+# the test jobs that need that build, so the check list of a run shows one entry
+# for each configuration, for example "linux-debug-gcc-aarch64", with a "build" entry and a
+# "test-*" entry for each test inside it. The test jobs wait for the build of
+# the same configuration only, as they did before the grouping.
+name: CI Linux aarch64 Group Workflow
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: debug or release
+        required: true
+        type: string
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action of the build, as one-line JSON.
+        value: ${{ jobs.build.outputs.sccache-row }}
+
+jobs:
+  # The build runs on a GitHub-hosted runner in the CI container. The pinned
+  # container gives every run the same compiler and system libraries, so the
+  # sccache keys match between runs. The GitHub-hosted arm64 runner image
+  # changes often, and a host build missed the cache when two runs got
+  # different image versions. The jobs run as UID 1001, which owns the _work
+  # directory on the GitHub-hosted runners.
+  build:
+    name: "\u200b"
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    # id-token must be requested explicitly for the reusable workflow's GCP
+    # Workload Identity auth step; see ci.yml.
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      platform: aarch64
+      config: ${{ inputs.config }}
+      runs-on: '["ubuntu-24.04-arm"]'
+
+  # Linux ARM64 tests (GitHub-hosted, CPU only)
+  test-nogpu:
+    name: "\u200b"
+    needs: build
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: aarch64
+      config: ${{ inputs.config }}
+      runs-on: '["ubuntu-24.04-arm"]'
+      gpu-tier: nogpu
