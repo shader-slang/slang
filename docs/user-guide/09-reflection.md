@@ -1726,10 +1726,10 @@ Here the `$Globals` constant buffer occupies `descriptorTableSlot` index 0, whic
 
 ### The `fullName` field on type objects
 
-Every type object in the output carries a `"fullName"` field with the type's full name, as `TypeReflection::getFullName()` prints it — for example `"Wrapper<uint>"`, `"vector<float,3>"`, or `"Texture2D<vector<float,4>>"`.
+Every type object in the output carries a `"fullName"` field with the type's full name, as `TypeReflection::getFullName()` prints it — for example `"Wrapper<uint>"`, `"vector<float,3>"`, `"Texture2D<vector<float,4>>"`, or `"RWStructuredBuffer<int, DefaultDataLayout>"` (resource containers print their data-layout generic argument too).
 The full name includes the generic arguments, so it distinguishes two instantiations of a generic struct that share the same declared name, and it is the only name that resource types (which have no declared name at all) carry.
 Struct type objects additionally keep their base `"name"` field — the declared name without generic arguments — for compatibility with consumers of the older output shape.
-A pointer whose pointee is not expanded is named by the pointee's full name, so a repeated type stays self-describing.
+A pointer whose pointee is not expanded — a struct already expanded earlier in the output, or any non-struct pointee such as `int`, which is never expanded — is named by the pointee's full name.
 The one layout-shaped object without a `"fullName"` is the `{"kind": "None"}` placeholder emitted for a resource type that has no element type layout at all (a GLSL `buffer` block on SPIR-V/GLSL targets); it represents the absence of a type, so there is nothing to name.
 
 ### The flat `parameters` list is retained
@@ -1742,7 +1742,8 @@ They remain for backwards compatibility, but they do not describe the binding of
 The output carries a top-level `"version"` field using semantic versioning.
 Output *without* a `"version"` field should be treated as implicitly `"1.0"`.
 The scope objects described above were added in `"1.1"`, and the `"fullName"` field on type objects in `"1.2"`.
-Because these additions are strictly additive (every key of the older schema is emitted unchanged), a consumer that only understands the older schema can ignore them, while a consumer that requires the newer representation can reject output older than the version it needs.
+These additions keep the shape of the older schema — every key of the older schema is still emitted, and a consumer that only understands the older schema can ignore the new fields — with one value-level change to know about: from `"1.2"` on, the string naming a pointer pointee that is not expanded (`"valueType"` / `"targetType"`) carries the pointee's full type name.
+A consumer that requires the newer representation can reject output older than the version it needs.
 
 Conclusion
 ----------
