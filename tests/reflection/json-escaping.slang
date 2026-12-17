@@ -1,9 +1,8 @@
 // json-escaping.slang
 //
-// The JSON reflection output escapes strings with JSON rules: a non-ASCII character becomes
-// \uXXXX, "/" becomes "\/", and a byte that is not well-formed UTF-8 — which a Slang
-// "\xNN" string escape can produce — is escaped as its byte value instead of being
-// decoded as a truncated sequence.
+// The JSON reflection output escapes strings with JSON rules: a non-ASCII character
+// becomes \uXXXX, "/" becomes "\/", and each byte that is not well-formed UTF-8 — which
+// a Slang "\xNN" string escape can produce — is escaped as its own \u00NN value.
 
 //TEST:REFLECTION(filecheck=CHECK):-target hlsl -profile sm_5_0 -entry main -stage compute -no-codegen
 
