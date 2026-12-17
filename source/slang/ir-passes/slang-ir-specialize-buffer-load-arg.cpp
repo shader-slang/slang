@@ -113,6 +113,10 @@ struct FuncBufferLoadSpecializationCondition : FunctionCallSpecializeCondition
                         callInst))
                     return false;
             }
+            else if (auto unsizedView = as<IRSizedBufferToUnsizedBuffer>(a))
+            {
+                a = unsizedView->getBuffer();
+            }
             else
             {
                 break;
