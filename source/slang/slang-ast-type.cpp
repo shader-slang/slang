@@ -1209,10 +1209,9 @@ Type* DifferentialPairType::getPrimalType()
 
 // A differential pair holds a primal and a derivative of independently-typed values, not the
 // components of an arithmetic aggregate, so `getScalarType()` answers null. Answering the
-// primal's scalar type instead would classify a pair parameter as floating-point, and a
-// pair's argument is always a constructor call — never one of the reflectable literal
-// shapes — so it would be unconditionally rejected. The base-class answer is
-// `SLANG_UNEXPECTED`, which aborts the compile.
+// primal's scalar type instead would classify a pair parameter as floating-point, and no
+// pair-typed expression is one of the reflectable literal shapes, so every pair argument
+// would be rejected. The base-class answer is `SLANG_UNEXPECTED`, which aborts the compile.
 BasicExpressionType* DifferentialPairType::_getScalarTypeOverride()
 {
     return nullptr;
