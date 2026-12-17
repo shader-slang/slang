@@ -166,6 +166,11 @@ bool isMemoryLocationUnmodifiedBetweenLoadAndUser(
             if (!inst->mightHaveSideEffects())
                 continue;
 
+            // A debug instruction reports a side effect so that dead-code elimination keeps it,
+            // but it describes the program and writes no memory that the program reads.
+            if (isDebugInfoInst(inst))
+                continue;
+
             // If we see any inst that has a side effect, check if it is a simple
             // case that we can rule out the possibility of modifying the memory
             // location.
