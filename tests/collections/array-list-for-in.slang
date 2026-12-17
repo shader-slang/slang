@@ -47,8 +47,9 @@ int firstAbove(ArrayList<int> list, int limit)
     return -1;
 }
 
-// Prints the elements that loops over a list of integers visit: none for a list without an
-// array, and all but the one that `continue` skips for a list of five.
+// Prints what loops over a list of integers find: no element for a list without an array,
+// and for a list of five the elements but the one that `continue` skips, their sum from a
+// generic function, and the first element above a limit, which a `return` in the loop gives.
 [noinline]
 void testInts()
 {
