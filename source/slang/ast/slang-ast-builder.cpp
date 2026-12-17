@@ -544,6 +544,7 @@ Val* ASTBuilder::_getOrCreateValDirectly(ValNodeDesc&& desc)
 
     // A value's operands are fixed when we intern it. For example, a direct
     // reference needs just one operand for the declaration it refers to.
+    //
     node->m_operands.reserve(desc.operands.getCount());
     for (auto& operand : desc.operands)
         node->m_operands.add(operand);

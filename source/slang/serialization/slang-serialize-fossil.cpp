@@ -1284,6 +1284,7 @@ void SerialReader::handleSharedPtr(void*& value, SerializerCallback callback, vo
         // Once the callback has returned, we use its result even if it is null.
         // For example, the callback may have deliberately returned null
         // because the application chose to skip an optional object.
+        //
         auto objectInfo = *found;
         if (!objectInfo->resurrectedObjectPtr && objectInfo->isReading)
             SLANG_UNEXPECTED("circularity detected in fossil deserialization");
@@ -1294,6 +1295,7 @@ void SerialReader::handleSharedPtr(void*& value, SerializerCallback callback, vo
     // This is the first reference we've read to this object. We record its
     // slot in the dictionary before invoking the callback so that any
     // recursive read of the same object will find the read in progress.
+    //
     auto objectInfo = _context.objects.add(ObjectInfo());
     _context.mapFossilizedObjectPtrToObjectInfo.add(targetValPtr.get(), objectInfo);
 
@@ -1304,10 +1306,11 @@ void SerialReader::handleSharedPtr(void*& value, SerializerCallback callback, vo
     // Following every pointer immediately could lead to unbounded recursion
     // even along a chain of distinct objects. The callback can use
     // deferSerializeObjectContents() to put off reading fields it doesn't
-    // need to construct the object.
+    // need in order to construct the object.
     //
     // We save and restore the cursor around the callback so we can resume
     // reading whatever comes after the pointer.
+    //
     Scope callbackScope;
     _pushState(callbackScope);
     _state.type = State::Type::Object;
@@ -1318,6 +1321,7 @@ void SerialReader::handleSharedPtr(void*& value, SerializerCallback callback, vo
     // We pass the address of the pointer in the slot so a recursive read
     // sees the pointer as soon as the callback writes it. The slot stays
     // at the same address even if reading other objects grows the dictionary.
+    //
     callback(&objectInfo->resurrectedObjectPtr, this, context);
 
     _popState(callbackScope);

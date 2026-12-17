@@ -21,6 +21,7 @@ struct Node
 // On read, the caller supplies a ChunkedList<Node> as the serializer context.
 // Store the new node in the shared pointer slot before following next so the
 // last link can refer back to the first node.
+//
 template<typename S>
 void serializeObject(S const& serializer, Node*& node, Node*)
 {

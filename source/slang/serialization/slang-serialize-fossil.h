@@ -760,6 +760,7 @@ private:
         // a completed read. Completion here means that we have the callback's
         // result, which may be null. Reading the object's fields may still
         // be deferred.
+        //
         void* resurrectedObjectPtr = nullptr;
         bool isReading = true;
     };
@@ -845,8 +846,10 @@ public:
         friend struct SerialReader;
 
         // A callback can read another object and grow the dictionary while it
-        // still holds a pointer to the first object's slot. Keep the slots at
-        // stable addresses for the lifetime of this deserialization context.
+        // still holds a pointer to the first object's slot. We store the slots
+        // separately in a ChunkedList so their addresses remain stable for the
+        // lifetime of this deserialization context.
+        //
         ChunkedList<ObjectInfo> objects;
         Dictionary<void*, ObjectInfo*> mapFossilizedObjectPtrToObjectInfo;
         List<DeferredAction> _deferredActions;
