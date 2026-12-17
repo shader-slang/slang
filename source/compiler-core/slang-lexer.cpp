@@ -66,20 +66,23 @@ TokenReader::TokenReader(Token const* begin, Token const* end)
     _updateLookaheadToken();
 }
 
-TokenReader::TokenReader(Token const* begin, Token const* end, const EndOfFileToken& rangeEnd)
+TokenReader::TokenReader(
+    Token const* begin,
+    Token const* end,
+    EndOfFileToken const& sharedEndOfFile)
     : m_cursor(begin), m_end(end)
 {
     // A reader for the first argument in `M(2, 3)` stops at the comma.
-    // The comma belongs to the argument list, so we report EOF at its location.
-    // We use one spelling-free EOF for all such ranges to avoid looking up
-    // a new lexeme and token for every range.
+    // The comma belongs to the argument list, so the reader reports EOF there.
+    // The preprocessor supplies one spelling-free EOF for its bounded readers.
+    // Copying that EOF with the comma's location and flags avoids interning
+    // an EOF lexeme and token each time we construct a reader.
     SLANG_RELEASE_ASSERT(begin);
     SLANG_RELEASE_ASSERT(end);
     const Token& excludedToken = *end;
 
-    // When the range reaches an EOF already stored in the array, we keep
-    // the entire occurrence. A macro definition's EOF can carry the spelling
-    // of the newline that ended its directive.
+    // If the array already has an EOF at the end of the range, the reader
+    // can return that occurrence directly.
     if (excludedToken.is<EndOfFileToken>())
     {
         m_endOfFile = excludedToken;
@@ -89,14 +92,15 @@ TokenReader::TokenReader(Token const* begin, Token const* end, const EndOfFileTo
         // Each range uses the shared EOF spelling and the location and flags
         // of its own excluded token.
         SLANG_RELEASE_ASSERT(excludedToken);
-        SLANG_RELEASE_ASSERT(rangeEnd);
-        SLANG_ASSERT(rangeEnd.getPool() == excludedToken.getPool());
-        SLANG_ASSERT(!rangeEnd.getNameOrNull());
-        SLANG_ASSERT(rangeEnd.getPhysicalSpellingLength() == 0);
-        SLANG_ASSERT(rangeEnd.getLogicalSpellingLength() == 0);
-        SLANG_ASSERT(rangeEnd.getLeadingTrivia().getCount() == 0);
-        SLANG_ASSERT(rangeEnd.getTrailingTrivia().getCount() == 0);
-        m_endOfFile = rangeEnd;
+        SLANG_RELEASE_ASSERT(sharedEndOfFile);
+        const auto pool = sharedEndOfFile.getPool();
+        SLANG_RELEASE_ASSERT(pool && pool == excludedToken.getPool());
+        SLANG_ASSERT(!sharedEndOfFile.getNameOrNull());
+        SLANG_ASSERT(sharedEndOfFile.getPhysicalSpellingLength() == 0);
+        SLANG_ASSERT(sharedEndOfFile.getLogicalSpellingLength() == 0);
+        SLANG_ASSERT(sharedEndOfFile.getLeadingTrivia().getCount() == 0);
+        SLANG_ASSERT(sharedEndOfFile.getTrailingTrivia().getCount() == 0);
+        m_endOfFile = sharedEndOfFile;
         m_endOfFile.m_loc = excludedToken.getLoc();
         m_endOfFile.m_flags = excludedToken.getFlags();
     }

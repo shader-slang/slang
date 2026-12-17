@@ -693,12 +693,13 @@ private:
 
     /// A single argument to the macro invocation
     ///
-    /// Each argument is represented as a begin/end pair of indices
-    /// into the sequence of tokens that make up the macro arguments.
-    ///
+    /// The two indices describe a half-open range in `m_argTokens`.
     struct Arg
     {
         Index beginTokenIndex = 0;
+
+        /// The first excluded token. The argument parser stores it in
+        /// `m_argTokens` so a reader can report EOF at that token's location.
         Index endTokenIndex = 0;
     };
 
@@ -2309,14 +2310,14 @@ TokenReader MacroInvocation::_getArgTokens(Index paramIndex)
     auto& param = m_macro->params[paramIndex];
 
     // The argument parser stores the comma, closing parenthesis, or EOF
-    // that follows each argument. The reader uses the entry at the end of
-    // its range to place the EOF that ends the substitution.
+    // that follows each argument. The reader reports EOF at the location of
+    // the first excluded token when it runs out of argument input.
     auto argTokens = m_argTokens.getBuffer();
     const auto& rangeEnd = m_preprocessor->macroRangeEnd;
     if (!param.isVariadic)
     {
-        // The preprocessor checks the argument count before starting expansion.
-        // For a definition such as `#define M(x) x`, `_parseMacroArgs` records
+        // `_maybeBeginMacroInvocation` checks the argument count before
+        // starting expansion. For `#define M(x) x`, `_parseMacroArgs` records
         // one empty argument for `M()`, so `m_args[0]` exists in that case too.
         SLANG_ASSERT(paramIndex < m_args.getCount());
         auto arg = m_args[paramIndex];
@@ -2386,9 +2387,10 @@ void MacroInvocation::_initCurrentOpStream()
             Index beginTokenIndex = op.index0;
             Index endTokenIndex = op.index1;
 
-            // In `#define INC(x) 1 + x`, we give the reader the tokens for
-            // `1 +` and stop it at `x`. The preprocessor handles `x` in the
-            // next operation, when it substitutes the corresponding argument.
+            // In `#define INC(x) 1 + x`, the reader returns the tokens for
+            // `1 +` and reports EOF at `x`. When `_readTokenImpl` sees that
+            // EOF in its lookahead, it advances to the operation that
+            // substitutes the argument for `x`.
             auto tokenBuffer = m_macro->tokens.begin();
             TokenReader tokenReader(
                 tokenBuffer + beginTokenIndex,
@@ -5060,6 +5062,8 @@ TokenList preprocessSource(
     preprocessor.namePool = desc.namePool;
 
     preprocessor.tokenPool = desc.tokenPool;
+    // Both EOFs have empty spellings. We reuse the record and set the
+    // start-of-line flag on the initial preprocessor EOF occurrence.
     preprocessor.macroRangeEnd = desc.tokenPool->createEndOfFile();
     preprocessor.endOfFileToken = preprocessor.macroRangeEnd.withFlags(TokenFlag::AtStartOfLine);
     preprocessor.contentAssistInfo = desc.contentAssistInfo;

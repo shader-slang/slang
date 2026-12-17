@@ -114,7 +114,7 @@ SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
     SLANG_CHECK(reader.isAtEnd());
 }
 
-SLANG_UNIT_TEST(lexerBoundedReaderUsesSharedEndOfFile, NoRenderApi)
+SLANG_UNIT_TEST(lexerSubrangeReaderSharesEndOfFile, NoRenderApi)
 {
     TokenPool pool;
     const auto rangeEnd = pool.createEndOfFile();
