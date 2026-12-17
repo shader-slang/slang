@@ -52,28 +52,28 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[22] = WaveActiveMin(v).y + WaveActiveMax(v).z;
 }
 
-// BUF: 1
-// BUF-NEXT: 0
-// BUF-NEXT: 1
-// BUF-NEXT: 5
-// BUF-NEXT: 5
-// BUF-NEXT: 5
-// BUF-NEXT: 5
-// BUF-NEXT: 5
-// BUF-NEXT: 5
-// BUF-NEXT: 7
-// BUF-NEXT: 0
-// BUF-NEXT: 1
-// BUF-NEXT: 0
-// BUF-NEXT: 1
-// BUF-NEXT: 1
-// BUF-NEXT: 1
-// BUF-NEXT: 0
-// BUF-NEXT: 1
-// BUF-NEXT: 5
-// BUF-NEXT: 6
-// BUF-NEXT: 0
-// BUF-NEXT: 10
-// BUF-NEXT: 13
+// BUF: {{^}}1{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}5{{$}}
+// BUF-NEXT: {{^}}5{{$}}
+// BUF-NEXT: {{^}}5{{$}}
+// BUF-NEXT: {{^}}5{{$}}
+// BUF-NEXT: {{^}}5{{$}}
+// BUF-NEXT: {{^}}5{{$}}
+// BUF-NEXT: {{^}}7{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}5{{$}}
+// BUF-NEXT: {{^}}6{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}10{{$}}
+// BUF-NEXT: {{^}}13{{$}}
 
 // CPP: computeMain

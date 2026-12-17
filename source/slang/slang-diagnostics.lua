@@ -6831,6 +6831,13 @@ err(
     span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
 )
 
+warning(
+    "wave-size-expression-mismatch-on-target",
+    56117,
+    "'WaveSize' cannot be honored on target '~target', whose wave size is always ~targetWaveSize:int; the attribute will be ignored",
+    span { loc = "location", message = "the wave size is a link-time expression, and every size 'WaveSize' accepts (4 to 128) is wider than the ~targetWaveSize:int-lane waves the entry point runs with, so code that assumes the requested width computes wrong results" }
+)
+
 -- SPIRV (57001-57008)
 
 warning(
