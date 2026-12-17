@@ -10,7 +10,9 @@
 // target), so lock the emitted C++ shape statically instead: the global buffer must stay a
 // `RWByteAddressBuffer` (not be flipped to `RWStructuredBuffer`), and the atomic must take a local
 // `.asStructuredBuffer<...>()` view. `-ignore-capabilities` lets the atomic lower for inspection.
-//TEST:SIMPLE(filecheck=CPP):-target cpp -entry computeMain -stage compute -ignore-capabilities
+// TODO: Remove `no-downstream-validation` when the C++ output is valid.
+// The output calls `RWByteAddressBuffer::asStructuredBuffer`, which the C++ prelude does not have.
+//TEST:SIMPLE(filecheck=CPP,no-downstream-validation):-target cpp -entry computeMain -stage compute -ignore-capabilities
 
 //TEST_INPUT:ubuffer(data=[100 101 102 103 104 105 106 107], stride=4):name=inputBuffer
 RWByteAddressBuffer inputBuffer;

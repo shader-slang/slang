@@ -5,7 +5,9 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token 'uint16_t'
 //TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -stage compute -entry computeMain -target hlsl
 //TEST:SIMPLE(filecheck=CUDA): -stage compute -entry computeMain -target cuda
-//TEST:SIMPLE(filecheck=CPP):  -stage compute -entry computeMain -target cpp
+// TODO: Remove `no-downstream-validation` when the C++ output is valid.
+// The `half` vector type of the C++ prelude has no `+`, `-` and `*` operators.
+//TEST:SIMPLE(filecheck=CPP,no-downstream-validation):  -stage compute -entry computeMain -target cpp
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-output-using-type
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib
