@@ -60,6 +60,9 @@ private:
     // A CUDA warp is always 32 lanes wide.
     static constexpr Int kCudaWarpSize = 32;
 
+    // The CPU targets run a group's threads one after another, so a wave is one lane.
+    static constexpr Int kCpuWaveSize = 1;
+
     // Diagnose `[WaveSize(N)]` on the targets that cannot request a wave size N. The decoration is
     // checked here, right after linking, rather than in the target emitters, so that the
     // diagnostic uses the location recorded when the attribute was lowered instead of depending on
@@ -72,8 +75,9 @@ private:
     //     void computeMain() { ... }
     //
     // HLSL emits it as `[WaveSize(64)]`, WGSL as `@subgroup_size(64)`, and SPIR-V leaves the size
-    // to the pipeline creation. Metal has no way to request a SIMD-group width, and a CUDA warp
-    // is always 32 lanes wide, so on those two targets the attribute is dropped. Dropping it
+    // to the pipeline creation. Metal has no way to request a SIMD-group width, a CUDA warp
+    // is always 32 lanes wide, and on the CPU targets every thread is a wave of one lane (while
+    // `[WaveSize]` only accepts 4..128), so on those targets the attribute is dropped. Dropping it
     // silently would let code that sizes its groupshared memory by the requested width compute
     // wrong results, so we warn instead. WGSL needs one more check: the workgroup's x dimension
     // must be a multiple of the subgroup size.
@@ -109,6 +113,15 @@ private:
                     .targetWaveSize = int(kCudaWarpSize),
                     .location = decoration->sourceLoc});
             }
+        }
+        else if (isCPUTarget(m_target))
+        {
+            // `[WaveSize]` only accepts 4..128, so it can never be honored here.
+            m_sink->diagnose(Diagnostics::WaveSizeMismatchOnTarget{
+                .waveSize = int(waveSize),
+                .target = getTargetName(),
+                .targetWaveSize = int(kCpuWaveSize),
+                .location = decoration->sourceLoc});
         }
         else if (isWGPUTarget(m_target))
         {
