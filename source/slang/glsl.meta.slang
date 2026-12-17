@@ -2823,7 +2823,7 @@ public vector<T.Element,4> texelFetch(SamplerBuffer<T,format> sampler, int p)
 
 __generic<T:ITexelElement, let isArray:int, let sampleCount:int, let format:int>
 [ForceInline]
-[require(cpp_glsl_hlsl_spirv, texture_sm_4_1)]
+[require(glsl_hlsl_spirv, texture_sm_4_1)]
 public vector<T.Element,4> texelFetch(_Texture<
         T,
         __Shape2D,
