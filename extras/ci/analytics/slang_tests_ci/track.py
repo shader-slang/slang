@@ -20,6 +20,7 @@ import tarfile
 from collections import Counter, defaultdict
 
 from history import capture as capture_history, store as store_history
+from job_names import standard_test_job_id
 
 RESULT = re.compile(r"(passed|ignored|failed\(expected\)|FAILED) test: '(tests/[^']+)'\s*(?:[0-9.eE+-]+(?:s|ms|us|ns))?\s*")
 DIRECTIVE = re.compile(r"^\s*//[/]*\s*(DISABLE_)?(DIAGNOSTIC_TEST|TEST)(?=\s*[:(])", re.M)
@@ -170,7 +171,7 @@ def main():
         cache /= f"attempt-{run['attempt']}"
     cache.mkdir(parents=True, exist_ok=True)
     (cache / "run.json").write_text(json.dumps(run, indent=2), encoding="utf-8")
-    jobs = [j for j in run["jobs"] if j["name"].endswith(" / test-slang")]
+    jobs = [j for j in run["jobs"] if standard_test_job_id(j["name"])]
     if not jobs:
         raise RuntimeError("No standard slang-test jobs found; CI naming may have changed")
     if args.expected_test_job and sorted(j["name"] for j in jobs) != sorted(args.expected_test_job):
@@ -211,7 +212,7 @@ def main():
     cases = defaultdict(dict)
     job_rows, observations = [], []
     for job, log in logs:
-        name = job["name"].split(" / ")[0]
+        name = standard_test_job_id(job["name"])
         dims = re.fullmatch(r"test-(linux|windows|macos)-(debug|release)-[^-]+-(x86_64|aarch64)(?:-(.+))?", name)
         if not dims:
             raise RuntimeError(f"Unrecognized job dimensions: {name}")
@@ -340,7 +341,7 @@ def main():
                "- Case coverage uses the union of case names actually reported (executed or ignored) across these CI jobs. It is an observed universe, not proof that CI discovered every possible case. Disabled cases can appear as ignored; wholly excluded variants cannot be recovered from logs.",
                "- Executed includes passed, FAILED and failed(expected). Ignored is not executed. This measures execution coverage, not pass rate or code coverage. Retries, GPU tiers, architectures and debug/release are deduplicated by runner case name for coverage; jobs.csv preserves job dimensions.",
                "- The backend column preserves runner render-API / execution-path labels, including vk versus glsl and cpu versus llvm. Unlabelled cases are No render API. Many still generate compiler output such as SPIR-V, HLSL or C++; the result lines do not identify those compiler targets. Multi-API labels remain combined.",
-               "- Scope: standard ci.yml jobs ending in / test-slang, including their backend smoke probes and T4 follow-up passes. Unit tests outside tests/, RHI, examples, slangc-test and separate nightly/sanitizer workflows are excluded. A file with an enabled directive may still be filtered by its category or platform.",
+               "- Scope: standard ci.yml slang-test jobs (the test-<tier> jobs, not RHI), including their backend smoke probes and T4 follow-up passes. Unit tests outside tests/, RHI, examples, slangc-test and separate nightly/sanitizer workflows are excluded. A file with an enabled directive may still be filtered by its category or platform.",
                "- Source inventory uses the checkout commit recorded in every job log. A pull request's tested merge commit can differ from its head commit. The count follows the runner's source extensions and directive rules.",
                "", "## Files without recorded execution", "", f"{len(gaps):,} active files have no executed result in the selected run. See uncovered-files.csv for the full list.", ""]
     report += [f"- `{r['path']}`" for r in gaps[:40]]

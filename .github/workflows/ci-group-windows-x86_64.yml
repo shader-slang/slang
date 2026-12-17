@@ -1,0 +1,104 @@
+# This workflow is part of ci.yml. It groups the build of one configuration with
+# the test jobs that need that build, so the check list of a run shows one entry
+# for each configuration, for example "windows-debug-cl-x86_64", with a "build" entry and a
+# "test-*" entry for each test inside it. The test jobs wait for the build of
+# the same configuration only, as they did before the grouping.
+name: CI Windows x86_64 Group Workflow
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: debug or release
+        required: true
+        type: string
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action of the build, as one-line JSON.
+        value: ${{ jobs.build.outputs.sccache-row }}
+
+jobs:
+  # Windows builds (self-hosted)
+  build:
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: ${{ inputs.config }}
+      runs-on: '["Windows", "self-hosted", "build"]'
+
+  test-nogpu:
+    needs: build
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: ${{ inputs.config }}
+      runs-on: '["windows-2022"]'
+      gpu-tier: nogpu
+
+  test-t4:
+    needs: build
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: ${{ inputs.config }}
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+      gpu-tier: t4
+
+  test-rhi:
+    needs: build
+    uses: ./.github/workflows/ci-rhi-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: ${{ inputs.config }}
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+
+  # The jobs below run for the release configuration only.
+
+  # MaterialX integration test (Windows only for initial validation).
+  test-materialx:
+    needs: build
+    if: inputs.config == 'release'
+    uses: ./.github/workflows/ci-materialx-regression-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: ${{ inputs.config }}
+      runs-on: '["windows-latest"]'
+
+  # Not gated behind falcor-ci approval (runs on an ungated Windows perf
+  # runner, not the KVM bridge), so it uses the artifact of the build job of
+  # this group, not the approval-gated Falcor build of ci.yml.
+  test-falcor-perf:
+    needs: build
+    if: inputs.config == 'release'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-falcor-perf-test.yml
+    with:
+      slang-artifact-name: slang-tests-windows-x86_64-cl-release
+
+  test-compile-regression:
+    needs: build
+    if: inputs.config == 'release'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-slang-regression-test.yml
+
+  test-benchmark:
+    needs: build
+    if: inputs.config == 'release'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-mdl-benchmark-test.yml

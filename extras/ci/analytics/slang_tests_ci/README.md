@@ -51,8 +51,8 @@ The full-history charts use the sample date to place a replay in its week.
 
 ## Counting
 
-The collector reads results for tests under tests/ from the standard jobs
-ending in / test-slang. Passed, failed, and expected-failure results count
+The collector reads results for tests under tests/ from the standard
+slang-test jobs of ci.yml (the "test-<tier>" jobs of a configuration, not the RHI jobs). Passed, failed, and expected-failure results count
 as execution. Ignored results contribute to the denominator. The collector
 deduplicates case names across jobs and uses the render API or execution-path
 labels reported by the runner. The resulting percentages measure case
