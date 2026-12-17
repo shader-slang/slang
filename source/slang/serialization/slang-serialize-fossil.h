@@ -596,6 +596,7 @@ public:
     void endDictionary(Scope& scope);
 
     bool hasElements();
+    Index getArraySizeHint(Size) const { return 0; }
 
     void beginTuple(Scope& scope);
     void endTuple(Scope& scope);
@@ -833,6 +834,11 @@ public:
     struct ReadContext
     {
     public:
+        /// The payload bounds limit how much memory the reader reserves up front for an array.
+        ReadContext(const void* data, Size size)
+            : _dataStart(uintptr_t(data)), _dataSize(size)
+        {
+        }
         ReadContext() = default;
 
     private:
@@ -842,6 +848,8 @@ public:
         List<DeferredAction> _deferredActions;
 
         Count _readerCount = 0;
+        uintptr_t _dataStart = 0;
+        Size _dataSize = 0;
     };
 
 
@@ -877,6 +885,27 @@ public:
     void endDictionary(Scope& scope);
 
     bool hasElements();
+
+    /// Returns the remaining element count, or zero if the payload bounds are
+    /// unknown or the count would require more space than the remaining payload.
+    Index getArraySizeHint(Size elementSize) const
+    {
+        SLANG_ASSERT(_state.type == State::Type::Container);
+        if (!_state.remainingValueCount)
+            return 0;
+        const auto offset = uintptr_t(_state.dataCursor) - _context._dataStart;
+
+        // An element can take up more space in memory than in the file.
+        // Using the larger size lets us reject a hint if either the encoded
+        // elements or the requested allocation would exceed the remaining payload.
+        const auto stride = Math::Max(elementSize, Size(_state.dataStride));
+        if (offset >= _context._dataSize)
+            return 0;
+        const auto available = Math::Min(_context._dataSize - offset, Size(kMaxIndex));
+        if (_state.remainingValueCount > available / stride)
+            return 0;
+        return Index(_state.remainingValueCount);
+    }
 
     void beginStruct(Scope& scope);
     void endStruct(Scope& scope);

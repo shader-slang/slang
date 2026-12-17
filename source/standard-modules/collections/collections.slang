@@ -134,17 +134,23 @@ public bool __isUniquelyReferenced(__ref T reference);
 ///
 /// An *index* of a list is at least zero and less than `count`.
 ///
+/// A loop of the form `for (x in list)` visits the elements in the order of their indices.
+///
 /// @remarks A list is not safe to use from more than one thread, and neither are a list and a
 /// copy of it, because the two can share one array.
 [require(cpu_host_cpp)]
-public struct ArrayList<T> : IRWArray<T>
+public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
 {
     /// The array that holds the elements, or `none` for a list without an array, which has no
     /// elements. The elements of the list are the first `_count` elements of the array, and
     /// the elements after them are all zero bits.
-    private Optional<RuntimeArrayObject<T>> _buffer = none;
+    ///
+    /// The array, `_count` and `_makeUniqueWithCapacity` are `internal` and not `private`,
+    /// because `Dictionary` reads and moves its entries in the array: the subscript of the
+    /// list would copy a whole entry where the dictionary needs one field of it.
+    internal Optional<RuntimeArrayObject<T>> _buffer = none;
 
-    private int _count = 0;
+    internal int _count = 0;
 
     /// Create an empty list.
     public __init() {}
@@ -352,10 +358,43 @@ public struct ArrayList<T> : IRWArray<T>
         _debugCheck(index >= 0 && index < _count, format, index, _count);
     }
 
+    /// The iterator of a list, which produces the elements in the order of their indices.
+    public struct Iterator : IIterator<T>
+    {
+        /// A copy of the list that the iterator was made from. The copy shares the array of
+        /// that list, and a list that is modified while a copy shares its array gets an array
+        /// of its own, so the iterator keeps the elements that it was made with.
+        internal ArrayList<T> _list;
+
+        /// The index of the element that `next` returns, or the count of the list when no
+        /// element is left.
+        internal int _index = 0;
+
+        internal __init(ArrayList<T> list) { _list = list; }
+
+        /// Return the next element of the list, or `none` when the iterator has produced every
+        /// element.
+        [mutating]
+        public Optional<T> next()
+        {
+            if (_index >= _list.count)
+                return none;
+            _index++;
+            return _list[_index - 1];
+        }
+    }
+
+    /// Return an iterator that produces the elements that the list has at the time of the
+    /// call. A modification of the list afterwards does not change what the iterator produces,
+    /// so a loop `for (x in list)` can modify `list`. The list shares its array with the
+    /// iterator, as with any copy, so the first modification of the list during the loop
+    /// copies the elements.
+    public Iterator makeIterator() { return Iterator(this); }
+
     /// Give the list an array that no other list shares and that has room for at least
     /// `minimumCapacity` elements. The list has an array afterwards, also when it is empty.
     [mutating]
-    private void _makeUniqueWithCapacity(int minimumCapacity)
+    internal void _makeUniqueWithCapacity(int minimumCapacity)
     {
         // An operation that writes to the array, or that hands out a location in it, calls
         // this function first, so that the write does not show in a copy of the list. An
@@ -414,14 +453,16 @@ public typealias HashCode = uint;
 /// compiler provides each of the two methods that the struct does not declare: they compare
 /// and combine the fields, so the type of every field has to conform. A struct that inherits
 /// from another struct declares both methods itself, because the fields of the base are not
-/// among its fields. Every class type conforms already, by the identity of the object, and
-/// cannot be given another conformance.
+/// among its fields. Every class type conforms already, by the identity of the object. The
+/// interface is marked `[ValueTypeOnly]`, so a class cannot be given another conformance,
+/// which would leave it open which of the two a dictionary uses for its keys.
 ///
 /// @remarks A conformance that declares the methods itself has to meet three requirements, and
 /// the behavior of a dictionary whose key type does not meet them is undefined:
 /// `isIdenticalTo` is an equivalence relation, two identical values have the same hash code,
 /// and neither result changes for a value while it is a key of a dictionary.
 [KnownBuiltin("IHashable")]
+[ValueTypeOnly]
 public interface IHashable
 {
     /// Return whether `this` and `other` are identical.
@@ -763,89 +804,68 @@ public extension<T : IHashable> ArrayList<T> : IHashable
     }
 }
 
+/// A key of a dictionary together with the value that the dictionary has for the key. A loop
+/// of the form `for (entry in dictionary)` produces one for each entry.
+public struct KeyValuePair<K, V>
+{
+    public K key;
+    public V value;
+}
+
+/// The hash code that marks an entry of a dictionary that was removed. It is zero because
+/// `take` of `RuntimeArrayObject`, which removes an entry, leaves the entry as all zero bits.
+internal static const HashCode _removedEntryHash = 0;
+
+/// Return the hash code that a dictionary stores in the entry of a key whose hash code is
+/// `hash`. The result is never `_removedEntryHash`.
+internal HashCode _getStoredHash(HashCode hash)
+{
+    // The keys with the hash codes zero and one get the same stored hash code, which is as
+    // harmless as any other two keys with the same hash code.
+    return hash == _removedEntryHash ? 1 : hash;
+}
+
 /// A table that maps keys of type `K` to values of type `V`. No two entries have identical
 /// keys.
 ///
-/// The entries are in the order in which they were added, and they are numbered from zero in
-/// that order: a new entry is the last one, and removing an entry moves the entries after it
-/// down by one. `keys[i]` and `values[i]` are the key and the value of entry `i`.
+/// The entries are in the order in which they were added: a new entry is the last one, and
+/// removing an entry leaves the order of the others as it is. A loop of the form
+/// `for (entry in dictionary)` visits the entries in that order, and `entry.key` and
+/// `entry.value` are the key and the value of an entry.
 ///
 /// @remarks The conformance of `K` has to meet the requirements that `IHashable` states. A
 /// dictionary is not safe to use from more than one thread, and neither are a dictionary and a
 /// copy of it, because the two can share their arrays.
 [require(cpu_host_cpp)]
-public struct Dictionary<K : IHashable, V>
+public struct Dictionary<K : IHashable, V> : IEnumerable<KeyValuePair<K, V>>
 {
-    /// The keys that a dictionary had when the program read its `keys`, by the numbers that
-    /// the entries had then. It is a value like a container: a program can keep it in a
-    /// variable, pass it and return it, and no later operation on the dictionary changes it.
-    public struct Keys
+    /// An entry as `_entries` stores it.
+    internal struct Entry
     {
-        internal ArrayList<K> _list = ArrayList<K>();
+        internal K key;
+        internal V value;
 
-        internal __init() {}
-
-        /// The key of entry `index`. A key has no `set` or `ref` accessor, because the key of
-        /// an entry never changes.
-        ///
-        /// Precondition: `index` is at least zero and less than the `count` that the
-        /// dictionary had when the program read `keys`.
-        public __subscript(int index) -> K
-        {
-            get
-            {
-                // The list checks the index as well. This check comes first, so that the
-                // message names `keys`, which the program wrote, and not the list.
-                _debugCheck(
-                    index >= 0 && index < _list.count,
-                    "`Dictionary.keys` was read at index %d, which is out of range for count %d",
-                    index,
-                    _list.count);
-                return _list[index];
-            }
-        }
+        /// What `_getStoredHash` returns for the hash code of `key`, or `_removedEntryHash`
+        /// for an entry that was removed, which holds no key and no value.
+        internal HashCode hash;
     }
 
-    /// The values that a dictionary had when the program read its `values`, by the numbers
-    /// that the entries had then. It is a value like a container: a program can keep it in a
-    /// variable, pass it and return it, and no later operation on the dictionary changes it.
-    public struct Values
-    {
-        internal ArrayList<V> _list = ArrayList<V>();
+    /// The entries in the order in which they were added, among them the entries that were
+    /// removed since the last call of `_rebuild`. A removed entry keeps its place, so that a
+    /// removal moves no other entry. The dictionary is copied on write because this list and
+    /// `_slots` are.
+    private ArrayList<Entry> _entries = ArrayList<Entry>();
 
-        internal __init() {}
-
-        /// A copy of the value of entry `index`. A value has no `set` or `ref` accessor here:
-        /// a program changes the value of an entry by assigning to the dictionary at the key.
-        ///
-        /// Precondition: `index` is at least zero and less than the `count` that the
-        /// dictionary had when the program read `values`.
-        public __subscript(int index) -> V
-        {
-            get
-            {
-                // As for `keys`, this check comes before the check of the list.
-                _debugCheck(
-                    index >= 0 && index < _list.count,
-                    "`Dictionary.values` was read at index %d, which is out of range for count %d",
-                    index,
-                    _list.count);
-                return _list[index];
-            }
-        }
-    }
-
-    /// The entries: element `i` of the three lists is the key, the value and the hash code of
-    /// the key of entry `i`. The dictionary is copied on write because these lists are.
-    private Keys _keys = Keys();
-    private Values _values = Values();
-    private ArrayList<HashCode> _hashes = ArrayList<HashCode>();
+    /// The number of entries in `_entries` that were not removed.
+    private int _count = 0;
 
     /// The hash table, whose number of slots is zero or a power of two. A slot holds zero when
-    /// it is free, and otherwise the number of an entry plus one. The slot of an entry is the
-    /// first free one that `_insertSlot` found when it walked the slots from the home slot of
-    /// the key, which is `hash & (slot count - 1)`, wrapping around at the end. At least a
-    /// quarter of the slots are free, so every such walk ends.
+    /// it is free, and otherwise the index of an entry in `_entries` plus one. The slot of an
+    /// entry is the first free one that `_insertSlot` found when it walked the slots from the
+    /// home slot of the key, which is `hash & (slot count - 1)`, wrapping around at the end. A
+    /// removed entry keeps its slot until the next call of `_rebuild`, so a walk that passed
+    /// the slot before the removal passes it afterwards. At least a quarter of the slots are
+    /// free, so every such walk ends.
     private ArrayList<int> _slots = ArrayList<int>();
 
     /// Create an empty dictionary.
@@ -854,11 +874,14 @@ public struct Dictionary<K : IHashable, V>
     /// The number of entries.
     public property int count
     {
-        get { return _hashes.count; }
+        get { return _count; }
     }
 
     /// Return whether the dictionary has an entry whose key is identical to `key`.
-    public bool containsKey(K key) { return _findEntry(key, key.getHashCode()) >= 0; }
+    public bool containsKey(K key)
+    {
+        return _findEntry(key, _getStoredHash(key.getHashCode())) >= 0;
+    }
 
     /// The value of the entry whose key is identical to `key`, or `none` when the dictionary
     /// has no such entry.
@@ -870,20 +893,20 @@ public struct Dictionary<K : IHashable, V>
     {
         get
         {
-            let entry = _findEntry(key, key.getHashCode());
+            let entry = _findEntry(key, _getStoredHash(key.getHashCode()));
             if (entry < 0)
                 return none;
-            return _values._list[entry];
+            return _entries._buffer.value[entry].value;
         }
 
         set
         {
             if (let value = newValue)
             {
-                let hash = key.getHashCode();
+                let hash = _getStoredHash(key.getHashCode());
                 let entry = _findEntry(key, hash);
                 if (entry >= 0)
-                    _values._list[entry] = value;
+                    _entries[entry].value = value;
                 else
                     _appendEntry(key, value, hash);
             }
@@ -900,7 +923,7 @@ public struct Dictionary<K : IHashable, V>
     [mutating]
     public bool addIfNotExists(K key, V value)
     {
-        let hash = key.getHashCode();
+        let hash = _getStoredHash(key.getHashCode());
         if (_findEntry(key, hash) >= 0)
             return false;
         _appendEntry(key, value, hash);
@@ -912,28 +935,24 @@ public struct Dictionary<K : IHashable, V>
     [mutating]
     public bool remove(K key)
     {
-        let hash = key.getHashCode();
-        let entry = _findEntry(key, hash);
+        let entry = _findEntry(key, _getStoredHash(key.getHashCode()));
         if (entry < 0)
             return false;
-        _freeSlot(hash, entry);
-        _keys._list.removeAt(entry);
-        _values._list.removeAt(entry);
-        _hashes.removeAt(entry);
 
-        // Every entry after the removed one now has a number that is one less, and its slot
-        // still holds the old number. We visit these entries in the order of their numbers, so
-        // the number that a walk looks for is higher than every number that is already
-        // corrected, and the walk stops at the slot of its own entry.
-        let mask = _slots.count - 1;
-        let entryCount = _hashes.count;
-        for (int moved = entry; moved < entryCount; moved++)
-        {
-            int slot = int(_hashes[moved] & HashCode(mask));
-            while (_slots[slot] != moved + 2)
-                slot = (slot + 1) & mask;
-            _slots[slot] = moved + 1;
-        }
+        // `take` moves the entry out of the array and leaves all zero bits there, which is a
+        // removed entry. The key and the value that it returns are released by this
+        // statement, and no other entry moves.
+        _entries._makeUniqueWithCapacity(_entries.count);
+        _entries._buffer.value.take(entry);
+        _count--;
+
+        // A loop over the entries steps over the removed ones, so we drop them once they
+        // outnumber the entries that are left. A dictionary with few removed entries waits
+        // for `_appendEntry` to do it, so that a program that removes and adds one entry in
+        // turn does not rebuild the table each time.
+        let removedCount = _entries.count - _count;
+        if (removedCount >= 8 && removedCount > _count)
+            _rebuild();
         return true;
     }
 
@@ -941,150 +960,186 @@ public struct Dictionary<K : IHashable, V>
     [mutating]
     public void clear()
     {
-        _keys._list.clear();
-        _values._list.clear();
-        _hashes.clear();
-        _slots.clear();
+        _entries.clear();
+        _slots = ArrayList<int>();
+        _count = 0;
     }
 
-    /// The keys of the entries: `keys[i]` is the key of entry `i`. Reading the property takes
-    /// constant time and copies no key: the result shares the keys with the dictionary, as a
-    /// copy of a container shares its elements.
-    public property Keys keys
+    /// The iterator of a dictionary, which produces the entries in the order in which they
+    /// were added.
+    public struct Iterator : IIterator<KeyValuePair<K, V>>
     {
-        get { return _keys; }
+        /// A copy of `_entries` of the dictionary that the iterator was made from. The copy
+        /// shares the array of that list, and a list that is modified while a copy shares
+        /// its array gets an array of its own, so the iterator keeps the entries that it was
+        /// made with.
+        internal ArrayList<Entry> _entries;
+
+        /// The index in `_entries` at which `next` goes on.
+        internal int _index = 0;
+
+        internal __init(ArrayList<Entry> entries) { _entries = entries; }
+
+        /// Return the next entry of the dictionary, or `none` when the iterator has produced
+        /// every entry.
+        [mutating]
+        public Optional<KeyValuePair<K, V>> next()
+        {
+            let entryCount = _entries.count;
+            if (_index >= entryCount)
+                return none;
+            let entries = _entries._buffer.value;
+            while (_index < entryCount)
+            {
+                let index = _index;
+                _index++;
+                if (entries[index].hash != _removedEntryHash)
+                    return KeyValuePair<K, V>(entries[index].key, entries[index].value);
+            }
+            return none;
+        }
     }
 
-    /// The values of the entries: `values[i]` is a copy of the value of entry `i`. Reading the
-    /// property takes constant time and copies no value: the result shares the values with
-    /// the dictionary, as a copy of a container shares its elements.
-    public property Values values
-    {
-        get { return _values; }
-    }
+    /// Return an iterator that produces the entries that the dictionary has at the time of
+    /// the call. A modification of the dictionary afterwards does not change what the
+    /// iterator produces, so a loop `for (entry in dictionary)` can modify `dictionary`. The
+    /// dictionary shares its entries with the iterator, as with any copy, so the first
+    /// modification of the dictionary during the loop copies the entries.
+    public Iterator makeIterator() { return Iterator(_entries); }
 
-    /// Return the number of the entry of `key`, whose hash code is `hash`, or -1 when there is
-    /// none.
+    /// Return the index in `_entries` of the entry of `key`, or -1 when there is none. `hash`
+    /// is what `_getStoredHash` returns for the hash code of `key`.
     private int _findEntry(K key, HashCode hash)
     {
-        let slotCount = _slots.count;
-        if (slotCount == 0)
+        if (_count == 0)
             return -1;
-        let mask = slotCount - 1;
+
+        // We read the slots and the entries through the array objects of the two lists. The
+        // subscript of an array object gives the location of an element, so the walk reads
+        // the hash code and the key of an entry and copies nothing else. The subscript of a
+        // list would copy the whole entry, and with it retain and release what the value
+        // holds, for every entry that the walk passes.
+        let slots = _slots._buffer.value;
+        let entries = _entries._buffer.value;
+        let mask = _slots.count - 1;
         int slot = int(hash & HashCode(mask));
         for (;;)
         {
-            let entry = _slots[slot] - 1;
+            let entry = slots[slot] - 1;
             if (entry < 0)
                 return -1;
-            if (_hashes[entry] == hash && _keys._list[entry].isIdenticalTo(key))
+            // The hash code of a removed entry differs from every `hash`.
+            if (entries[entry].hash == hash && entries[entry].key.isIdenticalTo(key))
                 return entry;
             slot = (slot + 1) & mask;
         }
     }
 
-    /// Add an entry of `key`, whose hash code is `hash`, and `value` as the last entry. The
-    /// caller makes sure that the dictionary has no entry of `key`.
+    /// Add an entry of `key` and `value` as the last entry. `hash` is what `_getStoredHash`
+    /// returns for the hash code of `key`, and the caller makes sure that the dictionary has
+    /// no entry of `key`.
     [mutating]
     private void _appendEntry(K key, V value, HashCode hash)
     {
-        // The table doubles when the new entry would leave less than a quarter of the slots
-        // free. The number of slots is zero or a multiple of four, so three quarters of it is
-        // `slotCount - slotCount / 4`, which does not overflow as `slotCount * 3` would.
-        let entryCount = _hashes.count;
+        // Every entry of `_entries` has a slot, a removed one as well. The number of slots is
+        // zero or a multiple of four, so three quarters of it is `slotCount - slotCount / 4`,
+        // which does not overflow as `slotCount * 3` would.
         let slotCount = _slots.count;
-        if (entryCount >= slotCount - slotCount / 4)
-        {
-            // Twice 2^30 slots is not a number that `int` holds.
-            if (slotCount > (1 << 29))
-                _fail("a `Dictionary` cannot hold more than %d entries", entryCount, 0);
-            _rebuildSlots(slotCount == 0 ? 8 : slotCount * 2);
-        }
-        _insertSlot(hash, entryCount);
-        _keys._list.append(key);
-        _values._list.append(value);
-        _hashes.append(hash);
+        if (_entries.count >= slotCount - slotCount / 4)
+            _rebuild();
+        _insertSlot(hash, _entries.count);
+        _entries.append(Entry(key, value, hash));
+        _count++;
     }
 
-    /// Put entry `entry`, whose key has the hash code `hash`, into the first free slot at or
-    /// after the home slot of the key.
+    /// Put the entry at `entry` of `_entries`, whose stored hash code is `hash`, into the
+    /// first free slot at or after the home slot of its key.
     [mutating]
     private void _insertSlot(HashCode hash, int entry)
     {
+        // The walk reads the slots through the array object, as `_findEntry` does, after
+        // making sure that no copy of the dictionary shares the array that it writes to.
+        _slots._makeUniqueWithCapacity(_slots.count);
+        let slots = _slots._buffer.value;
         let mask = _slots.count - 1;
         int slot = int(hash & HashCode(mask));
-        while (_slots[slot] != 0)
+        while (slots[slot] != 0)
             slot = (slot + 1) & mask;
-        _slots[slot] = entry + 1;
+        slots[slot] = entry + 1;
     }
 
-    /// Replace the table with one of `slotCount` slots that holds every entry.
+    /// Drop the removed entries from `_entries`, and replace the table with one that has room
+    /// for twice the entries that are left.
     [mutating]
-    private void _rebuildSlots(int slotCount)
+    private void _rebuild()
     {
+        // Consider a dictionary whose table is nearly full, and a program that removes one
+        // entry and adds another, over and over. A table with room for just the entries that
+        // are left would be full again after one addition. With room for twice as many, at
+        // least as many additions as there are entries pass before the next call, so the
+        // time of a call, which is proportional to the number of entries, is constant per
+        // addition on average.
+        //
+        // The table has at most 2^30 slots, because twice that is not a number that `int`
+        // holds.
+        int slotCount = 8;
+        while (slotCount - slotCount / 4 < _count * 2 && slotCount < (1 << 30))
+            slotCount *= 2;
+        if (_count >= slotCount - slotCount / 4)
+            _fail("a `Dictionary` cannot hold more than %d entries", _count, 0);
+
+        if (_entries.count != _count)
+        {
+            // The entries move within the array, which no other list may share for that.
+            _entries._makeUniqueWithCapacity(_entries.count);
+            let entries = _entries._buffer.value;
+            let oldCount = _entries.count;
+            int keptCount = 0;
+            for (int i = 0; i < oldCount; i++)
+            {
+                if (entries[i].hash == _removedEntryHash)
+                    continue;
+                // `take` leaves the place that the entry moves from as all zero bits, which
+                // is what the list expects of the elements after its count.
+                if (i != keptCount)
+                    entries[keptCount] = entries.take(i);
+                keptCount++;
+            }
+            _entries._count = keptCount;
+        }
+
         var slots = ArrayList<int>();
         slots.reserve(slotCount);
         for (int i = 0; i < slotCount; i++)
             slots.append(0);
         _slots = slots;
-        let entryCount = _hashes.count;
-        for (int entry = 0; entry < entryCount; entry++)
-            _insertSlot(_hashes[entry], entry);
-    }
-
-    /// Free the slot of entry `entry`, whose key has the hash code `hash`.
-    [mutating]
-    private void _freeSlot(HashCode hash, int entry)
-    {
-        let mask = _slots.count - 1;
-        int free = int(hash & HashCode(mask));
-        while (_slots[free] != entry + 1)
-            free = (free + 1) & mask;
-
-        // A lookup walks from the home slot of its key to the first free slot, so a free slot
-        // must not lie between the home slot of an entry and the slot of that entry. We walk
-        // the slots that follow the freed one up to the next free slot, and move back into
-        // the gap every entry whose home slot is not cyclically between the gap and its slot.
-        // The slot it leaves is the new gap.
-        int slot = free;
-        for (;;)
+        if (let entries = _entries._buffer)
         {
-            slot = (slot + 1) & mask;
-            let occupant = _slots[slot];
-            if (occupant == 0)
-                break;
-            let home = int(_hashes[occupant - 1] & HashCode(mask));
-            let isHomeAfterGap =
-                free <= slot ? (free < home && home <= slot) : (free < home || home <= slot);
-            if (isHomeAfterGap)
-                continue;
-            _slots[free] = occupant;
-            free = slot;
+            for (int entry = 0; entry < _count; entry++)
+                _insertSlot(entries[entry].hash, entry);
         }
-        _slots[free] = 0;
     }
 }
 
 /// Two dictionaries are identical when they have the same number of entries and the entries
-/// with each number have identical keys and identical values. Two dictionaries that hold the
-/// same entries in different orders are not identical.
+/// at each position of their orders have identical keys and identical values. Two dictionaries
+/// that hold the same entries in different orders are not identical.
 [require(cpu_host_cpp)]
 public extension<K : IHashable, V : IHashable> Dictionary<K, V> : IHashable
 {
     public bool isIdenticalTo(Dictionary<K, V> other)
     {
-        let entryCount = count;
-        if (entryCount != other.count)
+        if (count != other.count)
             return false;
-        let otherKeys = other.keys;
-        let otherValues = other.values;
-        let thisKeys = keys;
-        let thisValues = values;
-        for (int i = 0; i < entryCount; i++)
+        var otherIterator = other.makeIterator();
+        for (entry in this)
         {
-            if (!thisKeys[i].isIdenticalTo(otherKeys[i]))
+            // The two dictionaries have the same number of entries, so `other` has an entry
+            // for each entry of `this`.
+            let otherEntry = otherIterator.next().value;
+            if (!entry.key.isIdenticalTo(otherEntry.key))
                 return false;
-            if (!thisValues[i].isIdenticalTo(otherValues[i]))
+            if (!entry.value.isIdenticalTo(otherEntry.value))
                 return false;
         }
         return true;
@@ -1092,14 +1147,11 @@ public extension<K : IHashable, V : IHashable> Dictionary<K, V> : IHashable
 
     public HashCode getHashCode()
     {
-        let entryCount = count;
-        let thisKeys = keys;
-        let thisValues = values;
-        HashCode hash = HashCode(entryCount);
-        for (int i = 0; i < entryCount; i++)
+        HashCode hash = HashCode(count);
+        for (entry in this)
         {
-            hash = combineHash(hash, thisKeys[i].getHashCode());
-            hash = combineHash(hash, thisValues[i].getHashCode());
+            hash = combineHash(hash, entry.key.getHashCode());
+            hash = combineHash(hash, entry.value.getHashCode());
         }
         return hash;
     }

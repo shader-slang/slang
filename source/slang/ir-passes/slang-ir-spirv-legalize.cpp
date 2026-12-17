@@ -2591,7 +2591,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
     {
         // Determine minimum spirv version from target request.
         auto targetCaps = m_sharedContext->m_targetProgram->getTargetReq()->getTargetCaps();
-        for (auto targetAtomSet : targetCaps.getAtomSets())
+        for (const auto& targetAtomSet : targetCaps.getAtomSets())
         {
             for (auto atom : targetAtomSet)
             {

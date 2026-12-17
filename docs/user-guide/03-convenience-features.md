@@ -585,6 +585,88 @@ void test()
 }
 ```
 
+## `for`-`in` loops
+
+Slang supports the `for (name in sequence)` syntax to visit the elements of a sequence one at a time. The loop
+declares `name` as an immutable variable that holds the current element, for example:
+
+```slang
+int sum(int values[4])
+{
+    int result = 0;
+    for (x in values)
+        result += x;
+    return result;
+}
+```
+
+`break` and `continue` work as in any other loop. The sequence can be an array, or a value of any type that
+conforms to the `IEnumerable<T>` interface, where `T` is the type of the elements. A type conforms by providing
+a `makeIterator` method, which returns an iterator. An iterator has a `[mutating]` method `next`, which returns
+the next element, or `none` after the last one:
+
+```slang
+// The integers from `first` up to, but not including, `end`.
+struct IntRange : IEnumerable<int>
+{
+    int first;
+    int end;
+
+    struct Iterator : IIterator<int>
+    {
+        int current;
+        int end;
+
+        [mutating]
+        Optional<int> next()
+        {
+            if (current >= end)
+                return none;
+            current++;
+            return current - 1;
+        }
+    }
+
+    Iterator makeIterator() { return Iterator(first, end); }
+}
+
+int sumOfRange()
+{
+    int result = 0;
+    for (i in IntRange(0, 4))
+        result += i; // 0 + 1 + 2 + 3
+    return result;
+}
+```
+
+The loop `for (x in sequence) body` is shorthand for the following code, in which `iterator` stands for a variable
+that the program cannot name:
+
+```slang
+for (var iterator = sequence.makeIterator();;)
+{
+    if (let x = iterator.next())
+        body
+    else
+        break;
+}
+```
+
+The loop evaluates `sequence` once, before the first iteration. An iterator of an array holds a copy of the
+array, so an assignment to the array inside the loop does not change the elements that the loop visits.
+
+A generic function can accept any sequence by using `IEnumerable<T>` as a constraint:
+
+```slang
+int sum<S : IEnumerable<int>>(S sequence)
+{
+    int result = 0;
+    for (x in sequence)
+        result += x;
+    return result;
+}
+```
+
 ## `reinterpret<T>` operation
 
 Sometimes it is useful to reinterpret the bits of one type as another type, for example:

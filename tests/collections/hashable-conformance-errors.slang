@@ -1,7 +1,8 @@
 //TEST:SIMPLE(diag=CHECK):-experimental-feature
 
 // Checks the errors for a conformance to `IHashable` that the compiler cannot provide the
-// methods of, and for a class that declares a conformance although every class has one.
+// methods of, and for a class that declares a conformance: `IHashable` is marked
+// `[ValueTypeOnly]`, because every class has a conformance already.
 
 import slang.collections;
 
@@ -74,7 +75,7 @@ extension SamplerState : IHashable
 
 class Thing : IHashable
 //CHECK:      ^^^^^^^^^ a class type cannot declare a conformance to 'IHashable'
-//CHECK:      ^^^^^^^^^ every class type conforms to 'IHashable' already, by the identity of the object, and cannot be given another conformance
+//CHECK:      ^^^^^^^^^ 'IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
 {
     int value;
 }
@@ -86,7 +87,7 @@ class Other
 
 extension Other : IHashable
 //CHECK:          ^^^^^^^^^ a class type cannot declare a conformance to 'IHashable'
-//CHECK:          ^^^^^^^^^ every class type conforms to 'IHashable' already, by the identity of the object, and cannot be given another conformance
+//CHECK:          ^^^^^^^^^ 'IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
 {
 }
 
@@ -97,7 +98,7 @@ interface IKey : IHashable
 
 class Indirect : IKey
 //CHECK:         ^^^^ a class type cannot declare a conformance to 'IHashable'
-//CHECK:         ^^^^ every class type conforms to 'IHashable' already, by the identity of the object, and cannot be given another conformance
+//CHECK:         ^^^^ 'IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
 {
     int value;
     HashCode getHashCode() { return HashCode(value); }

@@ -269,7 +269,17 @@ public:
     DeclStmt* parseVarDeclrStatement(Modifiers modifiers);
     IfStmt* parseIfStatement();
     Stmt* parseIfLetStatement();
+    /// Parse the body of an `if` statement that binds the value of an optional to a name, and
+    /// return the statement that the binding stands for.
+    Stmt* parseOptionalBindingBody(
+        IfStmt* ifStatement,
+        Token identifierToken,
+        Expr* initExpr,
+        SourceLoc bindingEndLoc,
+        Stmt* negativeStatement);
     ForStmt* ParseForStatement();
+    /// Parse a loop over the elements of a sequence, `for (name in sequence) body`.
+    ForStmt* parseForEachStatement();
     WhileStmt* ParseWhileStatement();
     DoWhileStmt* ParseDoWhileStatement(Stmt* body);
     /// Parse a condition clause.
@@ -7479,7 +7489,21 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
         }
     }
     else if (LookAheadToken("for"))
-        statement = ParseForStatement();
+    {
+        // A name followed by `in` after the parenthesis begins a loop over a sequence. The
+        // initializer of an ordinary `for` loop begins the same way when it declares a
+        // variable that is named `in`, as in `for (int in = 0; in < 3; in++)`, and there the
+        // next token is `=`, which no sequence begins with.
+        if (LookAheadToken(TokenType::LParent, 1) && LookAheadToken(TokenType::Identifier, 2) &&
+            LookAheadToken("in", 3) && !LookAheadToken(TokenType::OpAssign, 4))
+        {
+            statement = parseForEachStatement();
+        }
+        else
+        {
+            statement = ParseForStatement();
+        }
+    }
     else if (LookAheadToken("while"))
         statement = ParseWhileStatement();
     else if (LookAheadToken("do"))
@@ -7844,25 +7868,9 @@ DeclStmt* Parser::parseVarDeclrStatement(Modifiers modifiers)
     return varDeclrStatement;
 }
 
-static Expr* constructIfLetPredicate(Parser* parser, VarExpr* varExpr)
-{
-    // create a "var.hasValue" expression
-    MemberExpr* memberExpr = parser->astBuilder->create<MemberExpr>();
-    memberExpr->baseExpression = varExpr;
-    parser->FillPosition(memberExpr);
-    memberExpr->name = getName(parser, "hasValue");
-
-    return memberExpr;
-}
-
 // Parse the syntax 'if (let var = X as Y)'
 Stmt* Parser::parseIfLetStatement()
 {
-    ScopeDecl* scopeDecl = astBuilder->create<ScopeDecl>();
-    pushScopeAndSetParent(scopeDecl);
-
-    SeqStmt* newBody = astBuilder->create<SeqStmt>();
-
     IfStmt* ifStatement = astBuilder->create<IfStmt>();
     FillPosition(ifStatement);
     ReadToken("if");
@@ -7877,6 +7885,43 @@ Stmt* Parser::parseIfLetStatement()
     auto identifierToken = ReadToken(TokenType::Identifier);
     ReadToken(TokenType::OpAssign);
     auto initExpr = ParseInitExpr();
+    SourceLoc bindingEndLoc = tokenReader.peekLoc();
+    ReadToken(TokenType::RParent);
+
+    return parseOptionalBindingBody(ifStatement, identifierToken, initExpr, bindingEndLoc, nullptr);
+}
+
+Stmt* Parser::parseOptionalBindingBody(
+    IfStmt* ifStatement,
+    Token identifierToken,
+    Expr* initExpr,
+    SourceLoc bindingEndLoc,
+    Stmt* negativeStatement)
+{
+    // Consider:
+    //
+    //     if (let value = find(key)) use(value); else report();
+    //
+    // The statement stands for the following block, in which `$OptVar` is a name that the
+    // program cannot spell:
+    //
+    //     {
+    //         let $OptVar = find(key);
+    //         if ($OptVar.hasValue) { let value = $OptVar.value; use(value); } else report();
+    //     }
+    //
+    // The caller has read the tokens up to the body, and passes the `if` statement with its
+    // condition clause, the name that is bound, the optional `initExpr`, and the location
+    // `bindingEndLoc` of the token that ends the binding. A caller that supplies the `else` arm
+    // passes it as `negativeStatement`; for a null `negativeStatement`, we parse an `else` arm
+    // when one follows the body.
+    auto condition = as<ExprConditionClause>(ifStatement->condition);
+    SLANG_ASSERT(condition);
+
+    ScopeDecl* scopeDecl = astBuilder->create<ScopeDecl>();
+    pushScopeAndSetParent(scopeDecl);
+
+    SeqStmt* newBody = astBuilder->create<SeqStmt>();
 
     // insert 'let tempVarDecl = X as Y;'
     auto tempVarDecl = astBuilder->create<LetDecl>();
@@ -7886,18 +7931,21 @@ Stmt* Parser::parseIfLetStatement()
     AddMember(currentScope->containerDecl, tempVarDecl);
 
     DeclStmt* tmpVarDeclStmt = astBuilder->create<DeclStmt>();
-    FillPosition(tmpVarDeclStmt);
+    tmpVarDeclStmt->loc = bindingEndLoc;
     tmpVarDeclStmt->decl = tempVarDecl;
     newBody->stmts.add(tmpVarDeclStmt);
 
-    // construct 'if (tempVarDecl.hasValue == true)'
+    // construct 'if (tempVarDecl.hasValue)'
     VarExpr* tempVarExpr = astBuilder->create<VarExpr>();
     tempVarExpr->scope = currentScope;
-    FillPosition(tempVarExpr);
+    tempVarExpr->loc = bindingEndLoc;
     tempVarExpr->name = tempVarDecl->getName();
-    condition->expr = constructIfLetPredicate(this, tempVarExpr);
 
-    ReadToken(TokenType::RParent);
+    MemberExpr* hasValueExpr = astBuilder->create<MemberExpr>();
+    hasValueExpr->baseExpression = tempVarExpr;
+    hasValueExpr->loc = bindingEndLoc;
+    hasValueExpr->name = getName(this, "hasValue");
+    condition->expr = hasValueExpr;
 
     // Create scope for the positive statement containing the unwrapped variable.
     // The variable must be added to scope BEFORE parsing the body, because during
@@ -7924,7 +7972,11 @@ Stmt* Parser::parseIfLetStatement()
     SourceLoc positiveScopeEndLoc = tokenReader.peekLoc();
     PopScope();
 
-    if (LookAheadToken("else"))
+    if (negativeStatement)
+    {
+        ifStatement->negativeStatement = negativeStatement;
+    }
+    else if (LookAheadToken("else"))
     {
         ReadToken("else");
         ifStatement->negativeStatement = parseControlFlowBody(ifStatement);
@@ -8295,6 +8347,97 @@ ForStmt* Parser::ParseForStatement()
     if (!brokenScoping)
         PopScope();
 
+    return stmt;
+}
+
+ForStmt* Parser::parseForEachStatement()
+{
+    // Consider:
+    //
+    //     for (x in values) total += x;
+    //
+    // The loop stands for the following `for` statement, in which `$iterator` is a name that
+    // the program cannot spell:
+    //
+    //     for (var $iterator = values.makeIterator();;)
+    //         if (let x = $iterator.next()) total += x; else break;
+    //
+    // We build exactly that statement, so that semantic checking and lowering need no code for
+    // this loop: member lookup finds `makeIterator` and `next`, and `break` and `continue` in
+    // the body refer to the `for` statement.
+    ForStmt* stmt = astBuilder->create<ForStmt>();
+    stmt->scopeDecl = astBuilder->create<ScopeDecl>();
+    pushScopeAndSetParent(stmt->scopeDecl);
+    FillPosition(stmt);
+    ReadToken("for");
+    ReadToken(TokenType::LParent);
+    auto identifierToken = ReadToken(TokenType::Identifier);
+    ReadToken("in");
+    auto sequenceExpr = ParseInitExpr();
+    SourceLoc bindingEndLoc = tokenReader.peekLoc();
+    ReadToken(TokenType::RParent);
+
+    // A call that we synthesize takes the location of the sequence, which is where a
+    // diagnostic about the call belongs. A reference to a member has to be elsewhere: the
+    // language server takes the location of such a reference for the place where the source
+    // spells the name of the member, so a reference at the sequence would hide the sequence
+    // from a query. We place it at the token that ends the binding, where the `hasValue`
+    // test of `parseOptionalBindingBody` is, and give the reference to `$iterator` no
+    // location, because it cannot fail to resolve.
+    SourceLoc sequenceLoc = sequenceExpr->loc;
+
+    // var $iterator = <sequence>.makeIterator();
+    MemberExpr* makeIteratorExpr = astBuilder->create<MemberExpr>();
+    makeIteratorExpr->baseExpression = sequenceExpr;
+    makeIteratorExpr->loc = bindingEndLoc;
+    makeIteratorExpr->name = getName(this, "makeIterator");
+
+    InvokeExpr* makeIteratorCall = astBuilder->create<InvokeExpr>();
+    makeIteratorCall->functionExpr = makeIteratorExpr;
+    makeIteratorCall->loc = sequenceLoc;
+
+    auto iteratorDecl = astBuilder->create<VarDecl>();
+    iteratorDecl->nameAndLoc = NameLoc(getName(this, "$iterator"), sequenceLoc);
+    iteratorDecl->initExpr = makeIteratorCall;
+    iteratorDecl->checkState = DeclCheckState::ReadyForParserLookup;
+    AddMember(currentScope->containerDecl, iteratorDecl);
+
+    DeclStmt* iteratorDeclStmt = astBuilder->create<DeclStmt>();
+    iteratorDeclStmt->loc = sequenceLoc;
+    iteratorDeclStmt->decl = iteratorDecl;
+    stmt->initialStatement = iteratorDeclStmt;
+
+    // if (let <name> = $iterator.next()) <body> else break;
+    VarExpr* iteratorExpr = astBuilder->create<VarExpr>();
+    iteratorExpr->scope = currentScope;
+    iteratorExpr->name = iteratorDecl->getName();
+
+    MemberExpr* nextExpr = astBuilder->create<MemberExpr>();
+    nextExpr->baseExpression = iteratorExpr;
+    nextExpr->loc = bindingEndLoc;
+    nextExpr->name = getName(this, "next");
+
+    InvokeExpr* nextCall = astBuilder->create<InvokeExpr>();
+    nextCall->functionExpr = nextExpr;
+    nextCall->loc = sequenceLoc;
+
+    IfStmt* ifStatement = astBuilder->create<IfStmt>();
+    ifStatement->loc = stmt->loc;
+    auto condition = astBuilder->create<ExprConditionClause>();
+    condition->loc = identifierToken.getLoc();
+    ifStatement->condition = condition;
+
+    BreakStmt* breakStatement = astBuilder->create<BreakStmt>();
+    breakStatement->loc = stmt->loc;
+
+    stmt->statement = parseOptionalBindingBody(
+        ifStatement,
+        identifierToken,
+        nextCall,
+        bindingEndLoc,
+        breakStatement);
+
+    PopScope();
     return stmt;
 }
 

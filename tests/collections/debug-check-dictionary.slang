@@ -1,46 +1,53 @@
 //TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature -g
 
-// Checks a `Dictionary` in a program that is compiled with debug information. A dictionary
-// keeps its table in lists, whose elements it reads and writes when entries are added, found
-// and removed, and all of that passes the checks of the lists. A key without an entry reads
-// as `none`, which is no error. Reading the value of an entry that the dictionary does not
-// have ends the program with an error, after the output that the program has produced so far.
+// Checks a `Dictionary` in a program that is compiled with debug information. A dictionary has
+// no precondition of its own: a key without an entry reads as `none`, and removing such a key
+// does nothing. It keeps its entries and its table in lists, and what it does with those lists
+// passes their checks when entries are added, replaced, found, removed and visited, and when
+// the dictionary drops its removed entries and rebuilds its table.
 
 import slang.collections;
 
 export __extern_cpp int main()
 {
-    // The output of the test lists the standard error before the standard output.
-    // CHECK: result code = 1
+    // CHECK: result code = 0
     // CHECK-NEXT: standard error = {
-    // CHECK-NEXT: error: `Dictionary.values` was read at index 50, which is out of range for count 50
     // CHECK-NEXT: }
     // CHECK-NEXT: standard output = {
     var table = Dictionary<int, int>();
 
-    // The table grows several times, and removing entries moves others to the slots and to
-    // the entry numbers that become free.
+    // The table grows several times while the entries are added.
     for (int i = 0; i < 100; i++)
         table[i * 16] = i;
+
+    // The removals leave more removed entries than entries, so the dictionary drops the
+    // removed ones and rebuilds its table.
     for (int i = 0; i < 100; i += 2)
         table.remove(i * 16);
+    table.remove(16);
+    printf("removed 32 again: %d\n", int(table.remove(32)));
+    // CHECK-NEXT: removed 32 again: 0
+
+    // An assignment to a key that has an entry writes to the entry in place.
+    table[99 * 16] = 100;
+
     int sum = 0;
-    for (int i = 0; i < table.count; i++)
-        sum += table.keys[i] / 16 + table.values[i];
+    for (entry in table)
+        sum += entry.key / 16 + entry.value;
     printf("count %d, sum %d\n", table.count, sum);
-    // CHECK-NEXT: count 50, sum 5000
-    printf("%d %d\n", table[16].value, table[99 * 16].value);
-    // CHECK-NEXT: 1 99
-    printf("has 32: %d\n", int(table[32].hasValue));
-    // CHECK-NEXT: has 32: 0
+    // CHECK-NEXT: count 49, sum 4999
+    printf("%d %d\n", table[48].value, table[99 * 16].value);
+    // CHECK-NEXT: 3 100
+    printf("has 16: %d, has 32: %d\n", int(table[16].hasValue), int(table[32].hasValue));
+    // CHECK-NEXT: has 16: 0, has 32: 0
 
-    // The last entry is the highest that `values` allows.
-    printf("%d\n", table.values[table.count - 1]);
-    // CHECK-NEXT: 99
-
-    // The read one entry after the last is out of range.
-    printf("%d\n", table.values[table.count]);
-    printf("not reached: the program ended at the read\n");
+    // An entry that is added after the removals is the last one.
+    table[16] = 1;
+    int lastKey = -1;
+    for (entry in table)
+        lastKey = entry.key;
+    printf("count %d, last key %d\n", table.count, lastKey);
+    // CHECK-NEXT: count 50, last key 16
     return 0;
     // CHECK-NEXT: }
 }
