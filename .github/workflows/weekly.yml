@@ -26,13 +26,13 @@ on:
     - cron: "0 8 * * 6"
   workflow_dispatch: {}
 
-# A manual run must not overlap a scheduled one. The group name has to
-# differ from `${{ github.workflow }}-${{ github.ref }}`: the called workflows
-# build their own concurrency group from that expression, which in a called
-# workflow gives the name of this workflow, and a called workflow that shares
+# One run at a time in the whole repository, on any branch: a manual run must not
+# overlap a scheduled one. A new run waits for the run in progress and does not
+# cancel it, because a run can take several days. The group name has to differ
+# from the groups of the called workflows, because a called workflow that shares
 # the group of its caller is cancelled.
 concurrency:
-  group: weekly-chain-${{ github.ref }}
+  group: weekly-chain
   cancel-in-progress: false
 
 # Each job below sets the permissions that its called workflow needs. A called
