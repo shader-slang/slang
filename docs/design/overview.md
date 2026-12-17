@@ -20,6 +20,29 @@ In a single compile request, we can generate code for zero or more *targets* (re
 
 It might not be immediately clear why we have such fine-grained concepts as this, but it ends up being quite important to decide which pieces of the compiler are allowed to depend on which pieces of information (e.g., whether or not a phase of compilation gets to depend on the chosen target).
 
+Architectural Principles
+------------------------
+
+Two principles shape how the phases described below divide up the work. Most of the compiler's robustness comes from respecting them, and many bugs can be traced to code that works around them.
+
+### Factor the Feature-by-Target Space
+
+Slang supports many language features and many targets, and features interact with one another. If every feature needs its own implementation on every target, the amount of code grows as O(N × M) in the number of features and targets, and every pair that nobody wrote becomes a gap that a user eventually hits. We instead look for decompositions that let us write O(N + M) code: each feature is lowered once into a small set of target-independent IR concepts, and each target implements those concepts once.
+
+Consider adding a new resource type. The O(N × M) approach adds a special case for that type to each emitter. The O(N + M) approach expresses the new type in terms of IR constructs that every target already handles (or adds one new IR concept and a single legalization pass that maps it onto existing constructs), so that each emitter stays a mostly mechanical scan over legal IR, as described under [Emission](#emission). When a target genuinely cannot support a feature, the capability system (see [capabilities.md](capabilities.md)) expresses that restriction once, in the declaration, and produces a diagnostic, rather than each backend failing in its own way.
+
+When a change requires touching every backend in the same way, we take that as a sign that the shared logic belongs in a common IR pass. Generating per-target copies of similar code quickly, by hand or with tools, makes the problem worse: each copy has to be maintained and fixed separately, and the copies drift apart.
+
+### Keep the Front End and the IR Separate
+
+The front end (parsing and semantic checking, operating on the AST) and the back end (operating on the IR) are separated by the lowering step. The AST and front end are lowered to IR, and from then on the compiler works only with the IR representation. IR instructions do not point back into the AST, and IR passes do not consult AST declarations, types, or front-end state to make decisions. Anything a later phase needs to know must be represented in the IR, typically as an instruction operand or a decoration produced during lowering.
+
+This separation is what allows a module to be checked and lowered once, serialized, and then linked and specialized for many targets without the front end being present. It also gives every fact a single source of truth on each side of the boundary. When an IR pass rediscovers something from the AST, or recomputes something the front end already computed, the two computations eventually disagree.
+
+The one intentional exception is `IRHighLevelDeclDecoration`, which associates an IR instruction with its AST declaration so that the mandatory optimization passes can emit better diagnostics. `stripFrontEndOnlyInstructions` removes it at the end of lowering, after those passes run, so it never reaches the back end and cannot be used to drive code generation.
+
+Type layout is the most common place where this principle is violated. Layout (sizes, alignments, offsets, and binding ranges) is computed in the front end by parameter binding and type layout (see [Parameter Binding and Type Layout](#parameter-binding-and-type-layout)), and is lowered into the IR as `IRTypeLayout`, `IRVarLayout`, and `IREntryPointLayout` instructions. Because layout depends on the target, this lowering happens once per target program rather than once per module: `TargetProgram::createIRModuleForLayout` in `slang-lower-to-ir.cpp` uses `lowerTypeLayout`, `lowerVarLayout`, and `lowerEntryPointLayout` to build an IR module holding the layout, which is linked in alongside the code. Back-end passes read those lowered layouts. When the front-end layout is wrong or missing information, the fix belongs in the front-end layout computation and in the lowering of that layout, not in a separate layout calculation added to an IR pass. Independent IR-side layout calculations have been a recurring source of bugs, because they diverge from the front-end layout that the reflection API reports to the application, so the generated code disagrees with the offsets and bindings the application uses.
+
 The "Front End"
 ---------------
 
@@ -148,8 +171,8 @@ Finally, we go through any parameters without explicit binding information and a
 
 The parameter binding/layout information is what the Slang reflection API exposes. It is layered directly over the Slang AST so that it accurately reflects the program as the user wrote it, and not the result of lowering that program to our IR.
 
-This document describes parameter binding as a "front end" activity, but in practice it is something that could be done in the front-end, the back-end or both.
-When shader code involves generic type parameters, complete layout information cannot be generated until the values of these parameters are fully known, and in practice that might not happen until the back end.
+When shader code involves generic type parameters, complete layout information cannot be generated until the values of these parameters are fully known.
+Even in that case, layout remains a front-end computation over the specialized AST types, and the result is lowered into the IR as described under [Keep the Front End and the IR Separate](#keep-the-front-end-and-the-ir-separate); back-end passes consume the lowered layout rather than computing their own.
 
 ### Serialization
 
