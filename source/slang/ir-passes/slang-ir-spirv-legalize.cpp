@@ -2308,6 +2308,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         {
             structType = builder.createStructType();
             builder.addNameHintDecoration(structType, toSlice("AbortMessage"));
+            // The abort payload is a compiler-generated value with no buffer layout.
             builder.addPhysicalTypeDecoration(structType, IRTypeLayoutRuleName::Natural);
             for (auto fieldType : fieldTypes)
                 builder.createStructField(structType, builder.createStructKey(), fieldType);
@@ -2913,7 +2914,8 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             auto key = builder.createStructKey();
             builder.createStructField(wrapperStruct, key, structType);
 
-            // The wrapper stores the same block at byte zero.
+            // The wrapper contains just the original struct at byte zero. Inheriting its
+            // layout rule gives the wrapper the same size and alignment.
             builder.addPhysicalTypeDecoration(
                 wrapperStruct,
                 structType->getLayoutRules(IRTypeLayoutRules::getNatural())->ruleName);

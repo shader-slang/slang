@@ -538,6 +538,7 @@ struct IRFormatDecoration : IRDecoration
     ImageFormat getFormat() { return ImageFormat(getFormatOperand()->value.intVal); }
 };
 
+/// A physical type carries the layout rule chosen during storage lowering.
 FIDDLE()
 struct IRPhysicalTypeDecoration : IRDecoration
 {
@@ -943,6 +944,8 @@ struct IRPackOffsetDecoration : IRDecoration
 {
     FIDDLE(leafInst())
 
+    /// Returns the byte offset specified by an HLSL packoffset.
+    /// Each register has four 4-byte components, so c3.y starts at byte 3 * 16 + 4 = 52.
     IRIntegerValue getByteOffset()
     {
         return (getIntVal(getRegisterOffset()) * 4 + getIntVal(getComponentOffset())) * 4;
@@ -4957,6 +4960,9 @@ $(type_info.return_type) $(type_info.method_name)(
     IRVarLayout* getVarLayout(List<IRInst*> const& operands);
     IREntryPointLayout* getEntryPointLayout(IRVarLayout* paramsLayout, IRVarLayout* resultLayout);
 
+    /// Adds a decoration recording the field's byte offset for the given layout rule.
+    /// We attach the offset to the field because two storage structs can share a field
+    /// key while placing the field at different offsets.
     void addOffsetDecoration(IRStructField* field, IRTypeLayoutRuleName rule, IRIntegerValue offset)
     {
         addDecoration(
@@ -4966,6 +4972,9 @@ $(type_info.return_type) $(type_info.method_name)(
             getIntValue(getIntType(), offset));
     }
 
+    /// Adds a decoration recording the type's size and alignment in bytes for this layout rule.
+    /// For structs, the field offsets must already be recorded because getSizeAndAlignment()
+    /// uses this decoration without laying out the fields.
     void addSizeAndAlignmentDecoration(
         IRType* type,
         IRTypeLayoutRuleName rule,
@@ -4980,6 +4989,8 @@ $(type_info.return_type) $(type_info.method_name)(
             getIntValue(getIntType(), alignment));
     }
 
+    /// Adds a physical type decoration with the given layout rule if one is absent.
+    /// Repeated calls for the same interned type must agree on the rule.
     void addPhysicalTypeDecoration(IRInst* type, IRTypeLayoutRuleName layoutRule)
     {
         if (auto physical = type->findDecoration<IRPhysicalTypeDecoration>())

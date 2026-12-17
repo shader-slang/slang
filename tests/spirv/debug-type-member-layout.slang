@@ -2,16 +2,15 @@
 //
 // `Params` is used in a constant buffer (std140), in a structured buffer (std430) and as a
 // local (no explicit layout). Each use gets its own SPIR-V struct type and its own
-// DebugTypeComposite. The Offset of every DebugTypeMember (in bits) must equal the `Offset`
-// decoration of the same member (in bytes). Sizes are the size of the member's type, where a
-// struct, array or matrix counts as its stride, so that a debugger can step through arrays:
-// NonSemantic.Shader.DebugInfo.100 has no stride operand.
+// DebugTypeComposite. Each DebugTypeMember offset in bits must be eight times the member's
+// SPIR-V Offset in bytes. Debug sizes for structs, arrays and matrices include trailing padding.
 //
 // The source of this file is embedded in the output, so checks for decorations are anchored to
 // the start of a line, where the comments here cannot match them.
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry main -stage compute -O0 -g2 -matrix-layout-row-major
 
+// Natural layout puts b at byte 4. Both buffer layouts align it to byte 8.
 struct Inner
 {
     float a;
@@ -47,14 +46,15 @@ cbuffer Reordered
     float4 fourth : packoffset(c2);
 };
 
-// `Rec` is the block of `gRec` and also a member of `gHolder`'s block. A SPIR-V block cannot be
-// a member of another struct, so legalization gives `gRec` a block that wraps `Rec_std140`.
 struct Rec
 {
     float a;
     float3 v;
     float last;
 };
+
+// Embedding Rec in Holder prevents Rec itself from being a SPIR-V block.
+// Legalization wraps Rec for gRec, and both uses must agree on its size.
 struct Holder
 {
     float head;
@@ -105,8 +105,8 @@ void main(uint3 id: SV_DispatchThreadID)
 // CHECK-DAG: DebugTypeComposite %{{[0-9]+}} %uint_1 %{{[0-9]+}} %uint_{{[0-9]+}} %uint_{{[0-9]+}} %{{[0-9]+}} %{{[0-9]+}} %uint_1408 %uint_131072 %{{[0-9]+}} %{{[0-9]+}} %{{[0-9]+}} %{{[0-9]+}} [[C_VALUES]] [[C_INNER]] [[C_LAST]]{{$}}
 
 // The structured buffer uses std430: offsets 8, 16, 80, 84, 96 and 112. The matrix covers 60
-// bytes (four rows with a 16-byte stride, the last one 12 bytes) and declares its stride of 64,
-// after which std430 realigns to 16. The array is 12 bytes. The members end at byte 116, but
+// bytes (four rows with a 16-byte stride). Its debug size includes four bytes of trailing
+// padding. The array is 12 bytes. The members end at byte 116, but
 // the buffer's elements are 128 bytes apart, and the composite declares 128.
 //
 // CHECK-DAG: {{^}}OpMemberDecorate %Params_std430 1 Offset 8{{$}}

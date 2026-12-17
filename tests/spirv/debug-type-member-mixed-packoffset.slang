@@ -1,8 +1,8 @@
 //TEST:SIMPLE(filecheck=CHECK): -entry main -stage compute -target spirv-asm -O0 -g2
 //TEST:REFLECTION(filecheck=REFLECT): -entry main -stage compute -target spirv -no-codegen
 //
-// A packoffset places one field beyond the implicit fields. Check that the debugger
-// sees the offsets of the emitted members, including the implicit field after it.
+// We declare implicitFirst before placed, but reflection assigns placed to c3.y first.
+// We expect both SPIR-V and debug info to put implicitFirst just after it at byte 56.
 cbuffer Mixed
 {
     float implicitFirst;
@@ -29,7 +29,7 @@ void main()
 // CHECK-DAG: [[M2:%[0-9]+]] = OpExtInst %void %{{[0-9]+}} DebugTypeMember [[LAST]] {{.*}} %uint_480 %uint_32 %uint_0
 // CHECK-DAG: DebugTypeComposite {{.*}} %uint_512 %uint_131072 [[M0]] [[M1]] [[M2]]{{$}}
 
-// Reflection places explicitly packed fields first. Match the SPIR-V checks above by field name.
+// Reflection lists placed first, so we compare offsets by field name.
 // REFLECT: "name": "placed"
 // REFLECT: "offset": 52
 // REFLECT: "name": "implicitFirst"

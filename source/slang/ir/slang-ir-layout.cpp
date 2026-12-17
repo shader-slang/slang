@@ -87,6 +87,9 @@ IRIntegerValue getIntegerValueFromInst(IRInst* inst)
     return as<IRIntLit>(inst)->value.intVal;
 }
 
+/// Returns the field's offset decoration for the given rule, or null if none exists.
+/// We use this lookup while laying out the parent because getOffset() would request
+/// the same layout recursively on a cache miss.
 static IROffsetDecoration* findOffsetDecorationForLayout(
     IRStructField* field,
     IRTypeLayoutRuleName layoutName)
@@ -160,15 +163,18 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
             IRType* lastFieldType = nullptr;
             bool seenFinalUnsizedArrayField = false;
 
-            // Fully reflected buffer layouts already have their size and offsets. For an
-            // IR-only struct, reserve any fields that lowering placed before filling in the
-            // rest. For example, a packoffset on a pointer pointee can leave an earlier gap.
-            for (bool placeExplicitFields : {true, false})
+            // A pointer can refer to a struct with no reflected parameter layout.
+            //
+            //     struct Params { float a; float b : packoffset(c3.y); };
+            //
+            // Lowering has already placed `b` at byte 52. We visit fields with known offsets
+            // first so that `a` starts at byte 56 even though it was declared first.
+            for (bool useExistingOffsets : {true, false})
             {
                 for (auto field : structType->getFields())
                 {
                     auto placed = findOffsetDecorationForLayout(field, ruleName);
-                    if (bool(placed) != placeExplicitFields)
+                    if (bool(placed) != useExistingOffsets)
                         continue;
 
                     SLANG_ASSERT(!seenFinalUnsizedArrayField);
@@ -203,6 +209,9 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
 
                     const auto fieldEnd =
                         fieldOffset + (seenFinalUnsizedArrayField ? 0 : fieldLayout.size);
+                    // A later declaration can fill an earlier gap. The field that extends
+                    // furthest determines the trailing padding that adjustOffset() must
+                    // allow for before placing the next field.
                     if (fieldEnd >= structLayout.size)
                     {
                         structLayout.size = fieldEnd;
@@ -647,11 +656,7 @@ Result getOffset(
         return SLANG_OK;
     }
 
-    // Offsets are computed as part of layout out types,
-    // so we expect that layout of the "parent" type
-    // of the field should add an offset to it if
-    // possible.
-
+    // Laying out the parent fills in the offsets that lowering left unspecified.
     auto structType = as<IRStructType>(field->getParent());
     if (!structType)
         return SLANG_FAIL;

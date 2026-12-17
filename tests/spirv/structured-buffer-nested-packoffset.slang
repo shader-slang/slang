@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -entry main -target spirv-asm
 // Inner ends at byte 48 even though its third field fills an earlier gap.
-// The tail follows Inner, and the array stride includes the enclosing struct's padding.
 // CHECK-DAG: OpMemberDecorate %Outer_std430 1 Offset 48
 // CHECK-DAG: OpDecorate %_runtimearr_Outer_std430 ArrayStride 64
 struct Inner
@@ -10,7 +9,15 @@ struct Inner
     float c : packoffset(c0.y);
     float4 d : packoffset(c2);
 };
-struct Outer { Inner value; float tail; };
+
+// The offset of tail checks the size of Inner. Using Outer as the buffer element
+// also checks that its stride includes the padding after tail.
+struct Outer
+{
+    Inner value;
+    float tail;
+};
+
 StructuredBuffer<Outer> input;
 RWStructuredBuffer<float> output;
 [shader("compute")]

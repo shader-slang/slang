@@ -14,8 +14,8 @@ struct RuntimeArrayData
     float2 v[];
 };
 
-// Both rules give float4 a stride of 16. Lowering must still remember which
-// rule produced each physical array when the element type and stride agree.
+// Both rules give float4 a stride of 16. Lowering needs distinct IR types so each
+// can carry its own rule. SPIR-V can share the array because its strides agree.
 struct CommonStrideData { float4 v[]; };
 GLSLShaderStorageBuffer<CommonStrideData, Std140DataLayout> common140;
 GLSLShaderStorageBuffer<CommonStrideData, Std430DataLayout> common430;

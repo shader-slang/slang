@@ -965,7 +965,9 @@ struct IRType : IRInst
     FIDDLE(baseInst{noIsaImpl = true})
     IRType* getCanonicalType() { return this; }
 
-    /// Use the storage rule recorded on a physical type, or the rule provided by its use.
+    /// Returns the physical type's storage rule or `defaultRules` for an undecorated type.
+    /// A type can have cached sizes under several rules, so those sizes cannot tell us
+    /// which rule applies.
     IRTypeLayoutRules* getLayoutRules(IRTypeLayoutRules* defaultRules);
 
     // Hack: specialize can also be a type. We should consider using a
@@ -1541,6 +1543,8 @@ struct IRArrayTypeBase : IRType
     // for an `IRUnsizedArrayType`.
     IRInst* getElementCount();
 
+    /// Returns the array's byte stride operand, or null if no stride was specified.
+    /// A runtime array can have a layout rule after the stride operand.
     IRInst* getArrayStride()
     {
         switch (m_op)
@@ -1724,12 +1728,10 @@ struct IRStructField : IRInst
 // *not* contain the keys, because code needs to be able to
 // reference the keys from scopes outside of the struct.
 //
-
 FIDDLE()
 struct IRStructType : IRType
 {
     FIDDLE(leafInst())
-
     IRFilteredInstList<IRStructField> getFields()
     {
         return IRFilteredInstList<IRStructField>(getChildren());

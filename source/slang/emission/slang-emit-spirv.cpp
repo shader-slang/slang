@@ -1956,6 +1956,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
 
     Dictionary<SpvInstKey, SpvInst*> m_memoizedSpvInsts;
 
+    /// Selects the layout rule for the pointer's array stride from the pointer and pointee types.
+    /// An explicit pointer layout takes precedence over the pointee's storage rule.
+    /// If neither specifies a layout, the target supplies the default.
     IRTypeLayoutRules* getPointerArrayStrideLayoutRule(IRPtrTypeBase* ptrType, IRType* valueType)
     {
         auto rules = getTypeLayoutRuleForBuffer(m_targetProgram, ptrType);
@@ -7016,9 +7019,10 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         return false;
     }
 
-    /// Return the byte size to record in a debug type or member. Arrays, matrices, and
-    /// structs include their trailing padding so a debugger can step between elements.
-    /// For example, a std430 float3[2] occupies two 16-byte slots.
+    /// Returns the debug type or member size in bytes, or zero if the size is unknown.
+    /// For arrays, matrices and structs, the returned size includes trailing padding.
+    /// For example, the last element of a std430 float3[2] ends at byte 28. Including
+    /// the four bytes of trailing padding, this function returns 32 bytes.
     IRIntegerValue getDebugTypeSize(IRType* type, IRTypeLayoutRules* rules)
     {
         IRSizeAndAlignment sizeAlignment;
@@ -11613,6 +11617,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     (String("unnamed_forward_type_") + String(uid)).getUnownedSlice());
             }
             ensureExtensionDeclaration(UnownedStringSlice("SPV_KHR_relaxed_extended_instruction"));
+            auto layoutRules = structType->getLayoutRules(IRTypeLayoutRules::getNatural());
             return emitOpDebugForwardRefsComposite(
                 getSection(SpvLogicalSectionID::ConstantsAndTypes),
                 nullptr,
@@ -11627,10 +11632,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 name,
                 builder.getIntValue(
                     builder.getUIntType(),
-                    getDebugTypeSize(
-                        structType,
-                        structType->getLayoutRules(IRTypeLayoutRules::getNatural())) *
-                        8),
+                    getDebugTypeSize(structType, layoutRules) * 8),
                 builder.getIntValue(builder.getUIntType(), kUnknownPhysicalLayout));
         }
         SLANG_UNIMPLEMENTED_X("Not implemented forward pointer debug type");

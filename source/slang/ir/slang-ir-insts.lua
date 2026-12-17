@@ -87,7 +87,7 @@ local insts = {
 								{ "elementType", "IRType" },
 								{ "stride", optional = true },
 								-- Physical arrays with equal strides can have different layout rules.
-								-- Include the rule in the type's key so their decorations stay distinct.
+								-- We include the rule in the key so each type has its own decoration.
 								{ "storageLayoutRule", "IRIntLit", optional = true },
 							},
 						},
