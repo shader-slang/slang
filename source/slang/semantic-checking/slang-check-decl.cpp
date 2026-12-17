@@ -23504,9 +23504,9 @@ private:
         if (isStageSwitch)
         {
             // If this is stage-switch, we need to perform a more fine-grained merge
-            for (auto target : newSet.getCapabilityTargetSets())
+            for (const auto& target : newSet.getCapabilityTargetSets())
             {
-                for (auto stage : target.second.getShaderStageSets())
+                for (const auto& stage : target.second.getShaderStageSets())
                 {
                     result &= currentSet.compatibleMerge(target.first, stage.second);
                     if (!result)
@@ -23519,7 +23519,7 @@ private:
         else
         {
             // If this is target-switch, we can just merge the whole target set
-            for (auto target : newSet.getCapabilityTargetSets())
+            for (const auto& target : newSet.getCapabilityTargetSets())
             {
                 result &= currentSet.compatibleMerge(target.second);
                 if (!result)
