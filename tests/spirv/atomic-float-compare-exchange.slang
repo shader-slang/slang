@@ -8,6 +8,9 @@
 //TEST:COMPARE_COMPUTE_EX(targets=glsl, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
 //TEST:COMPARE_COMPUTE_EX(targets=cuda, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
 
+// One 20-byte record (5 words: tag, value, values[0..2]). `value` tests a field at a non-zero
+// offset, `values[2]` an array element inside the struct, and `tag`/`values[1]` are neighbours
+// that must stay untouched. The `items` input below holds two records, tagged 7 and 8.
 struct Item
 {
     uint tag;

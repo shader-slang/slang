@@ -7,7 +7,7 @@
 //TEST_INPUT: set floats = ubuffer(data=[0.0 2.0], stride=4)
 uniform Atomic<float>* floats;
 
-//TEST_INPUT: set doubles = ubuffer(data=[0 0], stride=8)
+//TEST_INPUT: set doubles = ubuffer(data=[0 0 0 0], stride=8)
 uniform Atomic<double>* doubles;
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)

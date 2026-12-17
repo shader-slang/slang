@@ -1,4 +1,15 @@
 // slang-ir-legalize-float-atomic-compare-exchange.cpp
+//
+// SPIR-V and GLSL have no floating-point atomic compare-exchange. This pass rewrites each
+// `float`/`double` `IRAtomicCompareExchange` into one on `uint`/`uint64_t` over the same memory,
+// with bitcasts on the operands and the result (so the comparison is bitwise, as in HLSL's
+// `InterlockedCompareExchangeFloatBitwise`).
+//
+// The integer pointer is found in one of two ways:
+// - a physical storage buffer pointer (SPIR-V only) is bitcast to a pointer to the integer type;
+// - an access into a RWStructuredBuffer is rebuilt as an index, in integer-sized words, into a
+//   second std430 declaration of the same buffer with integer elements (the "alias").
+// Anything else (images, groupshared, other address spaces) is diagnosed and left unchanged.
 #include "slang-ir-legalize-float-atomic-compare-exchange.h"
 
 #include "slang/ir/slang-ir-clone.h"
@@ -12,6 +23,9 @@
 namespace Slang
 {
 
+// Rewrites the floating-point compare-exchanges of one module. It owns no IR; `m_aliasParams`
+// caches one alias declaration per (buffer, integer type) for the life of a single
+// `processModule` call, so several atomics on the same buffer share one alias.
 struct FloatAtomicCompareExchangeLegalizer
 {
     IRModule* m_module;
@@ -164,6 +178,8 @@ struct FloatAtomicCompareExchangeLegalizer
         }
     }
 
+    // The layout rules of the buffer `ptrType` points into; std430 when the pointer carries no
+    // data layout or one this pass does not recognise.
     IRTypeLayoutRules* getLayoutRules(IRPtrTypeBase* ptrType)
     {
         auto dataLayout = ptrType->getDataLayout();
@@ -256,6 +272,10 @@ struct FloatAtomicCompareExchangeLegalizer
             emitIndex(builder, location));
     }
 
+    // Replace `cas` (a float or double compare-exchange) with an integer compare-exchange on the
+    // same memory and bitcast its result back. If the type is 16-bit, the destination is an
+    // image, or no integer pointer can be built, report E-unsupported-intrinsic and leave `cas`
+    // in place.
     void legalize(IRAtomicCompareExchange* cas)
     {
         auto valueType = cas->getDataType();
@@ -311,6 +331,9 @@ struct FloatAtomicCompareExchangeLegalizer
         cas->removeAndDeallocate();
     }
 
+    // Collect every floating-point compare-exchange in the bodies of the module's global
+    // functions first, then legalize them, so the IR is not mutated while it is walked. May add
+    // alias global params before the buffers they alias.
     void processModule()
     {
         List<IRAtomicCompareExchange*> worklist;
