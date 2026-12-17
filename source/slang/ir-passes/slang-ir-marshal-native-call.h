@@ -20,10 +20,8 @@ public:
     DiagnosticSink* diagnosticSink = nullptr;
 
     /// Whether `marshalNativeCall` marks each `String` argument with `keepPinnedUntilHere`
-    /// behind the call. A pass sets it when the target counts references and the arguments of
-    /// the calls it marshals can be temporaries, as the arguments of a `[COM]` method call are.
-    /// The body that `[DllImport]` gives a function passes on the parameters of that function,
-    /// which its caller keeps alive, so it needs no marker.
+    /// behind the call. A pass sets it when the target counts references, because only such a
+    /// target runs the ownership pass, which reads the markers and removes them.
     bool pinsStringArguments = false;
 
 public:

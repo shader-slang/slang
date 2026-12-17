@@ -1,4 +1,20 @@
 // slang-ir-lower-string-type.cpp
+//
+// The pass replaces `String` with `RuntimeArrayObject<UInt8>` in four steps, whose order matters
+// (see `StringTypeLoweringContext::processModule`):
+//
+// 1. Module-scope values that hold a `String` are copied into the code that uses them, because
+//    a string is an object that code allocates and releases.
+// 2. Each `String` argument of a `printf` call becomes a `getNativeStr` of that argument. The
+//    next step lowers the instructions that this one adds.
+// 3. `makeString`, `getNativeStr` and `getStringLength` become calls of functions that the pass
+//    adds to the module, and a literal that is used as a `String` value becomes a call that
+//    makes the string. The code is collected before a function is added, because the added
+//    functions are written with the lowered type.
+// 4. Every remaining use of the type `String` becomes the array object type.
+//
+// `slang-ir-lower-string-type.h` describes the representation and where the pass sits among the
+// other passes.
 #include "slang-ir-lower-string-type.h"
 
 #include "slang-ir-legalize-global-values.h"
@@ -71,28 +87,31 @@ struct StringTypeLoweringContext
 
     // ## Functions that the lowered code calls
     //
-    // The three operations below need a test for the empty string, and the first one needs two
-    // loops. We emit each as a function of the module, the way the ownership pass emits the
-    // destroy function of an array object, so that every back end that implements array objects
-    // gets strings without code of its own.
+    // The operations below need a test for the empty string, and making a string needs loops.
+    // We emit each as a function of the module, the way the ownership pass emits the destroy
+    // function of an array object, so that every back end that implements array objects gets
+    // strings without code of its own.
 
-    /// Start a function with the name hint `name` that takes one parameter of `paramType` and
-    /// returns `resultType`. `builder` is left in the entry block, and `outParam` is the parameter.
+    /// Start a function with the name hint `name` that takes `paramCount` parameters of
+    /// `paramTypes` and returns `resultType`. `builder` is left in the entry block, and
+    /// `outParams` receives the parameters.
     IRFunc* beginHelperFunc(
         IRBuilder& builder,
         const char* name,
-        IRType* paramType,
+        UInt paramCount,
+        IRType* const* paramTypes,
         IRType* resultType,
-        IRInst*& outParam)
+        IRInst** outParams)
     {
         builder.setInsertInto(m_module->getModuleInst());
         auto func = builder.createFunc();
-        func->setFullType(builder.getFuncType(1, &paramType, resultType));
+        func->setFullType(builder.getFuncType(paramCount, paramTypes, resultType));
         builder.addNameHintDecoration(func, UnownedStringSlice(name));
 
         builder.setInsertInto(func);
         builder.emitBlock();
-        outParam = builder.emitParam(paramType);
+        for (UInt i = 0; i < paramCount; i++)
+            outParams[i] = builder.emitParam(paramTypes[i]);
         return func;
     }
 
@@ -142,71 +161,42 @@ struct StringTypeLoweringContext
         builder.setInsertInto(breakBlock);
     }
 
-    /// Return the function that makes a `String` with the bytes of a `NativeString`, and create
-    /// it on the first request.
-    IRFunc* getMakeStringFunc()
+    /// Return the function that makes a `String` with a copy of a given number of bytes, and
+    /// create it on the first request.
+    IRFunc* getMakeStringFromBytesFunc()
     {
-        if (m_makeStringFunc)
-            return m_makeStringFunc;
+        if (m_makeStringFromBytesFunc)
+            return m_makeStringFromBytesFunc;
 
-        // The function copies the bytes in front of the first zero byte into a new array:
+        // The function copies `%count` bytes into a new array, whatever their values are:
         //
-        //     func _makeStringFromNativeString(%text : NativeString) -> RuntimeArrayObject<UInt8>
+        //     func _makeStringFromBytes(%text : NativeString, %count : Int64)
+        //         -> RuntimeArrayObject<UInt8>
         //     {
-        //         %length = 0
-        //         if (%text != null)
-        //             while (%text[%length] != 0) %length++
         //         %result = null
-        //         if (%length != 0)
+        //         if (%count != 0)
         //         {
-        //             %result = allocRuntimeArrayObject(%length + 1)
-        //             for each %index below %length: %result[%index] = %text[%index]
+        //             %result = allocRuntimeArrayObject(%count + 1)
+        //             for each %index below %count: %result[%index] = %text[%index]
         //         }
         //         return %result
         //     }
         //
-        // A null pointer and a pointer to a zero byte both give the empty string, which is the
-        // null reference. The elements of a new array object are zero, so the byte behind the
-        // copied ones ends the C string without a store.
+        // No bytes give the empty string, which is the null reference. The elements of a new
+        // array object are zero, so the byte behind the copied ones ends the C string without
+        // a store.
         IRBuilder builder(m_module);
-        IRInst* text = nullptr;
-        m_makeStringFunc = beginHelperFunc(
-            builder,
-            "_makeStringFromNativeString",
-            builder.getNativeStringType(),
-            m_arrayType,
-            text);
-
-        auto bytePtrType = builder.getPtrType(m_byteType);
-        auto zeroByte = builder.getIntValue(m_byteType, 0);
+        IRType* paramTypes[] = {builder.getNativeStringType(), m_lengthType};
+        IRInst* params[2] = {};
+        m_makeStringFromBytesFunc =
+            beginHelperFunc(builder, "_makeStringFromBytes", 2, paramTypes, m_arrayType, params);
+        auto bytes = builder.emitBitCast(builder.getPtrType(m_byteType), params[0]);
+        auto byteCount = params[1];
         auto zeroLength = builder.getIntValue(m_lengthType, 0);
 
-        auto length = builder.emitVar(m_lengthType);
-        builder.emitStore(length, zeroLength);
         auto result = builder.emitVar(m_arrayType);
         builder.emitStore(result, builder.getNullPtrValue(m_arrayType));
-        auto bytes = builder.emitBitCast(bytePtrType, text);
 
-        IRBlock* countBlock = nullptr;
-        IRBlock* afterCountBlock = nullptr;
-        builder.emitIfWithBlocks(
-            builder.emitNeq(bytes, builder.getNullPtrValue(bytePtrType)),
-            countBlock,
-            afterCountBlock);
-        emitCountingLoop(
-            builder,
-            length,
-            [&]()
-            {
-                auto byte =
-                    builder.emitLoad(builder.emitGetOffsetPtr(bytes, builder.emitLoad(length)));
-                return builder.emitNeq(byte, zeroByte);
-            },
-            [&]() {});
-        builder.emitBranch(afterCountBlock);
-
-        builder.setInsertInto(afterCountBlock);
-        auto byteCount = builder.emitLoad(length);
         IRBlock* copyBlock = nullptr;
         IRBlock* afterCopyBlock = nullptr;
         builder.emitIfWithBlocks(builder.emitNeq(byteCount, zeroLength), copyBlock, afterCopyBlock);
@@ -232,7 +222,68 @@ struct StringTypeLoweringContext
 
         builder.setInsertInto(afterCopyBlock);
         builder.emitReturn(builder.emitLoad(result));
-        return m_makeStringFunc;
+        return m_makeStringFromBytesFunc;
+    }
+
+    /// Return the function that makes a `String` with the bytes of a `NativeString`, and create
+    /// it on the first request.
+    IRFunc* getMakeStringFromNativeStringFunc()
+    {
+        if (m_makeStringFromNativeStringFunc)
+            return m_makeStringFromNativeStringFunc;
+
+        // The bytes of a C string end in front of its first zero byte, so the function counts
+        // them and copies that many:
+        //
+        //     func _makeStringFromNativeString(%text : NativeString) -> RuntimeArrayObject<UInt8>
+        //     {
+        //         %length = 0
+        //         if (%text != null)
+        //             while (%text[%length] != 0) %length++
+        //         return _makeStringFromBytes(%text, %length)
+        //     }
+        //
+        // A null pointer and a pointer to a zero byte both give the empty string.
+        auto makeStringFromBytesFunc = getMakeStringFromBytesFunc();
+
+        IRBuilder builder(m_module);
+        IRType* paramType = builder.getNativeStringType();
+        IRInst* text = nullptr;
+        m_makeStringFromNativeStringFunc = beginHelperFunc(
+            builder,
+            "_makeStringFromNativeString",
+            1,
+            &paramType,
+            m_arrayType,
+            &text);
+
+        auto bytePtrType = builder.getPtrType(m_byteType);
+        auto length = builder.emitVar(m_lengthType);
+        builder.emitStore(length, builder.getIntValue(m_lengthType, 0));
+        auto bytes = builder.emitBitCast(bytePtrType, text);
+
+        IRBlock* countBlock = nullptr;
+        IRBlock* afterCountBlock = nullptr;
+        builder.emitIfWithBlocks(
+            builder.emitNeq(bytes, builder.getNullPtrValue(bytePtrType)),
+            countBlock,
+            afterCountBlock);
+        emitCountingLoop(
+            builder,
+            length,
+            [&]()
+            {
+                auto byte =
+                    builder.emitLoad(builder.emitGetOffsetPtr(bytes, builder.emitLoad(length)));
+                return builder.emitNeq(byte, builder.getIntValue(m_byteType, 0));
+            },
+            [&]() {});
+        builder.emitBranch(afterCountBlock);
+
+        builder.setInsertInto(afterCountBlock);
+        IRInst* args[] = {text, builder.emitLoad(length)};
+        builder.emitReturn(builder.emitCallInst(m_arrayType, makeStringFromBytesFunc, 2, args));
+        return m_makeStringFromNativeStringFunc;
     }
 
     /// Return the function that gives the bytes of a `String` as a `NativeString`, and create it
@@ -258,9 +309,10 @@ struct StringTypeLoweringContext
         m_getNativeStringFunc = beginHelperFunc(
             builder,
             "_getNativeStringOfString",
-            m_arrayType,
+            1,
+            &m_arrayType,
             nativeStringType,
-            string);
+            &string);
 
         auto result = builder.emitVar(nativeStringType);
         builder.emitStore(result, builder.getNativeStringValue(UnownedStringSlice("")));
@@ -302,7 +354,7 @@ struct StringTypeLoweringContext
         IRBuilder builder(m_module);
         IRInst* string = nullptr;
         m_getLengthFunc =
-            beginHelperFunc(builder, "_getStringLength", m_arrayType, m_lengthType, string);
+            beginHelperFunc(builder, "_getStringLength", 1, &m_arrayType, m_lengthType, &string);
 
         auto result = builder.emitVar(m_lengthType);
         builder.emitStore(result, builder.getIntValue(m_lengthType, 0));
@@ -339,12 +391,16 @@ struct StringTypeLoweringContext
     {
         // A literal is a constant, and a `String` is a reference to an array that the program
         // allocates, so the value of a literal is a new string with a copy of its bytes each
-        // time the code that mentions the literal runs. The empty string needs no array.
+        // time the code that mentions the literal runs. The empty string needs no array. The
+        // literal says how many bytes it has, and a zero byte can be one of them, so the copy
+        // goes by that count rather than by the end of a C string.
         auto text = literal->getStringSlice();
         if (text.getLength() == 0)
             return builder.getNullPtrValue(m_arrayType);
-        IRInst* nativeLiteral = builder.getNativeStringValue(text);
-        return builder.emitCallInst(m_arrayType, getMakeStringFunc(), 1, &nativeLiteral);
+        IRInst* args[] = {
+            builder.getNativeStringValue(text),
+            builder.getIntValue(m_lengthType, text.getLength())};
+        return builder.emitCallInst(m_arrayType, getMakeStringFromBytesFunc(), 2, args);
     }
 
     /// Emit, with `builder`, the `NativeString` that points to the bytes of the `String` value
@@ -454,15 +510,14 @@ struct StringTypeLoweringContext
         case kIROp_MakeString:
             {
                 // The front end and the passes that marshal native calls make a `String` only
-                // from a `NativeString`.
+                // from a `NativeString`, whose bytes end in front of its first zero byte, also
+                // when it is a literal.
                 IRInst* text = inst->getOperand(0);
                 SLANG_RELEASE_ASSERT(text->getDataType()->getOp() == kIROp_NativeStringType);
-                IRInst* string = nullptr;
-                if (auto literal = as<IRStringLit>(text))
-                    string = emitStringOfLiteral(builder, literal);
-                else
-                    string = builder.emitCallInst(m_arrayType, getMakeStringFunc(), 1, &text);
-                replaceInst(inst, string);
+                replaceInst(
+                    inst,
+                    builder
+                        .emitCallInst(m_arrayType, getMakeStringFromNativeStringFunc(), 1, &text));
                 return;
             }
         case kIROp_GetNativeStr:
@@ -593,7 +648,8 @@ struct StringTypeLoweringContext
     /// The type in which the functions of the pass count bytes.
     IRType* m_lengthType = nullptr;
 
-    IRFunc* m_makeStringFunc = nullptr;
+    IRFunc* m_makeStringFromBytesFunc = nullptr;
+    IRFunc* m_makeStringFromNativeStringFunc = nullptr;
     IRFunc* m_getNativeStringFunc = nullptr;
     IRFunc* m_getLengthFunc = nullptr;
 };

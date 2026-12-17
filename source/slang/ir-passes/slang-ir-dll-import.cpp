@@ -5,6 +5,7 @@
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-layout.h"
 #include "slang/ir/slang-ir.h"
+#include "slang/slang-target.h"
 
 namespace Slang
 {
@@ -99,6 +100,12 @@ struct DllImportContext
         IRBuilder builder(module);
         NativeCallMarshallingContext marshalContext;
         marshalContext.diagnosticSink = diagnosticSink;
+        // The body passes a `String` parameter to the native function as a pointer into its
+        // bytes. On a target that counts references the body keeps the parameter alive until
+        // the call has returned, because the parameter is a temporary of the caller once a
+        // `[ForceInline]` import has been inlined.
+        marshalContext.pinsStringArguments =
+            doesTargetSupportClassInstances(targetProgram->getTargetReq());
         if (!marshalContext.isFunctionSignatureValidForNativeCall(func))
             return;
 

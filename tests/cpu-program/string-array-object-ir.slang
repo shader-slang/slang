@@ -37,12 +37,12 @@ class Log : ILog
     }
 }
 
-// A literal that is returned as a `String` is a new string, whose array has one element more
-// than the literal has bytes, so that the bytes end with a zero byte.
+// A literal that is returned as a `String` is a new string with as many bytes as the literal
+// has, whose array has one element more, so that the bytes end with a zero byte.
 //
 // IR-LABEL: nameHint("makeText")
 // IR: func %makeText{{.*}}: Func(RuntimeArrayObject(UInt8))
-// IR: call %{{.*}}makeStringFromNativeString("made")
+// IR: call %{{.*}}makeStringFromBytes("made", 4 : Int64)
 //
 // CPP-DAG: slang_allocRuntimeArrayObject<uint8_t, &{{[_a-zA-Z0-9]+}}>({{[_a-zA-Z0-9]+}} + 1LL)
 [noinline]
@@ -87,7 +87,7 @@ void logTemporary()
 // made and nothing is pinned.
 //
 // IR-LABEL: nameHint("logLiteral")
-// IR-NOT: makeStringFromNativeString
+// IR-NOT: makeStringFrom
 // IR-NOT: pinInTempScope
 // IR: call %writeLog("literal")
 //
@@ -135,6 +135,18 @@ void printText(String text)
     printf("%s %s\n", text, "literal");
 }
 
+// The body that an import gets passes the pointer to the bytes of its `String` parameter, and
+// keeps the parameter alive until the native function has returned: the parameter is a
+// temporary of the caller once a `[ForceInline]` import has been inlined.
+//
+// IR-LABEL: nameHint("showText")
+// IR: param [[TEXT:%[0-9a-zA-Z_]+]]{{.*}}: RuntimeArrayObject(UInt8)
+// IR: [[NATIVE:%[0-9a-zA-Z_]+]]{{.*}}: NativeString{{.*}}= call %{{.*}}getNativeStringOfString([[TEXT]])
+// IR: call {{.*}}([[NATIVE]])
+// IR-NEXT: keepPinnedUntilHere([[TEXT]])
+[DllImport("platform", "showText")]
+void showText(String text);
+
 // IR-LABEL: nameHint("lengthOf")
 // IR: func %lengthOf{{.*}}: Func(Int, RuntimeArrayObject(UInt8))
 [noinline]
@@ -149,8 +161,8 @@ static const String kNames[2] = { "first", "second" };
 // it, where a string is made of each literal.
 //
 // IR-LABEL: nameHint("pickName")
-// IR: [[FIRST:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromNativeString("first")
-// IR: [[SECOND:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromNativeString("second")
+// IR: [[FIRST:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromBytes("first", 5 : Int64)
+// IR: [[SECOND:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromBytes("second", 6 : Int64)
 // IR: makeArray([[FIRST]], [[SECOND]])
 [noinline]
 String pickName(int index)
@@ -163,7 +175,7 @@ String pickName(int index)
 // made of it.
 //
 // IR-LABEL: nameHint("hashOfLiteral")
-// IR-NOT: makeStringFromNativeString
+// IR-NOT: makeStringFrom
 // IR: getStringHash("hashed")
 //
 // CPP-LABEL: int32_t hashOfLiteral_0()
@@ -177,7 +189,7 @@ int hashOfLiteral()
 // The same holds for the text that `__requirePrelude` adds to the generated code.
 //
 // IR-LABEL: nameHint("addPrelude")
-// IR-NOT: makeStringFromNativeString
+// IR-NOT: makeStringFrom
 // IR: RequirePrelude("// prelude text of the string test")
 [noinline]
 int addPrelude()
@@ -195,11 +207,12 @@ void computeMain()
     logLiteral();
     writeTemporary(log);
     printText(label.text);
+    showText(label.text);
     outputBuffer[0] = lengthOf(label.text) + label.id + pickName(1).length;
     outputBuffer[2] = hashOfLiteral() + addPrelude();
 }
 
-// The pass adds the function that makes a string to the module.
+// The pass adds the function that makes a string of a given number of bytes to the module.
 //
-// IR-LABEL: nameHint("_makeStringFromNativeString")
+// IR-LABEL: nameHint("_makeStringFromBytes")
 // IR: : RuntimeArrayObject(UInt8){{.*}}= allocRuntimeArrayObject(
