@@ -2256,6 +2256,36 @@ extension<Access access> Ptr<void, access>
 }
 
 //@hidden:
+
+/// A struct that conforms to `__INativeMarshal` crosses the boundary to native code as a value
+/// of its `NativeType`, as `String` crosses as `NativeString`. The compiler converts a
+/// parameter of the struct type in the signature of a `[DllImport]` function, a `[DllExport]`
+/// function or a method of a `[COM]` interface.
+///
+/// @remarks The conformance is stated in the declaration of a struct that is not generic. Only
+/// a parameter that is passed by value is converted: a result, an `out`, `inout` or `ref`
+/// parameter and a field of such a struct type are errors in a native signature.
+[KnownBuiltin($((int)KnownBuiltinDeclName::INativeMarshal))]
+interface __INativeMarshal
+{
+    /// The type of the parameter in the native signature, which has to be a type that native
+    /// code can use as it is, such as a scalar, a pointer or `NativeString`.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalNativeType))
+    associatedtype NativeType;
+
+    /// Returns the native form of this value for a call of native code. The result may refer
+    /// to memory that this value owns: the caller keeps this value alive, and does not modify
+    /// it, until the native call has returned.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalGetNativeValue))
+    NativeType getNativeValue();
+
+    /// Makes the value that native code passed as `nativeValue`. Native code may free or
+    /// change the memory that `nativeValue` refers to once the call has returned, so the new
+    /// value keeps a copy of what it needs.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalInit))
+    __init(NativeType nativeValue);
+}
+
 __magic_type(DynamicType)
 __intrinsic_type($(kIROp_DynamicType))
 struct __Dynamic

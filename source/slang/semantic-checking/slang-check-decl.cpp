@@ -5539,6 +5539,20 @@ void SemanticsDeclHeaderVisitor::visitGenericDecl(GenericDecl* genericDecl)
     }
 }
 
+static List<GenericDecl*> getOuterGenericDecls(Decl* decl);
+
+/// Returns whether an inheritance clause of `parentDecl` may name `__INativeMarshal`. Lowering
+/// records the witness of the conformance on the IR struct of the conforming type, which it can
+/// do only for the declaration of a struct that is not generic.
+static bool canDeclareNativeMarshalConformance(Decl* parentDecl)
+{
+    // The bound of an associated type is a requirement on the type that satisfies it, which
+    // declares a conformance of its own.
+    if (as<AssocTypeDecl>(parentDecl))
+        return true;
+    return as<StructDecl>(parentDecl) && getOuterGenericDecls(parentDecl).getCount() == 0;
+}
+
 void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanceDecl)
 {
     // check the type being inherited from
@@ -5589,6 +5603,15 @@ void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanc
                 ensureDecl(newInheritance, DeclCheckState::ReadyForLookup);
             }
         }
+    }
+
+    if (auto baseInterfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(inheritanceDecl->base.type);
+        baseInterfaceDeclRef &&
+        isKnownBuiltinDecl(baseInterfaceDeclRef.getDecl(), KnownBuiltinDeclName::INativeMarshal) &&
+        !canDeclareNativeMarshalConformance(inheritanceDecl->parentDecl))
+    {
+        getSink()->diagnose(
+            Diagnostics::NativeMarshalConformanceNotOnStructDeclaration{.decl = inheritanceDecl});
     }
 
     // Note: we do not check whether the type being inherited from

@@ -3155,6 +3155,13 @@ err(
     span { loc = "decl:Decl", message = "an interface type that inherits from a [COM] interface must itself be a [COM] interface" }
 )
 
+err(
+    "native-marshal-conformance-not-on-struct-declaration",
+    31129,
+    "unsupported conformance to '__INativeMarshal'",
+    span { loc = "decl:Decl", message = "only the declaration of a struct that is not generic can conform to '__INativeMarshal'" }
+)
+
 --
 -- 3113x - DerivativeMember Attribute
 --

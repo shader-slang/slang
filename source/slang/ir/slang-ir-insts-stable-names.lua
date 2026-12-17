@@ -925,5 +925,6 @@ return {
 	["takeRuntimeArrayObjectElement"] = 953,
 	["keepPinnedUntilHere"] = 954,
 	["pinInTempScope"] = 955,
-	["getStringLength"] = 956
+	["getStringLength"] = 956,
+	["Decoration.NativeMarshalWitnessDecoration"] = 957
 }

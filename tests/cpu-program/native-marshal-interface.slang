@@ -1,0 +1,197 @@
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
+
+// Checks `__INativeMarshal`: a parameter whose type is a struct that conforms to the interface
+// crosses the boundary to native code as a value of the struct's `NativeType`. A call of native
+// code converts the argument with `getNativeValue` and keeps the argument alive until the call
+// has returned, and code that native code calls makes its parameter with the initializer.
+//
+// `native-marshal-interface-ir.slang` checks the instructions that the compiler generates.
+
+import slang.collections;
+
+// Returns the number of class instances and array objects that are alive.
+int64_t liveObjectCount()
+{
+    __intrinsic_asm "slang_getLiveObjectCount()";
+}
+
+// A temperature that native code sees as a whole number of tenths of a degree.
+struct Celsius : __INativeMarshal
+{
+    float degrees;
+
+    typealias NativeType = int;
+    int getNativeValue() { return int(degrees * 10.0f); }
+    __init(int nativeValue) { degrees = float(nativeValue) / 10.0f; }
+}
+
+// A text that owns its bytes, which native code sees as a pointer to them.
+struct Text : __INativeMarshal
+{
+    // The bytes of the text and a zero byte behind them.
+    RuntimeArrayObject<uint8_t> bytes;
+
+    typealias NativeType = NativeString;
+
+    // The pointer is valid for as long as this text is alive, although the array is no longer
+    // pinned when the function returns.
+    NativeString getNativeValue()
+    {
+        let pointer = bytes.pin();
+        bytes.unpin();
+        return reinterpret<NativeString>(pointer);
+    }
+
+    __init(NativeString nativeValue)
+    {
+        let count = nativeValue.length;
+        bytes = new RuntimeArrayObject<uint8_t>(count + 1);
+        let source = reinterpret<Ptr<uint8_t>>(nativeValue);
+        for (int i = 0; i < count; i++)
+            bytes[i] = source[i];
+    }
+}
+
+// Returns a new text, so each call adds one array object until its result is released.
+[noinline]
+Text makeText()
+{
+    return Text("made");
+}
+
+// Native code that receives the native value of a `Celsius`.
+[DllExport]
+export int nativeTenths(int tenths)
+{
+    return tenths;
+}
+
+[DllImport("", "nativeTenths")]
+int tenthsOf(Celsius temperature);
+
+// A function for native code, which passes a number of tenths.
+[DllExport]
+export float degreesOfCelsius(Celsius temperature)
+{
+    return temperature.degrees;
+}
+
+[DllImport("", "degreesOfCelsius")]
+float degreesOfTenths(int tenths);
+
+// Native code that prints the bytes it is given and the live count, which shows whether the
+// caller's text is alive while the function runs.
+[DllExport]
+export void consumeNative(NativeString text)
+{
+    printf("%s (live %d)\n", text, int(liveObjectCount()));
+}
+
+[DllImport("", "consumeNative")]
+void consumeText(Text text);
+
+// The same native function through an import that is inlined into its caller, so the argument
+// of the native call is a temporary of that caller.
+[ForceInline]
+[DllImport("", "consumeNative")]
+void consumeTextInlined(Text text);
+
+// A function for native code, which passes a pointer to bytes. The parameter is a text of its
+// own with a copy of the bytes.
+[DllExport]
+export int countBytes(Text text)
+{
+    printf("counting (live %d)\n", int(liveObjectCount()));
+    return text.bytes.getCount() - 1;
+}
+
+[DllImport("", "countBytes")]
+int countBytesOfNative(NativeString text);
+
+// A COM interface whose methods take the two structs.
+[COM("3B8E5F02-7A14-4C69-B5D0-91E2A6C47F38")]
+interface IStation
+{
+    int report(Celsius temperature, Text site);
+}
+
+class Station : IStation
+{
+    int report(Celsius temperature, Text site)
+    {
+        printf("%.1f at %s (live %d)\n", temperature.degrees, site.getNativeValue(), int(liveObjectCount()));
+        return site.bytes.getCount() - 1;
+    }
+}
+
+// Makes a `Station`. The caller cannot tell which class implements the interface, so its calls
+// go through the methods of the interface.
+void makeStation(out IStation station)
+{
+    station = new Station();
+}
+
+// An import converts its argument with `getNativeValue`, and an export makes its parameter
+// with the initializer.
+void testPlainData()
+{
+    Celsius temperature = Celsius(215);
+    printf("%d\n", tenthsOf(temperature));
+    printf("%.1f\n", degreesOfTenths(37));
+}
+
+// The temporary text stays alive until the native function has returned, because the pointer
+// that the function receives points into the text's array.
+void testImport()
+{
+    consumeText(makeText());
+    printf("after the call: live %d\n", int(liveObjectCount()));
+    consumeTextInlined(makeText());
+    printf("after the inlined call: live %d\n", int(liveObjectCount()));
+}
+
+// The text that an export makes of the pointer is released when the export returns.
+void testExport()
+{
+    printf("%d\n", countBytesOfNative("native"));
+}
+
+// A call of a COM method passes the native values, and the method makes its own parameters of
+// them, so the station and both texts are alive while the method runs.
+void testCom()
+{
+    IStation station;
+    makeStation(station);
+    int count = station.report(Celsius(-45), makeText());
+    printf("%d\n", count);
+}
+
+export __extern_cpp int main()
+{
+    // CHECK: 215
+    // CHECK-NEXT: 3.7
+    // CHECK-NEXT: live 0
+    testPlainData();
+    printf("live %d\n", int(liveObjectCount()));
+
+    // CHECK-NEXT: made (live 1)
+    // CHECK-NEXT: after the call: live 0
+    // CHECK-NEXT: made (live 1)
+    // CHECK-NEXT: after the inlined call: live 0
+    // CHECK-NEXT: live 0
+    testImport();
+    printf("live %d\n", int(liveObjectCount()));
+
+    // CHECK-NEXT: counting (live 1)
+    // CHECK-NEXT: 6
+    // CHECK-NEXT: live 0
+    testExport();
+    printf("live %d\n", int(liveObjectCount()));
+
+    // CHECK-NEXT: -4.5 at made (live 3)
+    // CHECK-NEXT: 4
+    // CHECK-NEXT: live 0
+    testCom();
+    printf("live %d\n", int(liveObjectCount()));
+    return 0;
+}

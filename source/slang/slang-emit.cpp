@@ -108,6 +108,7 @@
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
 #include "slang/ir-passes/slang-ir-lower-string-type.h"
 #include "slang/ir-passes/slang-ir-lower-tuple-types.h"
+#include "slang/ir-passes/slang-ir-marshal-native-call.h"
 #include "slang/ir-passes/slang-ir-metadata.h"
 #include "slang/ir-passes/slang-ir-metal-legalize.h"
 #include "slang/ir-passes/slang-ir-missing-return.h"
@@ -1112,6 +1113,21 @@ void removeWeakUseInsts(IRModule* module)
     }
 }
 
+/// Returns whether code generation for `target` runs the passes that marshal native calls:
+/// `lowerComInterfaces`, `generateDllImportFuncs` and `generateDllExportFuncs`.
+static bool doesTargetMarshalNativeCalls(CodeGenTarget target)
+{
+    switch (target)
+    {
+    case CodeGenTarget::CPPSource:
+    case CodeGenTarget::CPPHeader:
+    case CodeGenTarget::HostCPPSource:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Result linkAndOptimizeIR(
     CodeGenContext* codeGenContext,
     LinkingAndOptimizationOptions const& options,
@@ -1187,6 +1203,13 @@ Result linkAndOptimizeIR(
     // them here, before any other pass sees them.
     if (!doesTargetSupportClassInstances(targetRequest))
         SLANG_PASS(removeLifetimeMarkers);
+
+    // A struct that conforms to `__INativeMarshal` names the witness table of the conformance
+    // for the passes that marshal native calls. A target without those passes has no use for
+    // the table, and the conversions in it can be code that the target does not support, so we
+    // drop the reference here and the table is removed as dead code.
+    if (!doesTargetMarshalNativeCalls(target))
+        SLANG_PASS(removeNativeMarshalDecorations);
 
     // Scan the IR module and determine which lowering/legalization passes are needed.
     RequiredLoweringPassSet& requiredLoweringPassSet = codeGenContext->getRequiredLoweringPassSet();
@@ -1806,19 +1829,15 @@ Result linkAndOptimizeIR(
         }
     }
 
-    switch (target)
+    if (doesTargetMarshalNativeCalls(target))
     {
-    case CodeGenTarget::CPPSource:
-    case CodeGenTarget::CPPHeader:
-    case CodeGenTarget::HostCPPSource:
-        {
-            SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
-            SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
-            SLANG_PASS(generateDllExportFuncs, sink);
-            break;
-        }
-    default:
-        break;
+        SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
+        SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
+        SLANG_PASS(generateDllExportFuncs, sink);
+
+        // The three passes above are the ones that read the `__INativeMarshal` conformance of
+        // a struct, so the witness tables are not needed from here on.
+        SLANG_PASS(removeNativeMarshalDecorations);
     }
 
     // A target that counts references represents a `String` as a reference to an array object

@@ -9,12 +9,51 @@
 namespace Slang
 {
 
+/// Returns the witness table of the `__INativeMarshal` conformance of `type`, or null if `type`
+/// does not conform. Lowering records the table on the struct that declares the conformance.
+static IRWitnessTable* findNativeMarshalWitness(IRType* type)
+{
+    auto decoration = type->findDecoration<IRNativeMarshalWitnessDecoration>();
+    if (!decoration)
+        return nullptr;
+    return cast<IRWitnessTable>(decoration->getWitnessTable());
+}
+
+/// Returns what `witness`, a witness table of `__INativeMarshal`, gives for the requirement
+/// `kind`. The requirements of the interface are found by their role, not by their position.
+static IRInst* getNativeMarshalRequirement(IRWitnessTable* witness, BuiltinRequirementKind kind)
+{
+    IRBuilder builder(witness->getModule());
+    builder.setInsertInto(witness->getModule());
+    auto satisfyingValue =
+        findWitnessTableEntry(witness, builder.getBuiltinRequirementKey(IRIntegerValue(kind)));
+    SLANG_RELEASE_ASSERT(satisfyingValue);
+    return satisfyingValue;
+}
+
+/// Returns the type that native code sees for a value of `type` that crosses a native boundary
+/// by conversion: `NativeString` for `String`, and `NativeType` for a struct that conforms to
+/// `__INativeMarshal`. Returns null for every other type, whose values cross as they are.
+static IRType* findConvertedNativeType(IRBuilder& builder, IRType* type)
+{
+    if (type->getOp() == kIROp_StringType)
+        return builder.getNativeStringType();
+    if (auto witness = findNativeMarshalWitness(type))
+    {
+        return (IRType*)getNativeMarshalRequirement(
+            witness,
+            BuiltinRequirementKind::NativeMarshalNativeType);
+    }
+    return nullptr;
+}
+
 IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* type)
 {
+    if (auto convertedNativeType = findConvertedNativeType(builder, type))
+        return convertedNativeType;
+
     switch (type->getOp())
     {
-    case kIROp_StringType:
-        return builder.getNativeStringType();
     case kIROp_ArrayType:
     case kIROp_UnsizedArrayType:
         {
@@ -94,6 +133,10 @@ static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedA
         // member could later map to a C flexible array member, but no form is supported yet.
         return false;
     case kIROp_StructType:
+        // The native form of a struct that conforms to `__INativeMarshal` is its `NativeType`,
+        // so the bytes of the struct mean nothing to native code.
+        if (findNativeMarshalWitness(type))
+            return false;
         if (!visitedAggregates.add(type))
             return true;
         for (auto field : as<IRStructType>(type)->getFields())
@@ -143,6 +186,7 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
 {
     bool isSupported = true;
     auto funcType = func->getDataType();
+    IRBuilder builder(func->getModule());
     auto diagnose = [&](IRType* type, const char* position)
     {
         diagnosticSink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
@@ -165,8 +209,15 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
             if (!isValueTypeValidForNativeCall(valueType))
                 diagnose(valueType, "by-reference parameter");
         }
-        else if (
-            !isValueTypeValidForNativeCall(paramType) && paramType->getOp() != kIROp_StringType)
+        else if (auto convertedNativeType = findConvertedNativeType(builder, paramType))
+        {
+            // The call borrows or copies an input parameter that is passed by value, so such a
+            // parameter may have a type that is converted. Native code sees its native type,
+            // which is the type that has to be valid.
+            if (!isValueTypeValidForNativeCall(convertedNativeType))
+                diagnose(convertedNativeType, "parameter");
+        }
+        else if (!isValueTypeValidForNativeCall(paramType))
         {
             diagnose(paramType, "parameter");
         }
@@ -228,17 +279,26 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeValue(
     IRInst* originalArg,
     List<IRInst*>& args)
 {
-    switch (originalParamType->getOp())
+    if (originalParamType->getOp() == kIROp_StringType)
     {
-    case kIROp_StringType:
-        {
-            auto nativeStr = builder.emitGetNativeString(originalArg);
-            args.add(nativeStr);
-        }
-        break;
-    default:
+        args.add(builder.emitGetNativeString(originalArg));
+    }
+    else if (auto witness = findNativeMarshalWitness(originalParamType))
+    {
+        // The native value may refer to memory that `originalArg` owns, as the pointer of a
+        // `NativeString` does, so the caller keeps `originalArg` alive until the native call
+        // has returned (see `marshalNativeCall`).
+        auto nativeType = (IRType*)getNativeMarshalRequirement(
+            witness,
+            BuiltinRequirementKind::NativeMarshalNativeType);
+        auto getNativeValue = getNativeMarshalRequirement(
+            witness,
+            BuiltinRequirementKind::NativeMarshalGetNativeValue);
+        args.add(builder.emitCallInst(nativeType, getNativeValue, 1, &originalArg));
+    }
+    else
+    {
         args.add(originalArg);
-        break;
     }
 }
 
@@ -247,40 +307,33 @@ IRInst* NativeCallMarshallingContext::marshalNativeValueToManagedValue(
     IRType* managedType,
     IRInst* nativeVal)
 {
-    switch (managedType->getOp())
+    if (managedType->getOp() == kIROp_StringType)
     {
-    case kIROp_StringType:
         // Native code passes a `String` as a `NativeString`, and the managed side gets a string
         // of its own with the same bytes. A value that is declared as `NativeString` stays the
         // pointer that it is.
         SLANG_ASSERT(nativeVal->getDataType()->getOp() == kIROp_NativeStringType);
         return builder.emitMakeString(nativeVal);
-    default:
-        return nativeVal;
     }
+    if (auto witness = findNativeMarshalWitness(managedType))
+    {
+        // The initializer of the conformance makes a value that owns what it needs, because
+        // native code may free what `nativeVal` refers to once the call has returned.
+        auto init = getNativeMarshalRequirement(witness, BuiltinRequirementKind::NativeMarshalInit);
+        return builder.emitCallInst(managedType, init, 1, &nativeVal);
+    }
+    return nativeVal;
 }
 
 void NativeCallMarshallingContext::marshalManagedValueToNativeResultValue(
     IRInst* originalArg,
     List<IRInst*>& args)
 {
-    switch (originalArg->getDataType()->getOp())
-    {
-    case kIROp_BorrowInOutParamType:
-    case kIROp_RefParamType:
-    case kIROp_BorrowInParamType:
-        SLANG_UNREACHABLE("out and ref types should be handled before reaching here.");
-        break;
-    case kIROp_StringType:
-    case kIROp_ClassRefType:
-        SLANG_UNREACHABLE(
-            "isFunctionSignatureValidForNativeCall and isComMethodSignatureValidForNativeCall "
-            "reject managed native results.");
-        break;
-    default:
-        args.add(originalArg);
-        break;
-    }
+    // `isFunctionSignatureValidForNativeCall` and `isComMethodSignatureValidForNativeCall` accept
+    // a result only if native code can use it as it is, so no result needs a conversion: a
+    // `String`, a class and a struct that conforms to `__INativeMarshal` never get here.
+    SLANG_RELEASE_ASSERT(isValueTypeValidForNativeCall(originalArg->getDataType()));
+    args.add(originalArg);
 }
 
 IRInst* NativeCallMarshallingContext::marshalNativeArgToManagedArg(
@@ -403,17 +456,17 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
     // Insert call.
     IRInst* call = builder.emitCallInst(nativeFuncType->getResultType(), nativeFunc, args);
 
-    if (pinsStringArguments)
+    if (pinsConvertedArguments)
     {
         // Consider `logger.write(makeMessage())`, where `write` is a method of a `[COM]`
         // interface that takes a `String`. The native method gets a pointer into the bytes of
         // the string, and the conversion to that pointer is the last use of the string, so the
         // ownership pass would release the string before the call. A caller keeps its arguments
-        // alive until the call has returned, so we mark each `String` argument as in use until
-        // here.
+        // alive until the call has returned, so we mark each argument that was converted, whose
+        // native value can point into the argument's memory, as in use until here.
         for (Int i = 0; i < argCount; i++)
         {
-            if (originalFuncType->getParamType(i)->getOp() == kIROp_StringType)
+            if (findConvertedNativeType(builder, originalFuncType->getParamType(i)))
                 builder.emitKeepPinnedUntilHere(originalArgs[i]);
         }
     }
@@ -421,6 +474,17 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
     // TODO: marshal output/ref args back to original args.
 
     return marshalNativeValueToManagedValue(builder, originalFuncType->getResultType(), call);
+}
+
+void removeNativeMarshalDecorations(IRModule* module)
+{
+    // Semantic checking accepts the conformance only in the declaration of a struct that is
+    // not generic, so every decorated struct is a child of the module.
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (auto decoration = inst->findDecoration<IRNativeMarshalWitnessDecoration>())
+            decoration->removeAndDeallocate();
+    }
 }
 
 } // namespace Slang

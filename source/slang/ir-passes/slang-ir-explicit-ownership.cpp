@@ -1614,7 +1614,18 @@ struct ExplicitOwnershipPass
             }
         }
         if (!hasCountedReferenceType)
+        {
+            // A `keepPinnedUntilHere` marker of a value that holds no reference delays nothing,
+            // but it stays until this pass removes it. `marshalNativeCall` emits one behind a
+            // native call for an argument such as `struct Celsius : __INativeMarshal { float
+            // degrees; ... }`, which a program without any counted reference can pass.
+            for (auto func : funcs)
+            {
+                for (auto marker : collectKeepAliveMarkers(func, kIROp_KeepPinnedUntilHere))
+                    removeKeepAliveMarker(marker);
+            }
             return;
+        }
 
         for (auto globalVar : globalVarsWithoutInitializer)
             initializeGlobalVar(globalVar);

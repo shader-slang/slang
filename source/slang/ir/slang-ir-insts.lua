@@ -2966,6 +2966,18 @@ local insts = {
 				},
 			},
 			{
+				NativeMarshalWitnessDecoration = {
+					-- Names the witness table of the `__INativeMarshal` conformance of the decorated
+					-- struct type. The passes that marshal native calls read the native type and
+					-- the two conversions of a parameter of that type from it. The decoration is the
+					-- only reference to the witness table in a program that does not use the struct
+					-- as a generic argument, so the linker clones the table because of it.
+					-- `removeNativeMarshalDecorations` removes the decoration once no pass needs it,
+					-- so that the witness table does not reach a back end.
+					operands = { { "witnessTable" } },
+				},
+			},
+			{
 				DifferentiableTypeDictionaryDecoration = {
 					-- Differentiable Type Dictionary
 					parent = true,

@@ -250,6 +250,7 @@ FIDDLE() namespace Slang
         RayTracingProgramHitGroups,
         RayTracingProgramMissShaders,
         RayTracingProgramCallableShaders = 24,
+        INativeMarshal = 25,
         COUNT
     };
 
@@ -2104,6 +2105,10 @@ FIDDLE() namespace Slang
         BwdCallableContextWitness, ///< The `IBackwardDifferentiable.BwdCallable : IBwdCallable`
                                    ///< conformance (witness that the backward-callable context type
                                    ///< conforms to `IBwdCallable`)
+
+        NativeMarshalNativeType,     ///< The `__INativeMarshal.NativeType` associated type
+        NativeMarshalGetNativeValue, ///< The `__INativeMarshal.getNativeValue` method
+        NativeMarshalInit,           ///< The `__INativeMarshal.__init` initializer
     };
 
     enum class FunctionDifferentiableLevel

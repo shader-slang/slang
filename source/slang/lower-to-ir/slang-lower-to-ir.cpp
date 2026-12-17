@@ -11830,6 +11830,20 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 subBuilder->addHLSLExportDecoration(irWitnessTable);
             }
 
+            // A struct that conforms to `__INativeMarshal` names the witness table of the
+            // conformance, because the passes that marshal native calls start from the type of
+            // a parameter. Semantic checking accepts the conformance only in the declaration of
+            // a struct that is not generic, so the struct and the table are in the same scope.
+            if (auto knownBuiltin =
+                    irWitnessTableBaseType->findDecoration<IRKnownBuiltinDecoration>();
+                knownBuiltin && knownBuiltin->getName() == KnownBuiltinDeclName::INativeMarshal)
+            {
+                SLANG_ASSERT(!outerGeneric);
+                subBuilder->addNativeMarshalWitnessDecoration(
+                    cast<IRStructType>(irSubType),
+                    irWitnessTable);
+            }
+
             for (auto mod : parentDecl->modifiers)
             {
                 if (as<HLSLExportModifier>(mod))

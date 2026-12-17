@@ -19,10 +19,11 @@ class NativeCallMarshallingContext
 public:
     DiagnosticSink* diagnosticSink = nullptr;
 
-    /// Whether `marshalNativeCall` marks each `String` argument with `keepPinnedUntilHere`
-    /// behind the call. A pass sets it when the target counts references, because only such a
-    /// target runs the ownership pass, which reads the markers and removes them.
-    bool pinsStringArguments = false;
+    /// Whether `marshalNativeCall` marks each argument that it converts, such as a `String`,
+    /// with `keepPinnedUntilHere` behind the call. A pass sets it when the target counts
+    /// references, because only such a target runs the ownership pass, which reads the markers
+    /// and removes them.
+    bool pinsConvertedArguments = false;
 
 public:
     /// Return the type that a value of `type` has in a native function signature. A reference
@@ -43,8 +44,9 @@ public:
     /// fixed-size arrays of them) and `[COM]` interfaces, whose ownership follows
     /// `AddRef`/`Release`. A `String` is additionally accepted as a by-value input parameter,
     /// because the call only borrows its bytes (an import passes `const char*`) or copies them (an
-    /// export builds a new `String`). Any other `String`, and any class, resource, ordinary
-    /// interface, or aggregate containing one, is rejected.
+    /// export builds a new `String`). So is a struct that conforms to `__INativeMarshal`, which
+    /// crosses as its `NativeType`. Any other `String` or such struct, and any class, resource,
+    /// ordinary interface, or aggregate containing one, is rejected.
     bool isFunctionSignatureValidForNativeCall(IRFunc* func);
 
     /// Returns whether `implFunc`, which implements a `[COM]` interface method, can be called
@@ -98,4 +100,9 @@ private:
     /// can cross a native boundary, and diagnoses each one that cannot.
     bool areParamsAndResultValidForNativeCall(IRFunc* func, UInt firstCheckedParamIndex);
 };
+
+/// Remove from every struct of `module` the decoration that names the witness table of its
+/// `__INativeMarshal` conformance. A target runs the pass once nothing marshals a native call
+/// any more, so that a witness table that only the decoration refers to is removed as dead code.
+void removeNativeMarshalDecorations(IRModule* module);
 } // namespace Slang

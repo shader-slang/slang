@@ -191,9 +191,9 @@ void lowerComMethods(IRModule* module, ArtifactStyle artifactStyle, DiagnosticSi
     ComMethodLoweringContext context(module);
     context.diagnosticSink = sink;
     context.marshal.diagnosticSink = sink;
-    // Only a host target counts references (see `lowerComInterfaces`), and a `String` that a
-    // call passes to native code is a counted array of bytes there.
-    context.marshal.pinsStringArguments = (artifactStyle == ArtifactStyle::Host);
+    // Only a host target counts references (see `lowerComInterfaces`), and an argument that a
+    // call converts for native code, such as a `String`, can own counted memory there.
+    context.marshal.pinsConvertedArguments = (artifactStyle == ArtifactStyle::Host);
 
     return context.processModule();
 }
