@@ -671,13 +671,24 @@ struct SCCPContext
         }
     }
 
+    /// Return true if `inst` has a vector or matrix result type. A few bookkeeping paths treat
+    /// such an instruction differently: the target-defined constexpr variant that replaces a
+    /// reported constexpr op is a scalar-only mechanism (it assumes `IRConstant` operands), so
+    /// a composite op carries the `IRConstantFoldFailureDiagnosed` decoration instead.
+    static bool hasCompositeResultType(IRInst* inst)
+    {
+        return as<IRVectorType>(inst->getDataType()) != nullptr ||
+               as<IRMatrixType>(inst->getDataType()) != nullptr;
+    }
+
     /// Return true if the target-defined result of `inst` has already been reported. A hoisted
     /// constexpr op may be shared by several uses, so it is not decorated. Instead, this pass
     /// replaces it with its target-defined variant, which is never evaluated again. Other
     /// instructions are not shared, and carry `IRConstantFoldFailureDiagnosed` once reported.
     bool isTargetDefinedFoldReported(IRInst* inst)
     {
-        if (getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid)
+        if (getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid &&
+            !hasCompositeResultType(inst))
             return targetDefinedConstexprInsts.contains(inst);
 
         return inst->findDecoration<IRConstantFoldFailureDiagnosed>() != nullptr;
@@ -686,7 +697,8 @@ struct SCCPContext
     /// Record that the target-defined result of `inst` has been reported.
     void markTargetDefinedFoldReported(IRInst* inst)
     {
-        if (getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid)
+        if (getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid &&
+            !hasCompositeResultType(inst))
             targetDefinedConstexprInsts.add(inst);
         else
             getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
@@ -1304,6 +1316,171 @@ struct SCCPContext
         return c0->value.intVal != 0 ? v1 : v2;
     }
 
+    /// Return the lattice value of element `index` of the composite operand `v`. A make-tree
+    /// operand contributes the lattice value of its element instruction -- so an element
+    /// operation that has already folded contributes its folded constant, which is what
+    /// lets `makeVector(x * 2, 3) / makeVector(4, 2)` fold once `x * 2` does -- and a scalar
+    /// operand broadcasts to every element, matching the language's scalar-operand rules.
+    LatticeVal getCompositeOperandElement(const LatticeVal& v, UInt index)
+    {
+        if (as<IRConstant>(v.value))
+            return v;
+        if (v.value->getOp() == kIROp_MakeVector || v.value->getOp() == kIROp_MakeMatrix)
+            return getLatticeVal(v.value->getOperand(index));
+        return LatticeVal::getAny();
+    }
+
+    /// Fold `inst`, a vector- or matrix-typed operation, one element at a time.
+    /// `elementEval` evaluates a single element from that element's operand lattice values
+    /// with the scalar evaluators, and the folded element constants assemble into a
+    /// `makeVector`/`makeMatrix` tree inserted right before `inst` -- the one representation
+    /// of a constant composite that the emitters already consume.
+    template<typename TElementEval>
+    LatticeVal evalCompositeElements(
+        IRInst* inst,
+        UInt elementCount,
+        const ShortList<LatticeVal, 3>& operandVals,
+        TElementEval&& elementEval)
+    {
+        List<IRInst*> resultElements;
+        for (UInt i = 0; i < elementCount; i++)
+        {
+            // The operand lattice values are all `Constant`, but an element lattice value can
+            // still be `None` (not yet refined) or `Any` (widened since its tree's value was
+            // computed); propagate that like the scalar evaluators do.
+            ShortList<LatticeVal, 3> elementOperands;
+            for (UInt j = 0; j < operandVals.getCount(); j++)
+            {
+                auto elementOperand = getCompositeOperandElement(operandVals[j], i);
+                SLANG_SCCP_RETURN_IF_NONE_OR_ANY(elementOperand)
+                elementOperands.add(elementOperand);
+            }
+            auto elementResult = elementEval(elementOperands);
+            SLANG_SCCP_RETURN_IF_NONE_OR_ANY(elementResult)
+            resultElements.add(elementResult.value);
+        }
+        auto compositeType = inst->getDataType();
+        getBuilder()->setInsertBefore(inst);
+        auto resultTree = as<IRVectorType>(compositeType) ? getBuilder()->emitMakeVector(
+                                                                compositeType,
+                                                                elementCount,
+                                                                resultElements.getBuffer())
+                                                          : getBuilder()->emitMakeMatrix(
+                                                                compositeType,
+                                                                elementCount,
+                                                                resultElements.getBuffer());
+        return LatticeVal::getConstant(resultTree);
+    }
+
+    /// Fold a vector or matrix operation on all-constant operands component-wise, like the
+    /// scalar evaluators fold scalars. Composite constants are `makeVector`/`makeMatrix`
+    /// trees of element constants; a scalar operand broadcasts to every element.
+    ///
+    /// Only operations whose element-wise semantics are the composite semantics are folded:
+    /// here arithmetic, bit operations and shifts; logical operations, comparisons, select,
+    /// division and remainder follow. A cast or bit-cast of a composite has a separate cause
+    /// and stays unfolded, and the matrix-product `mul()` intrinsic lowers to a call, so it
+    /// never appears here.
+    LatticeVal evalCompositeOverLattice(IRInst* inst)
+    {
+        ShortList<LatticeVal, 3> operandVals;
+        for (UInt i = 0; i < inst->getOperandCount(); i++)
+        {
+            auto operandVal = getLatticeVal(inst->getOperand(i));
+            SLANG_SCCP_RETURN_IF_NONE_OR_ANY(operandVal)
+            operandVals.add(operandVal);
+        }
+
+        auto compositeType = inst->getDataType();
+        IRType* elementType = nullptr;
+        UInt elementCount = 0;
+        if (auto vectorType = as<IRVectorType>(compositeType))
+        {
+            elementType = vectorType->getElementType();
+            if (auto countLit = as<IRIntLit>(vectorType->getElementCount()))
+                elementCount = (UInt)countLit->getValue();
+        }
+        else if (auto matrixType = as<IRMatrixType>(compositeType))
+        {
+            elementType = matrixType->getElementType();
+            auto rowCountLit = as<IRIntLit>(matrixType->getRowCount());
+            auto columnCountLit = as<IRIntLit>(matrixType->getColumnCount());
+            if (rowCountLit && columnCountLit)
+                elementCount = (UInt)(rowCountLit->getValue() * columnCountLit->getValue());
+        }
+        // A composite with a symbolic element count (a generic parameter) has no
+        // component-wise fold.
+        if (!elementType || elementCount == 0)
+            return LatticeVal::getAny();
+
+        // A composite operand must provide exactly one constant per element.
+        for (UInt i = 0; i < operandVals.getCount(); i++)
+        {
+            auto operandVal = operandVals[i];
+            if (!as<IRConstant>(operandVal.value) &&
+                operandVal.value->getOperandCount() != elementCount)
+                return LatticeVal::getAny();
+        }
+
+        // The element evaluators are the scalar ones: a binary/unary arithmetic evaluator
+        // folds each element to `elementType`, and a comparison folds each element to a
+        // `bool`, exactly like the scalar cases of the same operation.
+        auto evalBinary =
+            [&](LatticeVal (SCCPContext::*eval)(IRInst*, IRType*, LatticeVal, LatticeVal))
+        {
+            return evalCompositeElements(
+                inst,
+                elementCount,
+                operandVals,
+                [this, inst, elementType, eval](const ShortList<LatticeVal, 3>& e)
+                { return (this->*eval)(inst, elementType, e[0], e[1]); });
+        };
+        auto evalUnary = [&](LatticeVal (SCCPContext::*eval)(IRInst*, IRType*, LatticeVal))
+        {
+            return evalCompositeElements(
+                inst,
+                elementCount,
+                operandVals,
+                [this, inst, elementType, eval](const ShortList<LatticeVal, 3>& e)
+                { return (this->*eval)(inst, elementType, e[0]); });
+        };
+        switch (inst->getOp())
+        {
+        case kIROp_Add:
+        case kIROp_ConstexprAdd:
+            return evalBinary(&SCCPContext::evalAdd);
+        case kIROp_Sub:
+        case kIROp_ConstexprSub:
+            return evalBinary(&SCCPContext::evalSub);
+        case kIROp_Mul:
+        case kIROp_ConstexprMul:
+            return evalBinary(&SCCPContext::evalMul);
+        case kIROp_Neg:
+        case kIROp_ConstexprNeg:
+            return evalUnary(&SCCPContext::evalNeg);
+        case kIROp_BitAnd:
+        case kIROp_ConstexprBitAnd:
+            return evalBinary(&SCCPContext::evalBitAnd);
+        case kIROp_BitOr:
+        case kIROp_ConstexprBitOr:
+            return evalBinary(&SCCPContext::evalBitOr);
+        case kIROp_BitXor:
+        case kIROp_ConstexprBitXor:
+            return evalBinary(&SCCPContext::evalBitXor);
+        case kIROp_BitNot:
+        case kIROp_ConstexprBitNot:
+            return evalUnary(&SCCPContext::evalBitNot);
+        case kIROp_Lsh:
+        case kIROp_ConstexprShl:
+            return evalBinary(&SCCPContext::evalLsh);
+        case kIROp_Rsh:
+        case kIROp_ConstexprShr:
+            return evalBinary(&SCCPContext::evalRsh);
+        default:
+            return LatticeVal::getAny();
+        }
+    }
+
     // In order to perform constant folding, we need to be able to
     // interpret an instruction over the lattice values.
     //
@@ -1389,8 +1566,11 @@ struct SCCPContext
         // `None` inputs as producing `Any` to make sure we don't
         // optimize the code based on non-obvious assumptions.
         //
-        // For now we implement only basic folding operations for
-        // scalar values.
+        // We implement basic folding operations for scalar values, plus
+        // component-wise folding of vector and matrix values whose elements are all
+        // constant.
+        if (as<IRVectorType>(inst->getDataType()) || as<IRMatrixType>(inst->getDataType()))
+            return evalCompositeOverLattice(inst);
         if (!as<IRBasicType>(inst->getDataType()) && !as<IRPackedFloatType>(inst->getDataType()))
             return LatticeVal::getAny();
 
