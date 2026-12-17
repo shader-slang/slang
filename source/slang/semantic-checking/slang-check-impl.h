@@ -3829,10 +3829,12 @@ public:
     // The one witness case that does decay — an enum subject joined against a
     // built-in interface such as `__BuiltinIntegerType`, where only the tag
     // type can conform — is handled directly in
-    // `tryInferOrdinaryArgsFromWitnessConstraint`, gated on the interface
-    // being built-in and on a value argument being present that argument
-    // coercion can check; as with all joins, the result only nominates, and
-    // argument coercion decides whether the call applies.
+    // `GenericArgumentSolver::tryJoinEnumSubjectWithTagType`, gated on the
+    // interface being built-in and on the subject having been solved from
+    // ordinary argument inference (so a value argument is typically present
+    // for coercion to check, and the witness re-proof guards the remaining
+    // facet-discovery path); as with all joins, the result only nominates,
+    // and argument coercion decides whether the call applies.
     Type* TryJoinTypes(
         GenericInferenceContext* constraints,
         QualType left,
