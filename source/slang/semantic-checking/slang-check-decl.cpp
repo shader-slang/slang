@@ -6343,24 +6343,6 @@ bool SemanticsVisitor::doesSignatureMatchRequirement(
     return true;
 }
 
-SubtypeWitness* SemanticsVisitor::isFuncForwardDifferentiable(DeclRef<CallableDecl> declRef)
-{
-    ensureDecl(declRef, DeclCheckState::ReadyForLookup);
-
-    auto calleeType = DeclRefType::create(getASTBuilder(), declRef);
-    auto forwardDifferentiableType = getForwardDiffFuncInterfaceType(calleeType);
-    return tryGetSubtypeWitness(calleeType, forwardDifferentiableType);
-}
-
-SubtypeWitness* SemanticsVisitor::isFuncBackwardDifferentiable(DeclRef<CallableDecl> declRef)
-{
-    ensureDecl(declRef, DeclCheckState::ReadyForLookup);
-
-    auto calleeType = DeclRefType::create(getASTBuilder(), declRef);
-    auto backwardDifferentiableType = getBackwardDiffFuncInterfaceType(calleeType);
-    return tryGetSubtypeWitness(calleeType, backwardDifferentiableType);
-}
-
 bool SemanticsVisitor::doesAccessorMatchRequirement(
     DeclRef<AccessorDecl> satisfyingMemberDeclRef,
     DeclRef<AccessorDecl> requiredMemberDeclRef)
@@ -8504,6 +8486,62 @@ static bool canBindFirstArgAsReceiver(
         ->equals(unwrapModifiedType(context->conformingType)->getCanonicalType());
 }
 
+enum class DifferentiabilityConformanceKind
+{
+    None,
+    PtrOperation,
+    Forward,
+    Backward,
+};
+
+/// Use the same function interface when declaring a requirement and checking a forwarding method.
+static Type* getDifferentiabilityInterfaceType(
+    SemanticsVisitor* visitor,
+    Type* funcType,
+    DifferentiabilityConformanceKind kind)
+{
+    switch (kind)
+    {
+    case DifferentiabilityConformanceKind::PtrOperation:
+        return visitor->getDifferentialPtrOperationInterfaceType(funcType);
+    case DifferentiabilityConformanceKind::Forward:
+        return visitor->getForwardDiffFuncInterfaceType(funcType);
+    case DifferentiabilityConformanceKind::Backward:
+        return visitor->getBackwardDiffFuncInterfaceType(funcType);
+    default:
+        SLANG_UNREACHABLE("expected a differentiability requirement");
+    }
+}
+
+/// Check whether the selected overload supplies the wrapper's differentiability requirement.
+/// For example, shift(uint n, uint stride = 2) can implement shift(uint n). The wrapper
+/// supplies stride, but only the selected overload can promise a paired operation.
+/// [MaybeDifferentiable] adds provisional modifiers so overload resolution can collect
+/// associations. Drop each unsupported modifier once the callee is known.
+template<typename T>
+static bool tryForwardDifferentiabilityRequirement(
+    SemanticsVisitor* visitor,
+    FunctionDeclBase* wrapper,
+    Decl* requirement,
+    DeclRef<CallableDecl> callee,
+    DifferentiabilityConformanceKind kind)
+{
+    auto modifier = wrapper->findModifier<T>();
+    if (!modifier)
+        return true;
+
+    visitor->ensureDecl(callee, DeclCheckState::ReadyForLookup);
+    auto calleeType = DeclRefType::create(visitor->getASTBuilder(), callee);
+    auto interfaceType = getDifferentiabilityInterfaceType(visitor, calleeType, kind);
+    if (visitor->tryGetSubtypeWitness(calleeType, interfaceType))
+        return true;
+    if (requirement->hasModifier<T>())
+        return false;
+
+    removeModifier(wrapper, modifier);
+    return true;
+}
+
 bool SemanticsVisitor::trySynthesizeMethodRequirementWitness(
     ConformanceCheckingContext* context,
     LookupResult const& lookupResult,
@@ -8561,6 +8599,13 @@ bool SemanticsVisitor::trySynthesizeMethodRequirementWitness(
         requiredMemberDeclRef,
         synArgs,
         synThis));
+
+    if (requiredMemberDeclRef.getDecl()->hasModifier<DifferentialPtrOperationAttribute>())
+    {
+        // Collect associations while checking the forwarding call. The selected overload
+        // still needs to satisfy the pointer operation requirement before we accept it.
+        addModifier(synFuncDecl, m_astBuilder->create<DifferentialPtrOperationAttribute>());
+    }
 
     auto resultType = synFuncDecl->returnType.type;
     if (!resultType)
@@ -8831,67 +8876,33 @@ bool SemanticsVisitor::trySynthesizeMethodRequirementWitness(
                     }
                 }
 
-                // The synthesized wrapper initially inherits differentiability modifiers from the
-                // interface requirement, so overload resolution can build any derivative
-                // associations it needs while checking the call.  If the resolved callee cannot
-                // provide the same differentiability, a hard [ForwardDifferentiable] or
-                // [Differentiable]/[BackwardDifferentiable] requirement cannot be satisfied by
-                // this wrapper.  For [MaybeDifferentiable], however, the modifiers were only
-                // provisional, so we can drop them and still use the wrapper as a
-                // non-differentiable witness.
-                //
-                // More generally, this is the part where we are trying to derive synthesized
-                // wrapper conformances from the callee's conformances. For now, it's
-                // differentiability specific but can be generalized later if we add more function
-                // conformance kinds.
-                //
-                if (!isFuncForwardDifferentiable(callee))
+                auto requirement = requiredMemberDeclRef.getDecl();
+                if (!tryForwardDifferentiabilityRequirement<DifferentialPtrOperationAttribute>(
+                        this,
+                        synFuncDecl,
+                        requirement,
+                        callee,
+                        DifferentiabilityConformanceKind::PtrOperation) ||
+                    !tryForwardDifferentiabilityRequirement<ForwardDifferentiableAttribute>(
+                        this,
+                        synFuncDecl,
+                        requirement,
+                        callee,
+                        DifferentiabilityConformanceKind::Forward) ||
+                    !tryForwardDifferentiabilityRequirement<BackwardDifferentiableAttribute>(
+                        this,
+                        synFuncDecl,
+                        requirement,
+                        callee,
+                        DifferentiabilityConformanceKind::Backward))
                 {
-                    if (auto fwdDiffModifier =
-                            synFuncDecl->findModifier<ForwardDifferentiableAttribute>())
+                    if (outFailureDetails)
                     {
-                        // A non-optional forward-differentiable requirement cannot be fulfilled
-                        // by forwarding to a callee with no forward derivative.
-                        if (requiredMemberDeclRef.getDecl()
-                                ->findModifier<ForwardDifferentiableAttribute>())
-                        {
-                            if (outFailureDetails)
-                            {
-                                outFailureDetails->reason =
-                                    WitnessSynthesisFailureReason::DifferentiabilityMismatch;
-                                outFailureDetails->candidateMethod = declRefExpr->declRef;
-                            }
-                            return false;
-                        }
-
-                        // If the requirement has [ForwardDifferentiable], the wrapper will already
-                        // have the same modifier. We'll remove it since we know we can't derive a
-                        // forward derivative, but may still want to use this for a
-                        // [MaybeDifferentiable] (i.e. optional) requirement.
-                        //
-                        removeModifier(synFuncDecl, fwdDiffModifier);
+                        outFailureDetails->reason =
+                            WitnessSynthesisFailureReason::DifferentiabilityMismatch;
+                        outFailureDetails->candidateMethod = declRefExpr->declRef;
                     }
-                }
-
-                // Similar to the ForwardDifferentiable case, but for backward differentiability.
-                if (!isFuncBackwardDifferentiable(callee))
-                {
-                    if (auto bwdDiffModifier =
-                            synFuncDecl->findModifier<BackwardDifferentiableAttribute>())
-                    {
-                        if (requiredMemberDeclRef.getDecl()
-                                ->findModifier<BackwardDifferentiableAttribute>())
-                        {
-                            if (outFailureDetails)
-                            {
-                                outFailureDetails->reason =
-                                    WitnessSynthesisFailureReason::DifferentiabilityMismatch;
-                                outFailureDetails->candidateMethod = declRefExpr->declRef;
-                            }
-                            return false;
-                        }
-                        removeModifier(synFuncDecl, bwdDiffModifier);
-                    }
+                    return false;
                 }
 
                 markOverridingDecl(context, callee.getDecl(), requiredMemberDeclRef);
@@ -10956,13 +10967,6 @@ Type* SemanticsVisitor::getBwdCallableBaseType(Type* baseType)
     return m_astBuilder->getBwdCallableBaseType(baseType, diffTypeInfoWitness);
 }
 
-enum class DifferentiabilityConformanceKind
-{
-    None,
-    Forward,
-    Backward,
-};
-
 static DifferentiabilityConformanceKind getDifferentiabilityConformanceKind(
     Type* type,
     Type** outBaseFuncType,
@@ -10993,6 +10997,8 @@ static DifferentiabilityConformanceKind getDifferentiabilityConformanceKind(
         *outTypeInfoWitness = typeInfoWitness;
 
     auto interfaceDecl = declRef.getDecl();
+    if (isKnownBuiltinDecl(interfaceDecl, KnownBuiltinDeclName::IDifferentialPtrOperation))
+        return DifferentiabilityConformanceKind::PtrOperation;
     if (isKnownBuiltinDecl(interfaceDecl, KnownBuiltinDeclName::IForwardDifferentiable))
         return DifferentiabilityConformanceKind::Forward;
     if (isKnownBuiltinDecl(interfaceDecl, KnownBuiltinDeclName::IBackwardDifferentiable))
@@ -11005,6 +11011,8 @@ static String getDifferentiabilityConformanceKindText(DifferentiabilityConforman
 {
     switch (kind)
     {
+    case DifferentiabilityConformanceKind::PtrOperation:
+        return "differential pointer operation";
     case DifferentiabilityConformanceKind::Forward:
         return "forward-differentiable";
     case DifferentiabilityConformanceKind::Backward:
@@ -11555,6 +11563,16 @@ bool SemanticsVisitor::findWitnessForInterfaceRequirement(
     {
         getSink()->diagnose(Diagnostics::GenericSignatureDoesNotMatchRequirement{
             .member = requiredMemberDeclRef.getDecl()->getName()});
+    }
+    else if (
+        failureDetails.reason == WitnessSynthesisFailureReason::DifferentiabilityMismatch &&
+        requiredMemberDeclRef.getDecl()->hasModifier<DifferentialPtrOperationAttribute>())
+    {
+        getSink()->diagnose(Diagnostics::CallableDoesNotSatisfyDifferentiabilityRequirement{
+            .mode = getDifferentiabilityConformanceKindText(
+                DifferentiabilityConformanceKind::PtrOperation),
+            .requirement = requiredMemberDeclRef.getDecl(),
+            .member = failureDetails.candidateMethod.getDecl()});
     }
     else if (failureDetails.reason == WitnessSynthesisFailureReason::DifferentiabilityMismatch)
     {
@@ -16805,6 +16823,138 @@ static Modifier* _findUnsupportedDifferentiableThisParamModeAttribute(Decl* decl
     return nullptr;
 }
 
+/// Check for an active pointer that has to leave the call as a pair. This includes
+/// the receiver of a mutating method such as address.advance(1). Use the witnesses
+/// from the checked signature so no_diff parameters stay inactive in both modes.
+static bool hasDifferentialPtrOutput(
+    ASTBuilder* builder,
+    DeclRef<FunctionDeclBase> function,
+    DiffTypeInfoWitness* info)
+{
+    auto pointerInterface = builder->getDifferentiableRefInterfaceType();
+    auto result = info->getReturnTypeDiffWitness();
+    if (result && result->getSup() == pointerInterface)
+        return true;
+    if (auto receiver = info->getThisTypeDiffWitness())
+    {
+        auto mode = getParamInfoFromTypeWithModeWrapper(info->getThisParamType()).mode;
+        if (receiver->getSup() == pointerInterface &&
+            doesParamPassingModeIndicateWritableStorage(mode))
+            return true;
+    }
+
+    auto funcType = getFuncType(builder, function);
+    for (Index i = 0; i < funcType->getParamCount(); ++i)
+    {
+        auto witness = info->getParamTypeDiffWitness(i);
+        if (!witness || witness->getSup() != pointerInterface)
+            continue;
+        if (doesParamPassingModeIndicateWritableStorage(funcType->getParamPassingMode(i)))
+            return true;
+    }
+    return false;
+}
+
+/// A legacy bwd_diff only runs during propagation. For example, after a call to
+/// advance(inout Address), the next load already needs the new gradient address.
+/// Only a paired operation or a full apply implementation can supply it in time.
+static bool validateLegacyBackwardOutputs(
+    SemanticsVisitor* visitor,
+    DeclRef<FunctionDeclBase> function,
+    SourceLoc loc)
+{
+    auto info = as<DiffTypeInfoWitness>(visitor->getDiffTypeInfoWitness(function));
+    SLANG_RELEASE_ASSERT(info);
+    if (hasDifferentialPtrOutput(visitor->getASTBuilder(), function, info))
+    {
+        visitor->getSink()->diagnose(Diagnostics::DifferentialPtrResultNeedsApply{.location = loc});
+        return false;
+    }
+    return true;
+}
+
+/// An offset or view can carry pointers and non-differentiable metadata. An active
+/// value would need an adjoint, which a paired address operation cannot propagate.
+static bool validateDifferentialPtrOperation(
+    SemanticsVisitor* visitor,
+    DeclRef<FunctionDeclBase> function,
+    SourceLoc loc)
+{
+    auto builder = visitor->getASTBuilder();
+    auto info = as<DiffTypeInfoWitness>(visitor->getDiffTypeInfoWitness(function));
+    SLANG_RELEASE_ASSERT(info);
+    if (!hasDifferentialPtrOutput(builder, function, info))
+    {
+        visitor->getSink()->diagnose(Diagnostics::InvalidDifferentialPtrOperation{
+            .reason = "a pointer operation must return or output an IDifferentiablePtrType",
+            .location = loc});
+        return false;
+    }
+
+    auto valueInterface = builder->getDifferentiableInterfaceType();
+    auto result = info->getReturnTypeDiffWitness();
+    auto receiver = info->getThisTypeDiffWitness();
+    bool hasValue = (receiver && receiver->getSup() == valueInterface) ||
+                    (result && result->getSup() == valueInterface);
+    for (UIndex i = 0; i < info->getParamTypeCount(); ++i)
+    {
+        auto witness = info->getParamTypeDiffWitness(i);
+        hasValue |= witness && witness->getSup() == valueInterface;
+    }
+    if (hasValue)
+    {
+        visitor->getSink()->diagnose(
+            Diagnostics::CannotMixDifferentiableValueAndPtrOutputs{.location = loc});
+        return false;
+    }
+    return true;
+}
+
+/// Satisfy a function interface by aliasing an existing implementation. The alias
+/// must have the same receiver as the target, including after generic substitution.
+static void addFunctionConformanceAlias(
+    SemanticsVisitor* visitor,
+    ExtensionDecl* extension,
+    Type* interfaceType,
+    Name* name,
+    DeclRef<CallableDecl> implementation,
+    DeclVisibility visibility)
+{
+    auto builder = visitor->getASTBuilder();
+    auto inheritance = builder->create<InheritanceDecl>();
+    inheritance->loc = extension->loc;
+    inheritance->base.type = interfaceType;
+    extension->addMember(inheritance);
+
+    auto alias = builder->create<FuncAliasDecl>();
+    alias->loc = extension->loc;
+    alias->nameAndLoc = NameLoc(name, extension->loc);
+    alias->targetDeclRef = implementation;
+    visitor->addVisibilityModifier(alias, visibility);
+    if (!visitor->findEffectiveThisParamInfo(implementation))
+        addModifier(alias, builder->create<HLSLStaticModifier>());
+    extension->addMember(alias);
+}
+
+/// Both entry points use the same paired implementation. For example, offsetting a
+/// view advances its primal and gradient addresses in either mode. The separate
+/// requirement lets a generic reverse caller rely on this without inspecting the body.
+static void addDifferentialPtrOperation(
+    SemanticsVisitor* visitor,
+    ExtensionDecl* extension,
+    Type* baseFuncAsType,
+    DeclRef<CallableDecl> implementation,
+    DeclVisibility visibility)
+{
+    addFunctionConformanceAlias(
+        visitor,
+        extension,
+        visitor->getDifferentialPtrOperationInterfaceType(baseFuncAsType),
+        visitor->getName("ptr_pair"),
+        implementation,
+        visibility);
+}
+
 void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(CallableDecl* decl)
 {
     // Generate extensions for this function decl that implement
@@ -16815,6 +16965,9 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
     // and
     // extension __func_as_type(decl) : IBackwardDifferentiable<__func_as_type(decl)>
     // { /* ..empty.. */ }
+    //
+    // A forwarding method for a [DifferentialPtrOperation] requirement implements
+    // IForwardDifferentiable and IDifferentialPtrOperation with one synthesized body.
     //
     // For each mode, `__func_as_type(decl)` must have exactly one conformance to the derivative
     // interface: either the synthesized extension here, or the one that
@@ -16868,11 +17021,34 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
                 funcDecl->getDefaultDeclRef());
             return as<DeclRefType>(DeclRefType::create(m_astBuilder, specializedFuncDeclRef));
         };
+        auto operation = decl->findModifier<DifferentialPtrOperationAttribute>();
+        if (operation)
+        {
+            if (decl->findModifier<BackwardDifferentiableAttribute>() ||
+                decl->findModifier<BackwardDerivativeAttribute>() ||
+                decl->findModifier<MaybeDifferentiableAttribute>() ||
+                decl->findModifier<TreatAsDifferentiableAttribute>() ||
+                decl->findModifier<HasTrivialForwardDerivativeAttribute>() ||
+                decl->findModifier<ForwardDifferentiableAttribute>())
+            {
+                getSink()->diagnose(Diagnostics::InvalidDifferentialPtrOperation{
+                    .reason = "a pointer operation already supplies the paired implementation for "
+                              "both modes",
+                    .location = operation->loc});
+                return;
+            }
+        }
         if (!isInterfaceRequirement(decl))
         {
-            if ((decl->findModifier<ForwardDifferentiableAttribute>() ||
-                 decl->findModifier<BackwardDifferentiableAttribute>()) &&
-                !decl->findModifier<ForwardDerivativeAttribute>())
+            // A forwarding witness needs its own paired signature. For example, the
+            // generated shift(n) calls shift(n, 2), so aliasing the two-argument helper
+            // directly would lose the default argument. Differentiate the wrapper once
+            // and use its result for both requirements.
+            bool synthesizePtrOperation = operation && decl->hasModifier<ArtificialModifier>();
+            if (synthesizePtrOperation ||
+                ((decl->findModifier<ForwardDifferentiableAttribute>() ||
+                  decl->findModifier<BackwardDifferentiableAttribute>()) &&
+                 !decl->findModifier<ForwardDerivativeAttribute>()))
             {
                 auto declsToExtend = ShortList<FunctionDeclBase*, 4>{as<FunctionDeclBase>(decl)};
                 for (auto _decl : getCurrentASTBuilder()->m_substituteMap[decl])
@@ -16903,6 +17079,18 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
                         getCalculatedDiffFuncType("FwdDiffFuncType", funcAsTypeFromExtension),
                         true,
                         synthesizedVisibility.memberVisibility);
+
+                    if (synthesizePtrOperation)
+                    {
+                        auto implementation =
+                            createDefaultSubstitutionsIfNeeded(m_astBuilder, this, synFuncDeclRef);
+                        addDifferentialPtrOperation(
+                            this,
+                            fwdDiffExtension.getDecl(),
+                            funcAsTypeFromExtension,
+                            implementation.as<CallableDecl>(),
+                            synthesizedVisibility.memberVisibility);
+                    }
 
                     // Add in a conformance for "fwdDiffFunc : IForwardDifferentiable<fwdDiffFunc>"
                     // for higher-order differentiation.
@@ -17007,7 +17195,7 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
                             "ApplyForBwdFuncType",
                             funcAsTypeFromExtension,
                             minimalCtxType),
-                        false,
+                        true,
                         synthesizedVisibility.memberVisibility);
 
                     addSynthesizedFunc(
@@ -17092,7 +17280,7 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
                             "ApplyForBwdFuncType",
                             funcAsTypeFromExtension,
                             minimalCtxType),
-                        false,
+                        true,
                         synthesizedVisibility.memberVisibility);
 
                     addSynthesizedFunc(
@@ -17161,7 +17349,7 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
             auto interfaceDecl = findParentInterfaceDecl(decl);
             SLANG_ASSERT(interfaceDecl);
             auto addDifferentiabilityRequirementConstraint =
-                [&](bool isBackwardDifferentiabilityRequirement, bool isOptional)
+                [&](DifferentiabilityConformanceKind kind, bool isOptional)
             {
                 auto requirementDeclRef = funcAsLookupDeclRef;
                 auto constraintDecl = getCurrentASTBuilder()->create<FuncConstraintDecl>();
@@ -17184,11 +17372,6 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
                 auto funcAsLookupType =
                     DeclRefType::create(getCurrentASTBuilder(), requirementDeclRef);
                 constraintDecl->callableRequirementDeclRef = requirementDeclRef.as<CallableDecl>();
-                auto differentiabilityInterfaceType =
-                    isBackwardDifferentiabilityRequirement
-                        ? getBackwardDiffFuncInterfaceType(funcAsLookupType)
-                        : getForwardDiffFuncInterfaceType(funcAsLookupType);
-
                 auto typeExpr = getCurrentASTBuilder()->create<SharedTypeExpr>();
                 typeExpr->loc = decl->loc;
                 typeExpr->base.type = funcAsLookupType;
@@ -17196,7 +17379,8 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
 
                 constraintDecl->sub.type = funcAsLookupType;
                 constraintDecl->sub.exp = typeExpr;
-                constraintDecl->sup.type = differentiabilityInterfaceType;
+                constraintDecl->sup.type =
+                    getDifferentiabilityInterfaceType(this, funcAsLookupType, kind);
                 if (isOptional)
                     addModifier(
                         constraintDecl,
@@ -17205,19 +17389,35 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
                 interfaceDecl->addMember(interfaceMemberDecl);
             };
 
-            if (decl->findModifier<ForwardDifferentiableAttribute>() ||
+            if (operation)
+            {
+                if (!validateDifferentialPtrOperation(
+                        this,
+                        funcAsLookupDeclRef.as<FunctionDeclBase>(),
+                        operation->loc))
+                    return;
+                addDifferentiabilityRequirementConstraint(
+                    DifferentiabilityConformanceKind::PtrOperation,
+                    false);
+            }
+
+            if (operation || decl->findModifier<ForwardDifferentiableAttribute>() ||
                 decl->findModifier<BackwardDifferentiableAttribute>() ||
                 decl->findModifier<MaybeDifferentiableAttribute>())
             {
                 auto isOptional = decl->findModifier<MaybeDifferentiableAttribute>() != nullptr;
-                addDifferentiabilityRequirementConstraint(false, isOptional);
+                addDifferentiabilityRequirementConstraint(
+                    DifferentiabilityConformanceKind::Forward,
+                    isOptional);
             }
 
             if (decl->findModifier<BackwardDifferentiableAttribute>() ||
                 decl->findModifier<MaybeDifferentiableAttribute>())
             {
                 auto isOptional = decl->findModifier<MaybeDifferentiableAttribute>() != nullptr;
-                addDifferentiabilityRequirementConstraint(true, isOptional);
+                addDifferentiabilityRequirementConstraint(
+                    DifferentiabilityConformanceKind::Backward,
+                    isOptional);
             }
         }
     }
@@ -17923,12 +18123,12 @@ void SemanticsDeclBasesVisitor::_funcExtensionForwardDiff(
 // Output:
 //   extension foo : IBackwardDifferentiable<foo>
 //   {
-//       static userBwdFunc(inout DifferentialPair<float> x, float dOut) -> void { ... }  // user
-//       body static bwd_diff  = FunctionCopy(userBwdFunc)              // typed as
-//       BwdDiffFuncType<foo> struct BwdCallable  : IBwdCallable<foo> { ... }           //
-//       synthesized from bwd_diff struct MinimalContext { ... }                              //
-//       synthesized from bwd_diff apply_bwd = BackwardPrimalFromLegacyBwdDiffFunc(...)      //
-//       synthesized static remat = BackwardRematFromLegacyBwdDiffFunc(...)    // synthesized
+//       static userBwdFunc(inout DifferentialPair<float> x, float dOut) -> void { ... }
+//       static bwd_diff = FunctionCopy(userBwdFunc)
+//       struct BwdCallable : IBwdCallable<foo> { ... }
+//       struct MinimalContext { ... }
+//       static apply_bwd = BackwardPrimalFromLegacyBwdDiffFunc(...)
+//       static remat = BackwardRematFromLegacyBwdDiffFunc(...)
 //   }
 //
 void SemanticsDeclBasesVisitor::_funcExtensionBackwardDiff(
@@ -17994,7 +18194,7 @@ void SemanticsDeclBasesVisitor::_funcExtensionBackwardDiff(
         kIROp_BackwardPrimalFromLegacyBwdDiffFunc,
         {funcAsTypeForSynth->getDeclRefBase(), synBwdDiffFunc},
         getCalculatedDiffFuncType("ApplyForBwdFuncType", baseFuncAsType, minimalCtxType),
-        false,
+        true,
         visibility);
 
     addSynthesizedFunc(
@@ -18017,16 +18217,14 @@ void SemanticsDeclBasesVisitor::_funcExtensionBackwardDiff(
 // Output:
 //   extension foo : IBackwardDifferentiable<foo>
 //   {
-//       userApplyFunc(float x) -> Tuple<float, MyCtx> { ... }    // user body
-//       apply_bwd  = FunctionCopy(userApplyFunc)                  // typed as ApplyForBwdFuncType
+//       static userApplyFunc(float x) -> Tuple<float, MyCtx> { ... }
+//       static apply_bwd = FunctionCopy(userApplyFunc)
 //       typealias BwdCallable = MyCtx;
 //       typealias MinimalContext = MyCtx;
-//       static remat = IdentityRemat(apply_bwd)                   // identity (MinCtx ==
-//       BwdCallable)
-//       // bwd_diff is synthesized later by LegacyBackwardDerivativeFunc requirement
+//       static remat = IdentityRemat(apply_bwd)
+//       // The LegacyBackwardDerivativeFunc requirement synthesizes bwd_diff later.
 //   }
-//   extension MyCtx : IBwdCallable<foo> { }                       // conformance for the context
-//   type
+//   extension MyCtx : IBwdCallable<foo> { }
 //
 void SemanticsDeclBasesVisitor::_funcExtensionApply(
     ExtensionDecl* extensionDecl,
@@ -18050,6 +18248,19 @@ void SemanticsDeclBasesVisitor::_funcExtensionApply(
     }
     auto ctxType = tupleType->getMember(1);
 
+    // FunctionCopy uses the body as written, so the returned value must agree with
+    // apply_bwd before we publish the conformance. For example, an apply for a view
+    // returning Slot must return both addresses in a DifferentialPtrPair<Slot>.
+    auto applyType = getCalculatedDiffFuncType("ApplyForBwdFuncType", baseFuncAsType, ctxType);
+    if (!returnType->equals(applyType->getResultType()))
+    {
+        getSink()->diagnose(Diagnostics::FuncExtensionApplyResultMismatch{
+            .expectedType = applyType->getResultType(),
+            .actualType = returnType,
+            .location = loc});
+        return;
+    }
+
     // Do not advertise the differentiability conformance until the declaration has a usable
     // context type. If signature validation fails above, the generated extension remains the
     // function's canonical owner but contains no partial conformance for later phases to consume.
@@ -18066,8 +18277,8 @@ void SemanticsDeclBasesVisitor::_funcExtensionApply(
         getName("apply_bwd"),
         kIROp_FunctionCopy,
         {userFuncDeclRef},
-        getCalculatedDiffFuncType("ApplyForBwdFuncType", baseFuncAsType, ctxType),
-        false,
+        applyType,
+        true,
         visibility);
     synApplyBwdFunc = createDefaultSubstitutionsIfNeeded(astBuilder, this, synApplyBwdFunc)
                           .as<SynthesizedFuncDecl>();
@@ -18249,17 +18460,19 @@ void SemanticsDeclBasesVisitor::visitFuncExtensionDecl(FuncExtensionDecl* decl)
     auto errorCountBeforeResolve = getSink()->getErrorCount();
     // First check the diffExpr (resolves base, handles overloads).
     auto checkedDiffExpr = subVisitor.CheckExpr(diffExpr);
+    bool usesImplicitApplyThis = false;
     if (auto checkedApplyExpr = as<ApplyForBwdExpr>(checkedDiffExpr))
     {
         if (auto applyFuncType = as<FuncType>(checkedApplyExpr->type.type))
         {
             if (checkedApplyExpr->newParameterNames.getCount() &&
                 checkedApplyExpr->newParameterNames[0] == getName("this") &&
+                !as<DifferentialPtrPairType>(applyFuncType->getParamValueType(0)) &&
                 applyFuncType->getParamCount() == fakeArgs.getCount() + 1)
             {
+                usesImplicitApplyThis = true;
                 auto thisArg = astBuilder->create<VarExpr>();
-                auto [thisArgType, thisArgDirection] = getParamInfoFromTypeWithModeWrapper(
-                    applyFuncType->getParamTypeWithModeWrapper(0));
+                auto [thisArgType, thisArgDirection] = applyFuncType->getParamInfo(0);
                 thisArg->type.type = thisArgType;
                 thisArg->type.isLeftValue = thisArgDirection == ParamPassingMode::Out ||
                                             thisArgDirection == ParamPassingMode::BorrowInOut ||
@@ -18333,6 +18546,11 @@ void SemanticsDeclBasesVisitor::visitFuncExtensionDecl(FuncExtensionDecl* decl)
     // must be able to reach the checked declaration even if helper-specific validation diagnoses an
     // error. An invalid helper therefore leaves this ownership shell in place while omitting any
     // conformance or synthesized members that depend on the invalid signature.
+    // An existing member apply can use its implicit primal receiver. If the caller
+    // supplies an explicit receiver, e.g. a DifferentialPtrPair<Slot>, adding another
+    // implicit receiver would give the copied body one more argument than apply_bwd.
+    if (isApply && !usesImplicitApplyThis)
+        addModifier(innerFunc, astBuilder->create<HLSLStaticModifier>());
     extensionDecl->addMember(innerFunc);
 
     // We dispatch to the helper for the kind of higher-order expression, unless the function has a
@@ -18355,9 +18573,35 @@ void SemanticsDeclBasesVisitor::visitFuncExtensionDecl(FuncExtensionDecl* decl)
         //
     }
     else if (isForwardDiff)
-        _funcExtensionForwardDiff(extensionDecl, innerFunc, baseFuncAsType, visibility);
+    {
+        if (!decl->isPtrPair || validateDifferentialPtrOperation(
+                                    this,
+                                    baseFuncDeclRef.as<FunctionDeclBase>(),
+                                    decl->loc))
+        {
+            _funcExtensionForwardDiff(extensionDecl, innerFunc, baseFuncAsType, visibility);
+            if (decl->isPtrPair)
+            {
+                // In __func_extension<T> ptr_pair(id<T>), the alias must refer to the
+                // body under T so witness specialization can substitute the caller's type.
+                auto implementation = createDefaultSubstitutionsIfNeeded(
+                    astBuilder,
+                    this,
+                    innerFunc->getDefaultDeclRef());
+                addDifferentialPtrOperation(
+                    this,
+                    extensionDecl,
+                    baseFuncAsType,
+                    implementation.as<CallableDecl>(),
+                    visibility);
+            }
+        }
+    }
     else if (isBackwardDiff)
-        _funcExtensionBackwardDiff(extensionDecl, innerFunc, baseFuncAsType, visibility);
+    {
+        if (validateLegacyBackwardOutputs(this, baseFuncDeclRef.as<FunctionDeclBase>(), decl->loc))
+            _funcExtensionBackwardDiff(extensionDecl, innerFunc, baseFuncAsType, visibility);
+    }
     else
         _funcExtensionApply(extensionDecl, innerFunc, baseFuncAsType, visibility, decl->loc);
 
@@ -21707,26 +21951,22 @@ static void translateFwdDerivativeAttributeToAD2(
     fwdDiffExtension->targetType.exp = astBuilder->create<SharedTypeExpr>();
     fwdDiffExtension->targetType.exp->type = astBuilder->getOrCreate<TypeType>(funcAsType);
 
-    auto fwdDiffInheritanceDecl = astBuilder->create<InheritanceDecl>();
-    fwdDiffInheritanceDecl->loc = attr->loc;
-    fwdDiffInheritanceDecl->base.type = visitor->getForwardDiffFuncInterfaceType(funcAsType);
-    fwdDiffExtension->addMember(fwdDiffInheritanceDecl);
     userDefinedFwdDiffFunc =
-        substituteDeclRef(substSet, astBuilder, as<DeclRefExpr>(attr->funcExpr)->declRef)
-            .as<CallableDecl>();
-
-
-    auto funcAliasDecl = astBuilder->create<FuncAliasDecl>();
-    funcAliasDecl->loc = attr->loc;
-    funcAliasDecl->nameAndLoc.name = astBuilder->getNamePool()->getName("fwd_diff");
-    funcAliasDecl->nameAndLoc.loc = attr->loc;
-    visitor->addVisibilityModifier(funcAliasDecl, synthesizedVisibility.memberVisibility);
-    funcAliasDecl->targetDeclRef = userDefinedFwdDiffFunc;
-
-    if (!visitor->findEffectiveThisParamInfo(userDefinedFwdDiffFunc))
-        addModifier(funcAliasDecl, astBuilder->create<HLSLStaticModifier>());
-
-    fwdDiffExtension->addMember(funcAliasDecl);
+        substituteDeclRef(substSet, astBuilder, userDefinedFwdDiffFunc).as<CallableDecl>();
+    addFunctionConformanceAlias(
+        visitor,
+        fwdDiffExtension,
+        visitor->getForwardDiffFuncInterfaceType(funcAsType),
+        visitor->getName("fwd_diff"),
+        userDefinedFwdDiffFunc,
+        synthesizedVisibility.memberVisibility);
+    if (as<DifferentialPtrOperationAttribute>(attr))
+        addDifferentialPtrOperation(
+            visitor,
+            fwdDiffExtension,
+            funcAsType,
+            userDefinedFwdDiffFunc,
+            synthesizedVisibility.memberVisibility);
 
     // Add the forward diff extension to the module.
     Decl* outermostFwdDiffDecl = fwdDiffExtension;
@@ -21758,6 +21998,9 @@ static void translateBwdDerivativeAttributeToAD2(
     DeclRef<FunctionDeclBase> primalDeclRef,
     BackwardDerivativeAttribute* attr)
 {
+    if (!validateLegacyBackwardOutputs(visitor, primalDeclRef, attr->loc))
+        return;
+
     auto substFuncAsType = DeclRefType::create(getCurrentASTBuilder(), primalDeclRef);
     auto funcAsType =
         DeclRefType::create(getCurrentASTBuilder(), targetFuncDecl->getDefaultDeclRef());
@@ -21835,7 +22078,7 @@ static void translateBwdDerivativeAttributeToAD2(
         kIROp_BackwardPrimalFromLegacyBwdDiffFunc,
         {substFuncAsTypeFromExtension->getDeclRefBase(), synBwdDiffFunc},
         applyBwdFuncType,
-        false,
+        true,
         synthesizedVisibility.memberVisibility,
         attr->loc);
 
@@ -21930,6 +22173,9 @@ static void checkDerivativeAttribute(
         return;
     }
 
+    if (as<DifferentialPtrOperationAttribute>(attr) &&
+        !validateDifferentialPtrOperation(visitor, primalDeclRef, attr->loc))
+        return;
     translateFwdDerivativeAttributeToAD2(visitor, funcDecl, primalDeclRef, attr);
 
     if (getCurrentASTBuilder()->m_substituteMap.containsKey(funcDecl))
@@ -22150,7 +22396,7 @@ static void checkDerivativeAttribute(
                         "ApplyForBwdFuncType",
                         funcAsTypeFromExtension,
                         minimalCtxType),
-                    false,
+                    true,
                     synthesizedVisibility.memberVisibility);
 
                 addSynthesizedFunc(

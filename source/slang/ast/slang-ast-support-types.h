@@ -250,6 +250,7 @@ FIDDLE() namespace Slang
         RayTracingProgramHitGroups,
         RayTracingProgramMissShaders,
         RayTracingProgramCallableShaders = 24,
+        IDifferentialPtrOperation,
         COUNT
     };
 
@@ -259,7 +260,7 @@ FIDDLE() namespace Slang
     /// Returns true if `name` identifies one of the differentiable builtin
     /// interfaces (`IDifferentiable`, `IDifferentiablePtr`, and the
     /// function-translation interfaces `IForwardDifferentiable`,
-    /// `IBackwardDifferentiable`, `IBwdCallable`).
+    /// `IBackwardDifferentiable`, `IDifferentialPtrOperation`, `IBwdCallable`).
     ///
     /// This is the authoritative definition of the "differentiable interface
     /// family": the IR linker defers the witness-table entries of conformances
@@ -273,6 +274,7 @@ FIDDLE() namespace Slang
         {
         case KnownBuiltinDeclName::IDifferentiable:
         case KnownBuiltinDeclName::IDifferentiablePtr:
+        case KnownBuiltinDeclName::IDifferentialPtrOperation:
         case KnownBuiltinDeclName::IForwardDifferentiable:
         case KnownBuiltinDeclName::IBackwardDifferentiable:
         case KnownBuiltinDeclName::IBwdCallable:
@@ -2104,6 +2106,7 @@ FIDDLE() namespace Slang
         BwdCallableContextWitness, ///< The `IBackwardDifferentiable.BwdCallable : IBwdCallable`
                                    ///< conformance (witness that the backward-callable context type
                                    ///< conforms to `IBwdCallable`)
+        DifferentialPtrOperationFunc, ///< The paired address implementation.
     };
 
     enum class FunctionDifferentiableLevel

@@ -1981,6 +1981,14 @@ class ForwardDerivativeAttribute : public UserDefinedDerivativeAttribute
     FIDDLE(...)
 };
 
+/// A pointer operation transforms both addresses during the primal pass. Its implementation
+/// uses the forward calling convention and requires no reverse propagation.
+FIDDLE()
+class DifferentialPtrOperationAttribute : public ForwardDerivativeAttribute
+{
+    FIDDLE(...)
+};
+
 FIDDLE()
 class DerivativeOfAttribute : public DifferentiableAttribute
 {

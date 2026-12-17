@@ -59,8 +59,7 @@ void testForwardPass(inout uint idx)
     testResult[idx++] = approxEqual(y[1], 10.5);   // y[1] == 10.5
 }
 
-// Wrapper function for autodiff - eval internally calls getOffset to derive
-// the bias address, exercising the custom derivative of getOffset through autodiff.
+// The call to getOffset inside eval must offset the addresses for both the bias and its gradient.
 [Differentiable]
 Vec2 computeOutput(Address baseAddr, Vec2 input, Layer layer)
 {
@@ -90,8 +89,6 @@ void testBackwardPass(inout uint idx)
     // Output gradient: dL/dy = [1, 1]
     let dOutput = Vec2(1.0);
 
-    // Use bwd_diff to compute gradients - getOffset is called inside computeOutput,
-    // and its custom derivative propagates the DifferentialPtrPair correctly.
     bwd_diff(computeOutput)(baseAddrPair, inputPair, layer, dOutput);
 
     // Expected weight gradients:

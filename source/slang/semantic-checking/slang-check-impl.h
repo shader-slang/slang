@@ -3459,6 +3459,14 @@ public:
             m_astBuilder->getSpecializedBuiltinType(makeArrayView(args), magicCalcName));
     }
 
+    Type* getDifferentialPtrOperationInterfaceType(Type* baseType)
+    {
+        Val* args[] = {baseType, getDiffTypeInfoWitness(baseType)};
+        return m_astBuilder->getSpecializedBuiltinType(
+            makeArrayView(args),
+            "DifferentialPtrOperationInterfaceType");
+    }
+
     Type* getForwardDiffFuncInterfaceType(Type* baseType);
     Type* getBackwardDiffFuncInterfaceType(Type* baseType);
     Type* getBwdCallableBaseType(Type* baseType);
@@ -4455,13 +4463,6 @@ public:
     DeclaredSubtypeWitness* getThisTypeWitness(
         ASTBuilder* astBuilder,
         DeclRef<InterfaceDecl> interfaceDeclRef);
-
-    // Differentiability of a function is represented by conformance of the function-as-type to
-    // `IForwardDifferentiable`/`IBackwardDifferentiable`. Query that conformance directly instead
-    // of probing for the `fwd_diff`/`bwd_diff` associated-function entries; those entries are
-    // witnesses produced by the conformance, not the source of truth.
-    SubtypeWitness* isFuncForwardDifferentiable(DeclRef<CallableDecl> declRef);
-    SubtypeWitness* isFuncBackwardDifferentiable(DeclRef<CallableDecl> declRef);
 };
 
 inline void ensureDecl(SemanticsVisitor* visitor, Decl* decl, DeclCheckState state)

@@ -190,10 +190,11 @@ struct AddressInstEliminationContext
         builder.setInsertBefore(call);
         auto tempVar = builder.emitVar(cast<IRPtrTypeBase>(addr->getFullType())->getValueType());
 
-        // Store the initial value of the mutable argument into temp var.
-        // If this is an `out` var, the initial value will be undefined,
-        // which will get cleaned up later into a `defaultConstruct`.
-        builder.emitStore(tempVar, getValue(builder, addr));
+        // Only copy in an argument the callee can read. For example, in
+        // Address next; copyAddress(source, next); the out parameter supplies both
+        // addresses. Reading next here asks AD to derive an uninitialized address.
+        if (!as<IROutParamType>(paramType))
+            builder.emitStore(tempVar, getValue(builder, addr));
         builder.setInsertAfter(call);
         storeValue(builder, addr, builder.emitLoad(tempVar));
         use->set(tempVar);

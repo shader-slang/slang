@@ -2465,7 +2465,7 @@ err(
     "func-extension-unsupported-target",
     30126,
     "unsupported target expression in __func_extension",
-    span { loc = "location", message = "__func_extension target must be fwd_diff(...), bwd_diff(...), or __apply(...)." }
+    span { loc = "location", message = "__func_extension target must be fwd_diff(...), bwd_diff(...), ptr_pair(...), or __apply(...)." }
 )
 
 err(
@@ -2486,7 +2486,7 @@ err(
     "func-extension-unsupported-operator",
     30129,
     "unsupported operator in __func_extension",
-    span { loc = "location", message = "__func_extension target must use fwd_diff, bwd_diff, or __apply." }
+    span { loc = "location", message = "__func_extension target must use fwd_diff, bwd_diff, ptr_pair, or __apply." }
 )
 
 err(
@@ -2631,10 +2631,52 @@ err(
 )
 
 err(
+    "invalid-differential-ptr-operation",
+    30180,
+    "invalid differential pointer operation",
+    span { loc = "location", message = "~reason:String" }
+)
+
+err(
+    "differential-ptr-result-needs-apply",
+    30181,
+    "a backward derivative alone cannot supply a differential pointer output",
+    span { loc = "location", message = "supply the pointer pair during '__func_extension __apply' or use '[DifferentialPtrOperation]' for an address operation with no backward work" }
+)
+
+err(
+    "missing-differential-ptr-operation",
+    30182,
+    "missing differential pointer operation or backward pass",
+    span { loc = "location", message = "a forward derivative alone cannot provide a pointer result in reverse mode. Use '[DifferentialPtrOperation]' for an address operation or provide a backward pass" }
+)
+
+err(
+    "cannot-derive-differential-pointer",
+    30183,
+    "cannot infer the gradient address of a constructed pointer",
+    span { loc = "location", message = "supply both addresses with '[DifferentialPtrOperation]' or return the pointer pair and a backward context from '__func_extension __apply'" }
+)
+
+err(
+    "func-extension-apply-result-mismatch",
+    30184,
+    "incorrect __apply result type",
+    span { loc = "location", message = "expected '__apply' to return '~expectedType:Type', got '~actualType:Type'" }
+)
+
+err(
+    "missing-forward-pointer-operation",
+    30185,
+    "cannot synthesize a zero tangent for a pointer output",
+    span { loc = "location", message = "provide a forward derivative that supplies both addresses, or use '[DifferentialPtrOperation]' for an address operation with no backward work" }
+)
+
+err(
     "cannot-mix-differentiable-value-and-ptr-outputs",
     30118,
     "cannot mix differentiable value types with differentiable pointer outputs",
-    span { loc = "location", message = "function has both IDifferentiable value types and IDifferentiablePtrType outputs, which is not currently supported. Please split the function so that differentiable value parameters and pointer differentiable outputs are in separate functions." }
+    span { loc = "location", message = "a differential pointer operation cannot propagate value gradients. Use 'no_diff' for inactive metadata or implement a backward pass." }
 )
 
 warning(

@@ -141,6 +141,22 @@ struct DifferentiableTypeConformanceContext
     {
     }
 
+    enum class DiffPairMode
+    {
+        Forward,
+        Apply,
+    };
+
+    /// Forward mode pairs both values and pointers. Reverse apply and remat only
+    /// pair pointers. For example, in read(view(buffer)), view supplies both addresses
+    /// to read, but the float returned by read receives its adjoint during propagation.
+    IRType* getDiffSignatureType(IRType* type, DiffPairMode mode)
+    {
+        if (auto pair = tryGetDiffPairType(type, mode))
+            return pair;
+        return type;
+    }
+
     IRType* resolveType(IRBuilder* builder, IRInst* typeInst)
     {
         if (auto funcType = as<IRFuncType>(typeInst))
@@ -162,50 +178,11 @@ struct DifferentiableTypeConformanceContext
             {
                 auto innerFnType = cast<IRFuncType>(resolveType(builder, typeInst->getOperand(0)));
                 List<IRType*> paramTypes;
-                for (UIndex i = 0; i < innerFnType->getParamCount(); ++i)
-                {
-                    const auto& [paramDirection, paramType] =
-                        splitParameterDirectionAndType(innerFnType->getParamType(i));
+                for (auto paramType : innerFnType->getParamTypes())
+                    paramTypes.add(getDiffSignatureType(paramType, DiffPairMode::Forward));
 
-                    if (auto diffPairType = tryGetAssociationOfKind(
-                            paramType,
-                            AnnotationKind::DifferentialPairType))
-                    {
-                        paramTypes.add(
-                            fromDirectionAndType(builder, paramDirection, (IRType*)diffPairType));
-                    }
-                    else if (
-                        auto diffPtrPairType = tryGetAssociationOfKind(
-                            paramType,
-                            AnnotationKind::DifferentialPtrPairType))
-                    {
-                        paramTypes.add(fromDirectionAndType(
-                            builder,
-                            paramDirection,
-                            (IRType*)diffPtrPairType));
-                    }
-                    else
-                    {
-                        paramTypes.add(innerFnType->getParamType(i));
-                    }
-                }
-
-                // Do the same for the result type.
-                IRType* resultType = innerFnType->getResultType();
-                if (auto diffPairType = tryGetAssociationOfKind(
-                        innerFnType->getResultType(),
-                        AnnotationKind::DifferentialPairType))
-                {
-                    resultType = (IRType*)diffPairType;
-                }
-                else if (
-                    auto diffPtrPairType = tryGetAssociationOfKind(
-                        innerFnType->getResultType(),
-                        AnnotationKind::DifferentialPtrPairType))
-                {
-                    resultType = (IRType*)diffPtrPairType;
-                }
-
+                auto resultType =
+                    getDiffSignatureType(innerFnType->getResultType(), DiffPairMode::Forward);
                 return builder->getFuncType(paramTypes, resultType);
             }
         case kIROp_BackwardDiffFuncType:
@@ -312,39 +289,19 @@ struct DifferentiableTypeConformanceContext
             {
                 auto contextType = typeInst->getOperand(1);
 
-                // Copy the func's parameter types as-is and replace the result type with
-                // the context type (MinimalContext in the new design).
-                //
                 auto innerFnType = cast<IRFuncType>(resolveType(builder, typeInst->getOperand(0)));
 
                 List<IRType*> paramTypes;
-                for (UIndex i = 0; i < innerFnType->getParamCount(); ++i)
-                {
-                    if (isDifferentiablePtrType(innerFnType->getParamType(i)))
-                    {
-                        // For differentiable ptr types, we need to replace with the
-                        // differential ptr pair type.
-                        const auto& [paramDirection, paramType] =
-                            splitParameterDirectionAndType(innerFnType->getParamType(i));
-                        paramTypes.add(fromDirectionAndType(
-                            builder,
-                            paramDirection,
-                            (IRType*)tryGetAssociationOfKind(
-                                paramType,
-                                AnnotationKind::DifferentialPtrPairType)));
-                    }
-                    else
-                        paramTypes.add(innerFnType->getParamType(i));
-                }
+                for (auto paramType : innerFnType->getParamTypes())
+                    paramTypes.add(getDiffSignatureType(paramType, DiffPairMode::Apply));
 
-                // Result type: Tuple<ResultType, ContextType> for non-void,
-                // ContextType for void.
+                auto applyResultType =
+                    getDiffSignatureType(innerFnType->getResultType(), DiffPairMode::Apply);
                 IRType* resultType;
-                if (as<IRVoidType>(innerFnType->getResultType()))
+                if (as<IRVoidType>(applyResultType))
                     resultType = (IRType*)contextType;
                 else
-                    resultType =
-                        builder->getTupleType(innerFnType->getResultType(), (IRType*)contextType);
+                    resultType = builder->getTupleType(applyResultType, (IRType*)contextType);
 
                 return builder->getFuncType(paramTypes, resultType);
                 break;
@@ -359,22 +316,8 @@ struct DifferentiableTypeConformanceContext
                 // First parameter: MinimalCtxType.
                 paramTypes.add(minimalCtxType);
                 // Remaining parameters: same as original function params (with ptr pair wrapping).
-                for (UIndex i = 0; i < innerFnType->getParamCount(); ++i)
-                {
-                    if (isDifferentiablePtrType(innerFnType->getParamType(i)))
-                    {
-                        const auto& [paramDirection, paramType] =
-                            splitParameterDirectionAndType(innerFnType->getParamType(i));
-                        paramTypes.add(fromDirectionAndType(
-                            builder,
-                            paramDirection,
-                            (IRType*)tryGetAssociationOfKind(
-                                paramType,
-                                AnnotationKind::DifferentialPtrPairType)));
-                    }
-                    else
-                        paramTypes.add(innerFnType->getParamType(i));
-                }
+                for (auto paramType : innerFnType->getParamTypes())
+                    paramTypes.add(getDiffSignatureType(paramType, DiffPairMode::Apply));
 
                 return builder->getFuncType(paramTypes, fullCtxType);
                 break;
@@ -464,7 +407,7 @@ struct DifferentiableTypeConformanceContext
         return tryGetAssociationOfKind(origType, AnnotationKind::DifferentialPtrType);
     }
 
-    IRType* tryGetDiffPairType(IRType* originalType)
+    IRType* tryGetDiffPairType(IRType* originalType, DiffPairMode mode = DiffPairMode::Forward)
     {
         IRBuilder builder(sharedContext->moduleInst);
 
@@ -473,7 +416,7 @@ struct DifferentiableTypeConformanceContext
             List<IRType*> pairTypes;
             for (UInt i = 0; i < typePack->getOperandCount(); i++)
             {
-                auto elemPair = tryGetDiffPairType((IRType*)typePack->getOperand(i));
+                auto elemPair = tryGetDiffPairType((IRType*)typePack->getOperand(i), mode);
                 if (!elemPair)
                     return nullptr;
                 pairTypes.add(elemPair);
@@ -485,7 +428,9 @@ struct DifferentiableTypeConformanceContext
         // If we're not, then the split & merge are no-ops.
         //
         auto [passingMode, baseType] = splitParameterDirectionAndType(originalType);
-        auto basePairType = tryGetAssociationOfKind(baseType, AnnotationKind::DifferentialPairType);
+        IRInst* basePairType = nullptr;
+        if (mode == DiffPairMode::Forward)
+            basePairType = tryGetAssociationOfKind(baseType, AnnotationKind::DifferentialPairType);
 
         if (!basePairType)
         {
@@ -585,6 +530,9 @@ struct DifferentiableTypeConformanceContext
         IRInst* op2);
 
     IRInst* emitDZeroOfDiffInstType(IRBuilder* builder, IRType* primalType);
+
+    /// Report pointer outputs that prevent synthesis of a trivial derivative.
+    bool diagnoseTrivialPointerOutputs(DiagnosticSink* sink, IRFunc* func);
 
     void markDiffTypeInst(IRBuilder* builder, IRInst* diffInst, IRType* primalType);
 

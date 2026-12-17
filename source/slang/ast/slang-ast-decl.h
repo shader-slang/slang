@@ -852,6 +852,9 @@ class FuncExtensionDecl : public Decl
     // (e.g. ForwardDifferentiateExpr wrapping foo<T>)
     FIDDLE() Expr* targetExpr = nullptr;
 
+    // ptr_pair shares the forward signature but also satisfies IDifferentialPtrOperation.
+    FIDDLE() bool isPtrPair = false;
+
     // The user-written function body with parameters, return type, and body.
     FIDDLE() FuncDecl* innerFunc = nullptr;
 };

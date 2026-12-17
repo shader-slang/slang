@@ -58,11 +58,12 @@ public interface IPointerLikeAddress<T> : IDifferentiablePtrType
     public __subscript(uint index) -> T { get; set; }
 
     /**
-    Computes an offset pointer.
+    Computes an offset pointer. During differentiation, the same offset applies to the
+    parameter address and its gradient address.
     @param[in] elements Number of elements to offset by.
     @return The offset pointer.
     */
-    [ForwardDifferentiable]
+    [DifferentialPtrOperation]
     public This getOffset(int elements);
 
     /**

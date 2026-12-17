@@ -3546,6 +3546,7 @@ void registerAssociatedMethods(SemanticsVisitor* context, DeclRef<Decl> declRef)
 
     // Revised AD 2.0 lowering.
     {
+        Val* ptrOperation = nullptr;
         if (auto fwdDiffVal = maybeRegisterVal(
                 context,
                 funcAsType,
@@ -3553,6 +3554,15 @@ void registerAssociatedMethods(SemanticsVisitor* context, DeclRef<Decl> declRef)
                 context->getName("fwd_diff"),
                 AnnotationKind::ForwardDerivative))
         {
+            // A paired operation provides the same implementation for both requirements.
+            // Only ptr_pair promises that no backward callback is needed.
+            ptrOperation = maybeRegisterVal(
+                context,
+                funcAsType,
+                declRef.declRefBase,
+                context->getName("ptr_pair"),
+                AnnotationKind::DifferentialPtrOperation);
+
             auto effectiveDiffVal = fwdDiffVal;
             auto funcAliasDeclRef = DeclRef<FuncAliasDecl>(as<DeclRefBase>(fwdDiffVal));
             if (funcAliasDeclRef)
@@ -3592,6 +3602,13 @@ void registerAssociatedMethods(SemanticsVisitor* context, DeclRef<Decl> declRef)
                 context->getName("apply_bwd"),
                 AnnotationKind::BackwardDerivativeApply))
         {
+            if (ptrOperation)
+            {
+                context->getSink()->diagnose(Diagnostics::InvalidDifferentialPtrOperation{
+                    .reason = "a pointer operation cannot also provide a backward pass",
+                    .location = declRef.getDecl()->loc});
+                return;
+            }
             auto bwdCallableType = as<DeclRefBase>(maybeRegisterVal(
                 context,
                 funcAsType,
@@ -4670,6 +4687,16 @@ Expr* SemanticsVisitor::CheckInvokeExprWithCheckedOperands(InvokeExpr* expr)
                 if (auto higherOrderInvoke = as<DifferentiateExpr>(invoke->functionExpr))
                 {
                     invoke->functionExpr = convertHigherOrderExprToLookup(this, higherOrderInvoke);
+                    // Overload resolution knows the primal result, but only the selected
+                    // apply_bwd knows the context. For example, __apply(triple)(slot)
+                    // returns a tuple containing the result pair and the saved context.
+                    if (as<ApplyForBwdExpr>(higherOrderInvoke) &&
+                        !IsErrorExpr(invoke->functionExpr))
+                    {
+                        auto applyType = as<FuncType>(invoke->functionExpr->type.type);
+                        SLANG_RELEASE_ASSERT(applyType);
+                        invoke->type = applyType->getResultType();
+                    }
                 }
             }
         }
@@ -6542,28 +6569,30 @@ struct ApplyForBwdExprCheckingActions : HigherOrderInvokeExprCheckingActions
             semantics->getSink()->diagnose(Diagnostics::ExpectedFunction{.expr = funcExpr});
             return;
         }
-        // __apply(fn) takes the same params as fn (not wrapped in DifferentialPair).
-        // Give it the base function type so overload resolution works with original args.
+        // Select the primal overload using the same pointer pairs that apply_bwd receives.
+        // For example, __apply(triple)(slot) passes a DifferentialPtrPair<Slot> to the
+        // application of triple(Slot), even though ordinary value arguments stay unpaired.
+        auto astBuilder = semantics->getASTBuilder();
         auto thisParamInfo = getThisParamInfoForBaseFunc(semantics, funcExpr);
+        List<Type*> paramTypes;
         if (thisParamInfo)
         {
-            List<Type*> paramTypes;
-            paramTypes.add(getParamTypeWithModeWrapper(
-                semantics->getASTBuilder(),
-                thisParamInfo->type,
-                thisParamInfo->mode));
-            for (Index i = 0; i < baseFuncType->getParamCount(); i++)
-                paramTypes.add(baseFuncType->getParamTypeWithModeWrapper(i));
-
-            resultExpr->type = semantics->getASTBuilder()->getFuncType(
-                paramTypes.getArrayView(),
-                baseFuncType->getResultType(),
-                baseFuncType->getErrorType());
+            paramTypes.add(getApplyValueType(
+                astBuilder,
+                getParamTypeWithModeWrapper(astBuilder, *thisParamInfo),
+                semantics->isTypeDifferentiable(thisParamInfo->type)));
         }
-        else
+        for (Index i = 0; i < baseFuncType->getParamCount(); ++i)
         {
-            resultExpr->type = baseFuncType;
+            paramTypes.add(getApplyValueType(
+                astBuilder,
+                baseFuncType->getParamTypeWithModeWrapper(i),
+                semantics->isTypeDifferentiable(baseFuncType->getParamValueType(i))));
         }
+        resultExpr->type = astBuilder->getFuncType(
+            paramTypes.getArrayView(),
+            baseFuncType->getResultType(),
+            baseFuncType->getErrorType());
 
         if (auto funcDeclRef = getBaseFunctionDeclRef(semantics, funcExpr))
         {

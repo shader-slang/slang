@@ -775,6 +775,12 @@ class DifferentiableFuncBaseType : public BuiltinType
 };
 
 FIDDLE()
+class DifferentialPtrOperationInterfaceType : public BuiltinType
+{
+    FIDDLE(...)
+};
+
+FIDDLE()
 class ForwardDiffFuncInterfaceType : public BuiltinType
 {
     FIDDLE(...)
@@ -827,6 +833,9 @@ class ApplyForBwdFuncType : public BuiltinType
     FIDDLE(...)
     Val* _resolveImplOverride();
 };
+
+/// Get the type that carries a primal parameter or result through apply and rematerialization.
+Type* getApplyValueType(ASTBuilder* astBuilder, Type* type, SubtypeWitness* witness);
 
 FIDDLE()
 class RematFuncType : public BuiltinType

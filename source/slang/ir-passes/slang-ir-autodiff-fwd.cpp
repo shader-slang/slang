@@ -160,29 +160,19 @@ struct ForwardDiffTranslationContext
     {
         SLANG_UNUSED(func);
 
+        using DiffPairMode = DifferentiableTypeConformanceContext::DiffPairMode;
         List<IRType*> newParameterTypes;
-        IRType* diffReturnType;
-
-        for (UIndex i = 0; i < funcType->getParamCount(); i++)
+        for (auto paramType : funcType->getParamTypes())
         {
-            auto origType = funcType->getParamType(i);
-            origType = (IRType*)findOrTranslatePrimalInst(builder, origType);
-            if (auto diffPairType = diffTypeContext.tryGetDiffPairType(origType))
-                newParameterTypes.add(diffPairType);
-            else
-                newParameterTypes.add(origType);
+            auto primalType = cast<IRType>(findOrTranslatePrimalInst(builder, paramType));
+            newParameterTypes.add(
+                diffTypeContext.getDiffSignatureType(primalType, DiffPairMode::Forward));
         }
 
-        // Translate return type to a pair.
-        // This will be void if the primal return type is non-differentiable.
-        //
-        auto origResultType =
-            (IRType*)findOrTranslatePrimalInst(builder, funcType->getResultType());
-        if (auto returnPairType = diffTypeContext.tryGetDiffPairType(origResultType))
-            diffReturnType = returnPairType;
-        else
-            diffReturnType = origResultType;
-
+        auto resultType =
+            cast<IRType>(findOrTranslatePrimalInst(builder, funcType->getResultType()));
+        auto diffReturnType =
+            diffTypeContext.getDiffSignatureType(resultType, DiffPairMode::Forward);
         return builder->getFuncType(newParameterTypes, diffReturnType);
     }
 
@@ -911,6 +901,17 @@ struct ForwardDiffTranslationContext
             (IRType*)findOrTranslatePrimalInst(builder, origMakeStruct->getDataType());
         if (auto diffStructType = differentiateType(builder, primalStructType))
         {
+            // A pointer's Differential describes a storage layout and need not share
+            // any fields with the primal. For example, Address(index) cannot tell us
+            // which index or stride to use in a separate gradient buffer. Only value
+            // differentials can be assembled from derivative members below.
+            if (diffTypeContext.isDifferentiablePtrType(primalStructType))
+            {
+                getSink()->diagnose(Diagnostics::CannotDeriveDifferentialPointer{
+                    .location = origMakeStruct->sourceLoc});
+                return InstPair(primalMakeStruct, builder->getPoison(diffStructType));
+            }
+
             auto primalStruct = as<IRStructType>(getResolvedInstForDecorations(primalStructType));
             SLANG_RELEASE_ASSERT(primalStruct);
 
@@ -1237,69 +1238,6 @@ struct ForwardDiffTranslationContext
         }
     }
 
-    bool checkIsPtrPairMethod(IRFuncType* funcType, SourceLoc diagnosticLoc)
-    {
-        // Determine if this call should use "pointer pair method" mode.
-        // If any output (out/inout/ref parameter, or return value) is a differentiable pointer type
-        // (conforms to IDifferentiablePtrType), we should not mark the call as mixed-differential
-        // so that the transposition logic won't try to reverse it (doesn't make sense for
-        // differential pointers).
-        //
-        // If we detect a differentiable pointer output but there are also any differentiable
-        // value types (either inputs or outputs, i.e. conforming to IDifferentiable), we
-        // emit a diagnostic since we cannot transpose such mixed functions.
-        //
-        bool hasDiffPtrOutput = false;
-        bool hasDiffValueType = false;
-
-        // Check all parameters for differentiable value types (inputs and outputs)
-        // and output parameters for differentiable pointer types.
-        for (UIndex ii = 0; ii < funcType->getParamCount(); ii++)
-        {
-            auto paramType = funcType->getParamType(ii);
-            bool isOutput = as<IROutParamTypeBase>(paramType) || as<IRRefParamType>(paramType);
-
-            // For outputs (out/inout/ref), get the value type from the pointer.
-            // For inputs, use the param type directly.
-            IRType* valueType;
-            if (isOutput)
-                valueType = (IRType*)as<IRPtrTypeBase>(paramType)->getValueType();
-            else
-                valueType = paramType;
-
-            // Only outputs can contribute differentiable pointer types.
-            if (isOutput && diffTypeContext.isDifferentiablePtrType(valueType))
-                hasDiffPtrOutput = true;
-
-            // Any parameter (input or output) can contribute differentiable value types.
-            if (diffTypeContext.isDifferentiableValueType(valueType))
-                hasDiffValueType = true;
-        }
-
-        // Check return type.
-        if (auto retType = funcType->getResultType())
-        {
-            if (diffTypeContext.isDifferentiablePtrType((IRType*)retType))
-                hasDiffPtrOutput = true;
-            if (diffTypeContext.isDifferentiableValueType((IRType*)retType))
-                hasDiffValueType = true;
-        }
-
-        // If there are pointer differentiable outputs AND any differentiable value types
-        // (inputs or outputs), emit a diagnostic.
-        if (hasDiffPtrOutput && hasDiffValueType)
-        {
-            getSink()->diagnose(
-                Diagnostics::CannotMixDifferentiableValueAndPtrOutputs{.location = diagnosticLoc});
-
-            // We'll continue transcribing instead of erroring out right away since we
-            // can still generate code (it just won't be correct). The diagnostic
-            // will still disallow any final code from being generated.
-        }
-
-        return hasDiffPtrOutput;
-    }
-
     // Differentiating a call instruction here is primarily about generating
     // an appropriate call list based on whichever parameters have differentials
     // in the current transcription context.
@@ -1322,9 +1260,13 @@ struct ForwardDiffTranslationContext
         }
 
         auto primalCallee = findOrTranslatePrimalInst(builder, origCallee);
-        IRInst* diffCallee = (this->diffTypeContext.tryGetAssociationOfKind(
+        auto ptrOperation = diffTypeContext.tryGetAssociationOfKind(
             primalCallee,
-            AnnotationKind::ForwardDerivative));
+            AnnotationKind::DifferentialPtrOperation);
+        auto diffCallee = ptrOperation ? ptrOperation
+                                       : diffTypeContext.tryGetAssociationOfKind(
+                                             primalCallee,
+                                             AnnotationKind::ForwardDerivative);
 
         if (!diffCallee || as<IRVoidLit>(diffCallee))
         {
@@ -1384,8 +1326,6 @@ struct ForwardDiffTranslationContext
         auto diffCalleeType = _getCalleeActualFuncType(&diffTypeContext, diffCallee);
         SLANG_ASSERT(diffCalleeType);
         SLANG_RELEASE_ASSERT(diffCalleeType->getParamCount() == origCall->getArgCount());
-
-        auto isPointerPairMethod = checkIsPtrPairMethod(calleeType, origCall->sourceLoc);
 
         auto placeholderCallee = builder->getPoison(builder->getTypeKind());
         auto placeholderCall = builder->emitCallInst(nullptr, placeholderCallee, 0, nullptr);
@@ -1544,13 +1484,13 @@ struct ForwardDiffTranslationContext
         placeholderCall->removeAndDeallocate();
         placeholderCallee->removeAndDeallocate();
 
-        // We'll always mark the call as a mixed differential (unless it's a pointer pair method),
-        // even if the return type isn't differentiable since the call may have out-parameters
-        // that are differentiable.
-        //
-        // The unzipping step will take care of splitting the call appropriately.
-        //
-        if (!isPointerPairMethod)
+        // An explicit pointer operation such as p.getOffset(2) computes both handles
+        // during apply. No work remains to transpose. A call with the very same signature
+        // may instead allocate a gradient buffer and need a backward context, so leave
+        // ordinary calls mixed for splitCall to replace with apply and propagation.
+        if (ptrOperation)
+            argBuilder.markInstAsPrimal(callInst);
+        else
             argBuilder.markInstAsMixedDifferential(callInst, diffReturnType);
 
         IRBuilder annotationBuilder(argBuilder.getModule());
@@ -3370,8 +3310,9 @@ struct ForwardDiffTranslationContext
             // If the pair type can be formed, this must be non-null.
             SLANG_RELEASE_ASSERT(diffReturnVal);
 
+            // emitMakeDiffPair marks value pairs as mixed and pointer pairs as primal.
+            // Unzip splits the return instruction but must keep both addresses together.
             auto diffPair = emitMakeDiffPair(builder, pairType, primalReturnVal, diffReturnVal);
-            builder->markInstAsMixedDifferential(diffPair, pairType);
 
             IRReturn* pairReturn = as<IRReturn>(builder->emitReturn(diffPair));
             builder->markInstAsMixedDifferential(pairReturn, pairType);
@@ -3632,6 +3573,9 @@ IRInst* maybeTranslateTrivialForwardDerivative(
         return inst;
 
     IRFunc* targetFunc = cast<IRFunc>(base);
+
+    if (translater.diffTypeContext.diagnoseTrivialPointerOutputs(sink, targetFunc))
+        return inst;
 
     IRBuilder builder(sharedContext->moduleInst);
 

@@ -2863,6 +2863,8 @@ UnownedStringSlice getBuiltinFuncName(IRInst* callee)
         return UnownedStringSlice::fromLiteral("IDifferentiable");
     case KnownBuiltinDeclName::IDifferentiablePtr:
         return UnownedStringSlice::fromLiteral("IDifferentiablePtr");
+    case KnownBuiltinDeclName::IDifferentialPtrOperation:
+        return UnownedStringSlice::fromLiteral("IDifferentialPtrOperation");
     case KnownBuiltinDeclName::IForwardDifferentiable:
         return UnownedStringSlice::fromLiteral("IForwardDifferentiable");
     case KnownBuiltinDeclName::IBackwardDifferentiable:

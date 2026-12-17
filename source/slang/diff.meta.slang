@@ -43,7 +43,11 @@
 __attributeTarget(FunctionDeclBase)
 attribute_syntax [ForwardDerivative(function)] : ForwardDerivativeAttribute;
 
-/// `[BackwardDerivative(bwdFn)]` attribute can be used to provide a forward-mode
+/// Supply a paired address operation, or require one on an interface method.
+__attributeTarget(FunctionDeclBase)
+attribute_syntax [DifferentialPtrOperation(function = none)] : DifferentialPtrOperationAttribute;
+
+/// `[BackwardDerivative(bwdFn)]` attribute can be used to provide a reverse-mode
 /// derivative implementation.
 /// Invoking `bwd_diff(decoratedFn)` will place a call to `bwdFn` instead of synthesizing
 /// a derivative implementation.

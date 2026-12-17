@@ -19,7 +19,7 @@ __func_extension sizeof(float)(float x) -> float
 }
 
 //CHECK: unsupported target expression in __func_extension
-//CHECK: __func_extension target must be fwd_diff(...), bwd_diff(...), or __apply(...).
+//CHECK: __func_extension target must be fwd_diff(...), bwd_diff(...), ptr_pair(...), or __apply(...).
 
 [numthreads(1, 1, 1)]
 void kernel(uint3 tid: SV_DispatchThreadID)
@@ -31,7 +31,7 @@ __func_extension __dispatch_kernel(kernel, uint3(1, 1, 1), uint3(1, 1, 1))() -> 
 }
 
 //CHECK: unsupported operator in __func_extension
-//CHECK: __func_extension target must use fwd_diff, bwd_diff, or __apply.
+//CHECK: __func_extension target must use fwd_diff, bwd_diff, ptr_pair, or __apply.
 
 __func_extension __apply(foo)(float x) -> float
 {
