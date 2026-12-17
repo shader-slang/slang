@@ -1,5 +1,6 @@
-// A lexer can look up a name using a slice of a larger buffer. We test that
-// the pool owns the bytes it interns and compares only the bytes in the slice.
+// A lexer can look up a name using a slice of a larger buffer. The dictionary's
+// transparent lookup policies avoid copying the slice during lookup. The tests
+// check which names the lookup returns and who owns their spelling bytes.
 
 #include "compiler-core/slang-name.h"
 #include "unit-test/slang-unit-test.h"

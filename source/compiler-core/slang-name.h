@@ -61,29 +61,35 @@ struct NamePool
     Name* tryGetName(String const& text);
 
 private:
-    // `NamePool` owns its keys, but many lookups come from slices that point
-    // into a file being lexed. We give `Dictionary` a hash and an equality
-    // function that accept both forms so a successful lookup can use the
-    // bytes in the caller's slice without making a copy.
+    // `Dictionary` stores owning `String` keys. A lexer already has an
+    // `UnownedStringSlice` of the identifier's spelling in the input buffer.
+    // Declaring `is_transparent` on both policies lets the dictionary use
+    // the slice for lookup without constructing a temporary `String`.
 
     /// Hashes the same spelling identically in a `String` and an `UnownedStringSlice`.
+    ///
+    /// `String::getHashCode` hashes the counted slice of bytes, so both overloads
+    /// include any NUL bytes within the spelling.
     struct NameTextHash : Hash<String>
     {
         using is_transparent = void;
         using Hash<String>::operator();
-        HashCode operator()(UnownedStringSlice text) const { return text.getHashCode(); }
+        HashCode operator()(UnownedStringSlice spelling) const { return spelling.getHashCode(); }
     };
 
     /// An equality function that compares the length and bytes of two name spellings.
     ///
-    /// When `Dictionary` delegates a lookup to `unordered_dense::map::find`,
-    /// the map passes the caller's slice first and the stored `String` key second.
+    /// When `Dictionary` calls `unordered_dense::map::find` with a slice,
+    /// the map passes the slice first and the stored `String` key second.
+    /// An insertion supplies an owning `String` as its key.
     struct NameTextEqual
     {
         using is_transparent = void;
 
         bool operator()(const String& left, const String& right) const
         {
+            // Compare the same counted bytes used for hashing. The slice
+            // comparison includes bytes after an embedded NUL.
             return left.getUnownedSlice() == right.getUnownedSlice();
         }
 
