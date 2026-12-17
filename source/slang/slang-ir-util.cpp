@@ -2851,6 +2851,9 @@ bool isMetalThreadGroupSizeSetByDispatch(IRFunc* entryPoint)
     if (stage != Stage::Compute && stage != Stage::Mesh && stage != Stage::Amplification)
         return false;
 
+    if (entryPoint->findDecoration<IRMetalRuntimeThreadsPerThreadgroupDecoration>())
+        return true;
+
     auto numThreads = entryPoint->findDecoration<IRNumThreadsDecoration>();
     if (!numThreads)
         return false;

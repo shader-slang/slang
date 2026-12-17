@@ -2314,6 +2314,17 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
         }
     }
 
+    if (auto runtimeSizeAttr =
+            entryPointFuncDecl->findModifier<MetalRuntimeThreadsPerThreadgroupAttribute>())
+    {
+        if (stage != Stage::Compute && stage != Stage::Mesh && stage != Stage::Amplification)
+        {
+            sink->diagnose(Diagnostics::MetalRuntimeThreadsPerThreadgroupWrongStage{
+                .stage = getStageName(stage),
+                .attr = runtimeSizeAttr});
+        }
+    }
+
     bool canHaveVaryingInput = false;
     bool shouldWarnOnNonUniformParam = true;
     switch (stage)

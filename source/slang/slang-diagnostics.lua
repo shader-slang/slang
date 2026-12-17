@@ -4838,6 +4838,13 @@ err(
     span { loc = "param:Decl", message = "entry-point parameter '~param' cannot use the reference passing mode '~mode:ParamPassingMode', because an entry point exchanges values with the pipeline rather than with a caller's memory location" }
 )
 
+warning(
+    "metal-runtime-threads-per-threadgroup-wrong-stage",
+    38056,
+    "'metal_runtime_threads_per_threadgroup' has no effect on this entry point",
+    span { loc = "attr:Modifier", message = "'metal_runtime_threads_per_threadgroup' applies only to compute, mesh and amplification entry points, so it has no effect on this '~stage' entry point." }
+)
+
 err(
     "int-val-from-non-int-spec-const-encountered",
     38041,

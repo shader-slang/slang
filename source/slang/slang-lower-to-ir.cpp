@@ -14602,6 +14602,11 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     getBuilder()->addSimpleDecoration<IRPostDepthCoverageDecoration>(irFunc);
                 decoration->sourceLoc = postDepthCoverageAttr->loc;
             }
+            else if (as<MetalRuntimeThreadsPerThreadgroupAttribute>(modifier))
+            {
+                getBuilder()->addSimpleDecoration<IRMetalRuntimeThreadsPerThreadgroupDecoration>(
+                    irFunc);
+            }
             else if (auto domainAttr = as<DomainAttribute>(modifier))
             {
                 IRStringLit* stringLit = _getStringLitFromAttribute(getBuilder(), domainAttr);

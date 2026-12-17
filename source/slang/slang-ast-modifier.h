@@ -1257,6 +1257,13 @@ class PostDepthCoverageAttribute : public Attribute
 // `[postdepthcoverage]`
 
 FIDDLE()
+class MetalRuntimeThreadsPerThreadgroupAttribute : public Attribute
+{
+    FIDDLE(...)
+};
+// `[metal_runtime_threads_per_threadgroup]`
+
+FIDDLE()
 class Shader64BitIndexingAttribute : public Attribute
 {
     FIDDLE(...)

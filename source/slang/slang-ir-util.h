@@ -666,7 +666,7 @@ IRParam* getParamAt(IRBlock* block, UIndex ii);
 DerivativeGroupMode inferDerivativeGroupMode(IRFunc* entryPoint);
 
 /// true when the Metal dispatch sets the threadgroup size of a compute, mesh or amplification entry
-/// point, because a numthreads axis is a spec constant.
+/// point, because of the attribute or a spec-constant numthreads axis.
 bool isMetalThreadGroupSizeSetByDispatch(IRFunc* entryPoint);
 
 void verifyComputeDerivativeGroupModifiers(

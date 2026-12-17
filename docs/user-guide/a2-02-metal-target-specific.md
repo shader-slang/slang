@@ -349,4 +349,12 @@ constant int a_0 = is_function_constant_defined(fc_a_0) ? fc_a_0 : 2;
 When the target includes `metallib_4_0`, Slang emits `[[required_threads_per_threadgroup(x, y, z)]]` from `[numthreads]` on compute, mesh and amplification entry points.
 Metal accepts only integer constants in that attribute, so when an axis of `[numthreads]` is a specialization constant, Slang omits the attribute and the dispatch call sets the threadgroup size.
 
-In that case `WorkgroupSize()` reads `[[threads_per_threadgroup]]`, so it returns the dispatched size. `SV_GroupIndex` always maps to `[[thread_index_in_threadgroup]]`.
+To let the dispatch call set the size for a literal `[numthreads]`, add `[metal_runtime_threads_per_threadgroup]` to the entry point:
+
+```csharp
+[metal_runtime_threads_per_threadgroup]
+[numthreads(64, 1, 1)]
+void computeMain(uint gi : SV_GroupIndex) { ... }
+```
+
+In both cases `WorkgroupSize()` reads `[[threads_per_threadgroup]]`, so it returns the dispatched size. `SV_GroupIndex` always maps to `[[thread_index_in_threadgroup]]`. Other targets ignore the attribute and use the `[numthreads]` size.
