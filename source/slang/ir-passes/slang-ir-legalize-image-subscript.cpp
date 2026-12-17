@@ -168,6 +168,9 @@ void legalizeStore(
         (isMetalTarget(target) && textureType->isArray());     // seperate array param
     bool seperateSampleCoord = (textureType->isMultisample()); // seperate sample param
 
+    // On CUDA a multisampled write is normally rejected earlier, by the entry-point capability
+    // check; this diagnostic is the backstop for compilations that suppress capability
+    // diagnostics, so the emitter never receives a multisample it cannot spell.
     if (textureType->isMultisample() && (isMetalTarget(target) || isCUDATarget(target)))
     {
         sink->diagnose(Diagnostics::MultiSampledTextureDoesNotAllowWrites{

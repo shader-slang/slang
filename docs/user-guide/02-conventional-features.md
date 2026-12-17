@@ -354,10 +354,12 @@ The target language defines how such a write can be expressed, so Slang lowers i
 * **D3D (HLSL)**: the write is passed through to the generated HLSL unchanged, and its semantics are those of the downstream HLSL compiler.
 * **Metal, Vulkan (SPIR-V), GLSL**: these backends have no component-masked texture store, so Slang lowers the write into a non-atomic read-modify-write of the whole texel: the texel is loaded, the written components are updated in an intermediate value, and the whole texel is stored back.
 * **CUDA**: the same read-modify-write lowering, built from CUDA surface reads and writes (`surf*Dread`/`surf*Dwrite`).
-* **CPU**: the write is passed through to the generated C++: the texture subscript yields a reference to the texel, so a single-component write assigns the member directly and a multi-component swizzle is spelled per element (`texel.x = v.x; texel.y = v.y;`) — no read-modify-write is involved.
+* **CPU**: partial texel writes are not supported on this target yet — the generated C++ does not compile.
 * **WGSL**: partial texel writes are not supported on this target yet.
 
-In the CUDA lowering, whose vector types are plain structs with no swizzle assignment, the intermediate swizzle assignment is spelled out per element (`tmp.x = v.x; tmp.y = v.y;`); on Metal, SPIR-V and GLSL it keeps the single-statement form (`tmp.xy = v;`).
+In the CUDA lowering, whose vector types are plain structs with no swizzle assignment, the intermediate swizzle assignment is spelled out per element (`tmp.x = v.x; tmp.y = v.y;`); on Metal, SPIR-V and GLSL it stays a single update operation on the texel value.
+
+On CUDA, the read-modify-write needs the format-converting surface reads the CUDA prelude defines, so a partial write also requires the texture's `[format(...)]` channel count to match its element type (`float` on `r16f`, `float2` on `rg16f`, `float4` on `rgba16f`) and reports an error otherwise. The conversion is keyed to the texture's declared format, so a texture selected at runtime between several identically formatted textures — `RWTexture2D<float4> t = cond ? a : b;` — currently loses that format: the access falls back to the element type's raw size and produces wrong addressing without a diagnostic. Prefer writing through the original resource declarations until that is fixed.
 
 Because every lowered form is a plain load-modify-store, partial writes to the same texel from different invocations race with each other, and one invocation's write can be lost — even when the invocations write different components. On CUDA there is an additional hazard within a single thread: writing `tex[coord].x = 1;` and later `tex[coord].y = 2;` in the same kernel launch can lose the first write, because the read inside the second write is not guaranteed to observe it. Prefer whole-texel writes when the value is available up front.
 

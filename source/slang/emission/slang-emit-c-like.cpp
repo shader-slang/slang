@@ -556,8 +556,8 @@ bool CLikeSourceEmitter::_doesTargetSupportSwizzleAssignment()
 {
     auto targetReq = getTargetReq();
 
-    // Some targets aren't implemented to be able to emit swizzled assignments directly,
-    // so we explicitly exclude those:
+    // The C++, CUDA and WGSL languages give their vector types no swizzle l-value, so those
+    // targets cannot take a swizzled assignment as one statement; we explicitly exclude them:
     if (isCPUTarget(targetReq))
         return false;
     if (isCUDATarget(targetReq))
@@ -1935,8 +1935,11 @@ bool CLikeSourceEmitter::shouldFoldInstIntoUseSites(IRInst* inst)
         }
     }
 
-    // A swizzle assignment spelled one component at a time emits its source once per component,
-    // and a `swizzledStore` its destination as well, so those operands are not folded.
+    // A swizzle assignment spelled one component at a time re-emits its source once per component,
+    // and a `swizzledStore` its destination as well, so those operands must stay a temp: folding a
+    // non-trivial expression into a use site that repeats it would duplicate its side effects.
+    // `_isSwizzleAssignmentSpelledPerElement` holds true only for `swizzledStore` and
+    // `swizzleSet`, so a user that is not the first is the second.
     if (_isSwizzleAssignmentSpelledPerElement(user) &&
         (as<IRSwizzledStore>(user) || cast<IRSwizzleSet>(user)->getSource() == inst))
     {

@@ -2662,7 +2662,8 @@ Result linkAndOptimizeIR(
 
     // HLSL source can assign through a texture subscript (`tex[i].w = v`). The HLSL target keeps
     // that form; for these targets we rewrite such writes into whole-texel image loads and stores.
-    // WGSL and C++ need the same and are not handled yet (shader-slang/slang#13361, #13365).
+    // WGSL needs the same rewriting and is not handled yet (shader-slang/slang#13361); the CPU
+    // target's partial writes do not compile yet (shader-slang/slang#13365).
     // `target` is the format we generate source for, so `-target ptx` reaches here as
     // `CUDASource`.
     switch (target)

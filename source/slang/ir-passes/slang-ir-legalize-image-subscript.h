@@ -15,7 +15,7 @@ class DiagnosticSink;
 /// The texel type of these image ops is a 4-component vector on Metal, GLSL and SPIR-V, whose image
 /// APIs always use four components, and the texture's own element type on CUDA, where
 /// `surf*read<T>`/`surf*write<T>` move exactly `sizeof(T)` bytes. On CUDA we also report the
-/// accesses the CUDA prelude cannot express, and warn about each read-modify-write.
+/// accesses the CUDA prelude cannot express.
 ///
 /// Reads through an `imageSubscript`, as in `tex[i].w += v` or an `inout` argument, are left in
 /// place (shader-slang/slang#13362).
