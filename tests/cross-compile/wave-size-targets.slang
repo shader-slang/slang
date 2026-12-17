@@ -10,9 +10,11 @@
 //   with a warning.
 
 //TEST:SIMPLE(filecheck=HLSL):  -target hlsl  -stage compute -entry computeMain -profile cs_6_6
-//TEST:SIMPLE(filecheck=WGSL):  -target wgsl  -stage compute -entry computeMain
+// TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
+// The bundled Tint (Dawn 2024-09) does not know `subgroup_size_control` and `@workgroup_size` with an `override`.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):  -target wgsl  -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain -warnings-disable 56113
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG,exit-code=0): -target metal -stage compute -entry computeMain
+//TEST:SIMPLE(diag=DIAG,exit-code=0): -target metal -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=CUDA):  -target cuda  -stage compute -entry computeMain
 
 RWStructuredBuffer<uint> outputBuffer;
@@ -47,7 +49,7 @@ void computeMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 
 
 // WGSL requires the workgroup's x dimension to be a multiple of the subgroup size.
-//DIAGNOSTIC_TEST:SIMPLE(diag=XDIM): -target wgsl -stage compute -entry badWorkgroupMain
+//TEST:SIMPLE(diag=XDIM): -target wgsl -stage compute -entry badWorkgroupMain
 
 [shader("compute")]
 [WaveSize(32)]
@@ -63,7 +65,7 @@ void badWorkgroupMain(uint3 dispatchThreadID: SV_DispatchThreadID)
 
 
 // CUDA cannot run a kernel at any other wave size than 32.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CUDA64,exit-code=0): -target cuda -stage compute -entry wave64Main
+//TEST:SIMPLE(diag=CUDA64,exit-code=0): -target cuda -stage compute -entry wave64Main
 
 [shader("compute")]
 [WaveSize(64)]
@@ -82,7 +84,7 @@ void wave64Main(uint3 dispatchThreadID: SV_DispatchThreadID)
 // `simplifyIR` has folded it. The check on the entry point must neither abort on it nor look
 // at the target's wave size, so SPIR-V (which never reads the value) and WGSL still compile.
 //TEST:SIMPLE(filecheck=LINKTIME-SPIRV): -target spirv-asm -stage compute -entry linkTimeWaveSizeMain
-//TEST:SIMPLE(filecheck=LINKTIME-WGSL): -target wgsl -stage compute -entry linkTimeWaveSizeMain
+//TEST:SIMPLE(filecheck=LINKTIME-WGSL,no-downstream-validation): -target wgsl -stage compute -entry linkTimeWaveSizeMain
 
 extern static const int kLinkTimeWaveSize = 16;
 

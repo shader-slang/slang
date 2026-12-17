@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute -std 2026
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute -std 2026
 
 // An error in an initializer list is reported once, even where the compiler checks the same list
 // more than once. `Pair::v`'s initializer is also the default value of the synthesized

@@ -15,8 +15,8 @@
 // inherit the derivative's requirement and compiles for any target (#11859).
 
 // #11551: differentiating on a target lacking the capability still fails.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECKBWD,non-exhaustive): -target hlsl -entry computeMainDiffBwd -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECKFWD,non-exhaustive): -target hlsl -entry computeMainDiffFwd -stage compute
+//TEST:SIMPLE(diag=CHECKBWD,non-exhaustive): -target hlsl -entry computeMainDiffBwd -stage compute
+//TEST:SIMPLE(diag=CHECKFWD,non-exhaustive): -target hlsl -entry computeMainDiffFwd -stage compute
 // #11859: a plain non-differentiated primal call compiles for hlsl (no E36107).
 //TEST:SIMPLE(filecheck=CHECKPLAIN): -target hlsl -entry computeMainPlain -stage compute
 

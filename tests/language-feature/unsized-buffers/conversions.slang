@@ -7,12 +7,12 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir -O0
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir
-//TEST(compute):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type
-//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type
-//TEST(compute):COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type
-//TEST(compute, vulkan):COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type
-//TEST(compute):COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type
-//TEST(compute, metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=RESULT): -compute -output-using-type
 
 // Provisional __Sized names alias the existing public buffer types. Conversion discards the
 // count only on pointer targets and preserves the same resource on native buffer targets.

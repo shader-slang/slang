@@ -12,7 +12,7 @@
 // argument cannot exist: `A` does not implement `IFoo`, so there is no witness
 // table to pass. The CHECKs pin the conformance diagnostic and its codes at
 // the type-argument column.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
 
 interface IFoo { int run(int x); };
 

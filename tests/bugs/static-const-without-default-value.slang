@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -emit-spirv-directly
+//TEST:SIMPLE(diag=CHECK): -target spirv -stage compute -entry computeMain -emit-spirv-directly
 
 // Test cases for static const variables without initializers producing an error
 

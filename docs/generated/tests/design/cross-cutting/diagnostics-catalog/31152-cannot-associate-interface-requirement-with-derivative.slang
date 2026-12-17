@@ -11,7 +11,7 @@
 //META: catalog_name=cannot-associate-interface-requirement-with-derivative
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface I {
     [BackwardDerivative(deriv)]

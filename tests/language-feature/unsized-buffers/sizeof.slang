@@ -1,8 +1,8 @@
-//TEST(64-bit):SIMPLE(filecheck=COMPILE): -target cuda -entry computeMain -stage compute
-//TEST(64-bit):SIMPLE(filecheck=COMPILE): -target cpp -entry computeMain -stage compute
-//TEST(compute,64-bit):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -compute -output-using-type
-//TEST(compute,64-bit):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -compute -output-using-type
-//TEST(compute,64-bit):COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST:SIMPLE(filecheck=COMPILE): -target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=COMPILE): -target cpp -entry computeMain -stage compute
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -compute -output-using-type
 
 // __sizeOf and __alignOf are available only on CPU/CUDA/LLVM. This test checks
 // their pointer-only prelude ABI; native Metal/WGSL resource bindings have no such query.

@@ -19,9 +19,7 @@ tests/bugs/array-size-groupshared.slang (wgpu)
 tests/bugs/generic-groupshared.slang (wgpu)
 tests/compute/groupshared.slang (wgpu)
 tests/metal/groupshared-threadlocal-same-parameter.slang (wgpu)
-# VVL error VUID-RuntimeSpirv-cooperativeMatrixFlexibleDimensions-10165: line 3 of
-# reduce.slang uses an 8x8 half cooperative matrix, and the L4 GPU does not list this
-# shape in VkCooperativeMatrixPropertiesKHR. The test fails only in a job that turns on
-# the validation layers, which is a release job.
-# TODO: Remove this entry when https://github.com/shader-slang/slang/issues/14684 is fixed.
-tests/cooperative-matrix/reduce.slang.3 (vk)
+# TODO(#15097): Remove the next two entries after the Vulkan SDK of the Windows
+# runners is upgraded to 1.4.335.0 or newer.
+tests/bugs/14321-struct-static-const-force-inline-uniform-arg.slang.4 (glsl)
+tests/llvm/jit-teardown-debug-info.slang (glsl)

@@ -13,7 +13,7 @@
 // diagnostic 30601 (`decl-cannot-have-higher-visibility`). The
 // surrounding struct is `internal` (the modern default).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Container
 {

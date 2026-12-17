@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E10010.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 int x = R""(hi)"";
 void main() { x; }
 

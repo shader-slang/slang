@@ -13,7 +13,7 @@
 
 // Applying `internal` to a namespace declaration triggers E36005.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 internal namespace N { int x; }
 

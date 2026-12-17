@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // The operand of `__getAddress` that is an undefined name gets only the undefined-identifier error,
 // not also error 31160 for taking the address of something that is not addressable. The test is

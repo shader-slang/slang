@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // Simple check to see if the compiler throws an error if a CUDA kernel is declared with non-void return type.
 

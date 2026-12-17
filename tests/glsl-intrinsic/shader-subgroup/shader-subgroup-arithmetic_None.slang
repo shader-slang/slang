@@ -1,13 +1,14 @@
 //TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_None.slang -stage compute -entry computeMain -target glsl -DTARGET_GLSL
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_None.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly -DTARGET_SPIRV
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_None.slang -stage compute -entry computeMain -target hlsl -DTARGET_HLSL
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token 'uint16_t'
+//TEST:SIMPLE_EX(filecheck=CHECK_HLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_None.slang -stage compute -entry computeMain -target hlsl -DTARGET_HLSL
 //TEST:SIMPLE_EX(filecheck=CHECK_CUDA): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_None.slang -stage compute -entry computeMain -target cuda -DTARGET_CUDA
 
 // not testing cpp due to missing impl
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_None.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl
-//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -xslang -DWGPU -render-feature half
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -render-feature half
 
 // Not testing because CI runners may not support Metal's intrinsics.
 
@@ -66,7 +67,7 @@ bool testLogical() {
         & testVLogical<uint, 4>()
 
         // Disabled on WGPU and Metal as these built-in types are not supported as of time of writing.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & test1Logical<int8_t>()
         & testVLogical<int8_t, 2>()
         & testVLogical<int8_t, 3>()
@@ -90,7 +91,7 @@ bool testLogical() {
 #endif
 
         // Disabled on WGPU as these built-in types are not supported as of time of writing.
-#if !defined (WGPU)
+#if !defined (TARGETS_WGPU)
         & test1Logical<int16_t>()
         & testVLogical<int16_t, 2>()
         & testVLogical<int16_t, 3>()
@@ -144,7 +145,7 @@ bool testArithmetic() {
         & testVArithmetic<uint, 4>()
 
         // Disabled on WGPU and Metal as these built-in types are not supported as of time of writing.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & test1Arithmetic<double>() // WARNING: intel GPU's lack FP64 support
         & testVArithmetic<double, 2>()
         & testVArithmetic<double, 3>()
@@ -167,7 +168,7 @@ bool testArithmetic() {
         & testVArithmetic<uint64_t, 4>()
 #endif
         // Disabled on WGPU as these built-in types are not supported as of time of writing.
-#if !defined (WGPU)
+#if !defined (TARGETS_WGPU)
         & test1Arithmetic<int16_t>()
         & testVArithmetic<int16_t, 2>()
         & testVArithmetic<int16_t, 3>()

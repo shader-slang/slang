@@ -10,6 +10,7 @@
 #include "slang/ast/slang-visitor.h"
 #include "slang/ir-passes/slang-ir-autodiff.h"
 #include "slang/ir-passes/slang-ir-bit-field-accessors.h"
+#include "slang/ir-passes/slang-ir-check-class-reference-initialization.h"
 #include "slang/ir-passes/slang-ir-check-differentiability.h"
 #include "slang/ir-passes/slang-ir-check-recursion.h"
 #include "slang/ir-passes/slang-ir-check-specialize-generic-with-existential.h"
@@ -539,6 +540,13 @@ struct SharedIRGenContext
     // prelink into the current module after lowering.
     List<IRInst*> externalSymbolsToPrelink;
 
+    // The local variables that hold by-value parameters whose type can hold a class reference.
+    List<IRVar*> paramVarsThatCanHoldClassReference;
+
+    // The kinds of class reference that the types of this module hold; lowering asks for the
+    // kind of the type of every local variable, assignment and parameter.
+    HeldClassReferenceKindCache heldClassReferenceKindCache;
+
     void setGlobalValue(Decl* decl, LoweredValInfo value)
     {
         globalEnv.mapDeclToValue[decl] = value;
@@ -613,6 +621,8 @@ struct CatchHandler
     CatchHandler* prev = nullptr;
 };
 
+struct TempScope;
+
 struct IRGenContext
 {
     ASTBuilder* astBuilder;
@@ -671,6 +681,10 @@ struct IRGenContext
     // The current scope end for use with `defer`.
     IRBlock* scopeEndBlock = nullptr;
 
+    // The temp scope of the full expression that is being lowered, or null between full
+    // expressions.
+    TempScope* tempScope = nullptr;
+
     // Recursion depth for lowering nested invoke/default-construction chains.
     UInt invokeLoweringRecursionDepth = 0;
 
@@ -703,6 +717,7 @@ struct IRGenContext
         currentDebugScope = nullptr;
         irFunc = nullptr;
         debugFunctionBody = nullptr;
+        tempScope = nullptr;
     }
 
     void setGlobalValue(Decl* decl, LoweredValInfo value) { shared->setGlobalValue(decl, value); }
@@ -994,7 +1009,8 @@ LoweredValInfo emitCallToDeclRef(
     IRType* funcType,
     UInt argCount,
     IRInst* const* args,
-    const TryClauseEnvironment& tryEnv)
+    const TryClauseEnvironment& tryEnv,
+    bool foldFailureDiagnosed = false)
 {
     SLANG_ASSERT(funcType);
 
@@ -1013,11 +1029,14 @@ LoweredValInfo emitCallToDeclRef(
             return LoweredValInfo::simple(args[0]);
         }
         auto intrinsicOp = IROp(getIntrinsicOp(funcDecl, intrinsicOpModifier));
+        IRInst* inst{};
         switch (intrinsicOp)
         {
         case kIROp_GetOffsetPtr:
             SLANG_ASSERT(argCount == 2);
-            return LoweredValInfo::simple(builder->emitGetOffsetPtr(args[0], args[1]));
+            inst = builder->emitGetOffsetPtr(args[0], args[1]);
+            break;
+
         case kIROp_CastToVoid:
             // A `(void)expr` cast (the builtin `__init(T)` on `void`) has no data
             // content: it evaluates `expr` for its side effects and yields `void`.
@@ -1026,11 +1045,18 @@ LoweredValInfo emitCallToDeclRef(
             // than a `kIROp_CastToVoid` instruction, which no backend can emit and
             // which would only duplicate the one canonical spelling of a void value.
             SLANG_RELEASE_ASSERT(argCount == 1);
-            return LoweredValInfo::simple(builder->getVoidValue());
+            inst = builder->getVoidValue();
+            break;
+
         default:
-            return LoweredValInfo::simple(
-                builder->emitIntrinsicInst(type, intrinsicOp, argCount, args));
+            inst = builder->emitIntrinsicInst(type, intrinsicOp, argCount, args);
+            break;
         }
+
+        if (foldFailureDiagnosed)
+            builder->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
     }
 
     // Fallback case is to emit an actual call.
@@ -1046,7 +1072,8 @@ LoweredValInfo emitCallToDeclRef(
     DeclRef<Decl> funcDeclRef,
     IRType* funcType,
     List<IRInst*> const& args,
-    const TryClauseEnvironment& tryEnv)
+    const TryClauseEnvironment& tryEnv,
+    bool foldFailureDiagnosed = false)
 {
     return emitCallToDeclRef(
         context,
@@ -1055,7 +1082,8 @@ LoweredValInfo emitCallToDeclRef(
         funcType,
         args.getCount(),
         args.getBuffer(),
-        tryEnv);
+        tryEnv,
+        foldFailureDiagnosed);
 }
 
 /// Emit a call to the given `accessorDeclRef`.
@@ -1951,6 +1979,25 @@ static IRInst* ensureAbstractThisWitnessVisibleFromCurrentScope(
     Type* thisType);
 bool isAbstractWitnessTable(IRInst* inst);
 
+/// Return the target-defined constexpr op for `op`. Only shifts, division and remainder can have
+/// a target-defined result; see `BuiltinOperationIntVal::hasTargetDefinedValue`.
+static IROp getTargetDefinedConstexprOp(BuiltinOperationKind op)
+{
+    switch (op)
+    {
+    case BuiltinOperationKind::Lsh:
+        return kIROp_ConstexprShlTargetDefined;
+    case BuiltinOperationKind::Rsh:
+        return kIROp_ConstexprShrTargetDefined;
+    case BuiltinOperationKind::Div:
+        return kIROp_ConstexprDivTargetDefined;
+    case BuiltinOperationKind::Mod:
+        return kIROp_ConstexprIRemTargetDefined;
+    default:
+        SLANG_UNEXPECTED("operation cannot have a target-defined result");
+    }
+}
+
 struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, LoweredValInfo>
 {
     IRGenContext* context;
@@ -1985,6 +2032,22 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         auto builder = getBuilder();
         auto resType =
             maybeAddRateType(builder, specConstRateType, lowerType(context, val->getType()));
+
+        // An operation whose arguments are constants but whose result is target-defined cannot be
+        // folded. We emit it as a target-defined constexpr op, which IR SCCP neither folds nor
+        // reports. For example, `int a[1 << 40]` lowers its size to
+        // `constexprShlTargetDefined(1, 40)`. The front end reported the failed fold if it folded
+        // the operation with a diagnostic sink. Generic arguments substituted by the front end, as
+        // in `ShiftedArray<1, 32>`, are folded without a sink, so that value is not reported.
+        if (val->hasTargetDefinedValue())
+        {
+            return LoweredValInfo::simple(builder->emitIntrinsicInst(
+                resType,
+                getTargetDefinedConstexprOp(val->getOp()),
+                args.getCount(),
+                args.getBuffer()));
+        }
+
         // Emit the corresponding hoistable constexpr IR op, keyed on the operator enum.
         switch (val->getOp())
         {
@@ -2878,7 +2941,14 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         }
 
         auto loweredDeclRef = emitDeclRef(context, declRef, context->irBuilder->getTypeKind());
-        return (IRType*)getSimpleVal(context, loweredDeclRef);
+        auto irType = (IRType*)getSimpleVal(context, loweredDeclRef);
+
+        // The IR value of a class declaration describes the data of one instance, which lives
+        // on the heap. A value whose type is the class refers to an instance, so its IR type is
+        // a reference to that data and not the data itself.
+        if (declRef.as<ClassDecl>())
+            return getBuilder()->getClassRefType(irType);
+        return irType;
     }
 
     IRType* visitValuePackType(ValuePackType* type)
@@ -3264,6 +3334,10 @@ void addVarDecorations(IRGenContext* context, IRInst* inst, Decl* decl)
         {
             builder->addSimpleDecoration<IRPreciseDecoration>(inst);
         }
+        else if (as<VkInvariantAttribute>(mod))
+        {
+            builder->addSimpleDecoration<IRVkInvariantDecoration>(inst);
+        }
         else if (auto formatAttr = as<FormatAttribute>(mod))
         {
             builder->addFormatDecoration(inst, formatAttr->format);
@@ -3303,7 +3377,7 @@ void addVarDecorations(IRGenContext* context, IRInst* inst, Decl* decl)
         }
         else if (auto hlslSemantic = as<HLSLSimpleSemantic>(mod))
         {
-            builder->addSemanticDecoration(inst, hlslSemantic->name.getContent());
+            builder->addSemanticDecoration(inst, hlslSemantic->name.getLogicalSpelling());
         }
         else if (as<DynamicUniformModifier>(mod))
         {
@@ -3409,6 +3483,94 @@ void maybeSetRate(IRGenContext* context, IRInst* inst, Decl* decl)
 }
 
 
+/// Return the kind of class reference that a value of `type` holds; see
+/// `HeldClassReferenceKind`.
+static HeldClassReferenceKind getHeldClassReferenceKind(IRGenContext* context, Type* type)
+{
+    return getHeldClassReferenceKind(
+        context->astBuilder,
+        type,
+        &context->shared->heldClassReferenceKindCache);
+}
+
+// Add a `HoldsClassReference` or `MayHoldClassReference` decoration to `storage` for each part of
+// a value of AST type `type` that holds a class reference, where `path` holds the field keys that
+// lead from `storage` to that value.
+void addHoldsClassReferenceDecorations(
+    IRGenContext* context,
+    IRBuilder* builder,
+    IRInst* storage,
+    Type* type,
+    List<IRInst*>& path)
+{
+    auto astBuilder = context->astBuilder;
+    auto kind = getHeldClassReferenceKind(context, type);
+
+    // No specialization decides what a value of an interface type such as `IShape` holds, so
+    // there is nothing that a check of such a part could go by.
+    if (kind == HeldClassReferenceKind::None || kind == HeldClassReferenceKind::Unknown)
+        return;
+
+    // A struct is assigned one field at a time, so each field that holds a class reference is a
+    // part of its own. Any other type, such as a class, an `Optional`, an array or a tuple, is
+    // assigned as a whole. A struct cannot contain itself by value, so the bound only stops the
+    // walk in a type that exceeds the nesting limit, which is then a single part.
+    auto structDeclRef = getActualCompositeStructDecl(type);
+    if (structDeclRef && UInt(path.getCount()) < kMaxTypeNestingDepth)
+    {
+        auto addMember = [&](Decl* memberDecl, Type* memberType)
+        {
+            path.add(getSimpleVal(context, ensureDecl(context, memberDecl)));
+            addHoldsClassReferenceDecorations(context, builder, storage, memberType, path);
+            path.removeLast();
+        };
+
+        // A struct that inherits from another struct starts with a field for its base, whose
+        // key is the value of the inheritance clause.
+        if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
+        {
+            auto inheritanceDeclRef =
+                getMembersOfType<InheritanceDecl>(astBuilder, structDeclRef).getFirstOrNull();
+            addMember(inheritanceDeclRef.getDecl(), baseStructType);
+        }
+        for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
+            addMember(fieldDeclRef.getDecl(), getType(astBuilder, fieldDeclRef));
+        return;
+    }
+
+    // A type such as `T` or `Optional<T>` holds a class reference only for some type arguments.
+    builder->addDecoration(
+        storage,
+        kind == HeldClassReferenceKind::Dependent ? kIROp_MayHoldClassReferenceDecoration
+                                                  : kIROp_HoldsClassReferenceDecoration,
+        path.getBuffer(),
+        path.getCount());
+}
+
+// Decorate `storage`, the IR for a variable or a parameter of AST type `type`, with the parts of
+// it that hold a class reference, which `checkClassReferenceInitialization` goes by. A field is a
+// member variable, and the IR for it is its key.
+void addHoldsClassReferenceDecorationsOnVarOrParam(
+    IRGenContext* context,
+    IRBuilder* builder,
+    IRInst* storage,
+    Type* type)
+{
+    // Consider a variable `Pair<Counter> pair;` of this type:
+    //
+    //     struct Pair<T> { T first; T second; int count; }
+    //
+    // A function may assign `pair.first` and `pair.second` one at a time, so the variable gets a
+    // decoration for each of them, which names the field by its key, and none for `count`. We find
+    // the parts here because it takes the AST type to do it: the IR type of `pair` is only a
+    // `specialize`, and the fields of `Pair` have the type `T` in the IR.
+    SLANG_ASSERT(
+        !storage->findDecoration<IRHoldsClassReferenceDecoration>() &&
+        !storage->findDecoration<IRMayHoldClassReferenceDecoration>());
+    List<IRInst*> path;
+    addHoldsClassReferenceDecorations(context, builder, storage, type, path);
+}
+
 LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullptr)
 {
     auto builder = context->irBuilder;
@@ -3426,6 +3588,225 @@ LoweredValInfo createVar(IRGenContext* context, IRType* type, Decl* decl = nullp
     }
 
     return LoweredValInfo::ptr(irAlloc);
+}
+
+/// Lower the initial value of the temporary that `letExpr` declares, and record it as the value
+/// of the temporary for the code that is lowered next.
+static void lowerTempValue(IRGenContext* context, LetExpr* letExpr)
+{
+    // Note: The semantics here are annoyingly subtle.
+    //
+    // If `letExpr->decl->initExpr` is an l-value, then we will set things up
+    // so that `letExpr->decl` is bound as an *alias* for that l-value.
+    //
+    // Otherwise, `letExpr->decl` will simply be bound to the r-value.
+    //
+    // The first case is necessary to make `maybeMoveTemp` operations that
+    // produce l-value results work correctly, but seems slippery.
+    //
+    // TODO: We should probably have two AST node types to cover the two
+    // different use cases of `LetExpr`: the definitely-immutable case that
+    // actually behaves like a `let`, and this other mutable-alias case that
+    // feels kind of messy and gross.
+
+    auto initVal = lowerLValueExpr(context, letExpr->decl->initExpr);
+    context->setGlobalValue(letExpr->decl, initVal);
+}
+
+/// Lower the temporaries in the expression-local scope of `expr`, which the `LetExpr`s around
+/// `expr` declare, and return the expression inside those `LetExpr`s.
+static Expr* lowerTempValuesInExprScope(IRGenContext* context, Expr* expr)
+{
+    while (auto letExpr = as<LetExpr>(expr))
+    {
+        lowerTempValue(context, letExpr);
+        expr = letExpr->body;
+    }
+    return expr;
+}
+
+/// Return whether a value of `type` holds a class reference, or can hold one once concrete
+/// types have taken the place of the generic parameters and interfaces that `type` mentions.
+static bool canTypeHoldClassReference(IRGenContext* context, Type* type)
+{
+    return getHeldClassReferenceKind(context, type) != HeldClassReferenceKind::None;
+}
+
+/// Return whether `decl` is a local variable that can hold a class reference, which keeps the
+/// objects it refers to alive until it is assigned another value or goes out of scope.
+static bool canLocalVarHoldClassReference(IRGenContext* context, VarDeclBase* decl)
+{
+    // Consider `F.Shape shape = factory.make(3);` in a function that is generic in `F`. Whether
+    // `shape` holds a class reference is known only when the function is specialized, and the
+    // scope of `shape` is known only here, so we treat `shape` like a variable of a class type.
+    // Once the code is specialized, `removeUnobservableKeepAliveMarkers` removes the markers of a
+    // variable that turns out to hold no reference.
+    //
+    // A variable that the checker introduces for a temporary, such as the one that holds `obj`
+    // while `obj.calc()` opens an existential, is not a variable of the program: its value is
+    // released like any other temporary.
+    return isLocalVar(decl) && !isFunctionStaticVarDecl(decl) &&
+           !decl->hasModifier<LocalTempVarModifier>() &&
+           canTypeHoldClassReference(context, decl->getType());
+}
+
+/// Emit `keepAliveUntilHere` for `varVal`, the value of a local variable, at every exit of the
+/// scope that declares the variable.
+static void keepLocalVarAliveUntilScopeEnd(IRGenContext* context, LoweredValInfo varVal)
+{
+    // Consider:
+    //
+    //     {
+    //         let guard = new Guard();
+    //         work();
+    //     }
+    //
+    // Nothing uses `guard` after its initialization, but the variable holds its reference until
+    // the closing brace, so the deinitializer of the object runs after `work()`. Only lowering
+    // still knows where a scope ends, so we mark every exit of the scope with
+    // `keepAliveUntilHere`, and the ownership pass releases the object no earlier than that.
+    //
+    // The exits of a scope are where a `defer` statement runs its body, so we emit the marker as
+    // the body of a `defer`. `lowerDefer` copies the body in front of every branch and `return`
+    // that leaves the scope, behind the bodies that were registered later in the scope. The
+    // variables of a scope are therefore released in the reverse order of their declarations,
+    // interleaved with the `defer` statements of the scope.
+    SLANG_ASSERT(context->scopeEndBlock);
+    auto builder = context->irBuilder;
+    IRBlock* deferBlock = builder->createBlock();
+    IRBlock* mergeBlock = builder->createBlock();
+    builder->emitDefer(deferBlock, mergeBlock, context->scopeEndBlock);
+
+    builder->insertBlock(deferBlock);
+    builder->setInsertInto(deferBlock);
+    emitCurrentDebugScope(context);
+    builder->emitKeepAliveUntilHere(getSimpleVal(context, varVal));
+    builder->emitBranch(mergeBlock);
+
+    builder->insertBlock(mergeBlock);
+    builder->setInsertInto(mergeBlock);
+    emitCurrentDebugScope(context);
+}
+
+/// The temp scope of the full expression that is being lowered: the `beginTempScope` in front
+/// of the code of the expression, and the `endTempScope` behind it.
+struct TempScope
+{
+    // Consider `useHandle(makeFile().handle);`. No variable holds the object that `makeFile()`
+    // returns, and the read of `handle` is its last use, but the language releases a temporary
+    // only when the full expression that created it has been evaluated, here after `useHandle`
+    // has returned. Only lowering knows where a full expression begins and ends, so the code
+    // that lowers one opens a scope, and each call that is lowered meanwhile holds its result
+    // in the scope with `holdLifetimeInTempScope`, right where the result is created.
+    //
+    // Lowering decides nothing else. A hold may sit in a block that runs only on some paths,
+    // as in `useHandle(flag ? makeFile().handle : 0)`, or in the pattern of an `expand`, which
+    // creates one temporary for each element of the pack, and the type of the held value may
+    // depend on a generic parameter. Once the code is specialized, `materializeTempScopes`
+    // gives each reference that a scope holds a variable of its own.
+
+    explicit TempScope(IRGenContext* context)
+        : m_context(context), m_outer(context->tempScope)
+    {
+        m_scope = context->irBuilder->emitBeginTempScope();
+        context->tempScope = this;
+    }
+
+    ~TempScope() { end(); }
+
+    /// Keep `value` alive until the scope ends.
+    void hold(IRInst* value) { m_context->irBuilder->emitHoldLifetimeInTempScope(m_scope, value); }
+
+    /// Stop holding `value`, because a variable or the caller takes it over.
+    void handOver(IRInst* value)
+    {
+        // Consider `let file = makeFile();`. The variable keeps the result of the call alive
+        // for longer than the full expression does, so the scope has nothing to add. A value
+        // is held at most once, right behind the call that returned it.
+        for (auto use = value->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            if (user->getOp() == kIROp_HoldLifetimeInTempScope && user->getOperand(0) == m_scope)
+            {
+                user->removeAndDeallocate();
+                return;
+            }
+        }
+    }
+
+    /// End the scope: what it holds is released at the current insert location.
+    void end()
+    {
+        if (m_context->tempScope != this)
+            return;
+        m_context->tempScope = m_outer;
+
+        // Most full expressions create no temporary that can hold a reference, and a scope
+        // that holds nothing has no effect, so we do not keep it.
+        if (m_scope->hasUses())
+            m_context->irBuilder->emitEndTempScope(m_scope);
+        else
+            m_scope->removeAndDeallocate();
+    }
+
+private:
+    IRGenContext* m_context;
+    TempScope* m_outer;
+
+    /// The `beginTempScope` of the scope.
+    IRInst* m_scope;
+};
+
+/// Return whether `context` emits code that runs: the body of a function or the initializer of
+/// a global variable, rather than a value at the scope of the module or of a generic.
+static bool isEmittingCodeThatRuns(IRGenContext* context)
+{
+    for (auto parent = context->irBuilder->getInsertLoc().getParent(); parent;
+         parent = parent->getParent())
+    {
+        if (as<IRFunc>(parent) || as<IRGlobalVar>(parent))
+            return true;
+    }
+    return false;
+}
+
+/// Hold `value`, the result of a call whose type is `type`, in the temp scope of the full
+/// expression that is being lowered, if a value of that type can hold a class reference.
+static void holdTemporary(IRGenContext* context, Type* type, IRInst* value)
+{
+    auto tempScope = context->tempScope;
+    if (!tempScope)
+    {
+        // Every expression of code that runs is part of a full expression, and whatever lowers
+        // a full expression opens a temp scope for it. A call without a scope is therefore part
+        // of the value of a constant, such as `static const float kScale = computeScale();`,
+        // which lowering emits at the scope of the module, where nothing is released.
+        SLANG_ASSERT(!isEmittingCodeThatRuns(context));
+        return;
+    }
+
+    // A value of a type such as `int` holds no reference whatever the code is specialized for,
+    // so holding it would only add instructions. For every other type, including a generic
+    // parameter or an interface, the pass that gives the scopes their storage decides.
+    if (canTypeHoldClassReference(context, type))
+        tempScope->hold(value);
+}
+
+/// Return whether a call of `decl` lowers to a call instruction, whose result is a value that
+/// nothing holds yet, rather than to the instruction of an intrinsic operation.
+static bool lowersToCallInst(Decl* decl)
+{
+    // `emitCallToDeclRef` lowers a call of a function with `__intrinsic_op`, such as `a + b`,
+    // to an instruction of its own. The value of that instruction is no temporary: it holds
+    // no reference that its operands do not hold.
+    return !decl->hasModifier<IntrinsicOpModifier>();
+}
+
+/// Evaluate the full expression `expr` and return its value.
+static IRInst* lowerFullExpr(IRGenContext* context, Expr* expr)
+{
+    TempScope tempScope(context);
+    return getSimpleVal(context, lowerRValueExpr(context, expr));
 }
 
 // When we try to turn a `LoweredValInfo` into an address of some temporary storage,
@@ -4408,6 +4789,18 @@ static LoweredValInfo _emitCallToAccessor(
 
     applyOutArgumentFixups(context, fixups);
 
+    // The value that a getter returns is a temporary like the result of any other call.
+    if (auto getterDeclRef = accessorDeclRef.as<GetterDecl>())
+    {
+        if (lowersToCallInst(getterDeclRef.getDecl()))
+        {
+            holdTemporary(
+                context,
+                getResultType(context->astBuilder, getterDeclRef),
+                getSimpleVal(context, result));
+        }
+    }
+
     return result;
 }
 
@@ -5011,8 +5404,23 @@ struct ExprLoweringContext
             SLANG_UNEXPECTED("BuiltinOperatorExpr with non-fast-path operation kind");
             break;
         }
-        return LoweredValInfo::simple(
-            getBuilder()->emitIntrinsicInst(irType, op, (UInt)argCount, args));
+
+        IRInst* inst = getBuilder()->emitIntrinsicInst(irType, op, (UInt)argCount, args);
+        if (expr->foldFailureDiagnosed)
+            getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
+
+        return LoweredValInfo::simple(inst);
+    }
+
+    /// Hold `result`, the value that the call `expr` returned, in the temp scope of the full
+    /// expression that is being lowered, unless `destination` takes the value over.
+    void holdCallResult(InvokeExpr* expr, LoweredValInfo result, LoweredValInfo destination)
+    {
+        // The result of a call is a temporary of the enclosing full expression, unless the
+        // caller of this visitor stores it in a destination, which then keeps it alive.
+        if (destination.flavor != LoweredValInfo::Flavor::None)
+            return;
+        holdTemporary(context, expr->type, getSimpleVal(context, result));
     }
 
     LoweredValInfo visitInvokeExprImpl(
@@ -5254,12 +5662,20 @@ struct ExprLoweringContext
                 type = context->irBuilder->getVoidType();
             }
 
-            auto callResult =
-                emitCallToDeclRef(context, type, funcDeclRef, funcTypeInfo.type, irArgs, tryEnv);
+            auto callResult = emitCallToDeclRef(
+                context,
+                type,
+                funcDeclRef,
+                funcTypeInfo.type,
+                irArgs,
+                tryEnv,
+                expr->foldFailureDiagnosed);
             applyOutArgumentFixups(context, argFixups);
 
             if (funcTypeInfo.returnViaLastRefParam)
                 return result;
+            if (lowersToCallInst(funcDeclRef.getDecl()))
+                holdCallResult(expr, callResult, destination);
             return callResult;
         }
         else if (auto funcType = as<FuncType>(expr->functionExpr->type))
@@ -5276,6 +5692,7 @@ struct ExprLoweringContext
                 tryEnv);
 
             applyOutArgumentFixups(context, argFixups);
+            holdCallResult(expr, result, destination);
             return result;
         }
 
@@ -5680,14 +6097,14 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             {
             case SPIRVAsmOperand::Literal:
                 {
-                    if (operand.token.type == TokenType::IntegerLiteral)
+                    if (operand.token.getTypeTag() == TokenType::IntegerLiteral)
                     {
                         // TODO: we should sign-extend these where appropriate,
                         // difficult because it requires information on usage...
                         return builder->emitSPIRVAsmOperandLiteral(
                             builder->getIntValue(builder->getUIntType(), operand.knownValue));
                     }
-                    else if (operand.token.type == TokenType::StringLiteral)
+                    else if (operand.token.getTypeTag() == TokenType::StringLiteral)
                     {
                         const auto v =
                             getStringLiteralTokenValue(operand.token, context->getSink());
@@ -5698,7 +6115,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
                 }
             case SPIRVAsmOperand::Id:
                 {
-                    const auto id = operand.token.getContent();
+                    const auto id = operand.token.getLogicalSpelling();
                     return builder->emitSPIRVAsmOperandId(builder->getStringValue(id));
                 }
             case SPIRVAsmOperand::ResultMarker:
@@ -6175,13 +6592,21 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     // bounds once specialization resolves the real fields (shader-slang/slang#12708).
     // `SynthesizedStructDecl` is excluded for the same reason: it lowers to an autodiff-context
     // type, not `VarDecl` fields.
+    //
+    // An `__intrinsic_type` declaration such as `Optional<T>` owns no fields either, although the
+    // core module declares it as a `struct`: `visitDeclRefType` lowers it to an IR type with an
+    // opcode of its own (`IROptionalType`), and an IRMakeStruct of that type is not a value of it.
+    //
+    // A class is not such an aggregate either: a value of a class type is a reference to an
+    // object, and an IRMakeStruct of the fields of the class is not a reference. A class
+    // reference has no default value, so `getDefaultVal` leaves it as a `DefaultConstruct`, which
+    // `checkSpecializedClassReferenceInitialization` reports if the program uses it.
     static bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
     {
         auto decl = aggTypeDeclRef.getDecl();
-        if (!decl->hasBody || decl->aliasedType)
+        if (!decl->hasBody || decl->aliasedType || decl->findModifier<IntrinsicTypeModifier>())
             return false;
-        return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<ClassDecl>() ||
-               aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
+        return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
     }
 
     LoweredValInfo getDefaultVal(Type* type)
@@ -6638,8 +7063,11 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             return visitInvokeExpr(expr);
         }
 
-        // In global scope? This is a constant, and we should emit as `select` inst.
-        if (!getParentFunc(context->irBuilder->getInsertLoc().getInst()))
+        // The value of a constant such as `static const int k = c ? 1 : 2;` is emitted at the scope
+        // of the module or of a generic, where there are no blocks to branch between, so it
+        // becomes a `select` inst. The initializer of a global variable is code that runs, like
+        // the body of a function, and evaluates only the chosen operand.
+        if (!isEmittingCodeThatRuns(context))
         {
             return visitInvokeExpr(expr);
         }
@@ -6687,6 +7115,22 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     LoweredValInfo visitLogicOperatorShortCircuitExpr(LogicOperatorShortCircuitExpr* expr)
     {
         auto builder = context->irBuilder;
+
+        // The default value of a specialization constant, as in
+        // `[SpecializationConstant] const bool c = a && b;`, is emitted at the scope of the module,
+        // where there are no blocks to branch between, so the operator becomes an `and` or `or`
+        // inst over both operands.
+        if (!isEmittingCodeThatRuns(context))
+        {
+            auto left = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[0]));
+            auto right = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[1]));
+            auto type = lowerType(context, expr->type.type);
+            auto result = expr->flavor == LogicOperatorShortCircuitExpr::Flavor::And
+                              ? builder->emitAnd(type, left, right)
+                              : builder->emitOr(type, left, right);
+            return LoweredValInfo::simple(result);
+        }
+
         auto thenBlock = builder->createBlock();
         auto elseBlock = builder->createBlock();
         auto afterBlock = builder->createBlock();
@@ -7259,6 +7703,29 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         UNREACHABLE_RETURN(LoweredValInfo());
     }
 
+    /// Return whether `expr`, whose left side lowers to `leftVal`, assigns a whole local
+    /// variable or by-value parameter that can hold a class reference.
+    bool isAssignmentToLocalVarThatCanHoldClassReference(AssignExpr* expr, LoweredValInfo leftVal)
+    {
+        // `(guard) = value` assigns the same variable as `guard = value`.
+        Expr* left = expr->left;
+        while (auto parenExpr = as<ParenExpr>(left))
+            left = parenExpr->base;
+        auto varExpr = as<VarExpr>(left);
+        if (!varExpr)
+            return false;
+        auto decl = varExpr->declRef.getDecl();
+        if (auto varDecl = as<VarDecl>(decl))
+            return canLocalVarHoldClassReference(context, varDecl);
+
+        // A function can assign a parameter that it received by value, which then names the
+        // local variable that lowering created for it.
+        auto paramDecl = as<ParamDecl>(decl);
+        return paramDecl && leftVal.flavor == LoweredValInfo::Flavor::Ptr &&
+               leftVal.val->findDecoration<IRInParamProxyVarDecoration>() &&
+               canTypeHoldClassReference(context, paramDecl->getType());
+    }
+
     LoweredValInfo visitAssignExpr(AssignExpr* expr)
     {
         // Because our representation of lowered "values"
@@ -7268,6 +7735,24 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         // based on the resulting values.
         //
         auto leftVal = lowerLValueExpr(context, expr->left);
+        if (isAssignmentToLocalVarThatCanHoldClassReference(expr, leftVal))
+        {
+            // Consider `guard = new Guard(2);` where `guard` is a local variable. The variable
+            // holds its old object until the new one is stored, so the deinitializer of the old
+            // object runs after the constructor of the new one. A store to memory releases the
+            // value it overwrites, but SSA construction turns this variable into values, which
+            // the ownership pass releases after their last use. We therefore evaluate the right
+            // side first and then mark the old value as alive up to the store.
+            IRBuilderSourceLocRAII locRAII(getBuilder(), expr->loc);
+            auto rightVal = getSimpleVal(context, lowerRValueExpr(context, expr->right));
+            getBuilder()->emitKeepAliveUntilHere(getSimpleVal(context, leftVal));
+            assign(context, leftVal, LoweredValInfo::simple(rightVal));
+
+            // The variable takes over the value, so it is no longer a temporary.
+            if (context->tempScope)
+                context->tempScope->handOver(rightVal);
+            return leftVal;
+        }
         assignExpr(context, leftVal, expr->right, expr->loc);
 
         // The result value of the assignment expression is
@@ -7278,25 +7763,8 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
 
     LoweredValInfo visitLetExpr(LetExpr* expr)
     {
-        // Note: The semantics here are annoyingly subtle.
-        //
-        // If `expr->decl->initExpr` is an l-value, then we will set things up
-        // so that `expr->decl` is bound as an *alias* for that l-value.
-        //
-        // Otherwise, `expr->decl` will simply be bound to the r-value.
-        //
-        // The first case is necessary to make `maybeMoveTemp` operations that
-        // produce l-value results work correctly, but seems slippery.
-        //
-        // TODO: We should probably have two AST node types to cover the two
-        // different use cases of `LetExpr`: the definitely-immutable case that
-        // actually behaves like a `let`, and this other mutable-alias case that
-        // feels kind of messy and gross.
-
-        auto initVal = lowerLValueExpr(context, expr->decl->initExpr);
-        context->setGlobalValue(expr->decl, initVal);
-        auto bodyVal = lowerSubExpr(expr->body);
-        return bodyVal;
+        lowerTempValue(context, expr);
+        return lowerSubExpr(expr->body);
     }
 
     LoweredValInfo visitExtractExistentialValueExpr(ExtractExistentialValueExpr* expr)
@@ -7732,17 +8200,19 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto varDecl = stmt->varDecl;
         auto varType = lowerType(context, varDecl->type);
 
-        IRGenEnv subEnvStorage;
-        IRGenEnv* subEnv = &subEnvStorage;
-        subEnv->outer = context->env;
-
         IRGenContext subContextStorage = *context;
         IRGenContext* subContext = &subContextStorage;
-        subContext->env = subEnv;
-
 
         for (IntegerLiteralValue ii = rangeBeginVal; ii < rangeEndVal; ++ii)
         {
+            // Every iteration lowers the body again and binds the declarations in it to other
+            // IR values, so each iteration has an environment of its own: the types and
+            // witnesses that an iteration lowered and cached do not hold for the next one.
+            IRGenEnv subEnvStorage;
+            IRGenEnv* subEnv = &subEnvStorage;
+            subEnv->outer = context->env;
+            subContext->env = subEnv;
+
             auto constVal = getBuilder()->getIntValue(varType, ii);
 
             subEnv->mapDeclToValue[varDecl] = LoweredValInfo::simple(constVal);
@@ -7899,7 +8369,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
 
     IRInst* visitExprConditionClause(ExprConditionClause* conditionClause)
     {
-        return getSimpleVal(context, lowerRValueExpr(context, conditionClause->expr));
+        return lowerFullExpr(context, conditionClause->expr);
     }
 
     IRInst* visitDeclConditionClause(DeclConditionClause* conditionClause)
@@ -7913,7 +8383,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         // The checked predicate reads the declared variable. We lower its declaration first
         // so the same initialized variable supplies the test and any references in the body.
         lowerDecl(context, conditionClause->decl);
-        return getSimpleVal(context, lowerRValueExpr(context, predicateExpr));
+        return lowerFullExpr(context, predicateExpr);
     }
 
     /// Enter a debug lexical block for the statement's declarations when emitting debug info.
@@ -8076,6 +8546,11 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto builder = getBuilder();
         startBlockIfNeeded(stmt);
 
+        // A variable that the initializer clause declares is in scope for the whole statement
+        // and no longer, so the statement is a scope of its own: a variable that holds a class
+        // reference keeps its object until the loop is left, not until the enclosing block ends.
+        IRBlock* outerScopeEndBlock = pushScopeBlock(nullptr);
+
         // The initializer clause for the statement
         // can always safetly be emitted to the current block.
         if (auto initStmt = stmt->initialStatement)
@@ -8112,8 +8587,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         {
             maybeEmitDebugLine(context, this, stmt, condExpr->loc);
 
-            auto irCondition =
-                getSimpleVal(context, lowerRValueExpr(context, stmt->predicateExpression));
+            auto irCondition = lowerFullExpr(context, stmt->predicateExpression);
 
             coverageBranchLoc = condExpr->loc;
             coverageBranchSiteID =
@@ -8197,6 +8671,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         if (auto incrExpr = stmt->sideEffectExpression)
         {
             maybeEmitDebugLine(context, this, stmt, incrExpr->loc);
+            TempScope tempScope(context);
             lowerRValueExpr(context, incrExpr);
         }
 
@@ -8205,6 +8680,8 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
 
         // Finally we insert the label that a `break` will jump to
         insertBlock(breakLabel);
+
+        popScopeBlock(outerScopeEndBlock, false);
     }
 
     void visitWhileStmt(WhileStmt* stmt)
@@ -8438,6 +8915,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         // so that an expression statement that names
         // a location (but doesn't load from it)
         // will not actually emit a load.
+        TempScope tempScope(context);
         lowerLValueExpr(context, stmt->expression);
     }
 
@@ -8492,10 +8970,16 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         //
         if (auto expr = stmt->expression)
         {
+            // The temporaries of the operand are released when the value to return has been
+            // computed, which is before the `defer` statements and the local variables of the
+            // function are.
+            TempScope tempScope(context);
+
             if (context->returnDestination.flavor != LoweredValInfo::Flavor::None)
             {
                 // If this function should return via a __ref parameter, do that and return void.
                 lowerRValueExprWithDestination(context, context->returnDestination, expr);
+                tempScope.end();
                 getBuilder()->emitReturn();
                 return;
             }
@@ -8506,7 +8990,34 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
                 // this = val;
                 // return this;
                 lowerRValueExprWithDestination(context, context->thisVal, expr);
+                tempScope.end();
                 getBuilder()->emitReturn(getSimpleVal(context, context->thisVal));
+                return;
+            }
+
+            if (as<RefAccessorDecl>(context->funcDecl) && expr->type.isLeftValue)
+            {
+                // The IR function of a `ref` accessor returns a pointer, so `return list[i];`
+                // in its body returns the address of the storage that `list[i]` names, and
+                // not a copy of the value that is stored there. Semantic checking accepts one
+                // returned expression that is not an l-value, a part of an immutable `this`,
+                // which has no address to return and takes the ordinary path below.
+                auto location = tryGetAddress(
+                    context,
+                    lowerLValueExpr(context, expr),
+                    TryGetAddressMode::Aggressive);
+                tempScope.end();
+                if (location.flavor == LoweredValInfo::Flavor::Ptr)
+                {
+                    getBuilder()->emitReturn(location.val);
+                }
+                else
+                {
+                    // Two components of a vector, or a property that has only `get` and
+                    // `set`, are an l-value that has no single address.
+                    context->getSink()->diagnose(
+                        Diagnostics::InvalidLValueForRefAccessorResult{.location = expr->loc});
+                }
                 return;
             }
 
@@ -8522,7 +9033,11 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
             //
             if (!expr->type.type->equals(context->astBuilder->getVoidType()))
             {
-                getBuilder()->emitReturn(getSimpleVal(context, loweredExpr));
+                // The caller takes over the value that is returned.
+                auto returnVal = getSimpleVal(context, loweredExpr);
+                tempScope.handOver(returnVal);
+                tempScope.end();
+                getBuilder()->emitReturn(returnVal);
             }
             else
             {
@@ -8535,6 +9050,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
                 // values of type `void`), and then treat an AST `return;`
                 // as equivalent to something like `return void();`.
                 //
+                tempScope.end();
                 getBuilder()->emitReturn();
             }
         }
@@ -8596,8 +9112,10 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto builder = getBuilder();
         startBlockIfNeeded(stmt);
 
+        TempScope tempScope(context);
         auto loweredExpr = lowerRValueExpr(context, stmt->expression);
         auto loweredVal = getSimpleVal(context, loweredExpr);
+        tempScope.end();
         auto throwType = lowerType(context, stmt->expression->type);
 
         CatchHandler handler;
@@ -8612,7 +9130,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         }
         else
         {
-            builder->emitThrow(getSimpleVal(context, loweredExpr));
+            builder->emitThrow(loweredVal);
         }
     }
 
@@ -8673,9 +9191,11 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         catchHandler.prev = context->catchHandler;
         context->catchHandler = &catchHandler;
 
-        // Note that the tryBody doesn't actually have to have it's own scope or
-        // block. If there's a `defer` in the tryBody, it can run after the
-        // catch statement.
+        // We add no scope for the tryBody here, because the body of a `do` is a block
+        // statement and has a scope of its own. A `defer` in it runs at the end of
+        // that block, or in front of the handler when an error leaves the block: the
+        // handler starts at `bodyBreakLabel`, which `bodyLoop` references from outside
+        // the block.
         lowerStmt(context, stmt->tryBody);
 
         // Put break; at the end of the body if there's nothing else there yet.
@@ -9233,7 +9753,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         //
 
         // First emit code to compute the condition:
-        auto conditionVal = getSimpleVal(context, lowerRValueExpr(context, stmt->condition));
+        auto conditionVal = lowerFullExpr(context, stmt->condition);
 
         // Check for any cases or default.
         if (!hasSwitchCases(stmt->body))
@@ -9342,7 +9862,7 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         List<CapabilityName> capNames;
         for (const Token& t : stmt->requiredCaps)
         {
-            CapabilityName capName = findCapabilityName(t.getContent());
+            CapabilityName capName = findCapabilityName(t.getLogicalSpelling());
 
             // Note: capability names have already been validated, so we'll
             // just do a quick assert here
@@ -9780,6 +10300,10 @@ static IRInst* maybeEmitDebugLexicalBlockAt(IRGenContext* context, SourceLoc loc
 
 void lowerStmt(IRGenContext* context, Stmt* stmt)
 {
+    // A statement is no part of an expression, so the temp scope of a full expression never
+    // extends over a statement.
+    SLANG_ASSERT(!context->tempScope);
+
     IRBuilderSourceLocRAII sourceLocInfo(context->irBuilder, stmt->loc);
 
     StmtLoweringVisitor visitor;
@@ -11514,8 +12038,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             outerGeneric = emitOuterGenerics(subContext, decl, decl);
         }
 
-        auto initExpr = decl->initExpr;
-
         // We want to be able to support cases where a global constant is defined in
         // another module and we should not bind to its value at (front-end) compile
         // time. We handle this by adding a level of indirection where a global constant
@@ -11534,7 +12056,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // to the module we are lowering.
 
         IRInst* irConstant = nullptr;
-        if (!initExpr)
+        if (auto initExpr = decl->initExpr; !initExpr)
         {
             // If we don't know the value we want to use, then we just create
             // a global constant IR node with the right type.
@@ -11544,6 +12066,19 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
         else
         {
+            LoweredValInfo loweredInitVal{};
+
+            // If the front-end has already completely folded the init
+            // expression, we'll use it. While avoiding redundant compile-time
+            // evaluation, it also avoids redundant warning diagnostics from
+            // expressions such as "true ? 1 : 1 << -1" where the front-end has
+            // already determined that "1 << -1" does not need to be
+            // evaluated. Otherwise, we'll lower the init expression.
+            if (auto astVal = as<ConstantIntVal>(decl->val))
+                loweredInitVal = lowerVal(subContext, astVal);
+            else
+                loweredInitVal = lowerRValueExpr(subContext, initExpr);
+
             // We lower the value expression directly, which yields a
             // global instruction to represent the value. There is
             // no guarantee that this instruction is unique (e.g.,
@@ -11551,7 +12086,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // with the value `5`, then we might have only a single
             // instruction to represent `5`.
             //
-            auto irInitVal = getSimpleVal(subContext, lowerRValueExpr(subContext, initExpr));
+            auto irInitVal = getSimpleVal(subContext, loweredInitVal);
 
             // We construct a distinct IR instruction to represent the
             // constant itself, with the value as an operand.
@@ -11684,8 +12219,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // value. Target initialization passes or emission later store that value in the global.
             beginGlobalVarInitializer(subBuilder, irGlobal);
 
-            LoweredValInfo initVal = lowerLValueExpr(subContext, initExpr);
-            subContext->irBuilder->emitReturn(getSimpleVal(subContext, initVal));
+            // The initial value is a full expression, so its temporaries are released before
+            // the initializer returns. The variable takes over the value itself.
+            TempScope tempScope(subContext);
+            auto initVal = getSimpleVal(subContext, lowerLValueExpr(subContext, initExpr));
+            tempScope.handOver(initVal);
+            tempScope.end();
+            subContext->irBuilder->emitReturn(initVal);
         }
 
         // We finish any enclosing generics so each specialization refers to its own storage.
@@ -11846,8 +12386,10 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
             builder->insertBlock(initBlock);
             emitCurrentDebugScope(context);
+            TempScope tempScope(context);
             LoweredValInfo initVal = lowerLValueExpr(context, initExpr);
             assign(context, globalVal, initVal);
+            tempScope.end();
             assign(context, boolVal, LoweredValInfo::simple(builder->getBoolValue(true)));
             builder->emitBranch(afterBlock);
 
@@ -11887,6 +12429,27 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             return lowerMemberVarDecl(decl);
         }
 
+        // The initial value of a local variable is a full expression, and the temporaries that
+        // the `LetExpr`s around the initial value declare are part of that expression.
+        TempScope tempScope(context);
+
+        // Consider `let product = getMaker().make(1);`, where `getMaker()` returns a value of
+        // an interface type and `make` returns an associated type. The checker moves the
+        // result of `getMaker()` into a temporary, which a `LetExpr` around the initial-value
+        // expression declares, and the type of `product` is the associated type of the
+        // concrete type inside that temporary. Lowering the type therefore needs the value of
+        // the temporary.
+        //
+        // In principle we could lower the initial value first, which lowers its temporaries,
+        // then define the variable, and store the value into it last. We use
+        // destination-driven lowering for the initial value instead: `assignExpr` lowers the
+        // expression into the storage of the variable, so the variable, and with it the type,
+        // must exist before the initial value is lowered. We therefore lower only the
+        // temporaries of the `LetExpr`s around the initial value ahead of the type.
+        Expr* initExpr = decl->initExpr;
+        if (initExpr)
+            initExpr = lowerTempValuesInExprScope(context, initExpr);
+
         // A user-defined variable declaration will usually turn into
         // an `alloca` operation for the variable's storage,
         // plus some code to initialize it and then store to the variable.
@@ -11898,7 +12461,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         //
         if (as<LetDecl>(decl))
         {
-            if (auto initExpr = decl->initExpr)
+            if (initExpr)
             {
                 auto initVal = lowerRValueExpr(context, initExpr);
                 initVal = LoweredValInfo::simple(getSimpleVal(context, initVal));
@@ -11932,6 +12495,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     }
                 }
 
+                if (canLocalVarHoldClassReference(context, decl))
+                {
+                    // The variable takes over its initial value, which is therefore no
+                    // temporary of the initializer.
+                    keepLocalVarAliveUntilScopeEnd(context, initVal);
+                    tempScope.handOver(initVal.val);
+                }
+
                 context->setGlobalValue(decl, initVal);
                 return initVal;
             }
@@ -11941,10 +12512,25 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         LoweredValInfo varVal = createVar(context, varType, decl);
         maybeAddDebugLocationDecoration(context, varVal.val);
 
-        if (auto initExpr = decl->initExpr)
+        if (initExpr)
         {
             assignExpr(context, varVal, initExpr, decl->loc);
         }
+        else
+        {
+            // A variable without an initializer, such as `Counter counter;` or `T result;`, holds
+            // no value until the function assigns it. We decorate it with the parts of it that
+            // hold a class reference so that `checkClassReferenceInitialization` finds where the
+            // function reads one of them before assigning it.
+            addHoldsClassReferenceDecorationsOnVarOrParam(
+                context,
+                context->irBuilder,
+                varVal.val,
+                decl->getType());
+        }
+
+        if (canLocalVarHoldClassReference(context, decl))
+            keepLocalVarAliveUntilScopeEnd(context, varVal);
 
         context->setGlobalValue(decl, varVal);
 
@@ -12608,7 +13194,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
         else if (as<ClassDecl>(decl))
         {
-            irAggType = subBuilder->createClassType();
+            irAggType = subBuilder->createClassDataType();
         }
         else if (as<GLSLInterfaceBlockDecl>(decl))
         {
@@ -12732,6 +13318,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                         (IRStructKey*)getSimpleVal(context, ensureDecl(context, inheritanceDecl));
                     auto irSuperType = lowerType(subContext, superType.type);
                     subBuilder->createStructField(irAggType, superKey, irSuperType);
+
+                    // The member for the base type holds the class references of the base, which
+                    // constructors must initialize like those of any other field.
+                    addHoldsClassReferenceDecorationsOnVarOrParam(
+                        context,
+                        subBuilder,
+                        superKey,
+                        superType.type);
                 }
             }
         }
@@ -12761,6 +13355,15 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // Then, the parent `struct` instruction itself will have
             // a "field" instruction.
             subBuilder->createStructField(irAggType, fieldKey, fieldType);
+
+            // A field that holds a class reference, whether or not the reference is wrapped in
+            // `Optional<>`, must be initialized by every constructor, which
+            // `checkClassReferenceInitialization` verifies on the lowered constructors.
+            addHoldsClassReferenceDecorationsOnVarOrParam(
+                context,
+                subBuilder,
+                fieldKey,
+                fieldDecl->getType());
 
             for (auto mod : fieldDecl->modifiers)
             {
@@ -12793,6 +13396,24 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
         addTargetRequirementDecorations(irAggType, decl);
 
+        if (auto classDecl = as<ClassDecl>(decl))
+        {
+            // `release` runs the destroy function of the class when the last reference to an
+            // instance is dropped, so the class names that function. The function is a member
+            // of the class (see `findClassDestroyFunc`), and a reference to a member of a class
+            // nested in generics specializes the member to the parameters of those generics.
+            auto destroyDecl = findClassDestroyFunc(classDecl);
+            SLANG_RELEASE_ASSERT(destroyDecl);
+            auto destroyDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, destroyDecl)
+                                      .as<FunctionDeclBase>();
+            FuncDeclBaseTypeInfo destroyInfo;
+            _lowerFuncDeclBaseTypeInfo(subContext, destroyDeclRef, destroyInfo);
+            subBuilder->setInsertBefore(irAggType);
+            auto destroyFunc =
+                getSimpleVal(subContext, emitDeclRef(subContext, destroyDeclRef, destroyInfo.type));
+            subBuilder->addObjectDestroyFunctionDecoration(irAggType, destroyFunc);
+        }
+
         return LoweredValInfo::simple(finalFinishedVal);
     }
 
@@ -12802,9 +13423,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         int registerOffset =
             stringToInt(semantic->registerName.getName()->text.getUnownedSlice().tail(1));
         int componentOffset = 0;
-        if (semantic->componentMask.getContentLength() != 0)
+        if (semantic->componentMask.getLogicalSpellingLength() != 0)
         {
-            switch (semantic->componentMask.getContent()[0])
+            switch (semantic->componentMask.getLogicalSpelling()[0])
             {
             case 'x':
                 componentOffset = 0;
@@ -12834,7 +13455,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         List<IRInst*> operands;
         for (auto stageNameToken : semantic->stageNameTokens)
         {
-            IRInst* stageName = builder->getStringValue(stageNameToken.getContent());
+            IRInst* stageName = builder->getStringValue(stageNameToken.getLogicalSpelling());
             operands.add(stageName);
         }
 
@@ -13498,7 +14119,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // a specialized definition of the particular function for the given
             // target, and we need to reflect that at the IR level.
 
-            auto targetName = targetMod->targetToken.getContent();
+            auto targetName = targetMod->targetToken.getLogicalSpelling();
             auto targetCap = findCapabilityName(targetName);
 
             getBuilder()->addTargetDecoration(inst, CapabilitySet(targetCap));
@@ -13518,9 +14139,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             {
                 definition = targetMod->definitionString;
             }
-            else if (targetMod->definitionIdent.type == TokenType::Identifier)
+            else if (targetMod->definitionIdent.getTypeTag() == TokenType::Identifier)
             {
-                definition = targetMod->definitionIdent.getContent();
+                definition = targetMod->definitionIdent.getLogicalSpelling();
             }
             else
             {
@@ -13537,9 +14158,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
             UnownedStringSlice targetName;
             auto& targetToken = targetMod->targetToken;
-            if (targetToken.type != TokenType::Unknown)
+            if (targetToken.getTypeTag() != TokenType::Unknown)
             {
-                targetName = targetToken.getContent();
+                targetName = targetToken.getLogicalSpelling();
             }
 
             CapabilitySet targetCaps;
@@ -13562,7 +14183,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 if (s && s->flavor == LoweredValInfo::Flavor::Simple)
                 {
                     scrutinee = s->val;
-                    predicate = targetMod->predicateToken.getContent();
+                    predicate = targetMod->predicateToken.getLogicalSpelling();
                 }
             }
 
@@ -13599,7 +14220,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         {
             getBuilder()->addRequireGLSLExtensionDecoration(
                 inst,
-                extensionMod->extensionNameToken.getContent());
+                extensionMod->extensionNameToken.getLogicalSpelling());
         }
         for (auto versionMod : decl->getModifiersOfType<RequiredGLSLVersionModifier>())
         {
@@ -13615,7 +14236,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         {
             getBuilder()->addRequireWGSLExtensionDecoration(
                 inst,
-                extensionMod->extensionNameToken.getContent());
+                extensionMod->extensionNameToken.getLogicalSpelling());
         }
         for (auto versionMod : decl->getModifiersOfType<RequiredCUDASMVersionModifier>())
         {
@@ -13688,9 +14309,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 // If we find a catch-all case (marked as either *no* target
                 // token or an empty target name), then we should bail out.
                 //
-                if (targetMod->targetToken.type == TokenType::Unknown)
+                if (targetMod->targetToken.getTypeTag() == TokenType::Unknown)
                     return;
-                else if (!targetMod->targetToken.hasContent())
+                else if (!targetMod->targetToken.hasLogicalSpelling())
                     return;
             }
         }
@@ -13777,20 +14398,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         auto stringLitExpr = as<StringLiteralExpr>(expr);
         SLANG_ASSERT(stringLitExpr);
         return as<IRStringLit>(builder->getStringValue(stringLitExpr->value.getUnownedSlice()));
-    }
-
-    bool isClassType(IRType* type)
-    {
-        type = (IRType*)unwrapAttributedType(type);
-        if (auto specialize = as<IRSpecialize>(type))
-        {
-            return findSpecializeReturnVal(specialize)->getOp() == kIROp_ClassType;
-        }
-        else if (auto genericInst = as<IRGeneric>(type))
-        {
-            return findGenericReturnVal(genericInst)->getOp() == kIROp_ClassType;
-        }
-        return type->getOp() == kIROp_ClassType;
     }
 
     void lowerAutoPyBindCudaFunctionDecorations(
@@ -13916,6 +14523,61 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // avoid allocating a temporary, then we default to creating one.
         //
         return true;
+    }
+
+    /// Emit the work of `destroyDecl`, the destroy function of a class: it runs the
+    /// deinitializer of the class, if the class declares one, and frees the object.
+    void emitClassDestroyFuncBody(IRGenContext* subContext, FuncDecl* destroyDecl)
+    {
+        // Consider:
+        //
+        //     class Connection
+        //     {
+        //         Socket socket;
+        //         __deinit { socket.close(); }
+        //     }
+        //
+        // The destroy function of the class runs when the last reference to an object is
+        // released, and we emit it as:
+        //
+        //     beginDeinit(%this)
+        //     call Connection.$deinit(%this)
+        //     endDeinit(%this)
+        //     freeObject(%this)
+        //
+        // The deinitializer runs first. The count of the object is zero at that point, and
+        // `beginDeinit` and `endDeinit` let the deinitializer retain and release `this`, and
+        // report a deinitializer that leaves a reference to `this` behind. A class without
+        // `__deinit` gets only the `freeObject`.
+        //
+        // `insertExplicitOwnership` later inserts the releases of the object's fields in front
+        // of the `freeObject`, once the class is specialized and the fields that hold
+        // references are known.
+        SLANG_RELEASE_ASSERT(destroyDecl);
+        auto classDecl = as<ClassDecl>(destroyDecl->parentDecl);
+        SLANG_RELEASE_ASSERT(classDecl);
+
+        auto builder = subContext->irBuilder;
+        auto object = getSimpleVal(subContext, subContext->thisVal);
+        if (auto deinitDecl = classDecl->findFirstDirectMemberDeclOfType<DeinitDecl>())
+        {
+            auto deinitDeclRef = createDefaultSpecializedDeclRef(subContext, nullptr, deinitDecl)
+                                     .as<FunctionDeclBase>();
+            FuncDeclBaseTypeInfo deinitInfo;
+            _lowerFuncDeclBaseTypeInfo(subContext, deinitDeclRef, deinitInfo);
+
+            builder->emitBeginDeinit(object);
+            emitCallToDeclRef(
+                subContext,
+                builder->getVoidType(),
+                deinitDeclRef,
+                deinitInfo.type,
+                1,
+                &object,
+                TryClauseEnvironment());
+            builder->emitEndDeinit(object);
+        }
+        builder->emitFreeObject(object);
     }
 
     LoweredValInfo lowerFuncDeclInContext(
@@ -14120,6 +14782,22 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     irParam->sourceLoc = paramDecl->loc;
                 }
 
+                // An `out` parameter that holds a class reference, whether or not the reference is
+                // wrapped in `Optional<>`, must be assigned before the function returns, which
+                // `checkClassReferenceInitialization` verifies. The same holds for the return
+                // destination through which the constructor of a non-copyable type returns the
+                // value it constructs; the check treats that parameter as the value under
+                // construction.
+                const bool isCheckedOutParam =
+                    paramInfo.decl || (paramInfo.isReturnDestination && as<ConstructorDecl>(decl));
+                if (isCheckedOutParam &&
+                    paramInfo.actualParamPassingModeToUse == ParamPassingMode::Out)
+                    addHoldsClassReferenceDecorationsOnVarOrParam(
+                        context,
+                        subBuilder,
+                        irParam,
+                        paramInfo.type);
+
                 // We will also add a name hint to the parameter. This will
                 // often be computed from the AST-level declaration (for an IR
                 // parameter corresponding to an AST-level parameter), but
@@ -14207,6 +14885,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                                 irLocal,
                                 kIROp_InParamProxyVarDecoration,
                                 irParam);
+
+                            // The function can store a class reference into the variable,
+                            // which then holds it until the function returns; see
+                            // `keepAssignedParamVarsAliveUntilReturn`.
+                            if (paramInfo.decl &&
+                                canTypeHoldClassReference(context, paramInfo.type))
+                                context->shared->paramVarsThatCanHoldClassReference.add(irLocal);
                         }
                     }
                     break;
@@ -14378,8 +15063,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     subContext->thisVal = LoweredValInfo::ptr(thisVar);
                     thisStorage = thisVar;
 
-                    // For class-typed objects, we need to allocate it from heap.
-                    if (isClassType(irResultType))
+                    // An instance of a class lives on the heap, so the constructor of a class
+                    // allocates the instance that it initializes.
+                    if (as<IRClassRefType>(unwrapAttributedType(irResultType)))
                     {
                         auto allocatedObj = subContext->irBuilder->emitAllocObj(irResultType);
                         subContext->irBuilder->emitStore(thisVar, allocatedObj);
@@ -14438,6 +15124,11 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             }
 
             lowerStmt(subContext, decl->body);
+
+            // The destroy function of a class has an empty body in the AST, because its work
+            // has no source form (see `findClassDestroyFunc`), so we emit that work here.
+            if (isClassDestroyFunc(decl))
+                emitClassDestroyFuncBody(subContext, as<FuncDecl>(decl));
 
             // We need to carefully add a terminator instruction to the end
             // of the body, in case the user didn't do so.
@@ -14757,7 +15448,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             else if (auto extensionMod = as<RequiredGLSLExtensionModifier>(modifier))
                 getBuilder()->addRequireGLSLExtensionDecoration(
                     irFunc,
-                    extensionMod->extensionNameToken.getContent());
+                    extensionMod->extensionNameToken.getLogicalSpelling());
             else if (auto versionMod = as<RequiredGLSLVersionModifier>(modifier))
                 getBuilder()->addRequireGLSLVersionDecoration(
                     irFunc,
@@ -14767,7 +15458,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             else if (auto wgslExtensionMod = as<RequiredWGSLExtensionModifier>(modifier))
                 getBuilder()->addRequireWGSLExtensionDecoration(
                     irFunc,
-                    wgslExtensionMod->extensionNameToken.getContent());
+                    wgslExtensionMod->extensionNameToken.getLogicalSpelling());
             else if (auto cudasmVersion = as<RequiredCUDASMVersionModifier>(modifier))
                 getBuilder()->addRequireCUDASMVersionDecoration(irFunc, cudasmVersion->version);
             else if (as<NonDynamicUniformAttribute>(modifier))
@@ -14954,17 +15645,13 @@ LoweredValInfo ensureDecl(IRGenContext* context, Decl* decl)
     subContext.irBuilder = &subIRBuilder;
     subContext.env = &subEnv;
 
-    if (as<VarDecl>(decl) && decl->findModifier<LocalTempVarModifier>())
-    {
-        // Local temporaries are lowered in their enclosing function's scope.
-        subIRBuilder.setInsertLoc(context->irBuilder->getInsertLoc());
-    }
-    else
-    {
-        subIRBuilder.setInsertInto(subIRBuilder.getModule());
-        // A module declaration is independent of the function that first references it.
-        subContext.clearEnclosingFunctionContext();
-    }
+    // A temporary of an expression is lowered where its `LetExpr` is lowered, which is before
+    // the code that refers to it, so it is never lowered on demand.
+    SLANG_RELEASE_ASSERT(!decl->hasModifier<LocalTempVarModifier>());
+
+    subIRBuilder.setInsertInto(subIRBuilder.getModule());
+    // A module declaration is independent of the function that first references it.
+    subContext.clearEnclosingFunctionContext();
 
     auto result = lowerDecl(&subContext, decl);
 
@@ -15326,7 +16013,7 @@ static void lowerEntryPointShader64BitIndexingRequirement(
 {
     // Membership in any target alternative is sufficient. `implies()` would require the atom
     // in every alternative and miss functions that support other targets as well as SPIR-V.
-    for (auto atomSet : caps.getAtomSets())
+    for (const auto& atomSet : caps.getAtomSets())
     {
         for (auto atomVal : atomSet)
         {
@@ -15503,6 +16190,64 @@ static void ensureAllDeclsRec(IRGenContext* context, Decl* decl)
     }
 }
 
+/// Return whether a function stores into `paramVar`, the local variable that holds one of its
+/// by-value parameters, after the store that initializes the variable with the parameter.
+static bool isParamVarAssigned(IRVar* paramVar)
+{
+    auto proxyDecoration = paramVar->findDecoration<IRInParamProxyVarDecoration>();
+    SLANG_ASSERT(proxyDecoration);
+    auto param = proxyDecoration->getOperand(0);
+    for (auto use = paramVar->firstUse; use; use = use->nextUse)
+    {
+        // Every use but a `load` can write the variable: a `store`, the address of a field or
+        // an element, or an argument for an `inout` parameter.
+        auto user = use->getUser();
+        if (as<IRLoad>(user))
+            continue;
+        auto store = as<IRStore>(user);
+        if (store && store->getVal() == param)
+            continue;
+        return true;
+    }
+    return false;
+}
+
+/// Emit `keepAliveUntilHere` in front of every `return` of a function for each of `paramVars`
+/// that the function assigns: the local variables that hold by-value parameters.
+static void keepAssignedParamVarsAliveUntilReturn(IRModule* module, const List<IRVar*>& paramVars)
+{
+    // Consider:
+    //
+    //     void adopt(Pair pair)
+    //     {
+    //         pair.first = new Guard();
+    //         work();
+    //     }
+    //
+    // A parameter is in scope until the function returns, so `pair` holds the guard that the
+    // function stores into it until then. A function that only reads a parameter needs no
+    // marker: the caller keeps the argument alive for the whole call.
+    //
+    // The variables of a scope are released in the reverse order of their declarations, so the
+    // marker of the last parameter of a function comes first.
+    IRBuilder builder(module);
+    for (Index i = paramVars.getCount() - 1; i >= 0; i--)
+    {
+        auto paramVar = paramVars[i];
+        if (!isParamVarAssigned(paramVar))
+            continue;
+        auto func = getParentFunc(paramVar);
+        for (auto block : func->getBlocks())
+        {
+            auto returnInst = as<IRReturn>(block->getTerminator());
+            if (!returnInst)
+                continue;
+            builder.setInsertBefore(returnInst);
+            builder.emitKeepAliveUntilHere(builder.emitLoad(paramVar));
+        }
+    }
+}
+
 RefPtr<IRModule> generateIRForTranslationUnit(
     ASTBuilder* astBuilder,
     TranslationUnitRequest* translationUnit)
@@ -15675,6 +16420,12 @@ RefPtr<IRModule> generateIRForTranslationUnit(
     // Lower `defer` so that later passes need not be aware of it.
     lowerDefer(module, compileRequest->getSink());
 
+    // The deferred code of every scope is now in front of the returns that leave it, so the
+    // markers of the parameters, whose scope is the whole function, go behind that code.
+    keepAssignedParamVarsAliveUntilReturn(
+        module,
+        context->shared->paramVarsThatCanHoldClassReference);
+
     // Synthesize some code we want to make sure is inlined and simplified
     synthesizeBitFieldAccessors(module);
 
@@ -15693,9 +16444,16 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         insertDebugValueStore(context->shared->debugValueContext, module);
     }
 
+    // A class reference is never null. That is a rule of the language rather than a lint, so we
+    // check that constructors and `out` parameters assign class references even when
+    // non-essential validation is disabled. The check reads the storage of a struct constructor
+    // as lowering emits it, a `var` with stores to its fields, so it runs before SSA construction
+    // promotes that `var` to values.
+    checkClassReferenceInitialization(module, compileRequest->getSink());
 
-    // Next, attempt to promote local variables to SSA
-    // temporaries and do basic simplifications.
+    // Next, attempt to promote local variables to SSA temporaries and do basic
+    // simplifications. Diagnose folding that failed due to target-defined
+    // behavior. (E.g., oversized shifts, INT_MIN / -1)
     //
     constructSSA(module);
     applySparseConditionalConstantPropagation(module, nullptr, compileRequest->getSink());
@@ -16625,7 +17383,7 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         SLANG_RELEASE_ASSERT(entryPointLayout->inferredCapabilityRequirements);
         CapabilitySet set{entryPointLayout->inferredCapabilityRequirements};
         lowerEntryPointShader64BitIndexingRequirement(builder, irFunc, set);
-        for (auto atomSet : set.getAtomSets())
+        for (const auto& atomSet : set.getAtomSets())
         {
             for (auto atomVal : atomSet)
             {

@@ -90,7 +90,7 @@ const RESULT_SCHEMA = {
     diagnostic_tests: {
       type: "integer",
       description:
-        "negative/error-path DIAGNOSTIC_TESTs (validate locally even without FileCheck)",
+        "negative/error-path TEST lines with `diag=` (validate locally even without FileCheck)",
     },
     unverified: {
       type: "integer",
@@ -126,12 +126,12 @@ METHOD:
 1. Read the target source. Identify CLI-reachable features / branches / error-paths that a normal slangc (or slangi) invocation can drive but that look under-tested. Focus on the hint area.
 2. For each, write a test that drives real input through slangc/slangi and CLASSIFY the actual result:
    - clean expected output -> pin the CHECK to the REAL observed output (verbatim; tight on the distinguishing token, wild on incidental ids). If you cannot confirm the output is *correct* (vs a spec), add \`//META: characterization-unverified=true\`.
-   - documented/clean diagnostic -> //DIAGNOSTIC_TEST pinning the exact E#### (these validate locally even without FileCheck — prefer them for error paths).
+   - documented/clean diagnostic -> //TEST:SIMPLE(diag=...) pinning the exact E#### (diag= tests validate locally even without FileCheck — prefer them for error paths).
    - crash / abort / internal-error / malformed -> file a finding under docs/generated/tests/_meta/findings/<slug>.yaml; do NOT write a passing test.
 3. Each test's //META block: standard keys PLUS \`//META: intent=characterization\` and \`//META: covers=<target source file>\`. NO doc_ref required (this tree is exempt).
 4. Record gaps you judged unreachable/defensive in the README \`## Unreachable gaps\` (do not chase them). If a reachable behaviour really should be in the language reference, add a \`## Doc gaps observed\` row.
 
-HARD RULES: never assume output — run the tool and read it; every new .slang must compile/run cleanly (slangc/slangi exit 0, or a clean expected diagnostic); pin CHECKs verbatim from real output. FileCheck is absent locally so SIMPLE filecheck tests report "ignored" on verify (CI validates) — but DIAGNOSTIC_TESTs and slangi INTERPRET runs DO validate locally, so prefer those where they fit. Do NOT git commit.
+HARD RULES: never assume output — run the tool and read it; every new .slang must compile/run cleanly (slangc/slangi exit 0, or a clean expected diagnostic); pin CHECKs verbatim from real output. FileCheck is absent locally so SIMPLE filecheck tests report "ignored" on verify (CI validates) — but diag= TESTs and slangi INTERPRET runs DO validate locally, so prefer those where they fit. Do NOT git commit.
 
 README.md for the bundle: front-matter per _common.md (generated/model/generated_at/source_commit/warning; source_doc may be the target source file path), then sections: ## Intent, ## Functional coverage (one row per test: what it pins + the covers= target), ## Unreachable gaps, ## Doc gaps observed.
 

@@ -15,7 +15,7 @@
 // an error (it was deprecated in 2025 and removed in 2026). The `-std 2026`
 // flag selects that version. CHECK pins E31205 and the observed message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026 -target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-std 2026 -target hlsl -entry main -stage compute
 
 struct [unroll] S { int x; }
 //CHECK: E31205

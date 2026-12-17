@@ -12,7 +12,7 @@
 // Different destination type than the sibling cast-incompatible-rejected
 // negative test. The TypeCastExpr family must reject struct->bool too.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S { int a; }
 

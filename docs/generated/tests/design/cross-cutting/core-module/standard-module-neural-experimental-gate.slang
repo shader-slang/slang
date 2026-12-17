@@ -17,7 +17,7 @@
 // the shipped subdirectory, and the code proves the attribute was
 // honoured rather than the module simply being missing.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 import slang.neural;
 /*CHECK:

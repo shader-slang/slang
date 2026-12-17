@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Diagnostics from front-end constant folding of the shift operators `<<` and `>>` on int8_t, uint8_t,
 // int64_t and uint64_t operands.

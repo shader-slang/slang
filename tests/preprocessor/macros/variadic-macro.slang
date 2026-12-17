@@ -1,5 +1,5 @@
 // variadic-macro.slang
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 // First we text a variadic macro with the default variadic
 // parameter name (`__VA_ARGS__`) and other non-variadic parameter.
@@ -14,6 +14,19 @@ A(1, 2, 3)
 #define B(B_ARGS...) (B_ARGS)
 
 B(4, 5)
+
+// A macro with only a variadic parameter can expand an empty argument sequence
+// or have an empty body. A non-variadic macro can take an empty argument or
+// have no parameters at all.
+#define FORWARD(...) (forward __VA_ARGS__)
+#define IGNORE(...)
+#define ONE(X) (one X)
+#define NO_ARGS() (none)
+
+FORWARD()
+IGNORE()
+ONE()
+NO_ARGS()
 
 // Finally, we test the case where the variadic parameter
 // might have zero arguments passed for it, so that

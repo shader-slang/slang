@@ -14,7 +14,7 @@
 // A [Differentiable] function calling a non-differentiable function
 // without `no_diff` cannot propagate the derivative — error fires.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 float bad(float x) { return x*x; }
 

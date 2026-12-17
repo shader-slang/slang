@@ -12,7 +12,7 @@
 // `let`-bound locals are ordinary VarDecls and live in the block's
 // scope; they do not escape the BlockStmt that contains them.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

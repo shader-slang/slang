@@ -133,11 +133,16 @@ runs:
           # is missing is ignored, so a missing backend must fail the job here.
           # These backends are not required, because the runners do not have
           # them:
-          # - nvrtc (CUDA toolkit) and metal (macOS only) are on no nogpu runner.
+          # - metal exists on macOS only, and macOS has no nogpu job.
+          # - nvrtc has no build for Windows on ARM64. The other nogpu jobs
+          #   install it with the install-nvrtc action.
           # - fxc exists on Windows only.
           # - dxc has no prebuilt binary on Linux aarch64.
           # - tint is built for Windows x86_64 only.
           nogpu_backends=(glslang spirv-dis spirv-opt)
+          if [[ "${{ inputs.os }}" != "windows" || "${{ inputs.platform }}" != "aarch64" ]]; then
+            nogpu_backends+=(nvrtc)
+          fi
           if [[ "${{ inputs.os }}" == "windows" ]]; then
             nogpu_backends+=(fxc dxc clang)
             if [[ "${{ inputs.platform }}" == "x86_64" ]]; then

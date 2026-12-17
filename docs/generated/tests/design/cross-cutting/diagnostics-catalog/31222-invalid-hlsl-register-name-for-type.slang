@@ -11,7 +11,7 @@
 //META: catalog_name=invalid-hlsl-register-name-for-type
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 Texture2D tex : register(t0, space0);
 RWTexture2D<float4> rwtex : register(t0);

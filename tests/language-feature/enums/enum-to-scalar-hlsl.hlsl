@@ -26,11 +26,11 @@
 
 // Negative 1: HLSL dialect but no `-unscoped-enum` -> the plain enum stays
 // scoped (no `UnscopedEnumAttribute`), so each implicit enum->scalar is rejected.
-//DIAGNOSTIC_TEST:SIMPLE(diag=NOATTR,non-exhaustive): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=NOATTR,non-exhaustive): -target spirv -entry computeMain -stage compute
 
 // Negative 2: HLSL dialect + `-unscoped-enum`, but an `enum class` is always
 // scoped and never receives `UnscopedEnumAttribute`, so it is rejected too.
-//DIAGNOSTIC_TEST:SIMPLE(diag=SCOPED,non-exhaustive): -target spirv -entry computeMain -stage compute -unscoped-enum -DUSE_ENUM_CLASS
+//TEST:SIMPLE(diag=SCOPED,non-exhaustive): -target spirv -entry computeMain -stage compute -unscoped-enum -DUSE_ENUM_CLASS
 
 #ifdef USE_ENUM_CLASS
 enum class Color { Red = 3, Green = 7, Blue = 9 };

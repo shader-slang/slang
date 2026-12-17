@@ -161,19 +161,16 @@ SLANG_UNIT_TEST(slangTestTargetArgs, NoRenderApi)
 
 SLANG_UNIT_TEST(slangTestTargetDefinition, NoRenderApi)
 {
-    // The macro name is `SLANG_TEST_` and the label in capital letters.
-    SLANG_CHECK(
-        getTestTargetDefinition(getTestTarget(TestTargetFlag::Metal)) == "-DSLANG_TEST_METAL");
-    SLANG_CHECK(
-        getTestTargetDefinition(getTestTarget(TestTargetFlag::Dx12)) == "-DSLANG_TEST_DX12");
-    SLANG_CHECK(
-        getTestTargetDefinition(getTestTarget(TestTargetFlag::Glsl)) == "-DSLANG_TEST_GLSL");
+    // The macro name is `TARGETS_` and the label in capital letters.
+    SLANG_CHECK(getTestTargetDefinition(getTestTarget(TestTargetFlag::Metal)) == "-DTARGETS_METAL");
+    SLANG_CHECK(getTestTargetDefinition(getTestTarget(TestTargetFlag::Dx12)) == "-DTARGETS_DX12");
+    SLANG_CHECK(getTestTargetDefinition(getTestTarget(TestTargetFlag::Glsl)) == "-DTARGETS_GLSL");
 
     // Every target gives a valid macro name.
     for (Index i = 0; i < getTestTargetCount(); ++i)
     {
         const String definition = getTestTargetDefinition(getTestTargetAt(i));
-        SLANG_CHECK(definition.startsWith("-DSLANG_TEST_"));
+        SLANG_CHECK(definition.startsWith("-DTARGETS_"));
         for (const char c : definition.getUnownedSlice().tail(2))
             SLANG_CHECK(c == '_' || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'));
     }

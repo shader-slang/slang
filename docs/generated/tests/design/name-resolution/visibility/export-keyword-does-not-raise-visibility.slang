@@ -16,7 +16,7 @@
 // CHECK pins the E30604 less-visible-type rejection that proves the
 // classification was unchanged.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 export struct IS { int v; }
 

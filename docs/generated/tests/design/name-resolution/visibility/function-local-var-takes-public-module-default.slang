@@ -17,7 +17,7 @@
 // annotated `internal` explicitly so the only remaining violation is the
 // local's, which is what the caret pins: E30604 on `c`, not on `Counter`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 public module M;
 

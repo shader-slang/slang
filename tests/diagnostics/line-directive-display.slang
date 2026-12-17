@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -no-codegen
 
 // Regression test for #10837.
 //

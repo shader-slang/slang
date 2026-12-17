@@ -15,7 +15,7 @@
 // type. A 3-component vector does not convert to a scalar `int`, and the CHECK
 // pins the type-mismatch error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = float3(1,2,3); }
 
 //CHECK: E30019

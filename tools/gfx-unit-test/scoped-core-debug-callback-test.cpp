@@ -164,12 +164,10 @@ SLANG_UNIT_TEST(deviceCacheReusesDebugBridgeAcrossInvocations, CPU)
     // harness retry that re-runs this module in-process.
     DeviceCache::cleanCache();
 
-    // A descriptor whose cache key is unique to this test, so it cannot collide with another cached
-    // device in the process.
+    // The cache is clean, so this key cannot collide with another cached device in the process.
     rhi::DeviceDesc desc = {};
     desc.deviceType = rhi::DeviceType::CPU;
     desc.slang.slangGlobalSession = unitTestContext->slangGlobalSession;
-    desc.slang.targetProfile = "device-cache-bridge-regression-11856";
 
     // Invocation A: create the device and get the bridge it is wired to.
     Slang::ComPtr<rhi::IDevice> deviceA;
@@ -215,7 +213,7 @@ SLANG_UNIT_TEST(deviceCacheReusesDebugBridgeAcrossInvocations, CPU)
     // A distinct key must get a distinct device and therefore a distinct bridge, so one config's
     // device never routes through another's callback (the per-key isolation the fix preserves).
     rhi::DeviceDesc descOther = desc;
-    descOther.slang.targetProfile = "device-cache-bridge-regression-11856-other";
+    descOther.enableValidation = true;
     Slang::ComPtr<rhi::IDevice> deviceOther;
     Slang::RefPtr<CoreToRHIDebugBridge> bridgeOther;
     SlangResult otherResult =

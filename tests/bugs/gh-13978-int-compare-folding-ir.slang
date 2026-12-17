@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type
 
 // GitHub issue #13978: IR SCCP folded `uint64_t` comparisons as signed, so
 // `0xFFFFFFFFFFFFFFFFull > 5ull` folded to false. SCCP now compares the operands in their own

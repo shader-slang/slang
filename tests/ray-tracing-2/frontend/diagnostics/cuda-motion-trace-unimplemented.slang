@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=PAYLOAD): -experimental-feature -target cuda -whole-program
-//DIAGNOSTIC_TEST:SIMPLE(diag=NO_PAYLOAD): -experimental-feature -target cuda -whole-program -DTEST_NO_PAYLOAD
+//TEST:SIMPLE(diag=PAYLOAD): -experimental-feature -target cuda -whole-program
+//TEST:SIMPLE(diag=NO_PAYLOAD): -experimental-feature -target cuda -whole-program -DTEST_NO_PAYLOAD
 
 import slang.raytracing.portable;
 

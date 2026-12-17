@@ -64,6 +64,7 @@ void TestContext::setThreadIndex(int index)
 void TestContext::setMaxTestRunnerThreadCount(int count)
 {
     m_jsonRpcConnections.setCount(count);
+    m_languageServerConnections.setCount(count);
     m_rpcRequestOrdinals.setCount(count);
     for (auto& ordinal : m_rpcRequestOrdinals)
     {
@@ -136,11 +137,14 @@ Result TestContext::init(const char* inExePath)
 
 TestContext::~TestContext()
 {
-    if (m_languageServerConnection)
+    for (auto& connection : m_languageServerConnections)
     {
-        m_languageServerConnection->sendCall(
-            LanguageServerProtocol::ExitParams::methodName,
-            JSONValue::makeInt(0));
+        if (connection)
+        {
+            connection->sendCall(
+                LanguageServerProtocol::ExitParams::methodName,
+                JSONValue::makeInt(0));
+        }
     }
 }
 
@@ -299,6 +303,23 @@ SlangResult TestContext::createLanguageServerJSONRPCConnection(RefPtr<JSONRPCCon
     out = rpcConnection;
 
     return SLANG_OK;
+}
+
+JSONRPCConnection* TestContext::getOrCreateLanguageServerConnection()
+{
+    auto& connection = m_languageServerConnections[slangTestThreadIndex];
+    if (!connection)
+    {
+        // Starting a process takes the lock, as every other start of a process does (see
+        // `spawnAndWaitExe`). The tests that use the server run without the lock.
+        std::lock_guard<std::mutex> lock(mutex);
+        if (SLANG_FAILED(createLanguageServerJSONRPCConnection(connection)))
+        {
+            connection = nullptr;
+            return nullptr;
+        }
+    }
+    return connection;
 }
 
 void TestContext::destroyRPCConnection()

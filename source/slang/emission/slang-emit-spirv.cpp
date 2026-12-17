@@ -2980,7 +2980,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_MakeArrayFromElement:
             return emitMakeArrayFromElement(
                 getSection(SpvLogicalSectionID::ConstantsAndTypes),
-                inst);
+                as<IRMakeArrayFromElement>(inst));
         case kIROp_MakeMatrix:
             return emitMakeMatrix(getSection(SpvLogicalSectionID::ConstantsAndTypes), inst);
         case kIROp_MakeMatrixFromScalar:
@@ -3584,6 +3584,13 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     varInst,
                     SpvDecorationPerPrimitiveEXT);
                 break;
+            case kIROp_VkInvariantDecoration:
+                emitOpDecorate(
+                    getSection(SpvLogicalSectionID::Annotations),
+                    decor,
+                    varInst,
+                    SpvDecorationInvariant);
+                break;
             }
         }
     }
@@ -3749,6 +3756,13 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     UnownedStringSlice("SPV_EXT_descriptor_indexing"));
                 requireSPIRVCapability(SpvCapabilityRuntimeDescriptorArray);
                 break;
+            case kIROp_VkInvariantDecoration:
+                emitOpDecorate(
+                    getSection(SpvLogicalSectionID::Annotations),
+                    decor,
+                    varInst,
+                    SpvDecorationInvariant);
+                break;
             case kIROp_GLSLPatchDecoration:
                 // User patch I/O only; gl_TessLevel* get Patch from getBuiltinGlobalVar.
                 emitOpDecorate(
@@ -3791,7 +3805,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         IRInst* defaultVal = nullptr;
         if (auto defaultValDecor = param->findDecoration<IRDefaultValueDecoration>())
         {
+            // `legalizeIRForSPIRV` reports a default value that is not a literal.
             defaultVal = defaultValDecor->getOperand(0);
+            SLANG_ASSERT(as<IRConstant>(defaultVal));
         }
         else
         {
@@ -4781,8 +4797,45 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         }
     }
 
+    /// Returns true if `debugVar` has a `DebugDeclare`, which names the storage the variable lives
+    /// in, such as the storage that an `inout` parameter refers to.
+    static bool hasDebugDeclare(IRDebugVar* debugVar)
+    {
+        for (auto use = debugVar->firstUse; use; use = use->nextUse)
+        {
+            if (as<IRDebugDeclare>(use->getUser()))
+                return true;
+        }
+        return false;
+    }
+
+    /// Emits `debugDeclare` as an OpDebugDeclare of the variable or parameter that is its address.
+    /// SPIR-V legalization keeps only declarations of that shape
+    /// (`isDebugDeclareExpressibleInSPIRV`). We emit no Indexes, because they would select a part
+    /// of the debug variable, and the declared storage holds all of it.
+    SpvInst* emitDebugDeclare(SpvInstParent* parent, IRDebugDeclare* debugDeclare)
+    {
+        auto spvDebugLocalVar = m_mapIRInstToSpvDebugInst.getValue(debugDeclare->getDebugVar());
+        auto address = debugDeclare->getAddress();
+        SLANG_RELEASE_ASSERT(as<IRVar>(address) || as<IRParam>(address));
+        return emitOpDebugDeclare(
+            parent,
+            nullptr,
+            m_voidType,
+            getNonSemanticDebugInfoExtInst(),
+            spvDebugLocalVar,
+            address,
+            getDwarfExpr(),
+            List<SpvInst*>());
+    }
+
     SpvInst* emitDebugVarBackingLocalVarDeclaration(SpvInstParent* parent, IRDebugVar* debugVar)
     {
+        // A variable declared at existing storage needs no backing variable, because its
+        // OpDebugDeclare names that storage directly.
+        if (hasDebugDeclare(debugVar))
+            return nullptr;
+
         IRBuilder builder(debugVar);
         builder.setInsertBefore(debugVar);
         auto varType = tryGetPointedToType(&builder, debugVar->getDataType());
@@ -4946,6 +4999,11 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 *emittedSpvInst = emitDebugValue(parent, as<IRDebugValue>(inst));
             return true;
 
+        case kIROp_DebugDeclare:
+            if (shouldEmitExtendedDebugInfo)
+                *emittedSpvInst = emitDebugDeclare(parent, as<IRDebugDeclare>(inst));
+            return true;
+
         case kIROp_DebugFunction:
             if (shouldEmitExtendedDebugInfo)
             {
@@ -5088,7 +5146,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             result = emitCompositeConstruct(parent, inst);
             break;
         case kIROp_MakeArrayFromElement:
-            result = emitMakeArrayFromElement(parent, inst);
+            result = emitMakeArrayFromElement(parent, as<IRMakeArrayFromElement>(inst));
             break;
         case kIROp_MakeMatrixFromScalar:
             result = emitMakeMatrixFromScalar(parent, inst);
@@ -5841,32 +5899,16 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             }
             break;
         case kIROp_Printf:
-            {
-                List<IRInst*> operands;
-                operands.add(inst->getOperand(0));
-                if (inst->getOperandCount() == 2)
-                {
-                    auto operand = inst->getOperand(1);
-                    if (auto makeStruct = as<IRMakeStruct>(operand))
-                    {
-                        // Flatten the tuple resulting from the variadic pack.
-                        for (UInt bb = 0; bb < makeStruct->getOperandCount(); ++bb)
-                        {
-                            operands.add(makeStruct->getOperand(bb));
-                        }
-                    }
-                }
-                ensureExtensionDeclaration(toSlice("SPV_KHR_non_semantic_info"));
-                result = emitInst(
-                    parent,
-                    inst,
-                    SpvOpExtInst,
-                    inst->getFullType(),
-                    kResultID,
-                    getNonSemanticDebugPrintfExtInst(),
-                    SpvLiteralInteger::from32(1),
-                    operands.getArrayView());
-            }
+            ensureExtensionDeclaration(toSlice("SPV_KHR_non_semantic_info"));
+            result = emitInst(
+                parent,
+                inst,
+                SpvOpExtInst,
+                inst->getFullType(),
+                kResultID,
+                getNonSemanticDebugPrintfExtInst(),
+                SpvLiteralInteger::from32(1),
+                OperandsOf(inst));
             break;
         case kIROp_Abort:
             result = emitAbort(parent, inst);
@@ -5875,6 +5917,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_DebugLine:
         case kIROp_DebugVar:
         case kIROp_DebugValue:
+        case kIROp_DebugDeclare:
         case kIROp_DebugFunction:
         case kIROp_DebugLexicalBlock:
         case kIROp_DebugInlinedAt:
@@ -9862,14 +9905,24 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         return emitOpCompositeConstruct(parent, inst, inst->getDataType(), OperandsOf(inst));
     }
 
-    SpvInst* emitMakeArrayFromElement(SpvInstParent* parent, IRInst* inst)
+    /// Emit an array filled with the same element value.
+    ///
+    /// A zero array, such as the value of `uint table[70000] = {};`, is emitted as a single
+    /// `OpConstantNull`. Spelling it out would emit one constituent per element, and a composite
+    /// of more than 65,532 constituents does not fit the 16-bit word count of a SPIR-V
+    /// instruction.
+    SpvInst* emitMakeArrayFromElement(SpvInstParent* parent, IRMakeArrayFromElement* inst)
     {
+        auto element = inst->getElement();
+        if (isAllZeroBitsConstant(element))
+            return emitOpConstantNull(inst, inst->getDataType());
+
         List<IRInst*> elements;
         auto arrayType = as<IRArrayType>(inst->getDataType());
         auto elementCount = getIntVal(arrayType->getElementCount());
         for (IRIntegerValue i = 0; i < elementCount; i++)
         {
-            elements.add(inst->getOperand(0));
+            elements.add(element);
         }
         return emitCompositeConstruct(parent, inst, inst->getDataType(), elements);
     }

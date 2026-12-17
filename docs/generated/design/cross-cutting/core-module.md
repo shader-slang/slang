@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: d4e2be8995c8c95a45df9e148d2a3e7eca71adcea84c5108fd81038c3a296350
+generated_at: 2026-12-14T23:01:33Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: d28d5bb74d78041408d0211f9f12500f45b50571f1ab1482f89bb189f4b805b2
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -31,7 +31,8 @@ time treatments:
    files installed alongside the compiler binary and loaded on demand
    by an `import` whose qualified name maps to a subdirectory
    (currently `import slang.neural`, `import experimental.workgraph`,
-   `import slang.numerics` and `import slang.functional`).
+   `import slang.numerics`, `import slang.functional` and
+   `import slang.raytracing.portable`).
 
 Per-target preludes ([prelude/](../../../../prelude)) are a separate
 notion: C / C++ / CUDA headers shipped alongside emitted text targets.
@@ -115,9 +116,9 @@ buffer emits `globallycoherent` on HLSL, `coherent` on GLSL, and a
 `matrix` shows how a C++-side constant is given a Slang-side type.
 Its fourth generic parameter is
 `let L : MatrixLayoutMode = MatrixLayoutMode.Unknown`
-([core.meta.slang](../../../../source/slang/core.meta.slang) line 2372),
+([core.meta.slang](../../../../source/slang/core.meta.slang) line 2385),
 and `MatrixLayoutMode` is a `//@hidden:` enum immediately above it
-(line 2362) whose cases splice their values out of the C++ macros
+(line 2375) whose cases splice their values out of the C++ macros
 (`Unknown = $(SLANG_MATRIX_LAYOUT_MODE_UNKNOWN)`, `RowMajor`,
 `ColumnMajor`) so the two definitions cannot drift apart.
 
@@ -158,9 +159,12 @@ Standard modules are independently compiled `.slang-module` files
 shipped in a versioned directory next to the compiler shared library
 (`libslang.so` / `slang.dll`, as the comment on `findStandardModulePath`
 in
-[slang-session.cpp](../../../../source/slang/slang-session.cpp) line 43
+[slang-session.cpp](../../../../source/slang/slang-session.cpp) line 46
 puts it) and loaded at runtime by an `import` whose qualified name maps
-to a subdirectory of that directory. The build infrastructure is in
+to a subdirectory of that directory. (The same serialized modules can
+instead live in one optional shared library; see
+[Monolithic standard-module library](#monolithic-standard-module-library).)
+The build infrastructure is in
 [source/standard-modules/](../../../../source/standard-modules) and is
 described in detail by
 [source/standard-modules/README.md](../../../../source/standard-modules/README.md).
@@ -169,7 +173,7 @@ Each subdirectory under
 [source/standard-modules/](../../../../source/standard-modules) has its
 own `CMakeLists.txt`, is pulled in by an `add_subdirectory` call in
 [standard-modules/CMakeLists.txt](../../../../source/standard-modules/CMakeLists.txt),
-and produces one or more `.slang-module` artifacts. Four exist today:
+and produces one or more `.slang-module` artifacts. Five exist today:
 
 | Directory | Entry point | Module file name variable | Import path |
 | --- | --- | --- | --- |
@@ -177,9 +181,12 @@ and produces one or more `.slang-module` artifacts. Four exist today:
 | [experimental/](../../../../source/standard-modules/experimental) | `workgraph.slang` | `SLANG_WORKGRAPH_MODULE_FILE_NAME` (`workgraph.slang-module`) | `import experimental.workgraph` |
 | [numerics/](../../../../source/standard-modules/numerics) | `numerics.slang` | none — paths are built directly in its own `CMakeLists.txt` | `import slang.numerics` |
 | [functional/](../../../../source/standard-modules/functional) | `functional.slang` | none — the path is built directly in its own `CMakeLists.txt` | `import slang.functional` |
+| [raytracing/portable/](../../../../source/standard-modules/raytracing/portable) | `raytracing.slang` (copied to `portable.slang`) | none — the path is built directly in its own `CMakeLists.txt` | `import slang.raytracing.portable` |
 
 The `one subdirectory, one artifact` shape holds for all but `numerics/`
-(`functional/` emits `functional.slang-module` into `slang/`). Runtime
+(`functional/` emits `functional.slang-module` into `slang/`, and
+`raytracing/portable/` emits `portable.slang-module` into
+`slang/raytracing/`). Runtime
 lookup is purely path-based, so nothing limits a directory to one
 module: `numerics/` emits four artifacts, two public entry points and
 two implementation adapters. `numerics.slang-module` lands in the
@@ -236,7 +243,23 @@ point, imported as `slang.numerics.differentiable`.
   static `generate`, and a `__init` that builds a value from an
   element-index function.
 
-The `[ExperimentalModule]` attribute all four modules carry — declared
+- The **portable ray-tracing** module declares
+  `[ExperimentalModule] module portable;` in
+  [raytracing.slang](../../../../source/standard-modules/raytracing/portable/raytracing.slang)
+  and pulls in its sibling files with `__include` directives:
+  `ray-types.slang` (motion models such as `NoMotion`, the
+  `RayTraversalDesc` and acceleration-structure types, intersection
+  primitives), `contexts.slang`, `stage-inputs.slang`,
+  `stage-contracts.slang`, `program-schema.slang` (hit-group, miss and
+  callable shader lists), `descriptor.slang` and `trace.slang`. The
+  entry file's own comment says target adapter synthesis is deferred and
+  the declarations are available for frontend checking. Its
+  `CMakeLists.txt` copies `raytracing.slang` to `portable.slang` in the
+  output directory so that source imports of
+  `slang.raytracing.portable` resolve, and installs the copied sources
+  next to the serialized module under `slang/raytracing/`.
+
+The `[ExperimentalModule]` attribute all five modules carry — declared
 as an `attribute_syntax` in
 [core.meta.slang](../../../../source/slang/core.meta.slang) — gates the
 import: importing one without
@@ -245,12 +268,12 @@ experimental module, need to enable '-experimental-feature' to load this
 module"*, which names the resolved module path and the option that
 unblocks it. The check is in
 [slang-session.cpp](../../../../source/slang/slang-session.cpp) around
-line 1651 — the checked `ModuleDecl` carries an
+line 1748 — the checked `ModuleDecl` carries an
 `ExperimentalModuleAttribute` and `CompilerOptionName::ExperimentalFeature`
 is unset — and the diagnostic is `need-to-enable-experiment-feature`
 (`104`) in
 [slang-diagnostics.lua](../../../../source/slang/slang-diagnostics.lua)
-line 603.
+line 609.
 
 All of the directories share the configuration defined in
 [standard-modules/CMakeLists.txt](../../../../source/standard-modules/CMakeLists.txt):
@@ -263,7 +286,7 @@ All of the directories share the configuration defined in
 
 Those values, together with `SLANG_DISABLE_NOTE_IDS` (note IDs
 disabled by default, applied as the `DisableNotes` option in
-[slang-session.cpp](../../../../source/slang/slang-session.cpp) line 73),
+[slang-session.cpp](../../../../source/slang/slang-session.cpp) line 172),
 are substituted into
 [slang-standard-module-config.h.in](../../../../source/standard-modules/slang-standard-module-config.h.in)
 by `configure_file`, producing the internal header
@@ -290,12 +313,15 @@ the `generate_core_module` target. Loading the prebuilt core archive
 means the standard-module step does not recompile the core module.
 
 The directories choose that compiler slightly differently. When
-`SLANG_GENERATORS_PATH` is set, all four use the `slang-bootstrap`
+`SLANG_GENERATORS_PATH` is set, all five use the `slang-bootstrap`
 binary from that path (the cross-compilation case). Otherwise
 `neural/`, `numerics/` and `functional/` always use the
 `slang-bootstrap` target; `experimental/` uses `$<TARGET_FILE:slangc>` when
 `SLANG_EMBED_CORE_MODULE` and `SLANG_ENABLE_SLANGC` are both on, else
-`slang-bootstrap`.
+`slang-bootstrap`; `raytracing/portable/` uses `$<TARGET_FILE:slangc>`
+when `SLANG_ENABLE_SLANGC` is on, else `slang-bootstrap`. The portable
+ray-tracing build also passes `-experimental-feature`, because the module
+it compiles is itself experimental.
 
 `numerics/` also orders its artifacts against each other: the public
 modules import the adapters, so each adapter's serialized
@@ -307,6 +333,29 @@ serialized module that records a dependency on that core module.
 
 New modules go under `source/standard-modules/<name>/` with an
 `add_subdirectory` in the parent `CMakeLists.txt`.
+
+### Monolithic standard-module library
+
+The loose `slang-standard-module-<version>/` tree is always built.
+[standard-modules/CMakeLists.txt](../../../../source/standard-modules/CMakeLists.txt)
+also keeps two cache lists, `SLANG_STANDARD_MODULE_FILES` and
+`SLANG_STANDARD_MODULE_TARGETS`, to which each module subdirectory
+appends its serialized output and its producer target. When
+`SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY` is on, the top-level
+[CMakeLists.txt](../../../../CMakeLists.txt) adds
+[source/slang-monolithic-standard-module-library/](../../../../source/slang-monolithic-standard-module-library),
+which embeds those files, LZ4-compressed, into one shared library, and
+every module subdirectory skips its `install()` rules so the package
+holds that library instead of the loose files. At import time,
+`Linkage::_findOrImportModuleWithoutPolicy` in
+[slang-session.cpp](../../../../source/slang/slang-session.cpp) first calls
+`tryLoadStandardModuleFromMonolithicLibrary`, which loads the library
+beside the slang library, checks its build tag against `SLANG_TAG_VERSION`
+and asks it for the module by import path; only when that misses does it
+fall back to `findStandardModulePath` on the loose directory. The
+experimental-feature check is unchanged, because it runs after the module
+bytes are loaded. The monolithic-library sources are outside this page's
+`watched_paths`; only the consumer in `slang-session.cpp` is watched.
 
 ## Preludes
 
@@ -335,10 +384,10 @@ header's text. `-target cuda` is the same shape with
 | --- | --- |
 | [slang-cpp-prelude.h](../../../../prelude/slang-cpp-prelude.h) | C++ shader output |
 | [slang-cpp-types-core.h](../../../../prelude/slang-cpp-types-core.h) | C++ shared core types |
-| [slang-cpp-types.h](../../../../prelude/slang-cpp-types.h) | C++ extended types |
+| [slang-cpp-types.h](../../../../prelude/slang-cpp-types.h) | C++ extended types, including the `UnsizedStructuredBuffer` / `UnsizedByteAddressBuffer` wrappers that carry only a data pointer |
 | [slang-cpp-scalar-intrinsics.h](../../../../prelude/slang-cpp-scalar-intrinsics.h) | C++ scalar intrinsic implementations |
-| [slang-cpp-host-prelude.h](../../../../prelude/slang-cpp-host-prelude.h) | Host-side C++ runtime |
-| [slang-cuda-prelude.h](../../../../prelude/slang-cuda-prelude.h) | CUDA |
+| [slang-cpp-host-prelude.h](../../../../prelude/slang-cpp-host-prelude.h) | Host-side C++ runtime, including the atomic reference-count header (`SlangObjectHeader`) and `slang_allocObject` / `slang_freeObject` helpers that generated code uses for Slang `class` instances |
+| [slang-cuda-prelude.h](../../../../prelude/slang-cuda-prelude.h) | CUDA, including the same unsized-buffer wrappers |
 | [slang-hlsl-prelude.h](../../../../prelude/slang-hlsl-prelude.h) | HLSL |
 | [slang-llvm.h](../../../../prelude/slang-llvm.h) | `slang-llvm` integration |
 | [slang-torch-prelude.h](../../../../prelude/slang-torch-prelude.h) | PyTorch glue |
