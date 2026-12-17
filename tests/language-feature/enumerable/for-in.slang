@@ -1,0 +1,143 @@
+// Checks the loop `for (x in sequence)` over arrays and over a type of the program that
+// conforms to `IEnumerable`, on every target.
+
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
+
+//TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
+RWStructuredBuffer<int> outputBuffer;
+
+// The integers from `first` up to, but not including, `end`.
+struct IntRange : IEnumerable<int>
+{
+    int first;
+    int end;
+
+    struct Iterator : IIterator<int>
+    {
+        int current;
+        int end;
+
+        [mutating]
+        Optional<int> next()
+        {
+            if (current >= end)
+                return none;
+            current++;
+            return current - 1;
+        }
+    }
+
+    Iterator makeIterator() { return Iterator(first, end); }
+}
+
+int sum<S : IEnumerable<int>>(S sequence)
+{
+    int result = 0;
+    for (x in sequence)
+        result += x;
+    return result;
+}
+
+T last<T, S : IEnumerable<T>>(S sequence, T fallback)
+{
+    T result = fallback;
+    for (x in sequence)
+        result = x;
+    return result;
+}
+
+int[4] makeValues()
+{
+    int values[4] = { 1, 2, 3, 4 };
+    return values;
+}
+
+int firstAbove(int values[4], int limit)
+{
+    for (x in values)
+    {
+        if (x > limit)
+            return x;
+    }
+    return -1;
+}
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    int values[4] = makeValues();
+
+    // `continue` goes on with the next element, and `break` ends the loop.
+    int total = 0;
+    for (x in values)
+    {
+        if (x == 2)
+            continue;
+        if (x == 4)
+            break;
+        total += x;
+    }
+    // CHECK: 4
+    outputBuffer[0] = total;
+
+    // CHECK-NEXT: 10
+    outputBuffer[1] = sum(values);
+
+    // CHECK-NEXT: 6
+    outputBuffer[2] = sum(IntRange(0, 4));
+
+    // A range without elements runs the body zero times.
+    // CHECK-NEXT: 0
+    outputBuffer[3] = sum(IntRange(3, 3));
+
+    // CHECK-NEXT: 25
+    outputBuffer[4] = int(last(float[2](1.5, 2.5), 0.0f) * 10.0f);
+
+    // A labeled `break` ends an outer loop from inside an inner one.
+    int pairs = 0;
+    outer:
+    for (a in values)
+    {
+        for (b in IntRange(0, a))
+        {
+            if (a == 3 && b == 1)
+                break outer;
+            pairs++;
+        }
+    }
+    // CHECK-NEXT: 4
+    outputBuffer[5] = pairs;
+
+    // The variable of the loop exists only in the body, where it hides an outer name.
+    int x = 100;
+    int inner = 0;
+    for (x in IntRange(5, 7))
+        inner += x;
+    // CHECK-NEXT: 100
+    outputBuffer[6] = x;
+    // CHECK-NEXT: 11
+    outputBuffer[7] = inner;
+
+    // The loop iterates over a copy of the array: a write to the array in the body does not
+    // change the elements that the loop visits.
+    int seen = 0;
+    for (x in values)
+    {
+        values[3] = 40;
+        seen += x;
+    }
+    // CHECK-NEXT: 10
+    outputBuffer[8] = seen;
+    // CHECK-NEXT: 40
+    outputBuffer[9] = values[3];
+
+    // CHECK-NEXT: 3
+    outputBuffer[10] = firstAbove(makeValues(), 2);
+
+    // An ordinary `for` loop may still declare a variable that is named `in`.
+    int plain = 0;
+    for (int in = 0; in < 3; in++)
+        plain += in;
+    // CHECK-NEXT: 3
+    outputBuffer[11] = plain;
+}

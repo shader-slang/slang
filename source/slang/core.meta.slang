@@ -1090,6 +1090,75 @@ interface IRWArray<T> : IArray<T>
     }
 }
 
+/// Represents types that produce the elements of a sequence one at a time.
+/// @param T The type of the elements.
+/// @remarks An iterator is a value that remembers how far it has come in its sequence. A copy
+/// of an iterator continues from the same element, independently of the original.
+interface IIterator<T>
+{
+    /// Return the next element of the sequence, or `none` when the iterator has produced every
+    /// element. A call that returns an element moves the iterator past that element.
+    [mutating]
+    Optional<T> next();
+}
+
+/// Represents types whose elements a loop of the form `for (x in sequence)` can visit.
+/// @param T The type of the elements.
+/// @remarks This interface is implemented by `Array`.
+///
+/// The loop `for (x in sequence) body` calls `sequence.makeIterator()` once, and then calls
+/// `next()` on the iterator before each iteration. The loop runs `body` with the returned
+/// element as `x`, which `body` cannot assign to, and ends when `next()` returns `none`.
+/// @example The following example shows how to define a generic function that computes the sum
+/// of the elements of a sequence, and a type that such a function accepts.
+/// ```csharp
+/// int sum<S : IEnumerable<int>>(S sequence)
+/// {
+///     int result = 0;
+///     for (x in sequence)
+///         result += x;
+///     return result;
+/// }
+///
+/// // The integers from `first` up to, but not including, `end`.
+/// struct IntRange : IEnumerable<int>
+/// {
+///     int first;
+///     int end;
+///
+///     struct Iterator : IIterator<int>
+///     {
+///         int current;
+///         int end;
+///
+///         [mutating]
+///         Optional<int> next()
+///         {
+///             if (current >= end)
+///                 return none;
+///             current++;
+///             return current - 1;
+///         }
+///     }
+///
+///     Iterator makeIterator() { return Iterator(first, end); }
+/// }
+///
+/// int sumOfExamples()
+/// {
+///     int values[3] = { 1, 2, 3 };
+///     return sum(values) + sum(IntRange(0, 4)); // 6 + 6
+/// }
+/// ```
+interface IEnumerable<T>
+{
+    /// The type of the iterator that `makeIterator` returns.
+    associatedtype Iterator : IIterator<T>;
+
+    /// Return an iterator whose first call of `next` returns the first element.
+    Iterator makeIterator();
+}
+
 // The "comma operator" is effectively just a generic function that returns its second
 // argument. The left-to-right evaluation order guaranteed by Slang then ensures that
 // `left` is evaluated before `right`.
@@ -2338,10 +2407,42 @@ extension int16_t : IRangedValue
 
 __generic<T, let N:int>
 __magic_type(ArrayExpressionType)
-struct Array : IRWArray<T>
+struct Array : IRWArray<T>, IEnumerable<T>
 {
     __intrinsic_op($(kIROp_GetArrayLength))
     int getCount();
+
+    typealias Iterator = ArrayIterator<T, N>;
+
+    /// Return an iterator that produces the elements in the order of their indices. The
+    /// iterator holds a copy of the array, so it produces the elements that the array has at
+    /// the time of the call.
+    Iterator makeIterator() { return Iterator(this); }
+}
+
+/// The iterator of an `Array`, which produces the elements in the order of their indices.
+__generic<T, let N : int>
+struct ArrayIterator : IIterator<T>
+{
+    internal T _elements[N];
+
+    /// The index of the element that `next` returns, or `N` when no element is left.
+    internal int _index;
+
+    internal __init(T elements[N])
+    {
+        _elements = elements;
+        _index = 0;
+    }
+
+    [mutating]
+    Optional<T> next()
+    {
+        if (_index >= N)
+            return none;
+        _index++;
+        return _elements[_index - 1];
+    }
 }
 
 /// @category math_types Math types
