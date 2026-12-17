@@ -12215,11 +12215,12 @@ T fma(T a, T b, T c)
     case cpp: __intrinsic_asm "$P_fma($0, $1, $2)";
     case cuda: __intrinsic_asm "$P_fma($0, $1, $2)";
     case glsl: __intrinsic_asm "fma";
+    // The HLSL `fma` intrinsic accepts only `double` operands, so every other type uses `mad`.
     case hlsl:
-        if (__isFloat<T>() || __isHalf<T>())
-            return mad(a, b, c);
-        else
+        if (__isDouble<T>())
             __intrinsic_asm "fma($0, $1, $2)";
+        else
+            return mad(a, b, c);
     case metal: __intrinsic_asm "fma";
     case spirv: return spirv_asm {
         OpExtInst $$T result glsl450 Fma $a $b $c
@@ -12239,7 +12240,12 @@ vector<T, N> fma(vector<T, N> a, vector<T, N> b, vector<T, N> c)
     __target_switch
     {
     case glsl: __intrinsic_asm "fma";
-    case hlsl: __intrinsic_asm "fma";
+    // The HLSL `fma` intrinsic accepts only `double` operands, so every other type uses `mad`.
+    case hlsl:
+        if (__isDouble<T>())
+            __intrinsic_asm "fma";
+        else
+            return mad(a, b, c);
     case metal: __intrinsic_asm "fma";
     case spirv: return spirv_asm {
         OpExtInst $$vector<T, N> result glsl450 Fma $a $b $c
@@ -12258,7 +12264,12 @@ matrix<T, N, M> fma(matrix<T, N, M> a, matrix<T, N, M> b, matrix<T, N, M> c)
 {
     __target_switch
     {
-    case hlsl: __intrinsic_asm "fma";
+    // The HLSL `fma` intrinsic accepts only `double` operands, so every other type uses `mad`.
+    case hlsl:
+        if (__isDouble<T>())
+            __intrinsic_asm "fma";
+        else
+            return mad(a, b, c);
     default:
         MATRIX_MAP_TRINARY(T, N, M, fma, a, b, c);
     }
