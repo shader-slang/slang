@@ -78,9 +78,13 @@ static IRInst* emitTexelWithComponentReplaced(
     IRInst* index,
     UInt componentCount)
 {
+    // The element type of a texture is not width-constrained when it reaches here — a
+    // `RWTexture2D<vector<float, 8>>` type-checks, and the validator that rejects such widths runs
+    // after this pass — so the rebuild grows past the inline capacity of a fixed `Array` and needs
+    // a growable list.
     const UInt texelComponentCount = UInt(getIRVectorElementSize(texelType));
     SLANG_RELEASE_ASSERT(texelComponentCount >= componentCount);
-    Array<IRInst*, 4> components;
+    ShortList<IRInst*> components;
     for (UInt component = 0; component < componentCount; component++)
     {
         auto oldComponent = builder.emitElementExtract(loadedTexel, component);
@@ -95,7 +99,10 @@ static IRInst* emitTexelWithComponentReplaced(
     {
         components.add(builder.emitElementExtract(loadedTexel, component));
     }
-    return builder.emitMakeVector(texelType, components.getCount(), components.getBuffer());
+    return builder.emitMakeVector(
+        texelType,
+        components.getCount(),
+        components.getArrayView().getBuffer());
 }
 
 // Report a write through a texture subscript that we cannot spell on CUDA, at the store. We
@@ -103,8 +110,7 @@ static IRInst* emitTexelWithComponentReplaced(
 // `_convert` access only when `CUDASurfaceAccessInfo::isConversionAvailable` holds; a multisampled
 // texture is reported by `legalizeStore`. A reported error makes `linkAndOptimizeIR` fail before
 // emission, so `CUDASourceEmitter::_emitSurfaceAccess` only receives accesses it can spell and
-// asserts that it does. When a read-modify-write lacks both conversions, we report only the read,
-// which comes first.
+// asserts that it does.
 static void diagnoseUnavailableCUDASurfaceAccess(
     IRInst* image,
     IRTextureType* textureType,
