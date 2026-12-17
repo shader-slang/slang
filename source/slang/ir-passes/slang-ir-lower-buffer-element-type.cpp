@@ -506,7 +506,10 @@ struct LoweredElementTypeContext
     Dictionary<SpecializationKey, IRFunc*> specializedFuncs;
     Dictionary<IRFunc*, List<IRFunc*>> specializedFuncsByOriginal;
 
-    LoweredElementTypeContext(TargetProgram* target, DiagnosticSink* inSink, BufferElementTypeLoweringOptions inOptions)
+    LoweredElementTypeContext(
+        TargetProgram* target,
+        DiagnosticSink* inSink,
+        BufferElementTypeLoweringOptions inOptions)
         : target(target), sink(inSink), options(inOptions)
     {
         leafTypeLoweringPolicy =

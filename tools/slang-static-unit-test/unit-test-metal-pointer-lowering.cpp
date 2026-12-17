@@ -1,10 +1,9 @@
+#include "compiler-core/slang-diagnostic-sink.h"
 #include "slang/ir-passes/slang-ir-lower-buffer-element-type.h"
 #include "slang/slang-module.h"
 #include "slang/slang-session.h"
 #include "static-unit-test-env.h"
 #include "unit-test/slang-unit-test.h"
-
-#include "compiler-core/slang-diagnostic-sink.h"
 
 using namespace Slang;
 
