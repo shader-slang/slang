@@ -251,21 +251,29 @@ jobs:
       config: release
       runs-on: '["macos-latest"]'
 
-  # Linux ARM64 builds (GitHub-hosted)
+  # Linux ARM64 builds (GitHub-hosted runner, CI container). The pinned
+  # container gives every run the same compiler and system libraries, so the
+  # sccache keys match between runs. The GitHub-hosted arm64 runner image
+  # changes often, and a host build missed the cache when two runs got
+  # different image versions. The jobs run as UID 1001, which owns the _work
+  # directory on the GitHub-hosted runners.
   build-linux-debug-gcc-aarch64:
     needs: [filter, wait-for-human-priority]
     if: >-
       needs.filter.outputs.should-run == 'true' &&
       (needs.wait-for-human-priority.result == 'success' ||
        needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-build.yml
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    # id-token must be requested explicitly for the reusable workflow's GCP
+    # Workload Identity auth step; see build-linux-release-gcc-x86_64.
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
     with:
-      os: linux
-      compiler: gcc
       platform: aarch64
       config: debug
       runs-on: '["ubuntu-24.04-arm"]'
-      warnings-as-errors: false
 
   build-linux-release-gcc-aarch64:
     needs: [filter, wait-for-human-priority]
@@ -273,14 +281,15 @@ jobs:
       needs.filter.outputs.should-run == 'true' &&
       (needs.wait-for-human-priority.result == 'success' ||
        needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-build.yml
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
     with:
-      os: linux
-      compiler: gcc
       platform: aarch64
       config: release
       runs-on: '["ubuntu-24.04-arm"]'
-      warnings-as-errors: false
 
   # Windows builds (self-hosted)
   build-windows-debug-cl-x86_64:
