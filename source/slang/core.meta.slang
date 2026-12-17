@@ -4002,6 +4002,36 @@ __intrinsic_op($(kIROp_BitNot))
 __prefix T operator ~(T v0);
 
 
+// Compound shift on an enum lvalue (`e <<= 1`). The tag type is the enum's
+// representation, so the operation shifts the tag and writes the shifted
+// value back through the enum lvalue; the count is any builtin integer,
+// matching `operator<<`, and an enum count reaches the tag through the same
+// by-value inference `x << E.A` uses. This cannot live in the generic shift
+// overloads: their left parameter is an `in out` builtin integer, and binding
+// an enum lvalue to it would take a conversion whose result is a temporary,
+// so inference alone has no way to preserve the lvalue. Instead the shift
+// operates on `E.__Tag` here and casts back, which is representationally
+// free: `__slang_noop_cast` lowers to a passthrough, and the enum is erased
+// to its tag before specialization anyway. These are the shift-assign
+// siblings of the `operator|=` family over `ILogical` above.
+
+__generic<E : __EnumType, R : __BuiltinIntegerType>
+[__unsafeForceInlineEarly]
+E operator<<=(in out E left, R right)
+{
+    left = __slang_noop_cast<E>(__slang_noop_cast<E.__Tag>(left) << right);
+    return left;
+}
+
+__generic<E : __EnumType, R : __BuiltinIntegerType>
+[__unsafeForceInlineEarly]
+E operator>>=(in out E left, R right)
+{
+    left = __slang_noop_cast<E>(__slang_noop_cast<E.__Tag>(left) >> right);
+    return left;
+}
+
+
 // IR level type traits.
 
 __generic<T>
