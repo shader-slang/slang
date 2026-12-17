@@ -1934,12 +1934,17 @@ void WGSLSourceEmitter::emitVectorTypeNameImpl(IRType* elementType, IRIntegerVal
 
 void WGSLSourceEmitter::emitFrontMatterImpl(TargetRequest* /* targetReq */)
 {
-    // Slang does not conform to WGSL's uniformity analysis: thread-local globals are
-    // emitted as `var<private>` reads that the analysis cannot prove uniform, so subgroup
-    // operations and derivative calls gated on them would be rejected. Both filterable
-    // uniformity rules are therefore disabled module-wide rather than per use; barrier
-    // uniformity has no filterable rule, so barriers in divergent control flow still
-    // fail validation.
+    // Slang does not conform to WGSL's uniformity analysis (shader-slang/slang#8774):
+    // thread-local globals are emitted as `var<private>` variables whose reads the analysis
+    // cannot prove uniform, so subgroup operations and derivative calls gated on them would
+    // be rejected. The two uniformity rules the WGSL spec allows to be filtered
+    // (https://www.w3.org/TR/WGSL/#filterable-diagnostic-rules) are therefore
+    // disabled module-wide rather than scoped with per-use `@diagnostic` attributes — a
+    // granularity considered and set aside in the issue's maintainer discussion. Disabling a
+    // rule only turns off advisory validation and changes no generated semantics. The spec
+    // defines no filterable rule for barrier uniformity, so barriers in divergent control
+    // flow still fail validation. Older WGSL parsers that predate the `subgroup_uniformity`
+    // rule may reject modules carrying these directives.
     m_writer->emit("diagnostic(off, derivative_uniformity);\n");
     m_writer->emit("diagnostic(off, subgroup_uniformity);\n");
     m_writer->emit("\n");
