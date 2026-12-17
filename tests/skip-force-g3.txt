@@ -91,6 +91,7 @@ tests/bugs/vec-init-list.hlsl
 tests/bugs/vk-structured-buffer-load.hlsl
 
 # tests/collections/: The test builds and runs a host executable, which fails at -g3 like the host executables of tests/cpu-program/ below.
+tests/collections/array-list-for-in.slang (cpu)
 tests/collections/array-list-pointer-append.slang (cpu)
 tests/collections/array-list-pointer-assign.slang (cpu)
 tests/collections/array-list-pointer.slang (cpu)
