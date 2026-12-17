@@ -1,5 +1,5 @@
-// The callee can return 7 without reading the buffer. Direct SPIR-V diagnoses undefined
-// groups that survive as call arguments. Unused and replaced fields must still compile.
+// Direct SPIR-V diagnoses undefined parameter groups that survive as call arguments.
+// Unused and replaced fields must still compile.
 
 //TEST:SIMPLE(diag=STRUCT): -target spirv -entry aggregate -stage compute -validate-ir -Wno-41016
 //TEST:SIMPLE(diag=STRUCT): -target spirv -entry aggregate -stage compute -validate-ir -Wno-41016 -O0
@@ -20,6 +20,7 @@
 //TEST:SIMPLE(diag=OK,exit-code=0): -target spirv -entry replaced -stage compute -validate-ir -Wno-41016
 //TEST:SIMPLE(diag=OK,exit-code=0): -target spirv -entry replaced -stage compute -validate-ir -Wno-41016 -DUSE_CONSTANT_BUFFER
 
+// Both buffer types hold the same payload so only the kind of parameter group varies.
 struct Scale
 {
     float4 value;
@@ -31,6 +32,7 @@ typealias Group = ConstantBuffer<Scale>;
 typealias Group = ParameterBlock<Scale>;
 #endif
 
+// Resource splitting lets a callee use weight without reading the buffer.
 struct Args
 {
     Group block;
@@ -41,6 +43,8 @@ Group bound;
 RWStructuredBuffer<float4> output;
 cbuffer Settings { uint useArgs; };
 
+// readArgs and readPlain read the buffer only when useArgs != 0. Otherwise both
+// return 7, so replacing the whole call with an undefined value would lose that result.
 [noinline]
 float4 readArgs(Args args)
 {
@@ -68,6 +72,7 @@ void aggregate()
     output[0] = readArgs(args);
 }
 
+// Add the result of readArgs on an uninitialized struct to dst.
 // Address-space specialization clones this helper after the buffer type is lowered.
 [noinline]
 void accumulate(inout float4 dst)

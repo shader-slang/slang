@@ -257,6 +257,8 @@ TextureArgs makeArgs()
     return args;
 }
 
+// Both entry points below initialize their argument only when useArgs != 0,
+// then sample it on both paths. Only the struct case produces a warning.
 [numthreads(1, 1, 1)]
 void writeOnOnePathPlain()
 {

@@ -1,6 +1,6 @@
 // Passing a struct to a helper must compile to DXIL and SPIR-V when the helper
-// replaces the texture or ignores the constant buffer containing it. In the third
-// case only one path initializes the struct, so that path supplies the texture.
+// replaces the texture or ignores the constant buffer containing it. The third
+// case checks the warning for a conditionally initialized struct.
 // Each run expects the front-end warnings from all three entry points.
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry passStruct -Wno-31106 -Wno-31107
@@ -79,6 +79,7 @@ float4 loadArgs(SampleArgs args)
     return args.texture.Load(int3(0)) * args.scale;
 }
 
+// Only useArgs != 0 initializes args, but both paths pass it to loadArgs.
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void passStructWrittenOnOnePath()

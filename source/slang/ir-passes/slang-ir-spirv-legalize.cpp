@@ -1264,6 +1264,9 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             else
                 setInsertAfterOrdinaryInst(&builder, x);
             y = builder.emitVar(x->getDataType(), AddressSpace::Function);
+            // The store replaces the original use of the array. Keep the subscript's
+            // location so diagnostics on an undefined array point to that use.
+            IRBuilderSourceLocRAII sourceLoc(&builder, inst->sourceLoc);
             builder.emitStore(y, x);
             if (x->getParent()->getOp() != kIROp_ModuleInst)
                 m_mapArrayValueToVar.set(x, y);
@@ -2443,14 +2446,14 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
             {
             case kIROp_LoadFromUninitializedMemory:
             case kIROp_Poison:
-                // ConstantBuffer becomes a Uniform pointer below. Preserve its type name
-                // on the undefined value so the final diagnostic can identify it even
-                // if address-space specialization clones the containing function.
-                if (auto bufferType = as<IRConstantBufferType>(inst->getDataType()))
+                // Each ConstantBuffer becomes a Uniform pointer below. Preserve the full
+                // type name, including any array dimensions, so the final diagnostic can
+                // identify the buffer even if address-space specialization clones the function.
+                if (as<IRConstantBufferType>(unwrapArray(inst->getDataType())))
                 {
                     IRBuilder builder(inst);
                     StringBuilder typeName;
-                    getTypeNameHint(typeName, bufferType);
+                    getTypeNameHint(typeName, inst->getDataType());
                     builder.addUserTypeNameDecoration(
                         inst,
                         builder.getStringValue(typeName.getUnownedSlice()));

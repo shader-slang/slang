@@ -17,12 +17,14 @@
 // CHECK: OpFAdd
 // CHECK: OpStore
 
+// Resource splitting moves texture out of the constant buffer and leaves value inside.
 struct Data
 {
     Texture2D<float4> texture;
     float4 value;
 };
 
+// Each branch must pass the buffer, its extracted texture and weight in the same order.
 struct Args
 {
     ConstantBuffer<Data> constants;
@@ -34,6 +36,7 @@ ConstantBuffer<Data> second;
 RWStructuredBuffer<float4> output;
 cbuffer Settings { uint mode; };
 
+// Modes 1 and 2 select different bindings. All other modes leave args uninitialized.
 [numthreads(1, 1, 1)]
 void undefinedIncoming()
 {
@@ -45,6 +48,7 @@ void undefinedIncoming()
     output[0] = args.constants.value + args.constants.texture.Load(int3(0)) + args.weight;
 }
 
+// The same merge must also work when every path supplies a binding.
 [numthreads(1, 1, 1)]
 void definedIncoming()
 {

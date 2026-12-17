@@ -388,9 +388,11 @@ static bool isUnsupportedUndefinedHandle(IRInst* inst)
     if (as<IRUniformParameterGroupType>(type))
         return true;
 
-    // A structured buffer can also lower to a Uniform pointer. The type name
-    // preserved on an undefined ConstantBuffer distinguishes the two cases.
-    auto ptr = as<IRPtrTypeBase>(type);
+    // An array of constant buffers lowers to an array of Uniform pointers.
+    // Indexing it would store or extract a logical pointer. A structured buffer
+    // can also lower to a Uniform pointer, so check for the type name preserved
+    // on the undefined ConstantBuffer or array.
+    auto ptr = as<IRPtrTypeBase>(unwrapArray(type));
     return ptr && ptr->getAddressSpace() == AddressSpace::Uniform &&
            inst->findDecoration<IRUserTypeNameDecoration>();
 }
