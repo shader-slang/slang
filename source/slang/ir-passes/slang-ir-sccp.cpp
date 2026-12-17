@@ -805,12 +805,17 @@ struct SCCPContext
 
     /// Return true if `divisor` is the integer constant 0. SCCP leaves a division or remainder
     /// by such a divisor unfolded and reports it as E30002 once the propagation has converged.
+    static bool isIntegerZeroConstant(IRInst* c)
+    {
+        auto irConstant = as<IRConstant>(c);
+        return irConstant && isIntegralType(irConstant->getDataType()) &&
+               irConstant->value.intVal == 0;
+    }
+
     static bool isIntegerZeroDivisor(const LatticeVal& divisor)
     {
-        if (divisor.flavor != LatticeVal::Flavor::Constant ||
-            !isIntegralType(divisor.value->getDataType()))
-            return false;
-        return as<IRConstant>(divisor.value)->value.intVal == 0;
+        return divisor.flavor == LatticeVal::Flavor::Constant &&
+               isIntegerZeroConstant(divisor.value);
     }
 
     /// Replace each reported constexpr op in `targetDefinedConstexprInsts` with its
@@ -1330,6 +1335,23 @@ struct SCCPContext
         return LatticeVal::getAny();
     }
 
+    /// Return true if any element of the divisor lattice value `divisorVal` -- a composite
+    /// make tree, or a scalar broadcast to every element -- is the integer constant zero.
+    /// A division or remainder with such a divisor is left unfolded and reported, like the
+    /// scalar case; a floating-point zero divisor folds to inf/nan, also like the scalar
+    /// case.
+    bool compositeDivisorHasIntegerZero(const LatticeVal& divisorVal, UInt elementCount)
+    {
+        for (UInt i = 0; i < elementCount; i++)
+        {
+            auto divisorElement = getCompositeOperandElement(divisorVal, i);
+            if (divisorElement.flavor == LatticeVal::Flavor::Constant &&
+                isIntegerZeroConstant(divisorElement.value))
+                return true;
+        }
+        return false;
+    }
+
     /// Fold `inst`, a vector- or matrix-typed operation, one element at a time.
     /// `elementEval` evaluates a single element from that element's operand lattice values
     /// with the scalar evaluators, and the folded element constants assemble into a
@@ -1377,10 +1399,9 @@ struct SCCPContext
     /// trees of element constants; a scalar operand broadcasts to every element.
     ///
     /// Only operations whose element-wise semantics are the composite semantics are folded:
-    /// here arithmetic, bit operations and shifts; logical operations, comparisons, select,
-    /// division and remainder follow. A cast or bit-cast of a composite has a separate cause
-    /// and stays unfolded, and the matrix-product `mul()` intrinsic lowers to a call, so it
-    /// never appears here.
+    /// arithmetic, bit operations, shifts, logical operations, comparisons, and `select`.
+    /// A cast or bit-cast of a composite has a separate cause and stays unfolded, and the
+    /// matrix-product `mul()` intrinsic lowers to a call, so it never appears here.
     LatticeVal evalCompositeOverLattice(IRInst* inst)
     {
         ShortList<LatticeVal, 3> operandVals;
@@ -1444,6 +1465,16 @@ struct SCCPContext
                 [this, inst, elementType, eval](const ShortList<LatticeVal, 3>& e)
                 { return (this->*eval)(inst, elementType, e[0]); });
         };
+
+        auto evalComparison = [&](LatticeVal (SCCPContext::*eval)(LatticeVal, LatticeVal))
+        {
+            return evalCompositeElements(
+                inst,
+                elementCount,
+                operandVals,
+                [this, eval](const ShortList<LatticeVal, 3>& e)
+                { return (this->*eval)(e[0], e[1]); });
+        };
         switch (inst->getOp())
         {
         case kIROp_Add:
@@ -1476,6 +1507,76 @@ struct SCCPContext
         case kIROp_Rsh:
         case kIROp_ConstexprShr:
             return evalBinary(&SCCPContext::evalRsh);
+        case kIROp_And:
+        case kIROp_ConstexprAnd:
+            return evalBinary(&SCCPContext::evalAnd);
+        case kIROp_Or:
+        case kIROp_ConstexprOr:
+            return evalBinary(&SCCPContext::evalOr);
+        case kIROp_Not:
+        case kIROp_ConstexprNot:
+            return evalUnary(&SCCPContext::evalNot);
+        case kIROp_Eql:
+        case kIROp_ConstexprEql:
+            return evalComparison(&SCCPContext::evalEql);
+        case kIROp_Neq:
+        case kIROp_ConstexprNeq:
+            return evalComparison(&SCCPContext::evalNeq);
+        case kIROp_Greater:
+        case kIROp_ConstexprGreater:
+            return evalComparison(&SCCPContext::evalGreater);
+        case kIROp_Less:
+        case kIROp_ConstexprLess:
+            return evalComparison(&SCCPContext::evalLess);
+        case kIROp_Leq:
+        case kIROp_ConstexprLeq:
+            return evalComparison(&SCCPContext::evalLeq);
+        case kIROp_Geq:
+        case kIROp_ConstexprGeq:
+            return evalComparison(&SCCPContext::evalGeq);
+        case kIROp_Select:
+        case kIROp_ConstexprSelect:
+            {
+                // A scalar condition selects the whole composite operand, like the scalar
+                // `evalSelect`; a composite condition selects per element.
+                if (as<IRConstant>(operandVals[0].value))
+                    return evalSelect(operandVals[0], operandVals[1], operandVals[2]);
+                return evalCompositeElements(
+                    inst,
+                    elementCount,
+                    operandVals,
+                    [this](const ShortList<LatticeVal, 3>& e)
+                    { return evalSelect(e[0], e[1], e[2]); });
+            }
+        case kIROp_Div:
+        case kIROp_ConstexprDiv:
+            {
+                // A division by zero is reported once the propagation has converged, because
+                // the divisor may still turn out not to be a constant.
+                if (compositeDivisorHasIntegerZero(operandVals[1], elementCount))
+                {
+                    if (shared->sink)
+                        pendingFoldReports[inst] =
+                            PendingFoldReport{.kind = PendingFoldReport::Kind::DivideByZero};
+                    return LatticeVal::getAny();
+                }
+                return evalBinary(&SCCPContext::evalDiv);
+            }
+        case kIROp_IRem:
+        case kIROp_FRem:
+        case kIROp_ConstexprIRem:
+            {
+                // A division by zero is reported once the propagation has converged, because
+                // the divisor may still turn out not to be a constant.
+                if (compositeDivisorHasIntegerZero(operandVals[1], elementCount))
+                {
+                    if (shared->sink)
+                        pendingFoldReports[inst] =
+                            PendingFoldReport{.kind = PendingFoldReport::Kind::DivideByZero};
+                    return LatticeVal::getAny();
+                }
+                return evalBinary(&SCCPContext::evalRem);
+            }
         default:
             return LatticeVal::getAny();
         }
