@@ -6,6 +6,7 @@
 #include "slang/ir/slang-ir-layout.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
+#include "slang/slang-rich-diagnostics.h"
 
 /// This file implements an important IR transformation pass in the Slang compiler
 /// that rewrites buffer element types into valid storage types, a.k.a physical types
@@ -485,6 +486,7 @@ struct LoweredElementTypeContext
 
     SlangMatrixLayoutMode defaultMatrixLayout = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
     TargetProgram* target;
+    DiagnosticSink* sink;
     BufferElementTypeLoweringOptions options;
 
     struct SpecializationKey
@@ -504,8 +506,8 @@ struct LoweredElementTypeContext
     Dictionary<SpecializationKey, IRFunc*> specializedFuncs;
     Dictionary<IRFunc*, List<IRFunc*>> specializedFuncsByOriginal;
 
-    LoweredElementTypeContext(TargetProgram* target, BufferElementTypeLoweringOptions inOptions)
-        : target(target), options(inOptions)
+    LoweredElementTypeContext(TargetProgram* target, DiagnosticSink* inSink, BufferElementTypeLoweringOptions inOptions)
+        : target(target), sink(inSink), options(inOptions)
     {
         leafTypeLoweringPolicy =
             getBufferElementTypeLoweringPolicy(options.loweringPolicyKind, target, options);
@@ -1179,6 +1181,69 @@ struct LoweredElementTypeContext
         return config;
     }
 
+    // Locations that have already been reported as taking the address of a buffer element
+    // whose type requires layout conversion. A single address expression can reach the
+    // check through several cast-push-through steps, and one error per source location
+    // keeps the diagnostic readable.
+    HashSet<SourceLoc::RawValue> diagnosedAddressOfConvertedBufferElementLocs;
+
+    // Determine whether re-emitting `fieldAddress` against `basePtr` can succeed: the type
+    // that `basePtr` points to must define a field for `fieldKey`. Every legal use of this
+    // pass's push-through satisfies this, because the field key and the storage struct come
+    // from the same TypeLoweringConfig. A function specialized to take a storage-typed
+    // pointer can instead mix two configs: the body was rewritten against the parameter's
+    // natural layout while the argument points into a buffer whose element type uses a
+    // target layout (std430 and friends). The wrapper structs those configs mint are
+    // distinct types with distinct field keys, so the key lookup fails and the address
+    // cannot be lowered.
+    bool canResolveFieldAddressAgainstStorageBase(IRInst* basePtr, IRInst* fieldKey)
+    {
+        auto basePtrType = unwrapAttributedType(basePtr->getDataType());
+        IRType* valueType = nullptr;
+        if (auto ptrType = as<IRPtrTypeBase>(basePtrType))
+        {
+            valueType = ptrType->getValueType();
+        }
+        else if (auto ptrLikeType = as<IRPointerLikeType>(basePtrType))
+        {
+            valueType = ptrLikeType->getElementType();
+        }
+        else
+        {
+            return false;
+        }
+        return findStructField(valueType, (IRStructKey*)fieldKey) != nullptr;
+    }
+
+    // Report that the address of a buffer element whose type requires layout conversion is
+    // being used as a pointer, and neutralize the addressing instruction so no later phase
+    // trips over the storage type it cannot resolve. Consider this example:
+    //
+    //     struct Foo { uint64_t vals[64]; }
+    //     RWStructuredBuffer<Foo> buf;
+    //     uint64_t test(Foo* f) { return f.vals[0]; }
+    //     test(&buf[0]);
+    //
+    // The pass lowers `uint64_t[64]` twice, once as the buffer's element type (std430) and
+    // once as the pointee of `test`'s parameter (natural). Each lowering wraps the array in
+    // its own struct with its own field key, so pushing the call-site cast into the
+    // specialized callee re-emits a field address whose key the std430 storage struct does
+    // not define. That used to abort with an assertion; we now diagnose it and replace the
+    // address with a poison value. The poison only needs to keep the IR structurally valid
+    // until compilation stops with the reported error, and every emitter can print it.
+    void diagnoseUnsupportedAddressOfConvertedBufferElement(IRBuilder& builder, IRInst* inst)
+    {
+        auto loc = getDiagnosticSourceLoc(inst);
+        if (diagnosedAddressOfConvertedBufferElementLocs.add(loc.getRaw()))
+        {
+            sink->diagnose(
+                Diagnostics::AddressOfBufferElementRequiringLayoutConversion{.location = loc});
+        }
+        builder.setInsertBefore(inst);
+        inst->replaceUsesWith(builder.getPoison(inst->getFullType()));
+        inst->removeAndDeallocate();
+    }
+
     void deferStorageToLogicalCasts(
         IRModule* module,
         List<IRCastStorageToLogicalBase*> castInstWorkList)
@@ -1248,6 +1313,15 @@ struct LoweredElementTypeContext
                                             getLoweredTypeInfo(originalBaseValueType, config);
                                         if (arrayLowerInfo.loweredInnerArrayType)
                                         {
+                                            if (!canResolveFieldAddressAgainstStorageBase(
+                                                    ptrVal,
+                                                    arrayLowerInfo.loweredInnerStructKey))
+                                            {
+                                                diagnoseUnsupportedAddressOfConvertedBufferElement(
+                                                    builder,
+                                                    user);
+                                                return;
+                                            }
                                             builder.setInsertBefore(user);
                                             List<IRInst*> args;
                                             for (UInt i = 0; i < user->getOperandCount(); i++)
@@ -1258,6 +1332,7 @@ struct LoweredElementTypeContext
                                                     ptrType),
                                                 ptrVal,
                                                 arrayLowerInfo.loweredInnerStructKey);
+                                            storageBaseAddr->sourceLoc = user->sourceLoc;
                                         }
                                     }
                                     if (as<IRMatrixType>(originalBaseValueType))
@@ -1282,6 +1357,16 @@ struct LoweredElementTypeContext
                                         // For standard gep instructions, use the
                                         // IR builder to auto-deduce result type
                                         // of the new GEP inst.
+                                        if (user->getOp() == kIROp_FieldAddress &&
+                                            !canResolveFieldAddressAgainstStorageBase(
+                                                storageBaseAddr,
+                                                user->getOperand(1)))
+                                        {
+                                            diagnoseUnsupportedAddressOfConvertedBufferElement(
+                                                builder,
+                                                user);
+                                            return;
+                                        }
                                         ShortList<IRInst*> newArgs;
                                         for (UInt i = 1; i < user->getOperandCount(); i++)
                                             newArgs.add(user->getOperand(i));
@@ -1314,10 +1399,16 @@ struct LoweredElementTypeContext
                                         break;
                                     }
                                 }
+                                // The re-emitted addressing chain replaces `user`, and a
+                                // later cast-push-through round re-emits against these insts
+                                // in turn. Keep the user's location on them so a diagnostic
+                                // raised against the chain still points at user code.
+                                storageGEP->sourceLoc = user->sourceLoc;
                                 auto castOfGEP = builder.emitCastStorageToLogical(
                                     logicalType,
                                     storageGEP,
                                     castInst->getLayoutConfig());
+                                castOfGEP->sourceLoc = user->sourceLoc;
                                 user->replaceUsesWith(castOfGEP);
                                 user->removeAndDeallocate();
                                 if (auto castStorage = as<IRCastStorageToLogical>(castOfGEP))
@@ -2465,9 +2556,10 @@ struct LoweredElementTypeContext
 void lowerBufferElementTypeToStorageType(
     IRModule* module,
     TargetProgram* target,
+    DiagnosticSink* sink,
     BufferElementTypeLoweringOptions options)
 {
-    LoweredElementTypeContext context(target, options);
+    LoweredElementTypeContext context(target, sink, options);
     context.processModule(module);
 }
 

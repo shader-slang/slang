@@ -2192,6 +2192,7 @@ Result linkAndOptimizeIR(
             SLANG_PASS(
                 lowerBufferElementTypeToStorageType,
                 targetProgram,
+                sink,
                 bufferElementTypeLoweringOptions);
         }
 
@@ -2307,6 +2308,7 @@ Result linkAndOptimizeIR(
         SLANG_PASS(
             lowerBufferElementTypeToStorageType,
             targetProgram,
+            sink,
             bufferElementTypeLoweringOptions);
     }
 
@@ -2843,6 +2845,7 @@ Result linkAndOptimizeIR(
     SLANG_PASS(
         lowerBufferElementTypeToStorageType,
         targetProgram,
+        sink,
         bufferElementTypeLoweringOptions);
 
     // Loading a whole struct that has an int/uint/bool matrix member copies the buffer storage
@@ -3115,7 +3118,7 @@ Result linkAndOptimizeIR(
         BufferElementTypeLoweringOptions metalPtrOptions;
         metalPtrOptions.loweringPolicyKind =
             BufferElementTypeLoweringPolicyKind::MetalPointerLowering;
-        SLANG_PASS(lowerBufferElementTypeToStorageType, targetProgram, metalPtrOptions);
+        SLANG_PASS(lowerBufferElementTypeToStorageType, targetProgram, sink, metalPtrOptions);
 
         // Materialize the [ForceInline] pack/unpack helpers the pass
         // creates. This is a module-wide call, but at this point in the

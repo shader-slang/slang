@@ -17,6 +17,8 @@ RWStructuredBuffer<Foo> buf;
 uint64_t test(Foo* f)
 {
     return f.vals[0];
+//CHECK:         ^ cannot take the address of a buffer element whose type requires layout conversion
+//CHECK:         ^ The storage layout of this buffer element's type differs from its natural layout (for example because it contains an array or matrix member), so the element cannot be accessed through a pointer. Access the element by indexing the buffer directly instead.
 }
 
 [numthreads(1, 1, 1)]
@@ -24,5 +26,4 @@ uint64_t test(Foo* f)
 void main()
 {
     test(&buf[0]);
-//CHECK: error: cannot take the address of a buffer element whose type requires layout conversion
 }

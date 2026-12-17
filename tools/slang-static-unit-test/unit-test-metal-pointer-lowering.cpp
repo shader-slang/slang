@@ -4,6 +4,8 @@
 #include "static-unit-test-env.h"
 #include "unit-test/slang-unit-test.h"
 
+#include "compiler-core/slang-diagnostic-sink.h"
+
 using namespace Slang;
 
 // The late pointer pass sees physical structs from earlier Metal lowering. Compare IR types
@@ -40,9 +42,14 @@ SLANG_UNIT_TEST(metalPointerLoweringUsesEnclosingBuffer, NoRenderApi)
         builder.createGlobalParam(builder.getType(kIROp_HLSLRWStructuredBufferType, params));
     auto records = builder.createGlobalParam(builder.getType(kIROp_ParameterBlockType, record));
 
+    // The pass takes a sink to report unsupported addressing on; this test's IR is all
+    // supported, so the sink stays empty.
+    DiagnosticSink sink;
+
     lowerBufferElementTypeToStorageType(
         module,
         target,
+        &sink,
         {BufferElementTypeLoweringPolicyKind::MetalPointerLowering});
 
     // The indirect pointer lives in separate storage. It cannot force a new Params type.
