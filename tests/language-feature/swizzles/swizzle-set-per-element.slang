@@ -2,8 +2,8 @@
 // property setter) must be spelled one component at a time on targets whose vector types have no
 // swizzle l-value: C++, CUDA and WGSL.
 
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-cpu -compute -output-using-type -shaderobj
-//TEST(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -output-using-type -shaderobj
+//TEST:COMPARE_COMPUTE_EX(targets=cpu, filecheck-buffer=BUF): -compute -output-using-type -shaderobj
+//TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF): -compute -output-using-type -shaderobj
 //TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute

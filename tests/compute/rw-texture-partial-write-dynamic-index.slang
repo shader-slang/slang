@@ -2,7 +2,7 @@
 // a swizzle, so the read-modify-write selects each component of the new texel on the index
 // (shader-slang/slang#12627).
 
-//TEST(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-vk -compute -output-using-type -shaderobj
+//TEST:COMPARE_COMPUTE_EX(targets=vk, filecheck-buffer=BUF): -compute -output-using-type -shaderobj
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute
