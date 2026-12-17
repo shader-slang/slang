@@ -1,6 +1,6 @@
 //TEST:SIMPLE(diag=CHECK,exit-code=2):-target spirv
 
-// Pin the two gates on the enum-to-tag decay in generic argument inference
+// Pin the gates on the enum-to-tag decay in generic argument inference
 // (shader-slang/slang#14722):
 //  * The decay only applies to built-in interfaces. A user interface that the
 //    enum's tag type happens to conform to does not license inferring the tag
@@ -11,6 +11,14 @@
 //    `__BuiltinFloatingPointType` constraint on an `int`-tagged enum must
 //    fail exactly like the equivalent implicit conversion fails — and with
 //    the same diagnostic, since the call is rejected at the same coercion.
+//  * The decay never rewrites a type argument that no value argument will
+//    arbitrate. A default generic argument is not a call-site inference:
+//    `Holder<>` and `Holder<E>` below are the same specialization, and both
+//    must fail conformance rather than silently specializing with the tag
+//    type.
+//  * A cyclic enum base still produces the cyclic-reference diagnostic, not
+//    a crash: pinned in enum-cyclic-builtin-base-14722.slang (a fatal
+//    diagnostic, so it cannot share this file).
 
 interface IFoo { int getFoo(); }
 
@@ -35,3 +43,21 @@ void computeMain()
 //CHECK:               ^ type mismatch in expression
 //CHECK:               ^ expected an expression of type 'float', got 'E'
 }
+
+struct Holder<T = E> where T : __BuiltinIntegerType { T value; }
+
+[numthreads(1, 1, 1)]
+void computeMainDefaults()
+{
+    Holder<> h;
+/*CHECK:
+    ^^^^^^ type argument doesn't conform to interface
+    ^^^^^^ type argument 'E' does not conform to the required interface '__BuiltinIntegerType'
+*/
+    Holder<E> h2;
+/*CHECK:
+    ^^^^^^ type argument doesn't conform to interface
+    ^^^^^^ type argument 'E' does not conform to the required interface '__BuiltinIntegerType'
+*/
+}
+

@@ -10,8 +10,18 @@
 // `let x : uint = E.A;` compile. A scoped `enum class` decays the same way,
 // because the enum-to-tag conversion is not limited to unscoped enums. The
 // compound shift form accepts an enum shift amount through the same inference.
+// The nomination only happens for a required constraint solved from a value
+// argument: an `optional` constraint stays unsatisfied instead, so a call
+// like `updateOpt(e)` keeps its exact `inout` binding to the enum type
+// (the gates are pinned in
+// tests/diagnostics/enum-generic-builtin-arg-invalid-14722.slang).
 
 T myFunc< T : __BuiltinIntegerType >( T value) { return value; }
+
+// An `optional` constraint may remain unsatisfied at a valid call, so
+// inference must not trade the enum's exact `inout` binding for a tag-typed
+// temporary when the only value argument is an enum lvalue.
+void updateOpt<T>(inout T x) where optional T : __BuiltinIntegerType {}
 
 enum E : uint { A = 3, B = 7, C }
 enum class Scoped : int { S1 = 2, S2 }
@@ -32,4 +42,8 @@ void computeMain()
     acc <<= E.B; // the compound form takes an enum shift amount as well
     // CHECK: 30720
     outputBuffer[2] = acc;
+    E e = E.C;
+    updateOpt(e); // optional constraint unsatisfied: T stays E, `inout` binds
+    // CHECK: 8
+    outputBuffer[3] = uint(e);
 }

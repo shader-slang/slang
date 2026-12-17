@@ -3,8 +3,9 @@
 // enum -> int tag -> float). Generic argument inference accepts the same
 // calls (shader-slang/slang#14722): the tag type is nominated for a built-in
 // interface constraint, and argument coercion walks the same two-round
-// conversion. The `float f = ...` and `myFunc(...)` operands below must both
-// reach the `float` parameter.
+// conversion. Both sites below must end up at `float` through that conversion:
+// the initializer's target type (`float f = Color.Green;`) and the call's
+// inferred parameter type (`myFunc(Color.Red)`).
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage fragment -unscoped-enum
 
