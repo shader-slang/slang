@@ -50,6 +50,10 @@ groupshared Atomic<int> groupLock;
 // CHECK: auto _metal_cas_ptr = {{.*}}groupLock
 // CHECK: while (!atomic_compare_exchange_weak_explicit(_metal_cas_ptr,
 
+// Run as one threadgroup of 64 threads, with `slots` at -1 and `locks`, `floats` and `outputBuffer`
+// at 0. Writes the number of threads that claimed a slot (4), a lock (4) and the groupshared lock
+// (1), then the bits of floats[0] (-0.0, unchanged) and 1 if only floats[1] was exchanged.
+// outputBuffer[5] stays 0: it is the comparand the lock exchange reads.
 [numthreads(64, 1, 1)]
 void computeMain(uint3 tid: SV_DispatchThreadID, uint gi: SV_GroupIndex)
 {
