@@ -108,7 +108,7 @@ SLANG_UNIT_TEST(StringEscape, NoRenderApi)
         // decomposes into per-byte \u00XX escapes. Each input here exercises one
         // rejection in the well-formedness check: an overlong 2-byte lead (C0),
         // a malformed continuation (the "A" after C3), a surrogate encoded as UTF-8
-        // (ED A0 80 — the WTF-8 bytes appendUnescaped("\\uD800") produces above), an
+        // (ED A0 80 — the WTF-8 bytes appendUnescaped("\\uD800") produces below), an
         // out-of-range code point (F4 90 80 80 encodes U+110000), a 3-byte overlong
         // (E0 9F BF encodes U+07FF, below 0x800), a 4-byte overlong (F0 8F BF BF
         // encodes U+FFFF, below 0x10000), a sequence truncated mid-buffer (E1 80),

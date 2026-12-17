@@ -841,7 +841,9 @@ static uint32_t _decodeWellFormedUTF8(UnownedStringSlice& ioSlice)
 
     // Reject overlong encodings, surrogates, and values above the Unicode range.
     // kMinCodePointForLength is indexed by the announced sequence length; its first two
-    // entries are never read, because every length below 2 was rejected above.
+    // entries are never read, because every length below 2 was rejected above, and its
+    // [2] entry can never fire, because a 2-byte lead that passes the 0xC2 check decodes
+    // to at least 0x80 — both are kept so the table stays indexed by length.
     static uint32_t const kMinCodePointForLength[] = {0, 0, 0x80, 0x800, 0x10000};
     if (codePoint < kMinCodePointForLength[count] || codePoint > 0x10FFFF ||
         (codePoint >= 0xD800 && codePoint <= 0xDFFF))
