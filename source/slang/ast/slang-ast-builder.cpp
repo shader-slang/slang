@@ -149,9 +149,9 @@ static Decl* _findCoreModuleDeclByName(Session* session, Name* name)
     if (!moduleDecl)
         return nullptr;
 
-    // Consider checking arithmetic on a generic T constrained to __BuiltinFloatingPointType.
-    // Enumerating the core module's members to find that one interface would
-    // deserialize every top-level declaration on the first lookup.
+    // The core module supports on-demand deserialization of its members.
+    // Looking up an interface by name lets us load it without having to
+    // deserialize all of the other declarations in the module.
     auto decl = moduleDecl->findLastDirectMemberDeclOfName(name);
     SLANG_RELEASE_ASSERT(!decl || as<InterfaceDecl>(decl));
     return decl;
