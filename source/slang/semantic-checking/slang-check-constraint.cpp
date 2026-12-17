@@ -160,41 +160,6 @@ Type* SemanticsVisitor::_tryJoinTypeWithInterface(
             return type;
     }
 
-    // Consider `myFunc< T : __BuiltinIntegerType >( T value)` called with an
-    // argument of enum type `E`, as in `myFunc(E.A)` for `enum E : uint { A, B, C }`.
-    // The enum does not conform to the interface, but it is implicitly
-    // convertible to its tag type (`let x : uint = E.A;` compiles), and the tag
-    // type does conform. We nominate the tag type and recurse, so that the tag
-    // can still be promoted further by the builtin-scalar search below (a
-    // `T : __BuiltinFloatingPointType` constraint nominates `float` for an
-    // `int`-tagged enum, mirroring how `sqrt(2)` nominates `float` for `int`).
-    //
-    // Joining only nominates a candidate type; the call still type-checks only
-    // if argument coercion actually converts the argument to the inferred
-    // parameter type. Inference can therefore never accept a call whose
-    // equivalent implicit conversion would fail, so `myFunc(E.A)` and
-    // `let y : uint = E.A;` always succeed or fail together.
-    //
-    // The decay is limited to built-in interfaces such as `__BuiltinIntegerType`,
-    // because conformance of the tag type is the only way an enum could ever
-    // satisfy one of those constraints. A user interface that the tag type
-    // happens to conform to says nothing about the enum itself, and joins for
-    // equality-style constraints are not at stake here, so the enum-decay
-    // ban described at `TryJoinTypes(..., allowEnumScalarJoin, ...)` keeps
-    // holding everywhere else in the witness solver.
-    if (auto enumDeclRef = isDeclRefTypeOf<EnumDecl>(type))
-    {
-        if (auto interfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(interfaceType))
-        {
-            if (interfaceDeclRef.getDecl()->findModifier<BuiltinAttribute>())
-            {
-                auto tagType = getTagType(m_astBuilder, enumDeclRef);
-                if (auto joined = _tryJoinTypeWithInterface(constraints, tagType, interfaceType))
-                    return joined;
-            }
-        }
-    }
-
     // Just because `type` doesn't conform to the given `interfaceDeclRef`, that
     // doesn't necessarily indicate a failure. It is possible that we have a call
     // like `sqrt(2)` so that `type` is `int` and `interfaceDeclRef` is
@@ -1824,6 +1789,81 @@ private:
         return ConstraintSolvingState::MadeProgress;
     }
 
+    // Retry a witness-constraint join for an enum subject with the enum's tag
+    // type, and return the joined type (or nullptr when the retry does not
+    // apply). Consider `myFunc< T : __BuiltinIntegerType >( T value)` called
+    // with an argument of enum type `E`, as in `myFunc(E.A)` for
+    // `enum E : uint { A, B, C }`: `E` does not conform to the interface, but
+    // `E` is implicitly convertible to its tag type — the same conversion that
+    // makes `let x : uint = E.A;` compile — and the tag type does conform.
+    //
+    // The retry goes back through `TryJoinTypes`, so the tag type itself can
+    // still be promoted by the builtin-scalar search in
+    // `_tryJoinTypeWithInterface`: for an `int`-tagged enum against a
+    // `T : __BuiltinFloatingPointType` constraint, the tag `int` nominates
+    // `float`, mirroring how `sqrt(2)` nominates `float` for an `int` subject.
+    // That scalar-promotion leg records its own `typePromotionCost`, while the
+    // direct tag-conformance leg deliberately records none: the enum->tag
+    // conversion is already charged (kConversionCost_RankPromotion) when
+    // argument coercion converts the value argument to the nominated type.
+    //
+    // Joining only nominates a candidate type; argument coercion decides
+    // whether the call applies, so inference can never accept a call whose
+    // equivalent implicit conversion would fail. The gates below exist because
+    // that arbitration is not universal — each names a context where no value
+    // argument will be checked against the nominated type:
+    //
+    // * An `optional` constraint may remain unsatisfied at a valid call, so
+    //   rewriting the subject would only change calls that were fine without
+    //   the nomination. `void update<T>(inout T x) where optional T :
+    //   __BuiltinIntegerType` called with an enum lvalue must keep its exact
+    //   `inout` binding rather than trade it for a tag-typed temporary.
+    // * The subject type parameter must have been solved from ordinary
+    //   argument inference, meaning a value argument is waiting to be coerced.
+    //   A default generic argument has no such argument: for
+    //   `struct Holder<T = E> where T : __BuiltinIntegerType`, rewriting the
+    //   default would silently specialize `Holder<>` with the tag type while
+    //   `Holder<E>` fails conformance. Explicit arguments are excluded the
+    //   same way (and are discarded again at the ordinary-argument solver).
+    // * The interface must be built-in. Built-in interfaces such as
+    //   `__BuiltinIntegerType` are sealed marker interfaces, and inheriting a
+    //   sealed interface across modules is rejected, so an enum cannot
+    //   conform to one of them directly and conformance of its tag type is
+    //   the only route. A user interface that the tag type happens to conform
+    //   to says nothing about the enum itself, so the join still fails there.
+    Type* tryJoinEnumSubjectWithTagType(
+        GenericTypeConstraintDecl* constraintDecl,
+        Type* sub,
+        Type* sup)
+    {
+        if (constraintDecl->hasModifier<OptionalConstraintModifier>())
+            return nullptr;
+
+        auto enumDeclRef = isDeclRefTypeOf<EnumDecl>(sub);
+        if (!enumDeclRef)
+            return nullptr;
+
+        if (auto interfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(sup))
+        {
+            if (!interfaceDeclRef.getDecl()->findModifier<BuiltinAttribute>())
+                return nullptr;
+        }
+        else
+            return nullptr;
+
+        if (auto subDeclRefType = as<DeclRefType>(constraintDecl->sub.type))
+        {
+            if (auto typeParamDecl = as<GenericTypeParamDeclBase>(subDeclRefType->getDeclRef().getDecl()))
+            {
+                if (getArgState(typeParamDecl) != ArgState::SolvedOrdinaryArg)
+                    return nullptr;
+                if (auto tagType = getTagType(m_astBuilder, enumDeclRef))
+                    return m_visitor->TryJoinTypes(&m_context, QualType(tagType), QualType(sup));
+            }
+        }
+        return nullptr;
+    }
+
     // Try to discover ordinary-argument constraints from one witness constraint.
     WitnessConstraintInferenceResult tryInferOrdinaryArgsFromWitnessConstraint(
         SolverConstraint const& constraint)
@@ -1861,6 +1901,12 @@ private:
         // normal witness step below remains responsible for accepting optional
         // constraints or rejecting required ones.
         auto joinedSub = m_visitor->TryJoinTypes(&m_context, QualType(sub), QualType(sup));
+
+        // An enum subject that fails the join can still nominate its tag type,
+        // under the same circumstances that make an explicit conversion legal
+        // (see `tryJoinEnumSubjectWithTagType` for the gates).
+        if (!joinedSub)
+            joinedSub = tryJoinEnumSubjectWithTagType(typeConstraintDecl, sub, sup);
 
         // Joining can also produce a better subject type. For `sqrt(1)`, call
         // inference first solves `T` as `int`, then the source constraint
