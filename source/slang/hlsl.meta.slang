@@ -15892,7 +15892,7 @@ vector<T, N> reversebits<T : __BuiltinIntegerType, let N : int>(vector<T, N> val
 __generic<T : __BuiltinFloatingPointType>
 [__readNone]
 [ForceInline]
-[require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
 T rint(T x)
 {
     __target_switch
@@ -15903,6 +15903,8 @@ T rint(T x)
         OpExtInst $$T result glsl450 RoundEven $x
     };
     case llvm: __intrinsic_asm "%result = call $T0 @llvm.roundeven($0)";
+    // WGSL `round` rounds halfway cases to the nearest even integer.
+    case wgsl: __intrinsic_asm "round";
     default:
         T nearest = round(x);
 
@@ -15924,7 +15926,7 @@ T rint(T x)
 __generic<T : __BuiltinFloatingPointType, let N:int>
 [__readNone]
 [ForceInline]
-[require(cpp_cuda_glsl_hlsl_metal_spirv_llvm, sm_4_0_version)]
+[require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
 vector<T,N> rint(vector<T,N> x)
 {
     __target_switch
@@ -15934,6 +15936,7 @@ vector<T,N> rint(vector<T,N> x)
     case spirv: return spirv_asm {
         OpExtInst $$vector<T,N> result glsl450 RoundEven $x
     };
+    case wgsl: __intrinsic_asm "round";
     default:
         VECTOR_MAP_UNARY(T, N, rint, x);
     }
