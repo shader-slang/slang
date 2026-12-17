@@ -789,13 +789,17 @@ static char _getJSONUnescapedChar(char c)
 
 static const char s_hex[] = "0123456789abcdef";
 
+// The value _decodeWellFormedUTF8 returns for input that is not well-formed UTF-8.
+static uint32_t const kInvalidCodePoint = ~uint32_t(0);
+
 // Decode one well-formed UTF-8 sequence from the front of `ioSlice`, advancing past it.
 // A sequence that is not well-formed UTF-8 — a stray continuation byte, a lead byte whose
 // announced continuations are missing or malformed, an overlong encoding, or a value in
 // the surrogate range or above U+10FFFF — leaves `ioSlice` unchanged and returns
-// `kInvalidCodePoint`, so the caller can escape the offending byte as its value.
-static uint32_t const kInvalidCodePoint = ~uint32_t(0);
-
+// `kInvalidCodePoint`, so the caller can escape the offending byte as its value. The
+// slice is expected to begin at a byte with the high bit set (the only caller enters the
+// decode path only for such bytes), so an ASCII byte — well-formed on its own — is never
+// decoded here and is reported invalid because no caller produces that case.
 static uint32_t _decodeWellFormedUTF8(UnownedStringSlice& ioSlice)
 {
     const Index length = ioSlice.getLength();
@@ -829,15 +833,17 @@ static uint32_t _decodeWellFormedUTF8(UnownedStringSlice& ioSlice)
     }
 
     codePoint = (leading & (mask - 1));
-    for (Index i = 1; i <= count - 1; i++)
+    for (Index i = 1; i < count; i++)
     {
         codePoint <<= 6;
         codePoint += (uint8_t(cur[i]) & 0x3F);
     }
 
     // Reject overlong encodings, surrogates, and values above the Unicode range.
-    static uint32_t const kMinimum[] = {0, 0, 0x80, 0x800, 0x10000};
-    if (codePoint < kMinimum[count] || codePoint > 0x10FFFF ||
+    // kMinCodePointForLength is indexed by the announced sequence length; its first two
+    // entries are never read, because every length below 2 was rejected above.
+    static uint32_t const kMinCodePointForLength[] = {0, 0, 0x80, 0x800, 0x10000};
+    if (codePoint < kMinCodePointForLength[count] || codePoint > 0x10FFFF ||
         (codePoint >= 0xD800 && codePoint <= 0xDFFF))
         return kInvalidCodePoint;
 
@@ -928,7 +934,9 @@ SlangResult JSONStringEscapeHandler::appendEscaped(
             // String data can carry bytes that are not well-formed UTF-8 (a Slang
             // "\xNN" escape appends a raw byte), so a byte that does not decode to a
             // code point is escaped as its own value instead of asserting or decoding
-            // garbage.
+            // garbage. Rejection consumes exactly one byte per iteration of this loop,
+            // so a rejected multi-byte sequence is emitted as one \u00XX escape per
+            // byte — deterministic, and every input byte keeps a distinct spelling.
             UnownedStringSlice remainingSlice(cur, end);
             uint32_t const codePoint = _decodeWellFormedUTF8(remainingSlice);
             if (codePoint == kInvalidCodePoint)

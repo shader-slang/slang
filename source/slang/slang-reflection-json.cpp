@@ -321,10 +321,11 @@ static void emitReflectionVarBindingInfoJSON(
 // generic type that share the same base name, and gives the built-in composite and resource
 // types (which have no declared name at all) a stable spelling.
 //
-// `getFullName` only fails for a null type, and every type layout this emitter opens as an
-// object has a non-null type: the one layout without a type is the `{"kind": "None"}`
-// placeholder, which `emitReflectionMissingTypeLayoutJSON` emits without calling the
-// wrappers. The precondition is asserted rather than silently fabricating an empty name.
+// `getFullName` only fails for a null type, and every caller passes a non-null one: the
+// layouts the two wrappers open all have types (the one layout without a type is the
+// `{"kind": "None"}` placeholder, which `emitReflectionMissingTypeLayoutJSON` emits
+// without calling the wrappers), and a pointer's pointee always exists. The precondition
+// is asserted rather than silently fabricating an empty name.
 static String getTypeFullName(slang::TypeReflection* type)
 {
     SLANG_ASSERT(type);
@@ -775,13 +776,17 @@ static void emitReflectionTypeInfoJSON(
             writer << "\"targetType\": ";
 
             auto pointeeType = pointerType->getElementType();
-            // Struct content reaches this walk only through texture-like result types,
-            // feedback result types, and generic constraints — structured buffers, whose
-            // elements are arbitrary structs, are routed through the layout walk in
-            // `emitReflectionTypeLayoutKindInfoJSON` — so no construct routes a pointer
-            // here today. The case is kept so every kind has one shape, and its fallback
-            // mirrors the layout walk's: a pointee the ReflectionTracker declines to
-            // expand is named by its full type name.
+            // The only places that open a type object with emitReflectionTypeJSON from
+            // outside this walk's own recursion are the texture-like result types, the
+            // feedback result types, and generic constraints — and none of them can
+            // deliver a pointer: the result types are texel-constrained, constraints are
+            // interface types, and structured buffers, whose elements are arbitrary
+            // structs, are routed through the layout walk in
+            // emitReflectionTypeLayoutKindInfoJSON. So no construct routes a pointer
+            // here today, and this case — including its fallback — is currently
+            // untestable; it stays so the switch remains total over Kind, with the
+            // fallback mirroring the layout walk's: a pointee the ReflectionTracker
+            // declines to expand is named by its full type name.
             if (reflectionTracker.canRecurseIntoType(pointeeType))
             {
                 emitReflectionTypeJSON(writer, pointeeType, reflectionTracker);
@@ -1542,8 +1547,9 @@ static void emitReflectionJSON(
     writer.indent();
 
     // Absence of this field is implicitly version "1.0". Additive output changes bump the
-    // minor version: the scope objects in "1.1"; the "fullName" field on type objects and
-    // the full-type-name pointer fallback strings in "1.2".
+    // minor version: the scope objects in "1.1"; the "fullName" field on type objects in
+    // "1.2". One value-level change rides along with "1.2": the string naming a pointer
+    // pointee that is not expanded now holds the pointee's full type name.
     writer << "\"version\": \"1.2\",\n";
 
     writer << "\"parameters\": [\n";
