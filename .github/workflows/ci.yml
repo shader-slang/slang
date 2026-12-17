@@ -688,6 +688,7 @@ jobs:
 
   # MaterialX integration test (Windows only for initial validation).
   test-materialx-windows-release:
+    name: windows-release-cl-x86_64
     needs: [filter, build-windows-release-cl-x86_64]
     if: needs.filter.outputs.should-run == 'true'
     uses: ./.github/workflows/ci-materialx-regression-test.yml
@@ -854,6 +855,7 @@ jobs:
       slang-artifact-name: slang-tests-windows-x86_64-cl-release
 
   test-compile-regression:
+    name: windows-release-cl-x86_64
     needs: [filter, build-windows-release-cl-x86_64]
     if: needs.filter.outputs.should-run == 'true'
     permissions:
@@ -862,6 +864,7 @@ jobs:
     uses: ./.github/workflows/ci-slang-regression-test.yml
 
   test-benchmark:
+    name: windows-release-cl-x86_64
     needs: [filter, build-windows-release-cl-x86_64]
     if: needs.filter.outputs.should-run == 'true'
     permissions:
