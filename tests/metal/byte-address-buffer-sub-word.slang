@@ -9,7 +9,7 @@
 
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=LIB): -target metallib -stage compute -entry computeMain
-//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-mtl -compute -shaderobj
+//TEST:COMPARE_COMPUTE_EX(targets=metal, filecheck-buffer=BUF):-compute -shaderobj
 
 // A sub-word store must not write the whole word: neither a masked read-modify-write
 // (`as_type<uint32_t>((word & mask) | ...)`) nor a widened 8/16-bit value, half included.
