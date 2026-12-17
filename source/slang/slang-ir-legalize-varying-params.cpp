@@ -4427,7 +4427,8 @@ protected:
             }
         case SystemValueSemanticName::GroupIndex:
             {
-                result.isSpecial = true;
+                result.systemValueName = toSlice("thread_index_in_threadgroup");
+                result.permittedTypes.add(builder.getUIntType());
                 break;
             }
         case SystemValueSemanticName::GroupThreadID:
@@ -4731,90 +4732,6 @@ protected:
             for (auto use : uses)
                 svBuilder.replaceOperand(use, baseRelativeInstanceId);
         }
-        else if (info.systemValueNameEnum == SystemValueSemanticName::GroupIndex)
-        {
-            // Ensure we have a cached "sv_groupthreadid" in our entry point
-            if (!entryPointToGroupThreadId.containsKey(entryPoint.entryPointFunc))
-            {
-                if (auto groupThreadId =
-                        findSystemValueParam(entryPoint, SystemValueSemanticName::GroupThreadID))
-                    entryPointToGroupThreadId[entryPoint.entryPointFunc] = groupThreadId;
-                if (!entryPointToGroupThreadId.containsKey(entryPoint.entryPointFunc))
-                {
-                    // Add the missing groupthreadid needed to compute sv_groupindex
-                    IRBuilder groupThreadIdBuilder(builder);
-                    groupThreadIdBuilder.setInsertInto(entryPoint.entryPointFunc->getFirstBlock());
-                    auto groupThreadId = groupThreadIdBuilder.emitParamAtHead(
-                        getGroupThreadIdType(groupThreadIdBuilder));
-                    entryPointToGroupThreadId[entryPoint.entryPointFunc] = groupThreadId;
-                    groupThreadIdBuilder.addNameHintDecoration(groupThreadId, groupThreadIDString);
-
-                    // Since "sv_groupindex" will be translated out to a global var and no
-                    // longer be considered a system value we can reuse its layout and
-                    // semantic info
-                    Index foundRequiredDecorations = 0;
-                    IRLayoutDecoration* layoutDecoration = nullptr;
-                    UInt semanticIndex = 0;
-                    for (auto decoration : var->getDecorations())
-                    {
-                        if (auto layoutDecorationTmp = as<IRLayoutDecoration>(decoration))
-                        {
-                            layoutDecoration = layoutDecorationTmp;
-                            foundRequiredDecorations++;
-                        }
-                        else if (auto semanticDecoration = as<IRSemanticDecoration>(decoration))
-                        {
-                            semanticIndex = semanticDecoration->getSemanticIndex();
-                            groupThreadIdBuilder.addSemanticDecoration(
-                                groupThreadId,
-                                groupThreadIDString,
-                                (int)semanticIndex);
-                            foundRequiredDecorations++;
-                        }
-                        if (foundRequiredDecorations >= 2)
-                            break;
-                    }
-                    SLANG_ASSERT(layoutDecoration);
-                    layoutDecoration->removeFromParent();
-                    layoutDecoration->insertAtStart(groupThreadId);
-                    SystemValLegalizationWorkItem newWorkItem = {
-                        groupThreadId,
-                        groupThreadId->getFullType(),
-                        groupThreadIDString,
-                        semanticIndex};
-                    legalizeSystemValue(entryPoint, newWorkItem);
-                }
-            }
-
-            IRBuilder svBuilder(builder.getModule());
-            svBuilder.setInsertBefore(entryPoint.entryPointFunc->getFirstOrdinaryInst());
-            auto uint3Type = builder.getVectorType(
-                builder.getUIntType(),
-                builder.getIntValue(builder.getIntType(), 3));
-            auto computeExtent =
-                emitCalcGroupExtents(svBuilder, entryPoint.entryPointFunc, uint3Type);
-            if (!computeExtent)
-            {
-                m_sink->diagnose(Diagnostics::UnsupportedSpecializationConstantForNumThreads{
-                    .location = entryPoint.entryPointFunc->sourceLoc});
-
-                // Fill in placeholder values.
-                static const int kAxisCount = 3;
-                IRInst* groupExtentAlongAxis[kAxisCount] = {};
-                for (int axis = 0; axis < kAxisCount; axis++)
-                    groupExtentAlongAxis[axis] =
-                        builder.getIntValue(uint3Type->getElementType(), 1);
-                computeExtent = builder.emitMakeVector(uint3Type, kAxisCount, groupExtentAlongAxis);
-            }
-            auto groupIndexCalc = emitCalcGroupIndex(
-                svBuilder,
-                entryPointToGroupThreadId[entryPoint.entryPointFunc],
-                computeExtent);
-            svBuilder.addNameHintDecoration(groupIndexCalc, UnownedStringSlice("sv_groupindex"));
-
-            var->replaceUsesWith(groupIndexCalc);
-            var->removeAndDeallocate();
-        }
     }
 
     // Inline every helper containing a DispatchMesh call into its callers until each call sits
@@ -5071,8 +4988,6 @@ protected:
 
 private:
     ShortList<IRType*> permittedTypes_sv_target;
-    Dictionary<IRFunc*, IRInst*> entryPointToGroupThreadId;
-    const UnownedStringSlice groupThreadIDString = UnownedStringSlice("sv_groupthreadid");
 
     static IRType* getGroupThreadIdType(IRBuilder& builder)
     {
