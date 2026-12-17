@@ -1,5 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
-//TEST:COMPARE_COMPUTE(targets=vk+cuda, filecheck-buffer=CHECK):-output-using-type -render-features half
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type -render-features half
 
 // Regression test for shader-slang/slang#15280: the C++ target needs a unary `-` for the software
 // `half` type and arithmetic, unary and comparison operators for `Vector<half, N>`.
