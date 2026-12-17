@@ -13,8 +13,8 @@
 // #13883. Forwarding still stops at a block boundary, at any side-effecting
 // call between the store and the load (including every wave op) and at debug insts
 // (`-g`/`-g2`/`-g3`), so those shapes still read the `var<private>`. render-test emits debug info
-// by default, so the `-wgpu` row passes `-g0` (kept for that mechanical reason; the
-// uniformity checks the row once probed are now off module-wide).
+// by default, so the `-wgpu` row passes `-g0`: without it the emitted WGSL stops matching the
+// forwarded form the CHECK lines above pin.
 
 // CHECK: enable subgroups;
 // CHECK: fn computeMain(

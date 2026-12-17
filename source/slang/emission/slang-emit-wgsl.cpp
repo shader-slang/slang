@@ -1935,16 +1935,20 @@ void WGSLSourceEmitter::emitVectorTypeNameImpl(IRType* elementType, IRIntegerVal
 void WGSLSourceEmitter::emitFrontMatterImpl(TargetRequest* /* targetReq */)
 {
     // Slang does not conform to WGSL's uniformity analysis (shader-slang/slang#8774):
-    // thread-local globals are emitted as `var<private>` variables whose reads the analysis
-    // cannot prove uniform, so subgroup operations and derivative calls gated on them would
-    // be rejected. The two uniformity rules the WGSL spec allows to be filtered
-    // (https://www.w3.org/TR/WGSL/#filterable-diagnostic-rules) are therefore
-    // disabled module-wide rather than scoped with per-use `@diagnostic` attributes — a
-    // granularity considered and set aside in the issue's maintainer discussion. Disabling a
-    // rule only turns off advisory validation and changes no generated semantics. The spec
-    // defines no filterable rule for barrier uniformity, so barriers in divergent control
-    // flow still fail validation. Older WGSL parsers that predate the `subgroup_uniformity`
-    // rule may reject modules carrying these directives.
+    // builtin globals such as `@builtin(subgroup_size)` are lowered to module-scope
+    // `var<private>` shadows (a `WaveGetLaneCount()` call loads the shadow), whose reads
+    // the analysis cannot prove uniform, so subgroup operations and derivative calls
+    // gated on them would be rejected. The two uniformity rules the WGSL spec allows to
+    // be filtered (https://www.w3.org/TR/WGSL/#filterable-triggering-rules) are therefore
+    // disabled module-wide rather than scoped with per-use `@diagnostic` attributes: the
+    // non-uniform shapes arise systematically from that lowering, so a per-use scope
+    // would leave gaps. Both rules are emitted for every module, even those that cannot
+    // trigger the subgroup rule, so the opt-out is uniform rather than usage-dependent.
+    // Turning a rule off changes only whether the module is rejected; it changes no
+    // generated semantics. The spec defines no filterable rule for barrier uniformity,
+    // so barriers in divergent control flow still fail validation. Parsers that predate
+    // these directives or the `subgroup_uniformity` rule may reject modules carrying
+    // them.
     m_writer->emit("diagnostic(off, derivative_uniformity);\n");
     m_writer->emit("diagnostic(off, subgroup_uniformity);\n");
     m_writer->emit("\n");
