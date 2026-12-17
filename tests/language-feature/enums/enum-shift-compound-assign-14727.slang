@@ -3,7 +3,9 @@
 // Positive (compile + validate, non-folded): a runtime count produces a real
 // emitted shift on the erased tag — the shape class that must survive
 // SPIR-V validation (the bool-tag variant of which is pinned as rejected in
-// tests/diagnostics/enum-shift-compound-bool-tag-14727.slang).
+// tests/diagnostics/enum-shift-compound-bool-tag-14727.slang). The filecheck
+// is deliberately a bare entry-point smoke: the leg's value is the validation
+// itself, which runs when the suite has SLANG_RUN_SPIRV_VALIDATION set.
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry spirvMain -stage compute
 
 // Pin compound shift-assign on an enum lvalue (shader-slang/slang#14727):
