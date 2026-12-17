@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature -entry NotAStage -stage closesthit -no-codegen
+//TEST:SIMPLE(diag=CHECK): -experimental-feature -entry NotAStage -stage closesthit -no-codegen
 
 import slang.raytracing.portable;
 

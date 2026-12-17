@@ -95,6 +95,25 @@ class IsOverridingModifier : public Modifier
     FIDDLE() Decl* overridedDecl = nullptr;
 };
 
+// Records that a parameter's default value is the initializer of the member `sourceMember`, so
+// the parameter takes that member's *checked* initializer instead of checking the expression
+// itself. Consider this example:
+//
+//     struct S { int2 x = {1, 2}; }
+//
+// The synthesized member-wise constructor `__init(int2 x = {1, 2})` is built before `S.x` is
+// checked, so its parameter `x` starts out sharing the unchecked expression `{1, 2}` with the
+// member. If both the member and the parameter checked that expression, each of its diagnostics
+// would be reported twice; with this modifier, the expression is checked once, as the member's
+// initializer, and the parameter reuses the result.
+FIDDLE()
+class DefaultArgFromMemberInitializerModifier : public Modifier
+{
+    FIDDLE(...)
+
+    FIDDLE() VarDeclBase* sourceMember = nullptr;
+};
+
 FIDDLE()
 class RequireModifier : public Modifier
 {
@@ -240,25 +259,6 @@ class ExplicitlyDeclaredCapabilityModifier : public Modifier
 // Marks a synthesized variable as local temporary variable.
 FIDDLE()
 class LocalTempVarModifier : public Modifier
-{
-    FIDDLE(...)
-};
-
-// Marks a `VarDecl` whose existential type has been opened directly
-// (i.e. `maybeMoveTemp` reused the variable instead of creating a temporary).
-// If the variable is later reassigned, the opened existential type identity
-// would become stale, so the assignment must be diagnosed.
-FIDDLE()
-class ExistentialOpenedOnVarModifier : public Modifier
-{
-    FIDDLE(...)
-};
-
-// Marks a `VarDecl` that has been reassigned after its initial declaration.
-// A variable with this modifier will not be reused directly in `maybeMoveTemp`;
-// instead, a fresh temporary will be created for each existential opening.
-FIDDLE()
-class VarReassignedModifier : public Modifier
 {
     FIDDLE(...)
 };
@@ -1446,6 +1446,15 @@ class VulkanCallablePayloadInAttribute : public Attribute
 {
     FIDDLE(...)
     FIDDLE() int location;
+};
+
+// `[vk::invariant]` attribute: requests the SPIR-V `Invariant` decoration on an output
+// variable such as a vertex shader's `SV_Position`, so that identical inputs and code
+// produce bit-identical results across pipelines.
+FIDDLE()
+class VkInvariantAttribute : public Attribute
+{
+    FIDDLE(...)
 };
 
 // A `[__vulkanHitAttributes]` attribute, which is used in the

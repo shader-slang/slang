@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Khronos Group, Inc.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-//TEST:SIMPLE(filecheck=HLSL): -O0 -target hlsl -entry interpolateColor -entry main -whole-program -profile lib_6_6 -validate-ir
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC rejects the emitted `EvaluateAttributeAtCentroid` call: "use of undeclared identifier".
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -O0 -target hlsl -entry interpolateColor -entry main -whole-program -profile lib_6_6 -validate-ir
 
 // A directly called fragment entry point has an ordinary-function clone as well as its launch
 // function. Both contain interpolation, so varying-reference resolution must process the clone

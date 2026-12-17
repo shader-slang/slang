@@ -1,8 +1,8 @@
 //TEST:SIMPLE: -experimental-feature -entry legacyMiss -stage miss -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry StructuralMiss -stage miss -no-codegen
-//TEST:COMPILE: tests/ray-tracing-2/compatibility/mixed-api/command-line-stage.slang -experimental-feature -o tests/ray-tracing-2/compatibility/mixed-api/command-line-stage-cache.slang-module
-//TEST:COMPILE: -experimental-feature tests/ray-tracing-2/compatibility/mixed-api/command-line-stage-cache.slang-module -entry legacyMiss -stage miss -no-codegen
-//TEST:COMPILE: -experimental-feature tests/ray-tracing-2/compatibility/mixed-api/command-line-stage-cache.slang-module -entry StructuralMiss -stage miss -no-codegen
+//TEST:COMPILE(id=compile): tests/ray-tracing-2/compatibility/mixed-api/command-line-stage.slang -experimental-feature -o tests/ray-tracing-2/compatibility/mixed-api/command-line-stage-cache.slang-module
+//TEST:COMPILE(wait=compile): -experimental-feature tests/ray-tracing-2/compatibility/mixed-api/command-line-stage-cache.slang-module -entry legacyMiss -stage miss -no-codegen
+//TEST:COMPILE(wait=compile): -experimental-feature tests/ray-tracing-2/compatibility/mixed-api/command-line-stage-cache.slang-module -entry StructuralMiss -stage miss -no-codegen
 
 import slang.raytracing.portable;
 

@@ -14,7 +14,7 @@
 // the assignment must be rejected. CHECK pins the type-mismatch pair,
 // whose rendered types name both counts.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

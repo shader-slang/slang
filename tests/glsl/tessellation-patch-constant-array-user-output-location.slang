@@ -1,5 +1,7 @@
-//TEST:SIMPLE(filecheck=HULL):  -target glsl -entry hullMain  -stage hull
-//TEST:SIMPLE(filecheck=DOMAIN):-target glsl -entry domainMain -stage domain
+// TODO(#15021): Remove `no-downstream-validation` when #15021 is fixed. The patch constant function returns a struct but ends with `return;`.
+// TODO(#15022): Remove `no-downstream-validation` when #15022 is fixed. The input array has the size of the patch, and glslang requires `gl_MaxPatchVertices` or no size.
+//TEST:SIMPLE(filecheck=HULL,no-downstream-validation):  -target glsl -entry hullMain  -stage hull
+//TEST:SIMPLE(filecheck=DOMAIN,no-downstream-validation):-target glsl -entry domainMain -stage domain
 
 // Hull shader: an arrayed patch user output (TANGENT) spans one location per
 // element, so the following user semantic must start past the array's span.

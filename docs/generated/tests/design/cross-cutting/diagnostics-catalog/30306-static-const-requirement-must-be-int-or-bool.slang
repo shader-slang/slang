@@ -13,7 +13,7 @@
 
 // An interface 'static const' requirement of a non-int/bool type is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IHasFloat
 {

@@ -15,7 +15,7 @@
 // no candidate for the struct operands exists; CHECK pins the no-overload
 // error naming the operand types.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct V { int x; V operator+(V o) { V r; r.x = x + o.x; return r; } }
 

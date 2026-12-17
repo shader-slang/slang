@@ -90,11 +90,11 @@ uint2 __structuredBufferGetDimensions(ConsumeStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer)]
-uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(StructuredBuffer<T,L> buffer);
+uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(__SizedStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer_rw)]
-uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(RWStructuredBuffer<T,L> buffer);
+uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(__SizedRWStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer_rw)]
@@ -157,11 +157,25 @@ This type is supported natively when targeting HLSL.
 For all other targets, this type maps to a buffer of 32bit unsigned integers.
  @category buffer_types
 */
-__magic_type(HLSLByteAddressBufferType)
-__intrinsic_type($(kIROp_HLSLByteAddressBufferType))
+${
+for (bool unsized : { false, true }) {
+$}
+__magic_type(HLSL$(unsized ? "UnsizedByteAddressBuffer" : "SizedByteAddressBuffer")Type)
+__intrinsic_type($(unsized ? kIROp_HLSLUnsizedByteAddressBufferType : kIROp_HLSLByteAddressBufferType))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer)]
-struct ByteAddressBuffer
+struct $(unsized ? "__UnsizedByteAddressBuffer" : "ByteAddressBuffer")
 {
+${
+    if (unsized) {
+$}
+    /// Discard the buffer length while preserving access to the same storage.
+    [__readNone]
+    __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
+    __implicit_conversion($(kConversionCost_GenericParamUpcast))
+    __init(__SizedByteAddressBuffer buffer);
+${
+    } else {
+$}
     /// Get the number of bytes in the buffer.
     ///@param[out] dim The number of bytes in the buffer.
     [__readNone]
@@ -179,6 +193,9 @@ struct ByteAddressBuffer
         }
     }
 
+${
+    }
+$}
     /// Load a 32-bit unsigned integer from the buffer at the specified location.
     ///@param location The input address in bytes, which must be a multiple of 4.
     ///@return The 32-bit unsigned integer loaded from the buffer.
@@ -510,6 +527,11 @@ struct ByteAddressBuffer
         return __byteAddressBufferLoad<T>(this, location, __naturalAlignmentOf<T>());
     }
 };
+${
+}
+$}
+
+typealias __SizedByteAddressBuffer = ByteAddressBuffer;
 
 // Texture
 
@@ -1393,6 +1415,22 @@ void __wgsl_check_sample_texture()
         "WGSL can only sample (Sample, SampleLevel, SampleGrad, SampleBias) a float texture: use Load to read an integer texture");
 }
 
+// GLSL 4.00 includes GL_ARB_texture_cube_map_array. Earlier GLSL versions need the extension
+// for samplerCubeArray and samplerCubeArrayShadow. The GLSL path of each texture method calls
+// this function. After specialization, only a cube array texture keeps the requirement, so
+// only that texture requires the extension.
+__glsl_extension(GL_ARB_texture_cube_map_array)
+[require(glsl, texture_sm_4_1)]
+void __glsl_requireCubeMapArray<Shape: __ITextureShape, let isArray:int>()
+{
+    __target_switch
+    {
+    case glsl:
+        if (Shape.flavor == $(SLANG_TEXTURE_CUBE) && isArray == 1)
+            __requireCapability(GL_ARB_texture_cube_map_array);
+    }
+}
+
 //@public:
 
 __generic<T:ITexelElement, Shape: __ITextureShape, let isArray:int, let isMS:int, let sampleCount:int, let isShadow:int, let format:int>
@@ -1429,6 +1467,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         case metal:
             return __getTexture().CalculateLevelOfDetail(__getSampler(), location);
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($0, $1).x";
         case spirv:
             return (spirv_asm [__assumeValidResourceOperands]
@@ -1455,6 +1494,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         case metal:
             return __getTexture().CalculateLevelOfDetailUnclamped(__getSampler(), location);
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($0, $1).y";
         case spirv:
             return (spirv_asm [__assumeValidResourceOperands]
@@ -1516,6 +1556,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
             case metal:
                 return __getTexture().Sample(__getSampler(), location);
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctexture($0, $1)$z";
             case cuda:
                 if (isArray != 0)
@@ -1707,6 +1748,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
             case metal:
                 return __getTexture().SampleBias(__getSampler(), location, bias);
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctexture($0, $1, $2)$z";
             case spirv:
                 return spirv_asm [__assumeValidResourceOperands]
@@ -1787,6 +1829,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             if (Shape.dimensions == 1 && isArray == 0)
             {
                 return __glsl_texture_1d_shadow(this, __makeVector(__makeVector(location, 0.0), compareValue));
@@ -1831,6 +1874,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         case wgsl:
             return __getTexture().SampleCmpLevelZero(__getComparisonSampler(), location, compareValue);
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             if (!__targetHasImplicitDerivatives())
             {
                 if (Shape.dimensions == 1 && isArray == 0)
@@ -1980,6 +2024,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             // Note: the baseline requirement texture_sm_4_1 corresponds to GLSL 1.50, which covers the following variants:
             // - float textureLod(sampler1DShadow sampler, vec3 P, float lod)
             // - float textureLod(sampler1DArrayShadow sampler, vec3 P, float lod)
@@ -2206,6 +2251,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             // GLSL's texture(sampler, P, bias) is core (GLSL 1.50) for sampler1DShadow,
             // sampler1DArrayShadow, sampler2DShadow and samplerCubeShadow; GL_EXT_texture_shadow_lod
             // only adds the sampler2DArrayShadow and samplerCubeArrayShadow bias variants. Route
@@ -2336,6 +2382,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
             case metal:
                 return __getTexture().SampleGrad(__getSampler(), location, gradX, gradY);
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctextureGrad($0, $1, $2, $3)$z";
             case cuda:
                 // The 'tex*Grad<T>' CUDA runtime built-ins have no half or 3-component texel
@@ -2530,6 +2577,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
             case metal:
                 return __getTexture().SampleLevel(__getSampler(), location, level);
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctextureLod($0, $1, $2)$z";
             case cuda:
                 // The 'tex*Lod<T>' CUDA runtime built-ins below are specialized only
@@ -2703,6 +2751,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,1,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             if (!__targetHasImplicitDerivatives())
                 __intrinsic_asm "$ctexture($0, $1)$z";
             break;
@@ -2787,6 +2836,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,access,isShadow,0,format>
         case metal:
             __intrinsic_asm ".calculate_clamped_lod";
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($p, $2).x";
         case spirv:
             let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -2811,6 +2861,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,access,isShadow,0,format>
         case metal:
             __intrinsic_asm ".calculate_unclamped_lod";
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($p, $2).y";
         case spirv:
             let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -2835,6 +2886,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,access,isShadow,0,format>
         case metal:
             __intrinsic_asm ".calculate_clamped_lod";
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($p, $2).x";
         case spirv:
             let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -2859,6 +2911,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,access,isShadow,0,format>
         case metal:
             __intrinsic_asm ".calculate_unclamped_lod";
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "textureQueryLod($p, $2).y";
         case spirv:
             let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -3016,6 +3069,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
                 // TODO: This needs to be handled by the capability system
                 __intrinsic_asm "<invalid intrinsic>";
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctexture($p, $2)$z";
             case cuda:
                 if (isArray != 0)
@@ -3308,6 +3362,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
                 // TODO: This needs to be handled by the capability system
                 __intrinsic_asm "<invalid intrinsic>";
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctexture($p, $2, $3)$z";
             case spirv:
                 let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -3441,6 +3496,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             if (Shape.dimensions == 1 && isArray == 0)
             {
                 return __glsl_texture_1d_shadow(this, s, __makeVector(__makeVector(location, 0.0), compareValue));
@@ -3658,6 +3714,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             // Note: the baseline requirement texture_sm_4_1 corresponds to GLSL 1.50, which covers the following variants:
             // - float textureLod(sampler1DShadow sampler, vec3 P, float lod)
             // - float textureLod(sampler1DArrayShadow sampler, vec3 P, float lod)
@@ -3890,6 +3947,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
         __target_switch
         {
         case glsl:
+            __glsl_requireCubeMapArray<Shape, isArray>();
             // Same core-vs-extension split as the combined-sampler SampleCmpBias: texture(P, bias)
             // is core for 1D/1DArray/2D/Cube shadow samplers; GL_EXT_texture_shadow_lod adds only
             // the 2DArray and CubeArray variants. sampler1DShadow's coordinate is padded to vec3.
@@ -4042,6 +4100,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
                 // TODO: This needs to be handled by the capability system
                 __intrinsic_asm "<invalid intrinsic>";
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
             __intrinsic_asm "$ctextureGrad($p, $2, $3, $4)$z";
             case spirv:
                 let sampledImage = __makeCombinedTextureSampler(this, s);
@@ -4258,6 +4317,7 @@ extension _Texture<T,Shape,isArray,isMS,sampleCount,0,isShadow,0,format>
                 // TODO: This needs to be handled by the capability system
                 __intrinsic_asm "<invalid intrinsic>";
             case glsl:
+                __glsl_requireCubeMapArray<Shape, isArray>();
                 __intrinsic_asm "$ctextureLod($p, $2, $3)$z";
             case cuda:
                 // The 'tex*Lod<T>' CUDA runtime built-ins below are specialized only
@@ -4522,6 +4582,7 @@ vector<T.Element,4> __texture_gather(
     __target_switch
     {
     case glsl:
+        __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($p, $2, $3)";
     case metal:
         if (isArray == 1)
@@ -4597,6 +4658,7 @@ vector<T.Element,4> __texture_gather(
     __target_switch
     {
     case glsl:
+        __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($0, $1, $2)";
     case spirv:
         return spirv_asm [__assumeValidResourceOperands] {
@@ -4767,6 +4829,7 @@ vector<T.Element,4> __texture_gatherCmp(
     __target_switch
     {
     case glsl:
+        __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($p, $2, $3)";
     case metal:
         if (isArray == 1)
@@ -4822,6 +4885,7 @@ vector<T.Element,4> __texture_gatherCmp(
     __target_switch
     {
     case glsl:
+        __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($0, $1, $2)";
     case spirv:
         return spirv_asm [__assumeValidResourceOperands] {
@@ -5505,20 +5569,20 @@ extension _Texture<T,Shape,isArray,1,sampleCount,0,isShadow,isCombined,format>
                         if (isArray == 1)
                             // Document seems to have a typo. `lod` must be `sample`.
                             // Tv read(uint2 coord, uint array, uint lod = 0) const
-                            __intrinsic_asm "$c$0.read(($1).xy, ($1).z, uint($2))$z";
+                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), uint(($1).z), uint($2))$z";
                         else
                             // T read(uint2 coord, uint sample) const
-                            __intrinsic_asm "$c$0.read($1, uint($2))$z";
+                            __intrinsic_asm "$c$0.read(vec<uint,2>($1), uint($2))$z";
                     }
                     else
                     {
                         if (isArray == 1)
                             // Document seems to have a typo. `lod` must be `sample`.
                             // Tv read(uint2 coord, uint array, uint lod = 0) const
-                            __intrinsic_asm "$c$0.read(($1).xy, ($1).z, uint($2))$z";
+                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), uint(($1).z), uint($2))$z";
                         else
                             // Tv read(uint2 coord, uint sample) const
-                            __intrinsic_asm "$c$0.read($1, uint($2))$z";
+                            __intrinsic_asm "$c$0.read(vec<uint,2>($1), uint($2))$z";
                     }
                     break;
                 }
@@ -5708,6 +5772,11 @@ ${
         const char* glslIntrinsicOffset = "$cimageLoad($0, ($1)+($2))$z";
         const char* glslIntrinsicMS = "$cimageLoad($0, $1, $2)$z";
         const char* glslIntrinsicMSOffset = "$cimageLoad($0, ($1)+($3), $2)$z";
+        // GLSL emits a rasterizer-ordered texture as a plain `image`, whose ordered access also
+        // needs the fragment shader interlock extension.
+        const char* glslImageRequirement = access == kCoreModule_ResourceAccessRasterizerOrdered
+            ? "[require(glsl, GL_ARB_shader_image_load_store, GL_ARB_fragment_shader_interlock)]"
+            : "[require(glsl, GL_ARB_shader_image_load_store)]";
 $}
 
 __generic<T:ITexelElement, Shape: __ITextureShape, let isArray:int, let sampleCount:int, let isShadow:int, let format:int>
@@ -5725,7 +5794,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     $}
     [__readNone]
     [ForceInline]
-    [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location)
     {
         __target_switch
@@ -5855,7 +5925,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv, texture_sm_4_1)]
+    [require(cpp_hlsl_spirv, texture_sm_4_1)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -5892,7 +5963,7 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
     ${
         } // if (access != kCoreModule_ResourceAccessWriteOnly)
     $}
-    [require(glsl, texture_sm_4_1)]
+    $(glslImageRequirement)
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, T value)
     {
         __intrinsic_asm "imageStore($0, $1, $V2)";
@@ -6008,6 +6079,8 @@ extension _Texture<T,Shape,isArray,0,sampleCount,$(access),isShadow, 0,format>
         if (access != kCoreModule_ResourceAccessWriteOnly)
         {
     $}
+    [require(cpp_cuda_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    $(glslImageRequirement)
     __subscript(vector<uint, Shape.dimensions+isArray> location) -> T
     {
         [__readNone]
@@ -6064,9 +6137,12 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
 
     //@public:
 
+    // Metal has no read-write multisample texture: `texture2d_ms` accepts only `access::read`.
+    // The target list omits `metal` so that using these types on Metal is a capability error.
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    [require(cpp_hlsl_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex)
     {
         __target_switch
@@ -6074,34 +6150,6 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
             case cpp:
             case hlsl:
                 __intrinsic_asm ".Load";
-            case metal:
-                switch (Shape.flavor)
-                {
-                case $(SLANG_TEXTURE_2D):
-                    if (isShadow == 1)
-                    {
-                        if (isArray == 1)
-                            // The document seems to have a typo. `lod` must mean `sample`.
-                            // Tv read(uint2 coord, uint array, uint lod = 0) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), uint(($1).z), $2)$z";
-                        else
-                            // T read(uint2 coord, uint sample) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), $2)$z";
-                    }
-                    else
-                    {
-                        if (isArray == 1)
-                            // The document seems to have a typo. `lod` must mean `sample`.
-                            // Tv read(uint2 coord, uint array, uint lod = 0) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), uint(($1).z), $2)$z";
-                        else
-                            // Tv read(uint2 coord, uint sample) const
-                            __intrinsic_asm "$c$0.read(vec<uint,2>(($1).xy), $2)$z";
-                    }
-                    break;
-                }
-                // TODO: This needs to be handled by the capability system
-                __intrinsic_asm "<Not supported>";
             case glsl:
                 __intrinsic_asm "$(glslIntrinsicMS)";
             case spirv:
@@ -6119,7 +6167,8 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv, texture_sm_4_1_compute_fragment)]
+    [require(cpp_hlsl_spirv, texture_sm_4_1_compute_fragment)]
+    $(glslImageRequirement)
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex, vector<int, Shape.dimensions+isArray> offset)
     {
         __target_switch
@@ -6153,12 +6202,16 @@ extension _Texture<T,Shape,isArray,1,sampleCount,$(access),isShadow, 0,format>
         }
     }
 
-    [require(glsl, texture_sm_4_1_compute_fragment)]
+    $(glslImageRequirement)
     void __glslImageStore(vector<int, Shape.dimensions+isArray> location, int sampleIndex, T value)
     {
         __intrinsic_asm "imageStore($0, $1, $2, $V3)";
     }
 
+    // Metal is in the target list so that a write to a multisampled texture reports error E41404
+    // ("cannot write to multisampled texture") instead of a generic unavailable-feature error.
+    [require(cpp_hlsl_metal_spirv_wgsl, texture_sm_4_1_compute_fragment)]
+    $(glslImageRequirement)
     __subscript(vector<uint, Shape.dimensions+isArray> location, int sampleIndex) -> T
     {
         [__readNone]
@@ -6580,11 +6633,11 @@ uint64_t __asuint64(uint2 i)
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer)]
-T __byteAddressBufferLoad<T>(ByteAddressBuffer buffer, uint offset, constexpr uint alignment);
+T __byteAddressBufferLoad<T>(__SizedByteAddressBuffer buffer, uint offset, constexpr uint alignment);
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
-T __byteAddressBufferLoad<T>(RWByteAddressBuffer buffer, uint offset, constexpr uint alignment);
+T __byteAddressBufferLoad<T>(__SizedRWByteAddressBuffer buffer, uint offset, constexpr uint alignment);
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
@@ -6592,7 +6645,7 @@ T __byteAddressBufferLoad<T>(RasterizerOrderedByteAddressBuffer buffer, uint off
 
 __intrinsic_op($(kIROp_ByteAddressBufferStore))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
-void __byteAddressBufferStore<T>(RWByteAddressBuffer buffer, uint offset, constexpr uint alignment, T value);
+void __byteAddressBufferStore<T>(__SizedRWByteAddressBuffer buffer, uint offset, constexpr uint alignment, T value);
 
 __intrinsic_op($(kIROp_ByteAddressBufferStore))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
@@ -6622,6 +6675,18 @@ __intrinsic_op($(kIROp_RWStructuredBufferGetElementPtr))
 [require(spirv, structuredbuffer)]
 LayoutPtr<T, L> __getStructuredBufferElementPtr<T, L:IBufferDataLayout>(RWStructuredBuffer<T, L> buffer, uint element);
 
+__intrinsic_op($(kIROp_ByteAddressBufferLoad))
+[require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer)]
+T __byteAddressBufferLoad<T>(__UnsizedByteAddressBuffer buffer, uint offset, constexpr uint alignment);
+
+__intrinsic_op($(kIROp_ByteAddressBufferLoad))
+[require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
+T __byteAddressBufferLoad<T>(__UnsizedRWByteAddressBuffer buffer, uint offset, constexpr uint alignment);
+
+__intrinsic_op($(kIROp_ByteAddressBufferStore))
+[require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
+void __byteAddressBufferStore<T>(__UnsizedRWByteAddressBuffer buffer, uint offset, constexpr uint alignment, T value);
+
 /**
 Represents an opaque handle to a read-only structured buffer allocated in global memory.
 A structured buffer can be viewed as an array of the specified element type.
@@ -6636,12 +6701,26 @@ When generating code for other targets, this parameter is ignored and has no eff
 @see `RWStructuredBuffer`, `AppendStructuredBuffer`, `ConsumeStructuredBuffer`, `RasterizerOrderedStructuredBuffer`.
 @category buffer_types Buffer types
 **/
+${
+for (bool unsized : { false, true }) {
+$}
 __generic<T, L:IBufferDataLayout=DefaultDataLayout>
-__magic_type(HLSLStructuredBufferType)
-__intrinsic_type($(kIROp_HLSLStructuredBufferType))
-struct StructuredBuffer : IArray<T>
+__magic_type(HLSL$(unsized ? "UnsizedStructuredBuffer" : "SizedStructuredBuffer")Type)
+__intrinsic_type($(unsized ? kIROp_HLSLUnsizedStructuredBufferType : kIROp_HLSLStructuredBufferType))
+struct $(unsized ? "__UnsizedStructuredBuffer" : "StructuredBuffer")$(unsized ? "" : " : IArray<T>")
 {
 
+${
+    if (unsized) {
+$}
+    /// Discard the buffer length while preserving access to the same storage.
+    [__readNone]
+    __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
+    __implicit_conversion($(kConversionCost_GenericParamUpcast))
+    __init(__SizedStructuredBuffer<T, L> buffer);
+${
+    } else {
+$}
     /// Get the dimensions of the buffer.
     /// @param numStructs The number of structures in the buffer.
     /// @param stride The stride, in bytes, of each structure element.
@@ -6657,6 +6736,9 @@ struct StructuredBuffer : IArray<T>
         stride = rs.y;
     }
 
+${
+    }
+$}
     /// Load an element from the buffer at the specified location.
     /// @param TIndex Type of the index.
     /// @param location The index of buffer.
@@ -6696,6 +6778,11 @@ struct StructuredBuffer : IArray<T>
         get;
     };
 };
+${
+}
+$}
+
+typealias __SizedStructuredBuffer<T, L : IBufferDataLayout = DefaultDataLayout> = StructuredBuffer<T, L>;
 
 /**
 Represents an opaque handle to a consume structured buffer allocated in global memory.
@@ -6799,10 +6886,13 @@ ${
 static const struct {
     IROp op;
     char const* name;
+    char const* typeName;
+    bool unsized;
 } kMutableByteAddressBufferCases[] =
 {
-    { kIROp_HLSLRWByteAddressBufferType,                "RWByteAddressBuffer" },
-    { kIROp_HLSLRasterizerOrderedByteAddressBufferType, "RasterizerOrderedByteAddressBuffer" },
+    { kIROp_HLSLRWByteAddressBufferType, "SizedRWByteAddressBuffer", "RWByteAddressBuffer", false },
+    { kIROp_HLSLRasterizerOrderedByteAddressBufferType, "RasterizerOrderedByteAddressBuffer", "RasterizerOrderedByteAddressBuffer", false },
+    { kIROp_HLSLUnsizedRWByteAddressBufferType, "UnsizedRWByteAddressBuffer", "__UnsizedRWByteAddressBuffer", true },
 };
 for(auto item : kMutableByteAddressBufferCases) {
 $}
@@ -6820,11 +6910,22 @@ This type is supported natively when targeting HLSL.
 __magic_type(HLSL$(item.name)Type)
 __intrinsic_type($(item.op))
 [require(byteaddressbuffer_rw)]
-struct $(item.name)
+struct $(item.typeName)
 {
     // Note(tfoley): supports all operations from `ByteAddressBuffer`
     // TODO(tfoley): can this be made a sub-type?
 
+${
+    if (item.unsized) {
+$}
+    /// Discard the buffer length while preserving access to the same storage.
+    [__readNone]
+    __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
+    __implicit_conversion($(kConversionCost_GenericParamUpcast))
+    __init(__SizedRWByteAddressBuffer buffer);
+${
+    } else {
+$}
     /// Get the number of bytes in the buffer.
     ///@param[out] dim The number of bytes in the buffer.
     [ForceInline]
@@ -6841,6 +6942,9 @@ struct $(item.name)
         }
     }
 
+${
+    }
+$}
     /// Load a 32-bit unsigned integer from the buffer at the specified location.
     ///@param location The input address in bytes, which must be a multiple of 4.
     ///@return The 32-bit unsigned integer loaded from the buffer.
@@ -7187,7 +7291,7 @@ ${
         {"Xor", "xor"},
         {"Exchange", "exchange"}
     };
-    if (item.op == kIROp_HLSLRWByteAddressBufferType)
+    if (item.op == kIROp_HLSLRWByteAddressBufferType || item.unsized)
     {
 $}
 
@@ -7880,14 +7984,19 @@ ${
 }
 $}
 
+typealias __SizedRWByteAddressBuffer = RWByteAddressBuffer;
+
 ${
 static const struct {
     IROp op;
     char const* name;
+    char const* typeName;
+    bool unsized;
 } kMutableStructuredBufferCases[] =
 {
-    { kIROp_HLSLRWStructuredBufferType,                "RWStructuredBuffer" },
-    { kIROp_HLSLRasterizerOrderedStructuredBufferType, "RasterizerOrderedStructuredBuffer" },
+    { kIROp_HLSLRWStructuredBufferType, "SizedRWStructuredBuffer", "RWStructuredBuffer", false },
+    { kIROp_HLSLRasterizerOrderedStructuredBufferType, "RasterizerOrderedStructuredBuffer", "RasterizerOrderedStructuredBuffer", false },
+    { kIROp_HLSLUnsizedRWStructuredBufferType, "UnsizedRWStructuredBuffer", "__UnsizedRWStructuredBuffer", true },
 };
 for(auto item : kMutableStructuredBufferCases) {
 $}
@@ -7910,7 +8019,7 @@ When generating code for other targets, this parameter is ignored and has no eff
  @see `StructuredBuffer`, `AppendStructuredBuffer`, `ConsumeStructuredBuffer`
  @category buffer_types
 **/
-struct $(item.name) : IRWArray<T>
+struct $(item.typeName)$(item.unsized ? "" : " : IRWArray<T>")
 {
     /// Decrements the object's hidden counter.
     /// @return The post-decremented counter value.
@@ -7919,6 +8028,17 @@ struct $(item.name) : IRWArray<T>
     [require(hlsl)]
     uint DecrementCounter();
 
+${
+    if (item.unsized) {
+$}
+    /// Discard the buffer length while preserving access to the same storage.
+    [__readNone]
+    __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
+    __implicit_conversion($(kConversionCost_GenericParamUpcast))
+    __init(__SizedRWStructuredBuffer<T, L> buffer);
+${
+    } else {
+$}
     /// Get the dimensions of the buffer.
     /// @param numStructs The number of structures in the buffer.
     /// @param stride The stride, in bytes, of each structure element.
@@ -7939,6 +8059,9 @@ struct $(item.name) : IRWArray<T>
         }
     }
 
+${
+    }
+$}
     /// Increment the object's hidden counter.
     /// @return The pre-incremented counter value.
     /// @remarks
@@ -7994,6 +8117,8 @@ struct $(item.name) : IRWArray<T>
 ${
 }
 $}
+
+typealias __SizedRWStructuredBuffer<T, L : IBufferDataLayout = DefaultDataLayout> = RWStructuredBuffer<T, L>;
 
 /// @category stage_io
 __generic<T>
@@ -8086,22 +8211,22 @@ struct TriangleStream
 };
 
 #define VECTOR_MAP_UNARY(TYPE, COUNT, FUNC, VALUE) \
-    vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(VALUE[i]); } return result
+    do { vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(VALUE[i]); } return result; } while (false)
 
 #define MATRIX_MAP_UNARY(TYPE, ROWS, COLS, FUNC, VALUE) \
-    matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(VALUE[i]); } return result
+    do { matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(VALUE[i]); } return result; } while (false)
 
 #define VECTOR_MAP_BINARY(TYPE, COUNT, FUNC, LEFT, RIGHT) \
-    vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(LEFT[i], RIGHT[i]); } return result
+    do { vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(LEFT[i], RIGHT[i]); } return result; } while (false)
 
 #define MATRIX_MAP_BINARY(TYPE, ROWS, COLS, FUNC, LEFT, RIGHT) \
-    matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(LEFT[i], RIGHT[i]); } return result
+    do { matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(LEFT[i], RIGHT[i]); } return result; } while (false)
 
 #define VECTOR_MAP_TRINARY(TYPE, COUNT, FUNC, A, B, C) \
-    vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(A[i], B[i], C[i]); } return result
+    do { vector<TYPE,COUNT> result; [ForceUnroll(4)] for(int i = 0; i < COUNT; ++i) { result[i] = FUNC(A[i], B[i], C[i]); } return result; } while (false)
 
 #define MATRIX_MAP_TRINARY(TYPE, ROWS, COLS, FUNC, A, B, C) \
-    matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(A[i], B[i], C[i]); } return result
+    do { matrix<TYPE,ROWS,COLS> result; [ForceUnroll(4)] for(int i = 0; i < ROWS; ++i) { result[i] = FUNC(A[i], B[i], C[i]); } return result; } while (false)
 
 //@public:
 
@@ -11070,13 +11195,20 @@ __generic<T : __BuiltinFloatingPointType> vector<T,4> dst(vector<T,4> x, vector<
 
 // Given a RWByteAddressBuffer allow it to be interpreted as a RWStructuredBuffer
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
-RWStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(RWByteAddressBuffer b);
+__SizedRWStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(__SizedRWByteAddressBuffer b);
 
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
-StructuredBuffer<T> __getEquivalentStructuredBuffer<T>(ByteAddressBuffer b);
+__SizedStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(__SizedByteAddressBuffer b);
 
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
 RasterizerOrderedStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(RasterizerOrderedByteAddressBuffer b);
+
+// Reinterpreting the element type must not invent a length for an unsized buffer.
+__intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
+__UnsizedRWStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(__UnsizedRWByteAddressBuffer b);
+
+__intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
+__UnsizedStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(__UnsizedByteAddressBuffer b);
 
 // Error message
 
@@ -11779,6 +11911,16 @@ internal T __wgsl_firstTrailingBit<T>(T value)
     }
 }
 
+// GLSL `findMSB` accepts only 32-bit `int` and `uint`. The scalar `firstbithigh` widens
+// narrower integers and splits 64-bit integers before it calls this function.
+internal uint __glsl_findMSB<T : __BuiltinIntegerType>(T value)
+{
+    __target_switch
+    {
+    case glsl: __intrinsic_asm "findMSB";
+    }
+}
+
 /// Find first set bit starting at high bit and working down.
 /// @param value The value to find set bits in.
 /// @return The bit index number of the most significant bit,
@@ -11798,7 +11940,35 @@ uint firstbithigh<T : __BuiltinIntegerType>(T value)
     case cpp: __intrinsic_asm "$P_firstbithigh($0)";
     case cuda: __intrinsic_asm "$P_firstbithigh($0)";
     case glsl:
-        __intrinsic_asm "findMSB";
+        if (T is int || T is uint)
+        {
+            return __glsl_findMSB(value);
+        }
+        else if (T is int8_t || T is int16_t)
+        {
+            return __glsl_findMSB(__intCast<int>(value));
+        }
+        else if (T is uint8_t || T is uint16_t)
+        {
+            return __glsl_findMSB(__intCast<uint>(value));
+        }
+        else
+        {
+            uint64_t val = __intCast<uint64_t>(value);
+            if (__isSignedInt<T>() && value < T(0))
+                val = ~val;
+
+            uint2 halves = __asuint2(val);
+            uint highestBitHalf = halves.y != 0 ? halves.y : halves.x;
+            uint count = __glsl_findMSB(highestBitHalf);
+
+            if (count == ~0u)
+                return uint(-1);
+
+            if (halves.y != 0)
+                count += 32;
+            return count;
+        }
     case hlsl: __intrinsic_asm "firstbithigh";
     case metal:
         {
@@ -11872,7 +12042,7 @@ vector<uint, N> firstbithigh<T : __BuiltinIntegerType, let N : int>(vector<T, N>
 {
     __target_switch
     {
-    case glsl: __intrinsic_asm "findMSB";
+    case glsl: VECTOR_MAP_UNARY(uint, N, firstbithigh, value);
     case hlsl: __intrinsic_asm "firstbithigh";
     case spirv:
         if (T is int)
@@ -13616,6 +13786,11 @@ matrix<T, N, M> mad(matrix<T, N, M> mvalue, matrix<T, N, M> avalue, matrix<T, N,
     }
 }
 
+// The floating-point overloads above lower to fused multiply-add intrinsics (`GLSL.std.450 Fma`,
+// GLSL `fma`, the prelude's `F*_fma` helpers, `llvm.fma`) that are defined only for
+// floating-point types. HLSL defines `mad` for integer operands, so the integer overloads use it
+// there and compute `mvalue * avalue + bvalue` in `T` on every other supported target, with
+// the same overflow behavior as any other integer arithmetic in `T`.
 __generic<T : __BuiltinIntegerType>
 [__readNone]
 [require(cpp_cuda_glsl_hlsl_spirv_llvm, shader5_sm_5_0)]
@@ -13623,13 +13798,7 @@ T mad(T mvalue, T avalue, T bvalue)
 {
     __target_switch
     {
-    case cpp: __intrinsic_asm "$P_fma($0, $1, $2)";
-    case cuda: __intrinsic_asm "$P_fma($0, $1, $2)";
-    case glsl: __intrinsic_asm "fma";
     case hlsl: __intrinsic_asm "mad";
-    case spirv: return spirv_asm {
-        OpExtInst $$T result glsl450 Fma $mvalue $avalue $bvalue
-    };
     default:
         return mvalue * avalue + bvalue;
     }
@@ -13642,13 +13811,9 @@ vector<T, N> mad(vector<T, N> mvalue, vector<T, N> avalue, vector<T, N> bvalue)
 {
     __target_switch
     {
-    case glsl: __intrinsic_asm "fma";
     case hlsl: __intrinsic_asm "mad";
-    case spirv: return spirv_asm {
-        OpExtInst $$vector<T, N> result glsl450 Fma $mvalue $avalue $bvalue
-    };
     default:
-        VECTOR_MAP_TRINARY(T, N, mad, mvalue, avalue, bvalue);
+        return mvalue * avalue + bvalue;
     }
 }
 
@@ -14746,17 +14911,29 @@ uint4 msad4(uint reference, uint2 source, uint4 accum)
     {
     case hlsl: __intrinsic_asm "msad4";
     default:
-        int4 bytesRef = (reference >> uint4(24, 16, 8, 0)) & 0xFF;
-        int4 bytesX   = (source.x  >> uint4(24, 16, 8, 0)) & 0xFF;
-        int4 bytesY   = (source.y  >> uint4(24, 16, 8, 0)) & 0xFF;
+        // The eight source bytes are `source.x` followed by `source.y`, least significant byte
+        // first. Lane `k` of the result compares the four bytes of `reference` with source bytes
+        // `k` to `k + 3`, and lane `k` of `windows` packs those four source bytes.
+        uint4 windows = uint4(
+            source.x,
+            (source.x >> 8) | (source.y << 24),
+            (source.x >> 16) | (source.y << 16),
+            (source.x >> 24) | (source.y << 8));
 
-        uint4 mask = select(bytesRef == 0, 0, 0xFFFFFFFFu);
+        // Element `i` of `referenceBytes` is byte `i` of `reference`. HLSL leaves the difference
+        // of a zero reference byte out of every sum, so element `i` of `masks` has all bits set
+        // only when that byte is not zero.
+        int4 referenceBytes =
+            int4(uint4(reference, reference >> 8, reference >> 16, reference >> 24) & 0xFF);
+        uint4 masks = select(referenceBytes != 0, uint4(0xFFFFFFFFu), uint4(0));
 
+        // Each statement adds, to all four lanes, the difference that belongs to one reference
+        // byte: byte `i` of every window against reference byte `i`.
         uint4 result = accum;
-        result += mask.x & abs(bytesRef - int4(bytesX.x,           bytesY.y, bytesY.z, bytesY.w));
-        result += mask.y & abs(bytesRef - int4(bytesX.x, bytesX.y,           bytesY.z, bytesY.w));
-        result += mask.z & abs(bytesRef - int4(bytesX.x, bytesX.y, bytesX.z,           bytesY.w));
-        result += mask.w & abs(bytesRef - int4(bytesX.x, bytesX.y, bytesX.z, bytesX.w));
+        result += masks.x & uint4(abs(int4(windows & 0xFF) - referenceBytes.x));
+        result += masks.y & uint4(abs(int4((windows >> 8) & 0xFF) - referenceBytes.y));
+        result += masks.z & uint4(abs(int4((windows >> 16) & 0xFF) - referenceBytes.z));
+        result += masks.w & uint4(abs(int4(windows >> 24) - referenceBytes.w));
         return result;
     }
 }
@@ -19598,10 +19775,11 @@ matrix<T, N, M> WaveShuffle(matrix<T, N, M> value, int lane)
     }
 }
 
+/// Returns the number of active lanes with a lower lane index whose `value` is true.
 /// @category wave
 __glsl_extension(GL_KHR_shader_subgroup_ballot)
 __spirv_version(1.3)
-[require(cuda_glsl_hlsl_spirv, subgroup_ballot)]
+[require(cuda_glsl_hlsl_metal_spirv, subgroup_ballot)]
 uint WavePrefixCountBits(bool value)
 {
     __target_switch
@@ -19609,6 +19787,7 @@ uint WavePrefixCountBits(bool value)
     case glsl:
         __intrinsic_asm "subgroupBallotExclusiveBitCount(subgroupBallot($0))";
     case hlsl: __intrinsic_asm "WavePrefixCountBits($0)";
+    case metal: __intrinsic_asm "simd_prefix_exclusive_sum((uint)($0))";
     case spirv:
         return spirv_asm
         {
@@ -25308,7 +25487,16 @@ struct HitObject
         }
     }
 
-    [require(hlsl, ser_dxr)]
+    // This helper deliberately carries no [require]: the DXR-native requirement
+    // belongs on its callers (currently only `Invoke`, whose
+    // `[require(hlsl, ser_dxr_raygen_closesthit_miss)]` implies everything the
+    // helper needs), and any future caller must declare the same. Re-declaring
+    // ser_dxr here would break callers that also serve the nvapi SER target: a
+    // callee's [require]s now join into the caller's inferred capability
+    // requirements, so `Invoke`'s `case hlsl:` arm would pick up
+    // {ser_hlsl_native} and, in the same hlsl target-family entry, fail
+    // `CapabilityTargetSet::compatibleMerge`'s subset-or-reject rule beside the
+    // `case hlsl_nvapi:` arm's {hlsl_nvapi} (TargetSwitchCapCasesConflict).
     __generic<payload_t>
     static void __InvokeHLSL_DXR(
         HitObject HitOrMiss,
@@ -25406,6 +25594,12 @@ struct HitObject
     [ForceInline]
     [require(hlsl, ser_dxr_raygen_closesthit_miss)]
     [require(cuda_glsl_spirv, ser_raygen_closesthit_miss)]
+    // Declares the nvapi SER target like the 3-argument Invoke above: an
+    // NVAPI-SER entry point passes the capability check and reaches the
+    // hlsl_nvapi arm's deliberate static_assert below, which explains that
+    // the 2-argument form has no NVAPI spelling, instead of failing with a
+    // capability error that gives no hint what to call instead.
+    [require(nvapi, ser_raygen_closesthit_miss)]
     static void Invoke<payload_t>(
         HitObject HitOrMiss,
         inout payload_t Payload)
@@ -26094,6 +26288,8 @@ struct HitObject
             {
                 OpExtension "SPV_NV_shader_invocation_reorder";
                 OpCapability ShaderInvocationReorderNV;
+                OpExtension "SPV_NV_ray_tracing_motion_blur";
+                OpCapability RayTracingMotionBlurNV;
                 result:$$float = OpHitObjectGetCurrentTimeNV &this
             };
         case spirv:
@@ -26101,6 +26297,8 @@ struct HitObject
             {
                 OpExtension "SPV_EXT_shader_invocation_reorder";
                 OpCapability ShaderInvocationReorderEXT;
+                OpExtension "SPV_NV_ray_tracing_motion_blur";
+                OpCapability RayTracingMotionBlurNV;
                 result:$$float = OpHitObjectGetCurrentTimeEXT &this
             };
         }
@@ -29204,13 +29402,17 @@ struct DynamicResourceTypeInfo
 };
 
 const DynamicResourceTypeInfo kDynamicResourceCastableTypes[] = {
-    { "StructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
-    { "RWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
+    { "__SizedStructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
+    { "__UnsizedStructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
+    { "__SizedRWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
+    { "__UnsizedRWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "AppendStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "ConsumeStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "RasterizerOrderedStructuredBuffer<T, L>", "StorageBuffer", "General", "RasterizerOrdered" },
-    { "ByteAddressBuffer", "StorageBuffer", "General", "Read" },
-    { "RWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
+    { "__SizedByteAddressBuffer", "StorageBuffer", "General", "Read" },
+    { "__UnsizedByteAddressBuffer", "StorageBuffer", "General", "Read" },
+    { "__SizedRWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
+    { "__UnsizedRWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
     { "RasterizerOrderedByteAddressBuffer", "StorageBuffer", "General", "RasterizerOrdered" },
     { "SamplerState", "Sampler", "Sampler", "Unknown" },
     { "SamplerComparisonState", "Sampler", "Sampler", "Unknown" },
@@ -29793,6 +29995,23 @@ uint64_t clockARB()
     }
 }
 
+// Sized structured buffers expose an int subscript through IArray, which also
+// requires getCount(). Unsized buffers have no element count, so they provide
+// the int subscript explicitly to support the same index conversions.
+${
+for (auto bufferType : { "__UnsizedStructuredBuffer", "__UnsizedRWStructuredBuffer" }) {
+$}
+extension<T, L : IBufferDataLayout> $(bufferType)<T, L>
+{
+    __subscript(int index) -> T
+    {
+        get { return this.Load(index); }
+    }
+}
+${
+}
+$}
+
 extension<T, L : IBufferDataLayout> StructuredBuffer<T, L> : IArray<T>
 {
     int getCount() { uint count; uint stride; this.GetDimensions(count, stride); return count; }
@@ -30094,7 +30313,7 @@ $}
 [require(hlsl)]
 void __requirePrelude_hlsl_cm_scale()
 {
-    __requirePrelude("#include \"dx/linalg.h\"");
+    __requirePrelude("#include <dx/linalg.h>");
     __requirePrelude(R"(
 template<
     dx::linalg::ComponentEnum CT,
@@ -30524,6 +30743,15 @@ struct CoopMat
         __target_switch
         {
         case hlsl:
+            // The length depends only on the matrix type, but DXC's `Matrix::Length()` takes a matrix
+            // object. DXC passes an uninitialized object to `dx.op.linAlgMatrixLength` as `undef`, and
+            // the DXIL validator rejects that. We fill the temporary first; the fill is one DXIL
+            // operation and does not read memory.
+            // TODO: Remove the fill when DXC accepts an uninitialized matrix here.
+            // https://github.com/microsoft/DirectXShaderCompiler/issues/9198
+            This tmp;
+            tmp.fill(T(0));
+            return tmp.getCount();
         case cuda:
             This tmp;
             return tmp.getCount();
@@ -34206,8 +34434,10 @@ CoopVec<T, N> step<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> ed
     }
 }
 
-// Provide CoopVec trig overloads needed by common differentiable math. HLSL/SPIR-V
-// lower natively when available; the fallback preserves element-wise semantics.
+// Provide CoopVec trig overloads needed by common differentiable math. HLSL lowers
+// natively when available. SPV_NV_cooperative_vector does not allow the GLSL.std.450
+// Sin and Cos instructions on cooperative vectors, so SPIR-V uses the element-wise
+// fallback, which preserves element-wise semantics.
 [require(cooperative_vector)]
 CoopVec<T, N> sin<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
 {
@@ -34215,11 +34445,6 @@ CoopVec<T, N> sin<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
     {
     case hlsl:
         __intrinsic_asm "sin($0)";
-    case spirv:
-        return spirv_asm
-        {
-            result:$$CoopVec<T, N> = OpExtInst glsl450 Sin $x;
-        };
     default:
         CoopVec<T, N> ret;
         for(int i = 0; i < N; ++i)
@@ -34235,11 +34460,6 @@ CoopVec<T, N> cos<T : __BuiltinFloatingPointType, let N : int>(CoopVec<T, N> x)
     {
     case hlsl:
         __intrinsic_asm "cos($0)";
-    case spirv:
-        return spirv_asm
-        {
-            result:$$CoopVec<T, N> = OpExtInst glsl450 Cos $x;
-        };
     default:
         CoopVec<T, N> ret;
         for(int i = 0; i < N; ++i)
@@ -34477,7 +34697,16 @@ extension RWByteAddressBuffer : IRWPhysicalBuffer
 /// @param byteOffset16ByteAligned The byte offset from the start of the buffer. Must be 16-byte aligned.
 /// @return A new cooperative vector containing the loaded values.
 [ForceInline]
+// These three overloads (ByteAddressBuffer here, RWByteAddressBuffer and the
+// groupshared form below) declare the same alternatives as the
+// CoopVec<T, N>.load callees they wrap: those load forms have an OptiX arm,
+// so they carry optix_coopvec in addition to cooperative_vector. Plain CUDA
+// remains available through the cooperative_vector alternative. Without the
+// second alternative the wrapper's declared set no longer covers its inferred
+// usage — the callee's requirements now propagate into the wrapper — and the
+// wrapper itself fails capability checking.
 [require(cooperative_vector)]
+[require(optix_coopvec)]
 CoopVec<T, N> coopVecLoad<let N : int, T : __BuiltinArithmeticType>(ByteAddressBuffer buffer, int32_t byteOffset16ByteAligned = 0)
 {
     return CoopVec<T, N>.load(buffer, byteOffset16ByteAligned);
@@ -34485,6 +34714,7 @@ CoopVec<T, N> coopVecLoad<let N : int, T : __BuiltinArithmeticType>(ByteAddressB
 
 [ForceInline]
 [require(cooperative_vector)]
+[require(optix_coopvec)]
 CoopVec<T, N> coopVecLoad<let N : int, T : __BuiltinArithmeticType>(RWByteAddressBuffer buffer, int32_t byteOffset16ByteAligned = 0)
 {
     return CoopVec<T, N>.load(buffer, byteOffset16ByteAligned);
@@ -34520,7 +34750,10 @@ CoopVec<T, N> coopVecLoadCoherent<let N : int, T : __BuiltinArithmeticType>(T* b
 
 // Groupshared
 [ForceInline]
+// Mirrors the groupshared CoopVec<T, N>.load callee's alternatives (see the
+// coopVecLoad comment above for the rule).
 [require(cooperative_vector)]
+[require(optix_coopvec)]
 CoopVec<T, N> coopVecLoadGroupshared<let N : int, T : __BuiltinArithmeticType, let M : int>(const groupshared T[M] data, int32_t byteOffset16ByteAligned = 0)
 {
     return CoopVec<T, N>.load(data, byteOffset16ByteAligned);
@@ -35212,6 +35445,10 @@ $}
 ///    }
 /// }
 /// ```
+///
+/// When targeting HLSL with shader model 6.10, this lowers to the thread-scope
+/// `dx::linalg::Matrix::InterlockedAccumulate`, which uses its default alignment of 128 bytes, so
+/// the buffer base address plus `matrixOffset` is expected to be 128-byte aligned.
 [require(cooperative_vector)]
 [require(optix_coopvec)]
 void coopVecOuterProductAccumulate<T : __BuiltinArithmeticType, let M : int, let N : int>(
@@ -35314,6 +35551,9 @@ void coopVecOuterProductAccumulate<T : __BuiltinArithmeticType, let M : int, let
 /// for (int i = 0; i < N; i++)
 ///     atomicAdd(dest[i], v[i]);
 /// ```
+/// When targeting HLSL with shader model 6.10, this lowers to `dx::linalg::InterlockedAccumulate`
+/// with its default alignment of 64 bytes, so the buffer base address plus `offset` is expected to
+/// be 64-byte aligned.
 [ForceInline]
 [require(cooperative_vector)]
 [require(optix_coopvec)]

@@ -11,10 +11,15 @@
 //META: catalog_name=pass-through-compiler-not-found
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-// Requesting -pass-through with a downstream tool (fxc) that is
-// not installed produces the pass-through-not-found error.
+// Requesting -pass-through with a downstream tool (fxc) that cannot be
+// loaded produces the pass-through-not-found error. `-fxc-path` names a
+// directory that does not exist, so the result is the same on a machine
+// that has FXC and on a machine that does not.
+//
+// `COMMAND_LINE_SIMPLE` runs a fresh `slangc` process, so the bogus path cannot
+// leak into the global session that slang-test shares between tests.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target dxil -entry main -profile cs_6_0 -pass-through fxc
+//TEST:COMMAND_LINE_SIMPLE(diag=CHECK,non-exhaustive):-target dxil -entry main -profile cs_6_0 -pass-through fxc -fxc-path nonexistent-dir-xyz
 
 [numthreads(1,1,1)]
 void main() {}

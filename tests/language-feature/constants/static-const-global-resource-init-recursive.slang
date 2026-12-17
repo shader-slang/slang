@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive):-target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK, non-exhaustive):-target spirv
+//TEST:SIMPLE(diag=CHECK, non-exhaustive):-target hlsl
 
 // A struct that contains itself by value is invalid. Using a shader parameter of such a
 // type to initialize a `static const` global must produce diagnostics, not crash the

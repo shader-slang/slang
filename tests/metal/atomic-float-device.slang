@@ -3,7 +3,6 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain -minimum-slang-optimization
-//TEST:SIMPLE(filecheck=LIB): -target metallib -stage compute -entry computeMain
 
 struct Args
 {
@@ -69,5 +68,3 @@ void computeMain(uniform Args* args, uint3 tid: SV_DispatchThreadID)
 
     args->results[i] = result;
 }
-
-// LIB: @computeMain

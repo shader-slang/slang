@@ -18,8 +18,8 @@
 // proves the reader walked the length table and sliced the character
 // stream at the right offset.
 
-//TEST:COMPILE: docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-string-literal.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-string-literal.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-string-literal.slang-module
+//TEST:COMPILE(id=compile): docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-string-literal.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-string-literal.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-string-literal.slang-module
 
 module module_roundtrip_preserves_string_literal;
 

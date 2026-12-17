@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Slang loop variables stay scoped to their own loops. Sibling loop declarations and an
 // ordinary declaration after a loop are valid, but a post-loop read needs an outer declaration.

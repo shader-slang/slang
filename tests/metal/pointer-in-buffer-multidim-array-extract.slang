@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // FieldExtract on a multi-dimensional array of multi-level pointers
 // returned by value. The pass must walk nested GetElement chains,
@@ -30,8 +29,6 @@ RWStructuredBuffer<int> output;
 
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

@@ -1,7 +1,7 @@
 // Moving `cachedTexture`'s initializer into `main` would also move the increment. The increment
 // modifies observable state, so we reject this initializer instead of changing when it executes.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir -warnings-disable 41024
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir -warnings-disable 41024
 
 static uint initializationCount = 0;
 Texture2D<float4> texture;

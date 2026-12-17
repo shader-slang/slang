@@ -725,7 +725,7 @@ void HLSLSourceEmitter::emitCoopVecMatMulBufferType(IRInst* bufferPtrInst)
 
 void HLSLSourceEmitter::ensureCoopVecHlslPreludeForProfile()
 {
-    ensurePrelude("#include \"dx/linalg.h\"");
+    ensurePrelude("#include <dx/linalg.h>");
 
     if (m_effectiveProfile.getVersion() > ProfileVersion::DX_6_9)
     {
@@ -1223,7 +1223,7 @@ bool HLSLSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
     case kIROp_Neg:
         if (as<IRCoopMatrixType>(inst->getDataType()))
         {
-            ensurePrelude("#include \"dx/linalg.h\"");
+            ensurePrelude("#include <dx/linalg.h>");
             ensurePrelude(m_CoopMatPrelude);
             const char* funcName = nullptr;
             switch (inst->getOp())
@@ -1601,7 +1601,7 @@ bool HLSLSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
             SLANG_RELEASE_ASSERT(
                 !saturatingAccumulation &&
                 "Saturating accumulation is not supported for HLSL cooperative matrix.");
-            ensurePrelude("#include \"dx/linalg.h\"");
+            ensurePrelude("#include <dx/linalg.h>");
             ensurePrelude(m_CoopMatPrelude);
             m_writer->emit("__slang_cm_muladd(");
             emitOperand(coopMatMulAdd->getMatA(), getInfo(EmitOp::General));
@@ -2069,7 +2069,7 @@ void HLSLSourceEmitter::emitSimpleTypeImpl(IRType* type)
         }
     case kIROp_CoopMatrixType:
         {
-            ensurePrelude("#include \"dx/linalg.h\"");
+            ensurePrelude("#include <dx/linalg.h>");
             ensurePrelude(m_CoopMatPrelude);
 
             auto coopMatType = (IRCoopMatrixType*)type;
@@ -2148,9 +2148,11 @@ void HLSLSourceEmitter::emitSimpleTypeImpl(IRType* type)
         switch (structuredBufferType->getOp())
         {
         case kIROp_HLSLStructuredBufferType:
+        case kIROp_HLSLUnsizedStructuredBufferType:
             m_writer->emit("StructuredBuffer");
             break;
         case kIROp_HLSLRWStructuredBufferType:
+        case kIROp_HLSLUnsizedRWStructuredBufferType:
             m_writer->emit("RWStructuredBuffer");
             break;
         case kIROp_HLSLRasterizerOrderedStructuredBufferType:
@@ -2180,9 +2182,11 @@ void HLSLSourceEmitter::emitSimpleTypeImpl(IRType* type)
         switch (type->getOp())
         {
         case kIROp_HLSLByteAddressBufferType:
+        case kIROp_HLSLUnsizedByteAddressBufferType:
             m_writer->emit("ByteAddressBuffer");
             break;
         case kIROp_HLSLRWByteAddressBufferType:
+        case kIROp_HLSLUnsizedRWByteAddressBufferType:
             m_writer->emit("RWByteAddressBuffer");
             break;
         case kIROp_HLSLRasterizerOrderedByteAddressBufferType:

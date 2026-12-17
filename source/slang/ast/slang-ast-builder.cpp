@@ -9,6 +9,14 @@
 namespace Slang
 {
 
+IntegerLiteralValue ASTBuilder::narrowValueToConstantType(Type* type, IntegerLiteralValue value)
+{
+    const MathIntType mathType = getIntegerFoldingMathIntType(this, type);
+    if (mathType.width == 0)
+        return value;
+    return MathIntValue::constructFromValue(mathType, value).getSignedValue();
+}
+
 // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! SharedASTBuilder !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
 SharedASTBuilder::SharedASTBuilder(Session* session, RootASTBuilder* rootASTBuilder)
@@ -130,17 +138,8 @@ Type* SharedASTBuilder::getDiffInterfaceType()
     return m_diffInterfaceType;
 }
 
-// Finds a top-level interface declaration of the core module named `name`, recursing into both
-// the `FileDecl`s the eager core module source is organized into (core.meta.slang,
-// hlsl.meta.slang, autodiff-base.meta.slang all land in the same `Core` module; see
-// `Session::getBuiltinModuleSource`) and any `NamespaceDecl`s nested within them. Returns null
-// before the core module has been compiled or loaded, which callers must tolerate (see
-// `SharedASTBuilder::getBuiltinIntegerInterfaceType` and its siblings). Asserts the found
-// declaration is actually an `InterfaceDecl`: the three names this is used for (see the accessors
-// below) are
-// `[sealed]` interfaces declared once in the core module, so a name collision with some other
-// declaration kind would be a core-module authoring bug, not a shape this function should
-// silently tolerate and hand to `DeclRefType::create` regardless.
+// Look up one of the sealed interfaces declared at the top level of core.meta.slang.
+// The core module may not be available yet while we are building it.
 static Decl* _findCoreModuleDeclByName(Session* session, Name* name)
 {
     auto coreModule = session->getBuiltinModule(slang::BuiltinModuleName::Core);
@@ -150,24 +149,12 @@ static Decl* _findCoreModuleDeclByName(Session* session, Name* name)
     if (!moduleDecl)
         return nullptr;
 
-    List<ContainerDecl*> workList;
-    workList.add(moduleDecl);
-    for (Index i = 0; i < workList.getCount(); i++)
-    {
-        for (auto member : workList[i]->getDirectMemberDecls())
-        {
-            if (member->getName() == name)
-            {
-                SLANG_RELEASE_ASSERT(as<InterfaceDecl>(member));
-                return member;
-            }
-            if (auto fileDecl = as<FileDecl>(member))
-                workList.add(fileDecl);
-            else if (auto namespaceDecl = as<NamespaceDecl>(member))
-                workList.add(namespaceDecl);
-        }
-    }
-    return nullptr;
+    // The core module supports on-demand deserialization of its members.
+    // Looking up an interface by name lets us load it without having to
+    // deserialize all of the other declarations in the module.
+    auto decl = moduleDecl->findLastDirectMemberDeclOfName(name);
+    SLANG_RELEASE_ASSERT(!decl || as<InterfaceDecl>(decl));
+    return decl;
 }
 
 // The three `[sealed]` marker interfaces (`__BuiltinIntegerType`, `__BuiltinFloatingPointType`,
@@ -193,8 +180,7 @@ static Decl* _findCoreModuleDeclByName(Session* session, Name* name)
 // simpler question than lookup is built for: "does the core module declare a top-level interface
 // with exactly this name". `_findCoreModuleDeclByName` answers that directly from the module's
 // own declarations, the same declarations `T : __BuiltinFloatingPointType` itself resolves
-// against, and each accessor below caches the result once found so the scan (linear in the size
-// of the core module) runs at most once per session.
+// against, and each accessor below caches the result once found.
 Type* SharedASTBuilder::getBuiltinIntegerInterfaceType()
 {
     if (!m_builtinIntegerType)
@@ -329,6 +315,13 @@ RootASTBuilder::RootASTBuilder(Session* globalSession)
 {
     m_sharedASTBuilder = &m_sharedASTBuilderStorage;
     m_name = "RootASTBuilder";
+}
+
+TokenPool* ASTBuilder::getTokenPool()
+{
+    if (!m_tokenPool)
+        m_tokenPool = new TokenPool();
+    return m_tokenPool;
 }
 
 ASTBuilder::~ASTBuilder()
@@ -743,6 +736,19 @@ PtrTypeBase* ASTBuilder::getPtrType(
         ptrTypeName));
 }
 
+/// Return the constant `size` converted to `int`, the type in which array, vector and matrix
+/// types store their sizes. The value is converted, not relabeled, so that the result is a valid
+/// `int` constant even when `size` does not fit in `int`. For example, the `uint` size
+/// 2147483648 becomes the `int` value -2147483648. The checker reports sizes that do not fit
+/// before they get here, so the conversion only keeps the representation valid.
+static IntVal* convertConstantSizeToInt(ASTBuilder* astBuilder, ConstantIntVal* size)
+{
+    auto intSize = as<IntVal>(
+        TypeCastIntVal::tryFoldImpl(astBuilder, astBuilder->getIntType(), size, nullptr));
+    SLANG_RELEASE_ASSERT(intSize);
+    return intSize;
+}
+
 ArrayExpressionType* ASTBuilder::getArrayType(Type* elementType, IntVal* elementCount)
 {
     if (!elementCount)
@@ -753,7 +759,7 @@ ArrayExpressionType* ASTBuilder::getArrayType(Type* elementType, IntVal* element
         // Canonicalize constant elementCount to int.
         if (auto elementCountConstantInt = as<ConstantIntVal>(elementCount))
         {
-            elementCount = getIntVal(getIntType(), elementCountConstantInt->getValue());
+            elementCount = convertConstantSizeToInt(this, elementCountConstantInt);
         }
         else
         {
@@ -781,16 +787,16 @@ ParameterBlockType* ASTBuilder::getParameterBlockType(Type* elementType)
     return as<ParameterBlockType>(getSpecializedBuiltinType(elementType, "ParameterBlockType"));
 }
 
-HLSLStructuredBufferType* ASTBuilder::getStructuredBufferType(Type* elementType)
+HLSLSizedStructuredBufferType* ASTBuilder::getStructuredBufferType(Type* elementType)
 {
-    return as<HLSLStructuredBufferType>(
-        getSpecializedBuiltinType(elementType, "HLSLStructuredBufferType"));
+    return as<HLSLSizedStructuredBufferType>(
+        getSpecializedBuiltinType(elementType, "HLSLSizedStructuredBufferType"));
 }
 
-HLSLRWStructuredBufferType* ASTBuilder::getRWStructuredBufferType(Type* elementType)
+HLSLSizedRWStructuredBufferType* ASTBuilder::getRWStructuredBufferType(Type* elementType)
 {
-    return as<HLSLRWStructuredBufferType>(
-        getSpecializedBuiltinType(elementType, "HLSLRWStructuredBufferType"));
+    return as<HLSLSizedRWStructuredBufferType>(
+        getSpecializedBuiltinType(elementType, "HLSLSizedRWStructuredBufferType"));
 }
 
 SamplerStateType* ASTBuilder::getSamplerStateType()
@@ -803,7 +809,7 @@ VectorExpressionType* ASTBuilder::getVectorType(Type* elementType, IntVal* eleme
     // Canonicalize constant elementCount to int.
     if (auto elementCountConstantInt = as<ConstantIntVal>(elementCount))
     {
-        elementCount = getIntVal(getIntType(), elementCountConstantInt->getValue());
+        elementCount = convertConstantSizeToInt(this, elementCountConstantInt);
     }
     Val* args[] = {elementType, elementCount};
     return as<VectorExpressionType>(
@@ -819,11 +825,11 @@ MatrixExpressionType* ASTBuilder::getMatrixType(
     // Canonicalize constant size arguments to int.
     if (auto rowCountConstantInt = as<ConstantIntVal>(rowCount))
     {
-        rowCount = getIntVal(getIntType(), rowCountConstantInt->getValue());
+        rowCount = convertConstantSizeToInt(this, rowCountConstantInt);
     }
     if (auto colCountConstantInt = as<ConstantIntVal>(colCount))
     {
-        colCount = getIntVal(getIntType(), colCountConstantInt->getValue());
+        colCount = convertConstantSizeToInt(this, colCountConstantInt);
     }
     Val* args[] = {elementType, rowCount, colCount, layout};
     return as<MatrixExpressionType>(

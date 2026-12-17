@@ -22,7 +22,7 @@ address space, no implicit RW-to-immutable conversion), and documented
 limitations (`const` pointer rejection). Pointers to local memory are
 supported on CPU and CUDA targets; the test suite uses `INTERPRET` and
 CPP/CUDA/SPIRV-asm emission to exercise each claim. Negative claims
-are tested as `DIAGNOSTIC_TEST` with pinned E-codes.
+are tested as `TEST` with pinned E-codes.
 
 ## Claims
 

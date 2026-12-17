@@ -17,7 +17,7 @@
 // still land on the `;` so the following declaration parses normally — which
 // it does, since no diagnostic is reported for it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

@@ -14,7 +14,7 @@
 // finalize phase emits the generic fallback. CHECK pins that fallback together
 // with the argument-type list it renders.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void load<let N : int, each TIndex>(TIndex indices) where countof(TIndex) == N
 {

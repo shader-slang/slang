@@ -1,6 +1,6 @@
 // Dedicated diagnostic test for enumeration scope conflict
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [UnscopedEnum]
 /*CHECK:

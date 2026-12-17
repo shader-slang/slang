@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -skip-spirv-validation
+//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm
 
 // Test that per-primitive semantics in OutputPrimitives (the valid case) do NOT produce errors.
 // This is the positive counterpart to mesh-shader-per-primitive-in-vertex-output.slang.

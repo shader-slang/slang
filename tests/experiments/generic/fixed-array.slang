@@ -1,6 +1,6 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
-/* A test around use of an array like container. 
+/* A test around use of an array like container.
 
 Has error:
 
@@ -13,8 +13,8 @@ Problem here is SIZE doesn't have *let* in front. The error doesn't provide any 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 
-struct FixedArray<T, SIZE : int> 
-{   
+struct FixedArray<T, SIZE : int>
+{
     T elements[SIZE];
 };
 
@@ -24,7 +24,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     int index = dispatchThreadID.x;
 
     FixedArray<int, 8> arr;
-    
+
 	outputBuffer[index] = 1;
 }
 

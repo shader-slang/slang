@@ -42,14 +42,9 @@ public:
     /// Get the `IDifferentiable` type
     Type* getDiffInterfaceType();
 
-    // Three `[sealed]` marker interfaces over the builtin scalar types (`__BuiltinIntegerType`,
-    // `__BuiltinFloatingPointType`, `__BuiltinLogicalType`; see core.meta.slang), used by
-    // `SemanticsExprVisitor::classifyBuiltinArithmeticElementType` to widen the builtin-operator
-    // fast path to a generic parameter constrained by one of them -- see
-    // `BuiltinArithmeticElementFamily` in slang-check-impl.h for that usage, and the .cpp for why
-    // these are found by a core-module scan rather than `__magic_type` or scope lookup. Each
-    // accessor returns null before the core module is available to search, and caches its result
-    // (a linear scan of the core module) once found, so it runs at most once per session.
+    // `classifyBuiltinArithmeticElementType` uses these sealed interfaces to recognize
+    // generic operands that support builtin arithmetic. Each accessor returns null until
+    // the core module is available, then caches the interface type found by name.
     Type* getBuiltinIntegerInterfaceType();
     Type* getBuiltinFloatingPointInterfaceType();
     Type* getBuiltinLogicalInterfaceType();
@@ -448,9 +443,42 @@ public:
         return DeclRef<T>(getOrCreate<MemberDeclRef>(memberDecl, parent.declRefBase));
     }
 
+    /// Return the interned constant of type `type` with the stored value `value`. The type must
+    /// not be null, and the value must already be narrowed to the type (see
+    /// `isValueInRangeOfConstantType`), because the constant stores `value` as given.
     ConstantIntVal* getIntVal(Type* type, IntegerLiteralValue value)
     {
+        // A constant without a type cannot be lowered to IR, and integer folding cannot know
+        // its width, so every producer must know the type of the value it creates.
+        SLANG_RELEASE_ASSERT(type);
+#if _DEBUG
+        // We check the range only in debug builds. In release builds, `SLANG_ASSERT` may turn
+        // the condition into an optimizer assumption, which would still evaluate this check and
+        // would make an out-of-range value undefined behavior instead of a stored value.
+        SLANG_ASSERT(isValueInRangeOfConstantType(type, value));
+#endif
         return getOrCreate<ConstantIntVal>(type, value);
+    }
+
+    /// Return `value` converted to the canonical form of a constant of type `type`, which
+    /// `getIntVal` requires. The conversion wraps `value` modulo 2^width of the type in which
+    /// integer folding represents `type` (see `getIntegerFoldingMathIntType`), keeping the low
+    /// bits and sign- or zero-extending them as its signedness requires. For example, the
+    /// `uint` canonical form of `0x200000001` is 1, the `int8_t` canonical form of 255 is -1,
+    /// and an enum is narrowed to its tag type. A `bool` is 1 bit wide, so its canonical form is
+    /// the low bit of `value`. Wrapping gives the result of `+`, `-` and `*` in `type` for
+    /// operands that were combined in 64 bits. A type that integer folding does not represent
+    /// keeps `value` unchanged.
+    IntegerLiteralValue narrowValueToConstantType(Type* type, IntegerLiteralValue value);
+
+    /// Return true when `value` is already in the canonical form for a constant of type `type`
+    /// (see `narrowValueToConstantType`). For example, the `uint` value `0xffffffff00000000` is
+    /// not canonical. The integer folder reads a constant's stored value directly, so a value
+    /// that is out of range would make two constants that are equal in the target type compare
+    /// unequal.
+    bool isValueInRangeOfConstantType(Type* type, IntegerLiteralValue value)
+    {
+        return narrowValueToConstantType(type, value) == value;
     }
 
     IntVal* getTypeCastIntVal(Type* type, Val* base)
@@ -697,9 +725,9 @@ public:
 
     ParameterBlockType* getParameterBlockType(Type* elementType);
 
-    HLSLStructuredBufferType* getStructuredBufferType(Type* elementType);
+    HLSLSizedStructuredBufferType* getStructuredBufferType(Type* elementType);
 
-    HLSLRWStructuredBufferType* getRWStructuredBufferType(Type* elementType);
+    HLSLSizedRWStructuredBufferType* getRWStructuredBufferType(Type* elementType);
 
     SamplerStateType* getSamplerStateType();
 
@@ -893,6 +921,11 @@ public:
 
     MemoryArena& getMemoryArena() { return m_arena; }
 
+    /// Returns the builder's token pool, allocating it on the first call.
+    ///
+    /// The pool owns the objects and spellings referenced by its lexical values.
+    TokenPool* getTokenPool();
+
     /// Get the shared AST builder
     SharedASTBuilder* getSharedASTBuilder() { return m_sharedASTBuilder; }
 
@@ -995,6 +1028,7 @@ protected:
     Dictionary<CapabilitySet, CapabilitySetVal*> m_capabilitySetCache;
 
     MemoryArena m_arena;
+    RefPtr<TokenPool> m_tokenPool;
 };
 
 /// An `ASTBuilder` that is at the root of its own hierarchy.

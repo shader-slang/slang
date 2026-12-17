@@ -168,28 +168,30 @@ struct ReinterpretLoweringContext
             return;
         }
 
-        SlangInt fromTypeSize = getAnyValueSize(fromType, targetProgram->getTargetReq());
-        SlangInt toTypeSize = getAnyValueSize(toType, targetProgram->getTargetReq());
+        auto targetReq = targetProgram->getTargetReq();
+        bool canPackFromType = canTypeBePackedIntoAnyValue(fromType, targetReq);
+        bool canPackToType = canTypeBePackedIntoAnyValue(toType, targetReq);
 
         // Unused witness-table code that survives linking can still contain
         // unresolved generic types such as `vector<double, N>`, where `N` is a
         // generic value parameter. Those reinterprets should be left for DCE
-        // instead of producing a user-facing diagnostic. Concrete unsizable
-        // types are different: this is the only pass that lowers Reinterpret,
-        // so keep reporting them instead of leaving live invalid IR behind.
-        if (fromTypeSize < 0 || toTypeSize < 0)
+        // instead of producing a user-facing diagnostic. Concrete types that
+        // cannot be packed are different: this is the only pass that lowers
+        // Reinterpret, so keep reporting them instead of leaving live invalid
+        // IR behind.
+        if (!canPackFromType || !canPackToType)
         {
             if (containsUnresolvedGenericValue(fromType) || containsUnresolvedGenericValue(toType))
                 return;
 
-            if (fromTypeSize < 0)
+            if (!canPackFromType)
             {
                 sink->diagnose(Diagnostics::TypeCannotBePackedIntoAnyValue{
                     .type = fromType,
                     .location = inst->sourceLoc,
                 });
             }
-            if (toTypeSize < 0)
+            if (!canPackToType)
             {
                 sink->diagnose(Diagnostics::TypeCannotBePackedIntoAnyValue{
                     .type = toType,
@@ -199,7 +201,8 @@ struct ReinterpretLoweringContext
             return;
         }
 
-        SlangInt anyValueSize = Math::Max(fromTypeSize, toTypeSize);
+        SlangInt anyValueSize =
+            Math::Max(getAnyValueSize(fromType, targetReq), getAnyValueSize(toType, targetReq));
 
         IRBuilder builder(module);
         builder.setInsertBefore(inst);

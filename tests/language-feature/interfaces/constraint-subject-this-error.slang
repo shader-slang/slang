@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // The subject (left-hand side) of an interface `__constraint` must be one of the
 // interface's (possibly nested) associated types, such as `This.A` -- never the

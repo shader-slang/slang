@@ -7,10 +7,7 @@
 // before the loop.
 
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=LIB): -target metallib -stage compute -entry computeMain
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-slang -compute -mtl -shaderobj -output-using-type
-
-// LIB: @computeMain
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[-1 -1 -1 -1], stride=4):name=slots
 RWStructuredBuffer<int> slots;

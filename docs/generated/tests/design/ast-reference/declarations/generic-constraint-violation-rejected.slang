@@ -14,7 +14,7 @@
 // does not conform; the CHECKs pin the conformance diagnostic at the type
 // argument, so the constraint is enforced rather than assumed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 interface IShape { int area(); }
 

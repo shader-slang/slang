@@ -1,6 +1,6 @@
 // A matrix type prints its layout, so types that differ only in layout read differently.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):-target spirv -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHK):-target spirv -stage compute -entry computeMain
 
 struct Box<T>
 {

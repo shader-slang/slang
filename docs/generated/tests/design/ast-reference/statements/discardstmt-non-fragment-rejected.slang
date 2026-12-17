@@ -14,7 +14,7 @@
 // E36107 unavailable-feature diagnostic and the caret span the
 // compiler reports on the offending statement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry computeMain -stage compute
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

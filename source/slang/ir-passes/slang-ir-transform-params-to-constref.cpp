@@ -3,6 +3,7 @@
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
+#include "slang/slang-target.h"
 
 namespace Slang
 {
@@ -14,8 +15,19 @@ struct TransformParamsToConstRefContext
     IRBuilder builder;
     bool changed = false;
 
-    TransformParamsToConstRefContext(IRModule* module, DiagnosticSink* sink)
-        : module(module), sink(sink), builder(module)
+    // Whether callees may borrow an entry point's uniform parameters in place; see
+    // `retypeEntryPointUniformParams`.
+    bool shouldForwardAddressesOfEntryPointUniformParams = false;
+
+    TransformParamsToConstRefContext(
+        IRModule* module,
+        DiagnosticSink* sink,
+        bool shouldForwardAddressesOfEntryPointUniformParams)
+        : module(module)
+        , sink(sink)
+        , builder(module)
+        , shouldForwardAddressesOfEntryPointUniformParams(
+              shouldForwardAddressesOfEntryPointUniformParams)
     {
     }
 
@@ -188,25 +200,7 @@ struct TransformParamsToConstRefContext
         if (load->getOp() != kIROp_Load)
             return nullptr;
         auto addr = load->getOperand(0);
-        auto root = getRootAddr(addr);
-        if (!root)
-            return nullptr;
-        if (!root->getDataType())
-            return nullptr;
-        switch (root->getDataType()->getOp())
-        {
-        case kIROp_ConstantBufferType:
-        case kIROp_BorrowInParamType:
-        case kIROp_ParameterBlockType:
-            return addr;
-        default:
-            // Note that we should in general not assume a read-only StructuredBuffer or
-            // a pointer with read-only access as an immutable location due to potential aliasing.
-            // We could introduce a compiler flag to turn on optimizations on these buffer types
-            // assuming there is no aliasing.
-            break;
-        }
-        return nullptr;
+        return isBorrowableImmutableAddress(addr) ? addr : nullptr;
     }
 
     // Update call sites to pass an address instead of value for each updated-param
@@ -221,6 +215,7 @@ struct TransformParamsToConstRefContext
         {
             builder.setInsertBefore(call);
             List<IRInst*> newArgs;
+            HashSet<IRInst*> forwardedLoads;
 
             // Transform arguments to match the updated-parameter
             UInt i = 0;
@@ -237,6 +232,7 @@ struct TransformParamsToConstRefContext
                     // If existing argument is a load from an immutable buffer address,
                     // we can pass in the address as is, without making a temporary copy.
                     newArgs.add(addr);
+                    forwardedLoads.add(arg);
                 }
                 else
                 {
@@ -251,6 +247,16 @@ struct TransformParamsToConstRefContext
             auto newCall = builder.emitCallInst(call->getFullType(), func, newArgs);
             call->replaceUsesWith(newCall);
             call->removeAndDeallocate();
+
+            // A load whose address we forwarded is dead if the call was its only user. We remove
+            // it here, because on CUDA this pass runs just before
+            // `lowerImmutableOrAlignedBufferLoadForCUDA`, which would turn the dead load into a
+            // `__ldg` call that dead code elimination keeps.
+            for (auto load : forwardedLoads)
+            {
+                if (!load->hasUses())
+                    load->removeAndDeallocate();
+            }
         }
     }
 
@@ -278,7 +284,13 @@ struct TransformParamsToConstRefContext
 
             // Skip functions with CudaDeviceExport decoration.
             // These functions have externally visible signatures that should not be changed.
-            if (func->findDecorationImpl(kIROp_CudaDeviceExportDecoration))
+            if (decoration->getOp() == kIROp_CudaDeviceExportDecoration)
+                return false;
+
+            // Skip `[DllExport]` wrappers. Their signature is the native ABI that a `[DllImport]`
+            // of the same function calls through a function pointer, which passes a struct
+            // argument by value, so the wrapper must keep taking it by value.
+            if (as<IRDllExportDecoration>(decoration))
                 return false;
         }
 
@@ -397,8 +409,64 @@ struct TransformParamsToConstRefContext
         functionsToProcess.add(root);
     }
 
+    // Retype each uniform entry-point parameter of a type that this pass passes by borrow, so that
+    // a callee taking the parameter as `borrow in` can receive its address instead of a copy.
+    //
+    // Consider this example:
+    //
+    //     [noinline] float readsum(Big b, uint i);           // `b` becomes `borrow in`
+    //     [CudaDeviceExport] float exported(Big b, uint i);  // keeps its by-value signature
+    //     void computeMain(uniform Big big, ...) { readsum(big, i) + exported(big, i) + big.v[0]; }
+    //
+    // We retype `big` to `ByValueBorrowInParam<Big, LaunchParameter>` and rewrite each of its uses
+    // into a read through it. When `updateCallSites` later rebuilds the `readsum` call, the
+    // argument is a load from an immutable address, so `readsum` receives `big` itself, while
+    // `exported` keeps receiving the loaded value. The emitted kernel still declares `Big_0 big_0`
+    // and calls `readsum_0(&big_0, i)` and `exported(big_0, i)`.
+    void retypeEntryPointUniformParams()
+    {
+        for (auto inst : module->getModuleInst()->getChildren())
+        {
+            auto func = as<IRFunc>(inst);
+            if (!func || !func->findDecoration<IREntryPointDecoration>())
+                continue;
+            bool retyped = false;
+            for (auto param = func->getFirstParam(); param; param = param->getNextParam())
+            {
+                // A callee parameter of a type that `shouldTransformParam` rejects, such as a
+                // vector or matrix, stays by value, so such a uniform has no borrow to forward
+                // into.
+                if (!shouldTransformParam(param))
+                    continue;
+
+                // `legalizeEntryPointVaryingParamsForCUDA` runs before this pass and removes every
+                // varying entry-point parameter, and `collectOptiXEntryPointUniformParams` moves
+                // the uniforms of ray-tracing stages into the shader record, so each remaining
+                // parameter is a uniform with a layout.
+                auto varLayout = findVarLayout(param);
+                SLANG_ASSERT(varLayout && !isVaryingParameter(varLayout));
+
+                param->setFullType(builder.getByValueBorrowInParamType(
+                    param->getDataType(),
+                    AddressSpace::LaunchParameter));
+                rewriteValueUsesToAddrUses(param);
+                retyped = true;
+            }
+            if (retyped)
+            {
+                fixUpFuncType(func);
+                changed = true;
+            }
+        }
+    }
+
     SlangResult processModule()
     {
+        // The retype runs before any callee is processed so that `updateCallSites` sees the
+        // entry-point arguments as loads from an immutable address.
+        if (shouldForwardAddressesOfEntryPointUniformParams)
+            retypeEntryPointUniformParams();
+
         // Collect all functions that need processing.
         // Process all callee's before callers; otherwise we introduce bugs
 
@@ -422,16 +490,24 @@ struct TransformParamsToConstRefContext
     }
 };
 
-SlangResult transformParamsToConstRef(IRModule* module, DiagnosticSink* sink)
+SlangResult transformByValueParamsToBorrows(
+    IRModule* module,
+    TargetRequest* targetReq,
+    DiagnosticSink* sink)
 {
-    TransformParamsToConstRefContext context(module, sink);
+    // On the CUDA family an entry point's uniform parameters are by-value kernel parameters. Other
+    // targets reach entry-point uniforms through a parameter block or context pointer instead.
+    TransformParamsToConstRefContext context(module, sink, isCUDATarget(targetReq));
     return context.processModule();
 }
 
 struct EntryPointInParamToBorrowContext : public TransformParamsToConstRefContext
 {
     EntryPointInParamToBorrowContext(IRModule* module, DiagnosticSink* sink)
-        : TransformParamsToConstRefContext(module, sink)
+        : TransformParamsToConstRefContext(
+              module,
+              sink,
+              /* shouldForwardAddressesOfEntryPointUniformParams */ false)
     {
     }
     virtual bool shouldProcessFunction(IRFunc* func) override

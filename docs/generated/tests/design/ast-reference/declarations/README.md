@@ -39,7 +39,7 @@ its bare-`;`, `__ignored_block` and `__transparent_block` forms, `LambdaDecl`,
 `RequireCapabilityDecl`).
 
 Most claims resolve before any backend runs, so `INTERPRET` (value
-observation via `printf`) and `DIAGNOSTIC_TEST` (documented rejection) carry
+observation via `printf`) and `TEST` (documented rejection) carry
 the bundle. The three claims that are genuinely emit-observable — a struct
 surviving as an aggregate in target text, and a `ref` accessor's
 lowering — fan out across HLSL, GLSL, CUDA, Metal and WGSL, since each backend
