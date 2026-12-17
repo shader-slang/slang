@@ -3140,11 +3140,9 @@ local insts = {
 	{ TypeEquals = { operands = { { "type1" }, { "type2" } } } },
 	{ IsInt = { operands = { { "value" } } } },
 	{ IsBool = { operands = { { "value" } } } },
-	-- Check whether an operand's type is any floating point type (half, float or double)
 	{ IsFloatingPoint = { operands = { { "value" } } } },
 	-- Check whether an operand's type is floating point type or packed floating point type (fp8,bf16)
 	{ IsCoopFloat = {operands = { { "value" } } } },
-	-- Check whether an operand's type is exactly half, exactly float or exactly double
 	{ IsHalf = { operands = { { "value" } } } },
 	{ IsFloat = { operands = { { "value" } } } },
 	{ IsDouble = { operands = { { "value" } } } },
