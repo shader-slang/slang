@@ -1207,6 +1207,19 @@ Type* DifferentialPairType::getPrimalType()
     return as<Type>(_getGenericTypeArg(this, 0));
 }
 
+// A differential pair carries a primal and a derivative of the same type; it has no single
+// scalar element type, so an arithmetic query about its components has no answer.
+BasicExpressionType* DifferentialPairType::_getScalarTypeOverride()
+{
+    return nullptr;
+}
+
+// A differential pointer pair has no scalar element type either, for the same reason.
+BasicExpressionType* DifferentialPtrPairType::_getScalarTypeOverride()
+{
+    return nullptr;
+}
+
 
 // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! PtrTypeBase !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 

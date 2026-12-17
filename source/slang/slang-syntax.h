@@ -785,21 +785,21 @@ enum class UserDefinedAttributeTargets
 const int kUnsizedArrayMagicLength = 0x7FFFFFFF;
 
 /// Return the value that the reflection API reports for the floating-point argument of a
-/// user-defined attribute whose checked expression is `arg`, or `nullopt` when the API reports
-/// "invalid value". Consider `[floatProbe(1.5)]` and `[vectorProbe(2)]`: a floating-point
-/// literal of the parameter's own precision keeps its checked expression, and an integer
-/// literal coerced to a floating-point parameter type becomes an `ImplicitCastExpr` around
-/// it; the API reads the value from either literal shape. A literal coerced to a different
-/// parameter, such as the `float` literal `0.25` passed to a `double` parameter, or a
-/// floating-point scalar literal splat into a vector or matrix parameter, is wrapped in an
-/// `ImplicitCastExpr`
-/// around a floating-point literal, which is not one of the two shapes, so it reflects no
-/// value. Any other argument shape — arithmetic such as `1.0 + 0.5`, a referenced constant,
-/// an explicit conversion such as `float(2)` — would need the front end to evaluate
-/// floating-point math to produce a value, which the language reserves for the targets, so
-/// it reflects no value. `spReflectionUserAttribute_GetArgumentValueFloat` reads through
-/// this helper, and semantic checking reports an error for a user-defined attribute
-/// argument that reflects no value.
+/// user-defined attribute whose checked expression is `arg`, or `nullopt` when the API
+/// reports "invalid value". Consider `[floatProbe(1.5)]` and `[vectorProbe(2)]`: a
+/// floating-point literal of the parameter's own precision keeps its checked expression,
+/// and an integer literal coerced to a floating-point (or floating-point vector or matrix)
+/// parameter type becomes an `ImplicitCastExpr` around it; the API reads the value from
+/// either literal shape. A literal coerced to a parameter of a different precision, such
+/// as the `float` literal `0.25` passed to a `double` parameter, or a floating-point
+/// scalar literal splat into a vector or matrix parameter, is wrapped in an
+/// `ImplicitCastExpr` around a floating-point literal, which is not one of the two shapes,
+/// so it reflects no value. Any other argument shape — arithmetic such as `1.0 + 0.5`, a
+/// referenced constant, an explicit conversion such as `float(2)` — would need the front
+/// end to evaluate floating-point math to produce a value, which the language reserves
+/// for the targets, so it reflects no value. `spReflectionUserAttribute_GetArgumentValueFloat`
+/// reads through this helper, and semantic checking reports an error for a user-defined
+/// attribute argument that reflects no value.
 std::optional<float> tryGetReflectedFloatAttributeArgValue(Expr* arg);
 
 /// Get the module dclaration that a declaration is associated with, if any.

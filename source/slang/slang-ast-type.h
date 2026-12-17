@@ -633,6 +633,9 @@ class DifferentialPairType : public ArithmeticExpressionType
 {
     FIDDLE(...)
     Type* getPrimalType();
+
+    // Overrides should be public so base classes can access
+    BasicExpressionType* _getScalarTypeOverride();
 };
 
 FIDDLE()
@@ -640,6 +643,9 @@ class DifferentialPtrPairType : public ArithmeticExpressionType
 {
     FIDDLE(...)
     Type* getPrimalRefType();
+
+    // Overrides should be public so base classes can access
+    BasicExpressionType* _getScalarTypeOverride();
 };
 
 FIDDLE()
