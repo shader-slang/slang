@@ -1,6 +1,6 @@
 // full-name.slang
 //
-// Every type object in the JSON reflection output carries a "fullName" field, taken from
+// Type objects in the JSON reflection output carry a "fullName" field, taken from
 // `TypeReflection::getFullName()`, so generic instantiations and resource types are
 // distinguishable: `Wrapper<float3x3>` and `Wrapper<uint>` no longer both reflect as
 // `"name": "Wrapper"`, and a `Texture2D<float4>` parameter gets a type name at all.
@@ -24,8 +24,10 @@ void main(
 
 //CHECK: "name": "p_wrapped"
 //CHECK: "fullName": "RWStructuredBuffer<Wrapper<matrix<float,3,3>>, DefaultDataLayout>"
+//CHECK: "fullName": "Wrapper<matrix<float,3,3>>"
+//CHECK: "name": "Wrapper"
 //CHECK: "name": "p_sampled"
 //CHECK: "fullName": "Texture2D<vector<float,4>>"
 //CHECK: "name": "p_data"
-//CHECK: "name": "Wrapper"
 //CHECK: "fullName": "Wrapper<uint>"
+//CHECK: "name": "Wrapper"
