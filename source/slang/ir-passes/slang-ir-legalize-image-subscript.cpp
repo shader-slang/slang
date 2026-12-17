@@ -56,37 +56,46 @@ static IRInst* emitValueOfFullSwizzle(
         sourceIndexOfComponent);
 }
 
-// Return `texel` with the component at `index` replaced by `value`. A constant index is a
-// one-element swizzle. A dynamic index, as in `tex[i][k] = v`, cannot be a swizzle, so we pick each
-// component `c` of the new texel as `k == c ? v : texel[c]`.
-static IRInst* emitSetTexelComponent(
+/// Return `loadedTexel` with the component that the runtime `index` selects replaced by
+/// `storedValue`.
+///
+/// Consider `t[coord][channel] = v` with `channel` read from a cbuffer: the texel is rebuilt one
+/// component at a time, taking the stored value on the selected component and the loaded texel
+/// on every other component. Only the image element type's own `componentCount` components can be
+/// selected; the remaining lanes of the texel type are padding and keep the loaded texel's
+/// values, so a runtime index that falls in the padding range (or is otherwise out of range)
+/// changes nothing. That graceful no-op applies to runtime indices only, because an out-of-range
+/// constant index stays on the swizzle path and fails at emission. On Metal, GLSL and SPIR-V the
+/// texel type is always 4-wide, so the padding lanes are the texel's lanes past the image
+/// element count; on CUDA the texel type is the image's own element type, so there are no padding
+/// lanes.
+static IRInst* emitTexelWithComponentReplaced(
     IRBuilder& builder,
     IRType* texelType,
-    IRInst* texel,
+    IRType* componentType,
+    IRInst* loadedTexel,
+    IRInst* storedValue,
     IRInst* index,
-    IRInst* value)
+    UInt componentCount)
 {
-    if (as<IRIntLit>(index))
-        return builder.emitSwizzleSet(texelType, texel, value, 1, &index);
-
-    auto vectorType = as<IRVectorType>(texelType);
-    SLANG_RELEASE_ASSERT(vectorType);
-    IRIntegerValue componentCount = getIntVal(vectorType->getElementCount());
-    ShortList<IRInst*> components;
-    for (IRIntegerValue c = 0; c < componentCount; c++)
+    const UInt texelComponentCount = UInt(getIRVectorElementSize(texelType));
+    SLANG_RELEASE_ASSERT(texelComponentCount >= componentCount);
+    Array<IRInst*, 4> components;
+    for (UInt component = 0; component < componentCount; component++)
     {
-        IRInst* selectArgs[] = {
-            builder.emitEql(index, builder.getIntValue(index->getDataType(), c)),
-            value,
-            builder.emitElementExtract(texel, c),
-        };
-        components.add(
-            builder.emitIntrinsicInst(vectorType->getElementType(), kIROp_Select, 3, selectArgs));
+        auto oldComponent = builder.emitElementExtract(loadedTexel, component);
+        // The component constant takes the index's own integer type, so the comparison stays
+        // between same-typed operands with no inserted cast.
+        auto componentValue = builder.getIntValue(index->getDataType(), component);
+        auto isTargetComponent = builder.emitEql(index, componentValue);
+        IRInst* selectArgs[] = {isTargetComponent, storedValue, oldComponent};
+        components.add(builder.emitIntrinsicInst(componentType, kIROp_Select, 3, selectArgs));
     }
-    return builder.emitMakeVector(
-        texelType,
-        components.getCount(),
-        components.getArrayView().getBuffer());
+    for (UInt component = componentCount; component < texelComponentCount; component++)
+    {
+        components.add(builder.emitElementExtract(loadedTexel, component));
+    }
+    return builder.emitMakeVector(texelType, components.getCount(), components.getBuffer());
 }
 
 // Report a write through a texture subscript that we cannot spell on CUDA, at the store. We
@@ -276,12 +285,26 @@ void legalizeStore(
         }
         else
         {
-            newTexel = emitSetTexelComponent(
-                builder,
-                texelType,
-                originalTexel,
-                getElementPtr->getIndex(),
-                storeInst->getOperand(1));
+            auto index = getElementPtr->getIndex();
+            auto storedValue = storeInst->getOperand(1);
+            // The swizzle below requires a compile-time-constant component index; a runtime
+            // index instead rebuilds the texel with per-component selects.
+            if (as<IRIntLit>(index))
+            {
+                newTexel = builder.emitSwizzleSet(texelType, originalTexel, storedValue, 1, &index);
+            }
+            else
+            {
+                SLANG_RELEASE_ASSERT(imageElementType->getOp() == kIROp_VectorType);
+                newTexel = emitTexelWithComponentReplaced(
+                    builder,
+                    texelType,
+                    getIRVectorBaseType(imageElementType),
+                    originalTexel,
+                    storedValue,
+                    index,
+                    UInt(getIRVectorElementSize(imageElementType)));
+            }
         }
     }
     else

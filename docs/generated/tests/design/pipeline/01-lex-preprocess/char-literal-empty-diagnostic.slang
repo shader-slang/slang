@@ -15,7 +15,7 @@
 // the value is decoded, so the diagnostic is pinned to E10001 with a
 // caret spanning the two quotes the scanner recorded.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

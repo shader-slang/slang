@@ -69,6 +69,58 @@ IRInst* openOptional(IRModule* module, IRInst* arg, F innerFunc)
     return callResult;
 }
 
+// Returns `arg`, a `Result`, converted to `destResultType` by upcasting the value or the error
+// that it holds.
+static IRInst* upcastResult(IRBuilder* builder, IRInst* arg, IRResultType* destResultType)
+{
+    auto argResultType = cast<IRResultType>(arg->getDataType());
+
+    // A `Result` holds only one of the value and the error, so the conversion branches on which
+    // one it is. We put the branch in a helper function, as `openOptional` does, so that the
+    // control flow of the caller stays as it is.
+    IRBuilder funcBuilder(builder->getModule());
+
+    auto func = funcBuilder.createFunc();
+    funcBuilder.addNameHintDecoration(func, UnownedStringSlice("upcastResult"));
+
+    IRType* funcParamTypes[] = {argResultType};
+    func->setFullType(funcBuilder.getFuncType(1, funcParamTypes, destResultType));
+
+    funcBuilder.setInsertInto(func);
+
+    auto entryBlock = funcBuilder.emitBlock();
+    auto param = funcBuilder.emitParam(argResultType);
+    auto isError = funcBuilder.emitIsResultError(param);
+
+    auto errorBlock = funcBuilder.emitBlock();
+    auto valueBlock = funcBuilder.emitBlock();
+    auto unreachableBlock = funcBuilder.emitBlock();
+
+    funcBuilder.setInsertInto(entryBlock);
+    funcBuilder.emitIfElse(isError, errorBlock, valueBlock, unreachableBlock);
+
+    funcBuilder.setInsertInto(errorBlock);
+    auto error = funcBuilder.emitGetResultError(param);
+    funcBuilder.emitReturn(funcBuilder.emitMakeResultError(
+        destResultType,
+        upcastSet(&funcBuilder, error, destResultType->getErrorType())));
+
+    // A `Result<void, E>` has no value to read.
+    funcBuilder.setInsertInto(valueBlock);
+    auto value = as<IRVoidType>(argResultType->getValueType())
+                     ? funcBuilder.getVoidValue()
+                     : funcBuilder.emitGetResultValue(param);
+    funcBuilder.emitReturn(funcBuilder.emitMakeResultValue(
+        destResultType,
+        upcastSet(&funcBuilder, value, destResultType->getValueType())));
+
+    // Both branches return, so the block after them is never reached.
+    funcBuilder.setInsertInto(unreachableBlock);
+    funcBuilder.emitUnreachable();
+
+    return builder->emitCallInst(destResultType, func, 1, &arg);
+}
+
 // Upcast the value in 'arg' to match the destInfo type. This method inserts
 // any necessary reinterprets or tag translation instructions.
 //
@@ -236,18 +288,24 @@ IRInst* upcastSet(IRBuilder* builder, IRInst* arg, IRType* destInfo)
 
         if (argTupleType != destTupleType)
         {
-            UInt argElementCount = argTupleType->getOperandCount();
+            // The name sentinel of a named tuple is not an element, so it gets a poison operand, as
+            // in `convertStructToNamedTuple`.
+            //
+            auto nameSentinel = findTupleNameSentinel(argTupleType);
+            SLANG_RELEASE_ASSERT(nameSentinel == findTupleNameSentinel(destTupleType));
+            UInt argElementCount = argTupleType->getOperandCount() - (nameSentinel ? 1 : 0);
 
             List<IRInst*> upcastedElements;
-            upcastedElements.setCount((Index)argElementCount);
+            upcastedElements.reserve((Index)argTupleType->getOperandCount());
             for (UInt i = 0; i < argElementCount; i++)
             {
                 auto argElementType = (IRType*)argTupleType->getOperand(i);
                 auto destElementType = (IRType*)destTupleType->getOperand(i);
                 auto argElement = builder->emitGetTupleElement(argElementType, arg, i);
-                auto upcastedElement = upcastSet(builder, argElement, destElementType);
-                upcastedElements[(Index)i] = upcastedElement;
+                upcastedElements.add(upcastSet(builder, argElement, destElementType));
             }
+            if (nameSentinel)
+                upcastedElements.add(builder->getPoison(nameSentinel));
 
             return builder->emitMakeTuple(destTupleType, upcastedElements);
         }
@@ -273,11 +331,50 @@ IRInst* upcastSet(IRBuilder* builder, IRInst* arg, IRType* destInfo)
                 { return (IRInst*)upcastSet(b, extractedValue, destValueType); });
         }
     }
+    else if (as<IRTaggedUnionType>(argInfo) && as<IRInterfaceType>(destInfo))
+    {
+        // If the arg is a tagged union, but the dest is an interface type, then the dest is
+        // storage whose contents the typeflow pass does not track, such as a global variable,
+        // and that keeps its interface type. We convert the tagged union to a value of that
+        // interface type.
+        //
+        auto argTUType = as<IRTaggedUnionType>(argInfo);
+        IRInst* castArgs[] = {arg, argTUType->getWitnessTableSet()};
+        return builder
+            ->emitIntrinsicInst((IRType*)destInfo, kIROp_CastTaggedUnionToInterface, 2, castArgs);
+    }
     else if (as<IROptionalNoneType>(argInfo) && as<IROptionalType>(destInfo))
     {
         // Special case: upcasting from `none_t` to `optional<T>` means
         // creating a `none` value.
         return builder->emitMakeOptionalNone((IRType*)destInfo);
+    }
+    else if (as<IRResultType>(argInfo) && as<IRResultType>(destInfo))
+    {
+        // If both arg and dest are results, we need to upcast the value and the error.
+        //
+        if (argInfo != destInfo)
+        {
+            auto destResultType = as<IRResultType>(destInfo);
+
+            // An instruction that makes a result says which of the two the result holds, so we
+            // make the result again in the destination type instead of branching on it.
+            //
+            if (auto makeValue = as<IRMakeResultValue>(arg))
+            {
+                return builder->emitMakeResultValue(
+                    destResultType,
+                    upcastSet(builder, makeValue->getValue(), destResultType->getValueType()));
+            }
+            if (auto makeError = as<IRMakeResultError>(arg))
+            {
+                return builder->emitMakeResultError(
+                    destResultType,
+                    upcastSet(builder, makeError->getErrorValue(), destResultType->getErrorType()));
+            }
+
+            return upcastResult(builder, arg, destResultType);
+        }
     }
 
     return arg; // Can use as-is.

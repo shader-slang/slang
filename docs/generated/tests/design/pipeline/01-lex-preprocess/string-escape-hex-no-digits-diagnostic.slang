@@ -14,7 +14,7 @@
 // followed by non-hex characters is an ill-formed escape, pinned to
 // code E10007.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

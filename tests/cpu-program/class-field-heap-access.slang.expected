@@ -1,0 +1,8 @@
+result code = 0
+standard error = {
+}
+standard output = {
+after write through parameter: 3
+read before call: 3
+after call: 5
+}

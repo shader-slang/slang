@@ -19,7 +19,7 @@
 // Note that the spec's "Pack count constraints" section does not mention
 // `optional` at all -- see the doc gap recorded in this bundle's README.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void optionalCount<each T>() where optional countof(T) == 2 {}
 //CHECK: E30434

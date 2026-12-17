@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 // A module that requests derivatives of functions with reference parameters is rejected in the
 // same way when another module imports it as when it is compiled on its own, and the import then

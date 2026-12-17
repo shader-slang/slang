@@ -13,7 +13,7 @@
 
 // `space` without a numeric index triggers E39010.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main -profile sm_5_0
 
 Texture2D<float> tex : register(t0, space);
 

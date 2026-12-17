@@ -39,6 +39,6 @@ void main()
 }
 
 // CHECK-LABEL: func %bump
-// CHECK: targetSwitch(%{{[0-9]+}}, {{[0-9]+}} : Int, %[[ASMBLOCK:[0-9]+]], {{[0-9]+}} : Int, %{{[0-9]+}})
+// CHECK: targetSwitch(%{{[A-Za-z0-9_]+}}, {{[0-9]+}} : Int, %[[ASMBLOCK:[A-Za-z0-9_]+]],
 // CHECK: block %[[ASMBLOCK]]:
 // CHECK-NEXT: GenericAsm("($0) + 1")

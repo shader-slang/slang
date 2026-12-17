@@ -37,7 +37,7 @@ range/precision edges. Parser claims are target-independent, so the
 functional tests use `//TEST:INTERPRET` rather than a per-target emission
 fan-out; the one matrix probe uses CPU `COMPARE_COMPUTE` because the
 interpreter has no matrix precedent in the suite. Rejection claims use
-`//DIAGNOSTIC_TEST:SIMPLE` in exhaustive mode, so "exactly this
+`//TEST:SIMPLE` in exhaustive mode, so "exactly this
 diagnostic and no other" is part of the assertion — that is what makes
 the cascade-suppression and not-flagged-twice claims testable at all.
 Lex-surface and keyword-inventory claims stay in

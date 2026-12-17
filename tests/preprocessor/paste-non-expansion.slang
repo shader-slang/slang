@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 // This os a regression test for a bug in Slang preprocessor macro expansion.
 

@@ -5,6 +5,7 @@
 #include "slang-emit-source-writer.h"
 #include "slang/ir-passes/slang-ir-call-graph.h"
 #include "slang/ir-passes/slang-ir-check-push-constant-blocks.h"
+#include "slang/ir-passes/slang-ir-check-specialization-constant-defaults.h"
 #include "slang/ir-passes/slang-ir-entry-point-decorations.h"
 #include "slang/ir-passes/slang-legalize-types.h"
 #include "slang/ir/slang-ir-layout.h"
@@ -101,6 +102,10 @@ void GLSLSourceEmitter::beforeComputeEmitActions(IRModule* module)
         m_referencingEntryPoints,
         isPushConstantBlockByLayout,
         getSink());
+
+    // glslang turns a `constant_id` constant whose default value is not a literal into an
+    // `OpSpecConstantOp` decorated with `SpecId`, which is not valid SPIR-V.
+    checkSpecializationConstantDefaultValues(module, getSink());
 
     Index pushConstantBlockCount = 0;
     for (auto globalInst : module->getGlobalInsts())
@@ -314,7 +319,8 @@ void GLSLSourceEmitter::_emitGLSLStructuredBuffer(
         break;
     }
 
-    bool isReadOnly = (as<IRHLSLStructuredBufferType>(structuredBufferType) != nullptr);
+    bool isReadOnly = as<IRHLSLStructuredBufferType>(structuredBufferType) ||
+                      as<IRHLSLUnsizedStructuredBufferType>(structuredBufferType);
     auto layout = getVarLayout(varDecl);
     if (layout)
     {
@@ -348,13 +354,15 @@ void GLSLSourceEmitter::_emitGLSLStructuredBuffer(
     The actual structuredBufferType could be
 
     HLSLStructuredBufferType                        - This is unambiguously read only
+    HLSLUnsizedStructuredBufferType                 - Read only
     HLSLRWStructuredBufferType                      - Read write
+    HLSLUnsizedRWStructuredBufferType               - Read write
     HLSLRasterizerOrderedStructuredBufferType       - Allows read/write access
     HLSLAppendStructuredBufferType                  - Write
     HLSLConsumeStructuredBufferType                 - TODO (JS): Its possible that this can be
     readonly, but we currently don't support on GLSL
     */
-    if (as<IRHLSLStructuredBufferType>(structuredBufferType))
+    if (isReadOnly)
     {
         m_writer->emit("readonly ");
     }
@@ -435,13 +443,13 @@ void GLSLSourceEmitter::emitSSBOHeader(IRGlobalParam* varDecl, IRType* bufferTyp
         }
     }
 
+    bool isReadOnly = as<IRHLSLByteAddressBufferType>(bufferType) ||
+                      as<IRHLSLUnsizedByteAddressBufferType>(bufferType);
     auto layout = getVarLayout(varDecl);
     if (layout)
     {
         // We can use ShaderResource/DescriptorSlot interchangably here.
         // This is possible because vk-shift-*
-        bool isReadOnly = (as<IRHLSLByteAddressBufferType>(bufferType) != nullptr);
-
         const LayoutResourceKindFlags kinds =
             (isReadOnly ? LayoutResourceKindFlag::ShaderResource
                         : LayoutResourceKindFlag::UnorderedAccess) |
@@ -469,11 +477,13 @@ void GLSLSourceEmitter::emitSSBOHeader(IRGlobalParam* varDecl, IRType* bufferTyp
     before buffer with 'readonly'
 
     HLSLByteAddressBufferType                   - This is unambiguously read only
+    HLSLUnsizedByteAddressBufferType            - Read only
     HLSLRWByteAddressBufferType                 - Read write
+    HLSLUnsizedRWByteAddressBufferType          - Read write
     HLSLRasterizerOrderedByteAddressBufferType  - Allows read/write access
     */
 
-    if (as<IRHLSLByteAddressBufferType>(bufferType))
+    if (isReadOnly)
     {
         m_writer->emit("readonly ");
     }
@@ -526,7 +536,7 @@ void GLSLSourceEmitter::emitGlobalParamDefaultVal(IRGlobalParam* param)
     if (auto defaultValDecor = param->findDecoration<IRDefaultValueDecoration>())
     {
         m_writer->emit(" = ");
-        emitInstExpr(defaultValDecor->getOperand(0), EmitOpInfo());
+        emitOperand(defaultValDecor->getOperand(0), getInfo(EmitOp::General));
     }
 }
 
@@ -2835,15 +2845,10 @@ bool GLSLSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
             m_glslExtensionTracker->requireExtension(toSlice("GL_EXT_debug_printf"));
             m_writer->emit("debugPrintfEXT(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
-            if (inst->getOperandCount() > 1)
+            for (UInt i = 1; i < inst->getOperandCount(); i++)
             {
-                List<IRInst*> args;
-                collectFlattenedVariadicOperands(inst, 1, args);
-                for (auto arg : args)
-                {
-                    m_writer->emit(", ");
-                    emitOperand(arg, getInfo(EmitOp::General));
-                }
+                m_writer->emit(", ");
+                emitOperand(inst->getOperand(i), getInfo(EmitOp::General));
             }
             m_writer->emit(")");
             return true;
@@ -2861,13 +2866,11 @@ bool GLSLSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
             }
             m_glslExtensionTracker->requireExtension(toSlice("GL_EXT_shader_abort"));
 
-            List<IRInst*> args;
-            collectFlattenedVariadicOperands(inst, 1, args);
-
             m_writer->emit("abortEXT(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
-            for (auto arg : args)
+            for (UInt i = 1; i < inst->getOperandCount(); i++)
             {
+                auto arg = inst->getOperand(i);
                 m_writer->emit(", ");
 
                 IRVectorType* vectorType = as<IRVectorType>(arg->getDataType());

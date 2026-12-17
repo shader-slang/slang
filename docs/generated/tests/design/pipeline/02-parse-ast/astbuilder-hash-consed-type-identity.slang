@@ -17,7 +17,7 @@
 // of the first, which is only possible if the builder handed back the same
 // interned type for both spellings.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int probe(float3 v) { return 1; }
 

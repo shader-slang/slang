@@ -15,7 +15,7 @@
 // that set is diagnosed as an unknown directive rather than skipped, which the
 // CHECK observes by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #bogusdirective
 void main() {}
 

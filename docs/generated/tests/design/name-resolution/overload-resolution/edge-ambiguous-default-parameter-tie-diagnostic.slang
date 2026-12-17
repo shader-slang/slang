@@ -14,7 +14,7 @@
 // cost and both have specialized-parameter count zero, so nothing separates
 // them. CHECK pins the ambiguous call error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int pick(int a)             { return 1; }
 int pick(int a, int b = 99) { return 2; }

@@ -15,7 +15,7 @@
 // test is exhaustive it also pins that the non-generic `IPlain` and the `dyn`
 // members themselves are accepted silently.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026 -target hlsl
+//TEST:SIMPLE(diag=CHECK):-std 2026 -target hlsl
 
 interface IPlain
 {

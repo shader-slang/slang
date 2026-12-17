@@ -14,7 +14,7 @@
 // Mixing an explicit `[[vk::location(...)]]` and an implicit
 // (no binding) varying in the same struct triggers E39023.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage vertex -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage vertex -entry main
 
 struct VSIn
 {

@@ -44,7 +44,7 @@ Concretely, here's the split for this doc:
   fires as the observable.
 - **`SyntaxNodeBase` carries a `SourceLoc`**
   (`#syntaxnodebase-nodebase`). A user-facing diagnostic includes the
-  source location of the offending node. A `DIAGNOSTIC_TEST` with a
+  source location of the offending node. A `TEST` with a
   caret at a precise column verifies that the parser preserved the
   location of the syntax node that became the error.
 - **`Modifier` linked-list on a `ModifiableSyntaxNode`**
@@ -139,7 +139,7 @@ parser/checker that runs before any backend), so:
 - `//TEST:INTERPRET(filecheck=CHECK):` — primary directive. Use
   `printf` and FileCheck the output to assert that a typed expression
   picked the expected overload or that a name resolved correctly.
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for negative claims:
+- `//TEST:SIMPLE(diag=CHECK):` — for negative claims:
   expression type-mismatch, undeclared decl-ref, capability-required
   feature called from a non-capable context, malformed type at a
   declaration site.

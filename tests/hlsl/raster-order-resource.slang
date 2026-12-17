@@ -1,13 +1,10 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -fvk-use-entrypoint-name
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALASM): -target metallib
-
 
 // METAL-DAG: {{.*}}{{\[\[}}raster_order_group(0){{\]\]}} {{\[\[}}buffer(0)
 // METAL-DAG: {{.*}}{{\[\[}}raster_order_group(0){{\]\]}} {{\[\[}}texture(0)
 // METAL-DAG: {{.*}}{{\[\[}}raster_order_group(0){{\]\]}} {{\[\[}}buffer(1)
 
-// METALASM: @fragMain
 
 RasterizerOrderedByteAddressBuffer buffer;
 

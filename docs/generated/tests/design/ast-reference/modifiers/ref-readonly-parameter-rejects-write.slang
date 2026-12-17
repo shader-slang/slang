@@ -14,7 +14,7 @@
 // callee assigns to the parameter and CHECK pins the not-an-l-value error
 // code that the read-only access mode produces.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-experimental-feature
+//TEST:SIMPLE(diag=CHECK):-experimental-feature
 
 void f(__ref_readonly int x)
 {

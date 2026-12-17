@@ -136,6 +136,10 @@ struct ComMethodLoweringContext : public InstPassBase
             auto implFunc = as<IRFunc>(entry->getSatisfyingVal());
             if (!implFunc)
                 continue;
+            // Native code calls `implFunc` through the interface, so its signature follows the
+            // same rules as a `[DllExport]` function before any wrapper marshals it.
+            if (!marshalContext.isComMethodSignatureValidForNativeCall(implFunc))
+                continue;
             // If the function already has the same signature as the lowered COM interface method,
             // we don't need to do anything.
             if (isTypeEqual(
@@ -147,8 +151,11 @@ struct ComMethodLoweringContext : public InstPassBase
             entry->setOperand(1, nativeFunc);
         }
 
-        auto classType = witnessTable->getConcreteType();
-        builder.addCOMWitnessDecoration(classType, witnessTable);
+        // The type that conforms to a COM interface is a reference to a class, and the class
+        // itself lists the interfaces that its instances implement.
+        auto classDataType = getReferencedClassDataType(witnessTable->getConcreteType());
+        SLANG_RELEASE_ASSERT(classDataType);
+        builder.addCOMWitnessDecoration(classDataType, witnessTable);
     }
 
     void processModule()

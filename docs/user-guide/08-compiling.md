@@ -624,9 +624,13 @@ slangc macrodefine.slang -entry psMain -target spirv-asm -o targets.spvasm -Dmym
 #### Cooperative Vector and Matrix on DXIL (SM6.10)
 
 When targeting DXIL with cooperative vector or matrix operations on SM6.10, Slang emits
-`#include "dx/linalg.h"`, because the emitted HLSL uses `linalg` namespace.
-This header is **not** shipped with Slang, and the user must provide DXC's include
-directory explicitly:
+`#include <dx/linalg.h>`, because the emitted HLSL uses `linalg` namespace.
+Slang does not ship this header.
+
+* DXC v1.10.2611 and later has the header built in. It finds the header for the angle-bracket
+  include, so you do not need to pass an include path.
+* Older DXC versions ship the header in their include directory. For these versions, pass the
+  directory explicitly:
 
 ```
 -Xdxc -I<path_to_dxc_includes>
@@ -638,9 +642,8 @@ For example, if DXC is installed at `/opt/dxc`:
 slangc myshader.slang -target dxil -profile cs_6_10 -entry main -Xdxc -I/opt/dxc/include
 ```
 
-When building Slang from source, the DXC headers are automatically copied to
-`build/dxc/include/` during the build, so you can use `-Xdxc -Ibuild/dxc/include`
-for local development and testing.
+When you build Slang from source with an older DXC, the build copies the DXC headers to
+`build/dxc/include/`, so you can use `-Xdxc -Ibuild/dxc/include` for local development and testing.
 
 #### Querying Cooperative Type Metadata Used by a Shader
 
@@ -1122,7 +1125,7 @@ meanings of their `CompilerOptionValue` encodings.
 | ReportDownstreamTime | Turn on/off downstream compilation time report. `intValue0` encodes a bool value for the setting. |
 | ReportPerfBenchmark | Turn on/off reporting of time spent in different parts of the compiler. `intValue0` encodes a bool value for the setting. |
 | SkipSPIRVValidation | Specifies whether or not to skip the validation step after emitting SPIR-V. `intValue0` encodes a bool value for the setting. |
-| ValidateWithDownstreamCompiler | Specifies whether or not to compile or validate the emitted code with the downstream compiler or validator that matches the target (for example the Metal compiler for `metal`, DXC for `hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for `wgsl`, NVRTC for `cuda`, the C++ compiler for `cpp`, and the SPIR-V validator for `spirv`). The compile fails if the downstream tool is not available, cannot run, or reports an error, or if the target has no downstream tool. `SkipSPIRVValidation` has priority for SPIR-V targets. `intValue0` encodes a bool value for the setting. |
+| ValidateWithDownstreamCompiler | Specifies whether or not to validate the emitted code with the downstream compiler of the target. The compile fails if the tool is missing or reports an error. `intValue0` encodes a bool value for the setting. |
 | Capability | Specify an additional capability available in the compilation target. Can be a string or int value kind. `stringValue0` encodes the capability name as listed in [Capability Atoms](a4-02-reference-capability-atoms.md). `intValue0` encodes the raw capability representation returned by `IGlobalSession::findCapability`. |
 | DefaultImageFormatUnknown | Whether or not to use `unknown` as the image format when emitting SPIR-V for a texture/image resource parameter without a format specifier. `intValue0` encodes a bool value for the setting. |
 | DisableDynamicDispatch | (Internal use only) Disables generation of dynamic dispatch code. `intValue0` encodes a bool value for the setting. |

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature
+//TEST:SIMPLE(diag=CHECK): -experimental-feature
 
 void test(CoopVec<int, 4> value)
 {

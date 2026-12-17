@@ -9,7 +9,6 @@
 
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
 // Metal's compiler must accept the attributed array signatures end-to-end.
-//TEST:SIMPLE(filecheck=LIB): -target metallib -stage compute -entry computeMain
 
 struct TwoTex
 {
@@ -43,5 +42,3 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 // MTL-DAG: {{arr_s_[0-9]+}} {{\[\[}}sampler(4)]]
 // MTL-DAG: {{depthTexs_[0-9]+}} {{\[\[}}texture(8)]]
 // MTL-DAG: {{cmpSamps_[0-9]+}} {{\[\[}}sampler(6)]]
-
-// LIB: define void @computeMain

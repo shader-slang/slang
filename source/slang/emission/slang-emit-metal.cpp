@@ -159,7 +159,8 @@ static bool isAddressIntoReadOnlyBuffer(IRInst* addr)
         case kIROp_RWStructuredBufferGetElementPtr:
             {
                 auto bufferType = unwrapDescriptorHandle(addr->getOperand(0)->getDataType());
-                return bufferType && bufferType->getOp() == kIROp_HLSLStructuredBufferType;
+                return as<IRHLSLStructuredBufferType>(bufferType) ||
+                       as<IRHLSLUnsizedStructuredBufferType>(bufferType);
             }
         default:
             return false;
@@ -930,15 +931,10 @@ bool MetalSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inO
             m_extensionTracker->requireLogging();
             m_writer->emit("os_log_default.log(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
-            if (inst->getOperandCount() > 1)
+            for (UInt i = 1; i < inst->getOperandCount(); i++)
             {
-                List<IRInst*> args;
-                collectFlattenedVariadicOperands(inst, 1, args);
-                for (auto arg : args)
-                {
-                    m_writer->emit(", ");
-                    emitOperand(arg, getInfo(EmitOp::General));
-                }
+                m_writer->emit(", ");
+                emitOperand(inst->getOperand(i), getInfo(EmitOp::General));
             }
             m_writer->emit(")");
             return true;
@@ -1487,7 +1483,7 @@ void MetalSourceEmitter::emitSimpleTypeImpl(IRType* type)
         // A read-only buffer is a `const device` pointer, so that Metal knows the
         // shader never writes it (a vertex function that returns a value may not
         // have writable buffers).
-        if (type->getOp() == kIROp_HLSLStructuredBufferType)
+        if (as<IRHLSLStructuredBufferType>(type) || as<IRHLSLUnsizedStructuredBufferType>(type))
             m_writer->emit("const ");
         emitType(structuredBufferType->getElementType());
         m_writer->emit(" device*");
@@ -1499,9 +1495,11 @@ void MetalSourceEmitter::emitSimpleTypeImpl(IRType* type)
         switch (type->getOp())
         {
         case kIROp_HLSLByteAddressBufferType:
+        case kIROp_HLSLUnsizedByteAddressBufferType:
             m_writer->emit("const uint32_t device*");
             break;
         case kIROp_HLSLRWByteAddressBufferType:
+        case kIROp_HLSLUnsizedRWByteAddressBufferType:
         case kIROp_HLSLRasterizerOrderedByteAddressBufferType:
             m_writer->emit("uint32_t device*");
             break;
@@ -1653,7 +1651,7 @@ bool MetalSourceEmitter::tryEmitGlobalParamImpl(IRGlobalParam* varDecl, IRType* 
             m_writer->emit(") ? ");
             m_writer->emit(prefixName);
             m_writer->emit(" : ");
-            emitVal(defaultVal->getOperand(0), getInfo(EmitOp::General));
+            emitOperand(defaultVal->getOperand(0), getInfo(EmitOp::General));
         }
         else
         {

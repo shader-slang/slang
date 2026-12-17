@@ -2992,6 +2992,7 @@ LayoutRulesFamilyImpl* getDefaultLayoutRulesFamilyForTarget(TargetRequest* targe
     case CodeGenTarget::ShaderSharedLibrary:
     case CodeGenTarget::CPPSource:
     case CodeGenTarget::CPPHeader:
+    case CodeGenTarget::HostCPPSource:
     case CodeGenTarget::CSource:
     case CodeGenTarget::HostVM:
     case CodeGenTarget::HostObjectCode:
@@ -4470,6 +4471,24 @@ static RefPtr<VarLayout> createStructuredBufferContentVarLayout(
     return contentVarLayout;
 }
 
+/// Computes the storage occupied by a resource reference, including its sizedness.
+///
+/// Consider `struct Views { __UnsizedStructuredBuffer<float> data; uint count; }`.
+/// On CUDA, `data` occupies one pointer. Both the resource's reported size and the
+/// placement of `count` must use that same size to match the one-pointer prelude struct.
+static ObjectLayoutInfo getResourceObjectLayout(
+    TypeLayoutContext const& context,
+    ShaderParameterKind kind,
+    Type* type)
+{
+    if (isUnsizedBufferType(type) &&
+        (isCPUTarget(context.targetReq) || isCUDATarget(context.targetReq)))
+    {
+        return context.rules->GetPointerLayout(context);
+    }
+    return context.rules->GetObjectLayout(kind, context.objectLayoutOptions);
+}
+
 // Create a type layout for a structured buffer type.
 RefPtr<StructuredBufferTypeLayout> createStructuredBufferTypeLayout(
     TypeLayoutContext const& context,
@@ -4478,7 +4497,7 @@ RefPtr<StructuredBufferTypeLayout> createStructuredBufferTypeLayout(
     RefPtr<TypeLayout> elementTypeLayout)
 {
     auto rules = context.rules;
-    auto info = rules->GetObjectLayout(kind, context.objectLayoutOptions).getSimple();
+    auto info = getResourceObjectLayout(context, kind, structuredBufferType).getSimple();
 
     auto typeLayout = new StructuredBufferTypeLayout();
 
@@ -4548,6 +4567,49 @@ RefPtr<StructuredBufferTypeLayout> createStructuredBufferTypeLayout(
             structuredBufferType,
             elementTypeLayout);
     }
+}
+
+/// Return the element type of the `RWStructuredBuffer` that a GLSL `buffer` block of type
+/// `ssboType` becomes on the target of `context`, or null if the block stays a GLSL `buffer` block
+/// on that target or cannot be lowered to a structured buffer.
+///
+/// On targets other than GLSL and SPIR-V, `lowerGLSLShaderStorageBufferObjectsToStructuredBuffers`
+/// replaces every GLSL `buffer` block with an `RWStructuredBuffer`, and we lay the block out as
+/// that buffer so that reflection describes the resource the shader declares. The two cases here
+/// match `lowerArrayLikeSSBOs` and `lowerStructLikeSSBOs` in `slang-ir-lower-glsl-ssbo-types.cpp`.
+/// Consider these blocks:
+///
+///     buffer A { uint data[]; }           // RWStructuredBuffer<uint>
+///     buffer B { vec4 x; uint y; }        // RWStructuredBuffer<B>, accessed at element 0
+///     buffer C { uint count; uint data[]; }
+///
+/// The only field of `A` is an unsized array, so the elements of `A` are the elements of the
+/// structured buffer. `B` has no trailing unsized array, so the whole block is the single element.
+/// The lowering rejects `C` with a diagnostic, and we keep its plain resource layout.
+///
+static Type* _getStructuredBufferElementTypeForGLSLShaderStorageBuffer(
+    TypeLayoutContext const& context,
+    GLSLShaderStorageBufferType* ssboType)
+{
+    if (isKhronosTarget(context.targetReq))
+        return nullptr;
+
+    auto blockType = ssboType->getElementType();
+    auto blockDeclRef = isDeclRefTypeOf<StructDecl>(blockType);
+    if (!blockDeclRef)
+        return nullptr;
+
+    List<Type*> fieldTypes;
+    for (auto field : getFields(context.astBuilder, blockDeclRef, MemberFilterStyle::Instance))
+        fieldTypes.add(getType(context.astBuilder, field));
+
+    auto lastFieldArrayType =
+        fieldTypes.getCount() ? as<ArrayExpressionType>(fieldTypes.getLast()) : nullptr;
+    if (!lastFieldArrayType || !lastFieldArrayType->isUnsized())
+        return blockType;
+    if (fieldTypes.getCount() == 1)
+        return lastFieldArrayType->getElementType();
+    return nullptr;
 }
 
 /// Create layout information for the given `type`.
@@ -5459,10 +5521,7 @@ static TypeLayoutResult _createTypeLayout(TypeLayoutContext& context, Type* type
     }
     else if (auto structuredBufferType = as<HLSLStructuredBufferType>(type))
     {
-        auto info = rules
-                        ->GetObjectLayout(
-                            ShaderParameterKind::StructuredBuffer,
-                            context.objectLayoutOptions)
+        auto info = getResourceObjectLayout(context, ShaderParameterKind::StructuredBuffer, type)
                         .getSimple();
         auto typeLayout = createStructuredBufferTypeLayout(
             context,
@@ -5473,16 +5532,30 @@ static TypeLayoutResult _createTypeLayout(TypeLayoutContext& context, Type* type
     }
     else if (auto rwStructuredBufferType = as<HLSLRWStructuredBufferType>(type))
     {
-        auto info = rules
-                        ->GetObjectLayout(
-                            ShaderParameterKind::MutableStructuredBuffer,
-                            context.objectLayoutOptions)
-                        .getSimple();
+        auto info =
+            getResourceObjectLayout(context, ShaderParameterKind::MutableStructuredBuffer, type)
+                .getSimple();
         auto typeLayout = createStructuredBufferTypeLayout(
             context,
             ShaderParameterKind::MutableStructuredBuffer,
             rwStructuredBufferType,
             rwStructuredBufferType->getElementType());
+        return TypeLayoutResult(typeLayout, info);
+    }
+    else if (auto ssboType = as<GLSLShaderStorageBufferType>(type);
+             auto ssboElementType =
+                 ssboType
+                     ? _getStructuredBufferElementTypeForGLSLShaderStorageBuffer(context, ssboType)
+                     : nullptr)
+    {
+        auto info =
+            getResourceObjectLayout(context, ShaderParameterKind::MutableStructuredBuffer, type)
+                .getSimple();
+        auto typeLayout = createStructuredBufferTypeLayout(
+            context,
+            ShaderParameterKind::MutableStructuredBuffer,
+            ssboType,
+            ssboElementType);
         return TypeLayoutResult(typeLayout, info);
     }
     else if (
@@ -5538,10 +5611,7 @@ static TypeLayoutResult _createTypeLayout(TypeLayoutContext& context, Type* type
         as<RaytracingAccelerationStructureType>(type))
     {
         ShaderParameterKind kind = _getShaderParameterKindForResourceType(type);
-        return createSimpleTypeLayout(
-            rules->GetObjectLayout(kind, context.objectLayoutOptions),
-            type,
-            rules);
+        return createSimpleTypeLayout(getResourceObjectLayout(context, kind, type), type, rules);
     }
     else if (auto basicType = as<BasicExpressionType>(type))
     {

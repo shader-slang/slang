@@ -114,9 +114,16 @@ static bool isAliasable(IRInst* inst)
     return false;
 }
 
-// The `upper` field contains the struct that the type is
-// is contained in. It is used to check for empty structs.
-static bool canIgnoreType(IRType* type, IRType* upper)
+/// Returns whether a variable of `type` has nothing to initialize, as for `void`, a pure
+/// interface, or a struct whose fields all have nothing to initialize.
+///
+/// `structsInProgress` holds the structs whose fields are being examined. A struct reached again
+/// through a pointer field counts as needing initialization, which ends the cycle. Consider
+/// `struct Parent { int value; Child* child; }` and `struct Child { int value; Parent* parent; }`:
+/// examining `Parent` reaches `Child` through `child`, and `Child` reaches the in-progress
+/// `Parent` through `parent`. A self-referential `struct Node { int value; Node* next; }` is the
+/// same cycle with a single struct.
+static bool canIgnoreType(IRType* type, HashSet<IRType*>& structsInProgress)
 {
     // In case specialization returns a function instead
     if (!type)
@@ -128,14 +135,19 @@ static bool canIgnoreType(IRType* type, IRType* upper)
     // For structs, ignore if its empty
     if (auto str = as<IRStructType>(type))
     {
-        int count = 0;
+        if (!structsInProgress.add(str))
+            return false;
+        bool result = true;
         for (auto field : str->getFields())
         {
-            IRType* ftype = field->getFieldType();
-            count += !canIgnoreType(ftype, type);
+            if (!canIgnoreType(field->getFieldType(), structsInProgress))
+            {
+                result = false;
+                break;
+            }
         }
-
-        return (count == 0);
+        structsInProgress.remove(str);
+        return result;
     }
 
     // Nothing to initialize for a pure interface
@@ -149,12 +161,10 @@ static bool canIgnoreType(IRType* type, IRType* upper)
     // For pointers, check the value type (primarily for globals)
     if (auto ptr = as<IRPtrType>(type))
     {
-        // Avoid the recursive step if its a
-        // recursive structure like a linked list
         IRType* ptype = ptr->getValueType();
         if (auto resolvedType = as<IRType>(getResolvedInstForDecorations(ptype)))
             ptype = resolvedType;
-        return (ptype != upper) && canIgnoreType(ptype, upper);
+        return canIgnoreType(ptype, structsInProgress);
     }
 
     // In the case of specializations, check returned type
@@ -162,10 +172,17 @@ static bool canIgnoreType(IRType* type, IRType* upper)
     {
         IRInst* inner = getResolvedInstForDecorations(spec);
         IRType* innerType = (IRType*)(inner);
-        return canIgnoreType(innerType, upper);
+        return canIgnoreType(innerType, structsInProgress);
     }
 
     return false;
+}
+
+/// Returns whether a variable of `type` has nothing to initialize.
+static bool canIgnoreType(IRType* type)
+{
+    HashSet<IRType*> structsInProgress;
+    return canIgnoreType(type, structsInProgress);
 }
 
 // If `argUse` is an *argument* operand of an unconditional branch or loop (i.e. a phi
@@ -414,6 +431,14 @@ static ModuleWideOperandUseClassification classifyModuleWideOperandUse(IRUse* us
     if (isDebugInfoInst(user))
         return ModuleWideOperandUseClassification::Ignored;
 
+    // A `keepAliveUntilHere` marker says where the lifetime of a local variable ends, and is
+    // not an operation of the program. Lowering names the value of the variable with a `load`,
+    // which SSA construction replaces with the value when it can, so neither the marker nor a
+    // `load` that only markers use reads the variable: `T items[2];` in a generic function
+    // reads nothing when its scope ends.
+    if (user->getOp() == kIROp_KeepAliveUntilHere || isLoadForKeepAliveMarker(user))
+        return ModuleWideOperandUseClassification::Ignored;
+
     // `getAliasableInstructions` follows each alias-producing instruction to its eventual users.
     // We therefore defer read/write classification until one of those users consumes the alias.
     if (isAliasable(user))
@@ -470,9 +495,8 @@ static ModuleWideOperandUseClassification classifyModuleWideOperandUse(IRUse* us
         // choice omits the known read.
         return ModuleWideOperandUseClassification::PossibleWrite;
 
-    case kIROp_ManagedPtrAttach:
     case kIROp_Unmodified:
-        // These marker instructions preserve the tracked pointer for later uses that this
+        // This marker instruction preserves the tracked pointer for later uses that this
         // module-wide heuristic does not follow. We record `PossibleWrite` so that the no-write
         // proof becomes inconclusive and suppresses a warning. Because the heuristic stores only
         // one category, this choice may omit a simultaneous read.
@@ -958,14 +982,10 @@ struct UninitializedPathTraversal
         workList.add(edge);
     }
 
-    /// Walk the CFG from `func`'s entry without crossing a propagation boundary.
-    void collect(IRGlobalValueWithCode* func)
+    /// Collects blocks reachable from entry without crossing a propagation boundary.
+    void collect(IRBlock* entry)
     {
-        // A boundary blocks propagation to successors, but its block remains reachable because a
-        // read can occur before an instruction-level boundary. The predecessor on each work item
-        // also lets us omit a branch made infeasible when short-circuit lowering passes a constant
-        // block argument.
-        if (auto entry = func->getFirstBlock())
+        if (entry)
             addEdge(nullptr, entry);
 
         while (workList.getCount())
@@ -974,9 +994,13 @@ struct UninitializedPathTraversal
             workList.removeLast();
             auto predecessor = edge.key;
             auto block = edge.value;
+            // addEdge already recorded this block. A read in it can precede the boundary,
+            // even though the uninitialized value cannot reach a successor through this block.
             if (blocksWithPropagationBoundary.contains(block))
                 continue;
 
+            // Short-circuit lowering can pass a constant block argument on this incoming edge.
+            // Use its predecessor to rule out the branch that cannot execute.
             IRBlock* infeasibleSuccessor = nullptr;
             if (predecessor)
                 infeasibleSuccessor = getInfeasibleBranchFromPredecessor(block, predecessor);
@@ -989,6 +1013,29 @@ struct UninitializedPathTraversal
         }
     }
 };
+
+bool canReachReadBeforeWrite(
+    IRBlock* declarationBlock,
+    const HashSet<IRBlock*>& writingBlocks,
+    const HashSet<IRBlock*>& readingBeforeWriteBlocks)
+{
+    SLANG_ASSERT(declarationBlock);
+    if (readingBeforeWriteBlocks.getCount() == 0)
+        return false;
+
+    // A loop exit alone does not establish a write. Follow break edges as usual so a
+    // path that skips the write can still reach a read after the loop.
+    HashSet<IRBlock*> noSuppressedLoopBreaks;
+    UninitializedPathTraversal traversal(writingBlocks, noSuppressedLoopBreaks);
+    traversal.collect(declarationBlock);
+
+    // The traversal includes the first writing block on each path. If that block also reads
+    // before its write, the read observes the unwritten value that entered the block.
+    for (auto block : readingBeforeWriteBlocks)
+        if (traversal.reachableBlocks.contains(block))
+            return true;
+    return false;
+}
 
 /// Retain reads reached before any propagation boundary.
 static void retainReadsReachedBeforePropagationBoundary(
@@ -1052,7 +1099,7 @@ static void retainReadsReachableWithoutPropagationBoundary(
     UninitializedPathTraversal traversal(
         boundaryLocations.blocksWithPropagationBoundary,
         loopBreakBlocksThatStopPropagation);
-    traversal.collect(func);
+    traversal.collect(func->getFirstBlock());
     retainReadsReachedBeforePropagationBoundary(
         traversal.reachableBlocks,
         readsWithPriorBoundary,
@@ -1410,7 +1457,12 @@ static List<IRStructField*> checkFieldsFromExit(
     auto fields = type->getFields();
     for (auto field : fields)
     {
-        if (canIgnoreType(field->getFieldType(), nullptr))
+        if (canIgnoreType(field->getFieldType()))
+            continue;
+
+        // `checkClassReferenceInitialization` reports a field that holds a class reference as an
+        // error.
+        if (field->getKey()->findDecoration<IRHoldsClassReferenceDecoration>())
             continue;
 
         if (!usedKeys.contains(field->getKey()))
@@ -1544,8 +1596,10 @@ static void checkUninitializedValues(IRFunc* func, DiagnosticSink* sink)
         int index = 0;
         for (auto param : firstBlock->getParams())
         {
+            // `checkClassReferenceInitialization` reports an `out` parameter that holds a class
+            // reference as an error.
             ParameterCheckType checkType = isPotentiallyUnintended(param, stage, index);
-            if (checkType == AsOut)
+            if (checkType == AsOut && !param->findDecoration<IRHoldsClassReferenceDecoration>())
                 checkParameterAsOut(reachability, func, param, sink);
             index++;
         }
@@ -1564,7 +1618,7 @@ static void checkUninitializedValues(IRFunc* func, DiagnosticSink* sink)
                 continue;
 
             IRType* type = inst->getFullType();
-            if (canIgnoreType(type, nullptr))
+            if (canIgnoreType(type))
                 continue;
 
             // We compute both diagnostic classes from one collection of reads and writes. The
@@ -1625,7 +1679,7 @@ static void checkUninitializedGlobals(IRGlobalVar* variable, DiagnosticSink* sin
     // writing the global. Retaining the simpler pre-link no-write proof also diagnoses marked
     // globals when a compilation performs semantic checking without target emission.
     IRType* type = variable->getFullType();
-    if (canIgnoreType(type, nullptr))
+    if (canIgnoreType(type))
         return;
 
     // Semantic, global-input, and hit-attribute decorations identify values supplied by the shader

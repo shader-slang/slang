@@ -15,7 +15,7 @@
 // signature must then reference a less visible type. The CHECK pins E30604
 // and shows the reported type is the specialization `Box<Key>`, not `Box`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Key { int k; }
 
