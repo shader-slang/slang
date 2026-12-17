@@ -20,15 +20,14 @@ RWStructuredBuffer<float> input;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=output
 RWStructuredBuffer<float> output;
 
-// The wrappers of the `float` and `half` calls come before `computeMain` and call `mad`. The FXC
-// run has the two `float` wrappers, and the DXC run also has the two `half` wrappers.
-// CHECK-NOT: fma(
-// CHECK: mad(
-// CHECK: mad(
-// CHECK-NOT: fma(
+// The calls appear in the order of the source: `float4`, `float2x2`, `double3` and `double2x2`.
+// `fma` is inlined, so each call site holds the intrinsic. `float` uses `mad`, and `double` keeps
+// `fma`.
 // CHECK: void computeMain(
-// CHECK: fma(
-// CHECK: fma(
+// CHECK: = mad(
+// CHECK: = mad(
+// CHECK: = fma(
+// CHECK: = fma(
 
 // Every call computes `v * v + v` for the inputs 1, 2, 3 and 4, so the results are 2, 6, 12
 // and 20. The `float4`, `float2x2`, `double3` and `double2x2` results come first.
