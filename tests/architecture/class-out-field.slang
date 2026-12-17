@@ -1,0 +1,38 @@
+//TEST:SIMPLE(filecheck=FIELD): -no-codegen -validate-ir -dump-ir -DDIRECT
+//TEST:SIMPLE(filecheck=FIELD): -no-codegen -validate-ir -dump-ir
+//TEST:SIMPLE(filecheck=MISSING,exit-code=2): -no-codegen -DOMIT_WRITE -DDIRECT
+//TEST:SIMPLE(filecheck=MISSING,exit-code=2): -no-codegen -DOMIT_WRITE
+
+// Definite assignment must recognize the same write whether the field is declared
+// as Counter or acquires that type through generic substitution.
+class Counter
+{
+    int value;
+    __init(int initial) { value = initial; }
+}
+
+#ifdef DIRECT
+struct Container { Counter item; }
+#else
+struct Box<T> { T item; }
+typealias Container = Box<Counter>;
+#endif
+
+void fill(out Container box, Counter value)
+{
+#ifndef OMIT_WRITE
+    box.item = value;
+#endif
+}
+
+// Check the write through the out parameter, independent of how class references are typed.
+// FIELD: ### LOWER-TO-IR:
+// FIELD: func %fill
+// FIELD: param [[BOX:%[^ ]+]] : OutParam(
+// FIELD: param [[VALUE:%[^ ]+]] :
+// FIELD: let [[ADDR:%[^ ]+]] : {{.*}} = get_field_addr([[BOX]], %item)
+// FIELD: store([[ADDR]], [[VALUE]])
+
+// Both forms must diagnose the unassigned class reference when we omit the write.
+// MISSING: error[E41042]
+// MISSING: out parameter 'box.item'

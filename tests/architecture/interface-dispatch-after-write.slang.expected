@@ -1,0 +1,10 @@
+result code = 0
+standard error = {
+}
+standard output = {
+direct 3 -5 saved 3
+out 3 5 -7
+inout -3 3
+alias 3 -5
+loop 3 3 -5
+}
