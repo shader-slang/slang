@@ -249,9 +249,10 @@ AttributeDecl* SemanticsVisitor::lookUpAttributeDecl(Name* attributeName, Scope*
 }
 
 // Return true when `type` is a builtin floating-point scalar type — `half`, `float` or
-// `double` — or a vector or matrix of one. A cooperative vector is not classified: its
-// element type does not resolve to a builtin scalar on this path, so an argument of it
-// reports no error, the same as before the shared predicate existed. Typedef sugar is
+// `double` — or a vector or matrix of one. A cooperative vector is not classified: a
+// `CoopVec` declaration is an `__intrinsic_type`, which maps to no AST expression type, so
+// its checked type is not an `ArithmeticExpressionType` and the gate below excludes it
+// before any element-type query; an argument of it reports no error. Typedef sugar is
 // transparent because `as` on a `Type*` canonicalizes before it casts, so an attribute
 // field declared through a typedef is classified by its underlying type.
 static bool _hasFloatingPointElementType(Type* type)
