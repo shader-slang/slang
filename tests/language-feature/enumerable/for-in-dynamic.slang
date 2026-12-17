@@ -12,6 +12,8 @@ struct IntRange : IEnumerable<int>
     int first;
     int end;
 
+    // The values that the range has left: `current` is the next one, and `end` is not one of
+    // them.
     struct Iterator : IIterator<int>
     {
         int current;
@@ -36,6 +38,7 @@ struct Repeated : IEnumerable<int>
     int value;
     int count;
 
+    // The values that are left: `remaining` of them, which is never negative.
     struct Iterator : IIterator<int>
     {
         int value;
@@ -54,6 +57,7 @@ struct Repeated : IEnumerable<int>
     Iterator makeIterator() { return Iterator(value, count); }
 }
 
+// The sum of the elements of `sequence`, which is zero when it has none.
 int sum(IEnumerable<int> sequence)
 {
     int result = 0;
@@ -62,6 +66,7 @@ int sum(IEnumerable<int> sequence)
     return result;
 }
 
+// The integers 1 to 4 when `which` is 0, and the value 7 three times otherwise.
 IEnumerable<int> choose(int which)
 {
     if (which == 0)
@@ -72,8 +77,8 @@ IEnumerable<int> choose(int which)
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    // CHECK: 10
+    // CHECK: {{^}}10{{$}}
     outputBuffer[0] = sum(choose(0));
-    // CHECK-NEXT: 21
+    // CHECK-NEXT: {{^}}21{{$}}
     outputBuffer[1] = sum(choose(1));
 }

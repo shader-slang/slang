@@ -8,19 +8,20 @@ int addOne(int value)
     return value + 1;
 }
 
+// The sum of `addOne` of each element of `values`, added twice: once by each of the loops.
 int sumOf(int values[4])
 {
     int total = 0;
-//HOVER:16,10
-//HOVER:16,18
+//HOVER:17,10
+//HOVER:17,18
     for (item in values)
     {
-//HOVER:19,19
+//HOVER:20,19
         total += addOne(item);
     }
 
     for (item in values)
-//HOVER:24,25
+//HOVER:25,25
         total += addOne(item);
 
     return total;
