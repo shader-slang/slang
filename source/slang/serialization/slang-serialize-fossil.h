@@ -751,6 +751,15 @@ private:
 
     struct ObjectInfo
     {
+        // An unread object has no entry in the dictionary. On the first
+        // reference, handleSharedPtr() adds an entry with isReading set to
+        // true before invoking the callback. Once the callback returns, we
+        // set isReading to false and keep the entry for later references.
+        //
+        // Thus an entry only needs to distinguish a read in progress from
+        // a completed read. Completion here means that we have the callback's
+        // result, which may be null. Reading the object's fields may still
+        // be deferred.
         void* resurrectedObjectPtr = nullptr;
         bool isReading = true;
     };
