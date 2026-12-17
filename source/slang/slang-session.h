@@ -30,7 +30,8 @@
 namespace Slang
 {
 
-/// Return the path of a loose standard module, or an empty string if it isn't installed.
+/// Find a standalone .slang-module file beside the compiler, given an import
+/// path such as "slang/numerics". Return an empty string if the file is absent.
 String findStandardModulePath(String const& moduleName);
 
 /// A dictionary of modules to be considered when resolving `import`s,
@@ -94,10 +95,12 @@ struct ContainerTypeKey
 class Linkage : public RefObject, public slang::ISession
 {
 private:
-    // A client can release its global session before releasing this linkage.
-    // The AST builder still increments the global session's epoch when it is
-    // destroyed. Declare the parent reference first so it is released last.
+    // The builtin linkage belongs to the session and cannot retain it.
     Session* m_session = nullptr;
+
+    // Other linkages keep the session alive even after the client releases it.
+    // Declare this reference before the linkage's AST builder so the builder
+    // can still increment the session's epoch during destruction.
     RefPtr<Session> m_retainedSession;
 
 public:

@@ -709,6 +709,7 @@ public:
     ///
     Decl* findExportedDeclByMangledName(UnownedStringSlice const& mangledName);
 
+    // Index one serialized dictionary without reading its keys or values into the AST.
     // Consider a shader that uses float3. To look up its extensions, we need
     // the entry for vector, but reading the entire dictionary would also pull
     // in the declarations for hundreds of unrelated types and their members.
@@ -728,6 +729,7 @@ public:
             return !dictionary || values.containsKey(address);
         }
     };
+    // While true, the module's maps contain only the entries read so far.
     bool deferCoreLookups = false;
     LookupTable extensions;
     LookupTable associations;
@@ -737,7 +739,8 @@ public:
     void indexLookupTable(ASTSerializer const& serializer, LookupTable& table);
 
     /// Read the indexed value for `decl` into `map`, or return nullptr if absent.
-    /// Reuse this context so member lookup and table lookup yield the same declarations.
+    /// Use the original reader so a declaration reached through both member
+    /// lookup and this table is represented by the same Decl object.
     template<typename T, typename M>
     T* readLookupEntry(LookupTable& table, M& map, Decl* decl);
 
@@ -750,6 +753,8 @@ private:
     template<typename M>
     void readLookupTable(LookupTable& table, M& map);
 
+    // Map live declarations back to their addresses in the blob so we can
+    // look them up in either index. Skip declarations known to be in neither.
     Dictionary<Decl*, void*> _serializedKeys;
     Linkage* _linkage = nullptr;
     ASTBuilder* _astBuilder = nullptr;
@@ -1112,8 +1117,8 @@ void serialize(S const& serializer, DeclAssociationList& value)
     serialize(serializer, value.associations);
 }
 
-// Only the read direction needs special handling. Keep the existing
-// dictionary encoding so that a module can be read in either mode.
+// These overloads match only the AST reader. The writer still uses the
+// ordinary dictionary format, so either reading mode can use the same file.
 //
 void serialize(
     ASTSerialReadContext::ASTSerializer const& serializer,
@@ -1455,8 +1460,8 @@ void ASTSerialReadContext::handleASTNode(ASTSerializer const& serializer, NodeBa
     // we will dispatch differently based on what
     // value we see there.
     //
-    // The type tag is the first field of the serialized node. Remember the
-    // address so we can recognize a lookup key when we allocate its declaration.
+    // A dictionary key points to the start of the serialized declaration.
+    // Save that address before reading the type tag, its first field.
     auto address = serializer.getImpl()->getDataCursor();
     ASTNodeType typeTag = ASTNodeType::NodeBase;
     serialize(serializer, typeTag);
@@ -1480,6 +1485,10 @@ void ASTSerialReadContext::handleASTNode(ASTSerializer const& serializer, NodeBa
         return;
 
     case PseudoASTNodeType::ImportedDecl:
+        // We resolve imported declarations by name, so this reader never
+        // records them in _serializedKeys. We only defer lookups in the core
+        // module, which has no imports.
+        SLANG_ASSERT(!deferCoreLookups);
         outNode = _readImportedDecl(serializer);
         return;
     }
@@ -1932,6 +1941,7 @@ void writeSerializedModuleAST(
     // would not naturally "fall out" of serializing the module more
     // directly.
 
+    // Include extensions and associations even if no lookup has requested them yet.
     moduleDecl->ensureLookupTablesLoaded();
     ASTModuleInfo moduleInfo;
     _collectASTModuleInfo(moduleDecl, moduleInfo);
@@ -2128,8 +2138,9 @@ ModuleDecl* readSerializedModuleAST(
 
 void ASTSerialReadContext::indexLookupTable(ASTSerializer const& serializer, LookupTable& table)
 {
-    // The dictionary field is a relative pointer. A reader starting at the
-    // root of an object expects the dictionary itself.
+    // Follow the relative pointer in the module to the dictionary itself.
+    // As in serialize(Dictionary&), each entry is a pair. Keep the address of
+    // the declaration and the location of the value for a later read.
     auto pointer = cast<FossilizedPtr<void>>(serializer->readValPtr());
     table.dictionary = pointer->getTargetValPtr();
     Fossil::SerialReader reader(_readContext, table.dictionary);
@@ -2174,8 +2185,9 @@ void ASTSerialReadContext::readLookupTable(LookupTable& table, M& map)
     map = _Move(complete);
 }
 
-/// Saving a module keeps its on-demand reader alive even after loading
-/// both lookup tables. Only consult the index while entries remain deferred.
+/// A module checked from source has no serialized AST. A module read from a
+/// file keeps its member reader even after saving has filled both lookup maps.
+/// Only use that reader for lookups while the maps are still incomplete.
 static ASTSerialReadContext* _getDeferredLookupContext(RefObject* context)
 {
     auto reader = as<ASTSerialReadContext>(context);
@@ -2195,8 +2207,9 @@ void ModuleDecl::ensureLookupTablesLoaded()
 
 void ASTSerialReadContext::loadRemainingLookupTables(ModuleDecl* module)
 {
-    // Saving a previously loaded core must also include entries that no
-    // shader has queried. Read them in their original order.
+    // Stop recording keys as we read the remaining declarations. Rebuild both
+    // maps from the file so the order of associations in the saved module
+    // does not depend on which ones we queried first.
     deferCoreLookups = false;
     readLookupTable(extensions, module->mapDeclToCandidateExtensions);
     readLookupTable(associations, module->mapDeclToAssociatedDecls);

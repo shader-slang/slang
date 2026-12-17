@@ -475,8 +475,9 @@ static void serializeAsFlatModule(const IRWriteSerializer& serializer, IRModuleI
             flat.childCounts.add(0);
             flat.sourceLocs.add(inst->sourceLoc);
 
-            // Two sessions can serialize the same core IR concurrently. Keep the
-            // parent index in this writer's map so neither writes to the instructions.
+            // Two sessions can call saveCoreModule on the same IR concurrently.
+            // Record child counts in this writer's tables without modifying the IR.
+            // Serialization visits parents first, so the parent's index is available.
             if (inst->parent)
                 flat.childCounts[Index(instMap.getValue(inst->parent))]++;
         });

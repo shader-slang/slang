@@ -484,9 +484,10 @@ SlangResult Session::loadCoreModule(const void* coreModule, size_t coreModuleSiz
     return loadBuiltinModule(slang::BuiltinModuleName::Core, coreModule, coreModuleSizeInBytes);
 }
 
-// Suppose two threads create global sessions A and B. Either one can go away
-// first, so neither can own the session and name pool referenced by the shared IR.
-// Give the IR a private owner and let each client keep that owner alive.
+// Each global session reads its own declarations from the same unpacked files.
+// We can also share IR as long as a module makes a private copy before writing
+// to it. Either session can go away first, so the session and name pool used
+// by the shared IR belong to a separate owner kept alive by the cache.
 struct Session::SharedModuleCache
 {
     // The AST reader can read declarations from the same bytes in each session.
@@ -500,13 +501,17 @@ struct Session::SharedModuleCache
 
     ComPtr<slang::IGlobalSession> owner;
 
-    // The embedded core is fixed before we publish the cache. Other modules
-    // can arrive in any order, even after another session has started compiling.
+    // loadSharedCoreModule builds the core under its own lock. Once the cache
+    // is published, any session can read the core without taking a lock.
     SharedModule core;
+
+    // Later imports can add modules and intern names in the private owner's
+    // name pool. Protect both with the same lock, even for different imports.
     std::mutex mutex;
     Dictionary<String, SharedModule> modules;
 
-    /// Reuse a compiler-owned file only if both imports resolved to the same contents.
+    /// Keep the first nonempty file for this name. Replace a later caller's
+    /// `file` with that blob only if the contents still match.
     void shareFile(String const& name, ComPtr<ISlangBlob>& file)
     {
         auto size = file->getBufferSize();
@@ -532,7 +537,8 @@ struct Session::SharedModuleCache
             file = sharedFile;
     }
 
-    /// Attach the cached IR, reading it on the first import.
+    /// Attach the cached IR to `module`, reading it on the first import.
+    /// Except for the core, the caller must hold `mutex` throughout the call.
     SlangResult loadIR(
         SharedModule& entry,
         Module* module,
@@ -544,6 +550,9 @@ struct Session::SharedModuleCache
             auto session = static_cast<Session*>(owner.get());
             RefPtr<IRModule> irModule;
             SLANG_RETURN_ON_FAIL(readSerializedModuleIR(chunk, session, sourceLocReader, irModule));
+
+            // As in loadModuleIR, the core takes its builtin name. Intern it
+            // in the owner's pool because the importing session can go away.
             if (&entry == &core)
                 irModule->setName(session->getNameObj(module->getNameObj()->text));
             entry.irModule = irModule;
@@ -572,8 +581,8 @@ SlangResult Session::loadModuleIR(
     // so only share their IR when it has no source locations.
     if (!isBuiltin && m_sharedModuleCache && !sourceLocReader)
     {
-        // Reading IR interns names in the owner's name pool. Serialize
-        // that work even when two threads import different modules.
+        // shareFile has already compared the bytes. Only a caller holding
+        // that exact blob can reuse the IR read from it.
         auto& cache = *m_sharedModuleCache;
         std::lock_guard<std::mutex> lock(cache.mutex);
         auto entry = cache.modules.tryGetValue(module->getNameObj()->text);
@@ -592,6 +601,7 @@ SlangResult Session::loadModuleIR(
 SlangResult Session::loadSharedCoreModule(ISlangBlob* archive)
 {
     static std::mutex mutex;
+    // Keep the core alive only while at least one client is using it.
     static std::weak_ptr<SharedModuleCache> cached;
     std::unique_lock<std::mutex> lock(mutex);
 
@@ -642,11 +652,11 @@ SlangResult Session::loadBuiltinModule(
     // The AST reader keeps the decompressed file alive for on-demand lookups.
     // Sharing those bytes avoids decompressing a copy for every session.
     ComPtr<ISlangBlob> fileContents;
-    auto sharedCore =
+    auto coreCache =
         moduleName == slang::BuiltinModuleName::Core ? m_sharedModuleCache.get() : nullptr;
-    if (sharedCore && sharedCore->core.file)
+    if (coreCache && coreCache->core.file)
     {
-        fileContents = sharedCore->core.file;
+        fileContents = coreCache->core.file;
     }
     else
     {
@@ -656,14 +666,14 @@ SlangResult Session::loadBuiltinModule(
         moduleFilename << builtinModuleInfo.name << ".slang-module";
         SLANG_RETURN_ON_FAIL(
             fileSystem->loadFile(moduleFilename.getBuffer(), fileContents.writeRef()));
-        if (sharedCore)
-            sharedCore->core.file = fileContents;
+        if (coreCache)
+            coreCache->core.file = fileContents;
         else if (m_sharedModuleCache)
             m_sharedModuleCache->shareFile(builtinModuleInfo.name, fileContents);
     }
 
     Module* module = nullptr;
-    SLANG_RETURN_ON_FAIL(_readBuiltinModule(fileContents, builtinModuleInfo, sharedCore, module));
+    SLANG_RETURN_ON_FAIL(_readBuiltinModule(fileContents, builtinModuleInfo, coreCache, module));
 
     if (moduleName == slang::BuiltinModuleName::Core)
     {
@@ -789,7 +799,7 @@ SlangResult Session::saveBuiltinModule(
 SlangResult Session::_readBuiltinModule(
     ISlangBlob* fileContents,
     BuiltinModuleInfo const& info,
-    SharedModuleCache* shared,
+    SharedModuleCache* coreCache,
     Module*& outModule)
 {
     auto scope = info.languageScope;
@@ -856,7 +866,7 @@ SlangResult Session::_readBuiltinModule(
         astChunk,
         sourceLocReader,
         SourceLoc(),
-        shared != nullptr);
+        coreCache != nullptr);
     if (!moduleDecl)
     {
         return SLANG_FAIL;
@@ -865,9 +875,9 @@ SlangResult Session::_readBuiltinModule(
 
     // The embedded core is always loaded first, so its IR can use the same
     // source locations in every session.
-    if (shared)
+    if (coreCache)
     {
-        SLANG_RETURN_ON_FAIL(shared->loadIR(shared->core, module, irChunk, sourceLocReader));
+        SLANG_RETURN_ON_FAIL(coreCache->loadIR(coreCache->core, module, irChunk, sourceLocReader));
     }
     else
     {

@@ -2073,6 +2073,7 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
     if (ComPtr<ISlangBlob> embeddedModule =
             tryLoadStandardModuleFromMonolithicLibrary(moduleName->text))
     {
+        // We own the decompressed bytes, so another session can reuse this blob.
         getSessionImpl()->shareStandardModuleFile(moduleName->text, embeddedModule);
         auto pathInfo = PathInfo::makeFromString(moduleName->text);
         RefPtr<Module> module = loadModuleImpl(
@@ -2105,7 +2106,9 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
             // Leave client-supplied file systems and their blobs alone.
             if (!m_fileSystem)
             {
+                // setFileSystem(nullptr) wraps the OS file system in a CacheFileSystem.
                 auto cache = as<CacheFileSystem>(getFileSystemExt());
+                SLANG_ASSERT(cache);
                 auto info = cache->getPathMap().tryGetValue(standardModulePath);
                 SLANG_ASSERT(info && *info);
                 auto& cachedFile = (*info)->m_fileBlob;

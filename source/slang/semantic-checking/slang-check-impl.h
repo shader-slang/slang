@@ -1161,10 +1161,12 @@ public:
             return m_linkage->isInLanguageServer();
         return false;
     }
-    /// Get the list of extension declarations that appear to apply to `decl` in this context
+    /// Return the extensions visible for `decl`. Collect them on the first lookup
+    /// for that type. During reflection, also include modules loaded since the last lookup.
     List<ExtensionDecl*> const& getCandidateExtensionsForTypeDecl(Decl* decl);
 
-    /// Register a candidate extension `extDecl` for `typeDecl` encountered during checking.
+    /// Record `extDecl` in its defining module and append it to the extensions
+    /// visible for `typeDecl` in this context.
     void registerCandidateExtension(Decl* typeDecl, ExtensionDecl* extDecl);
 
     /// Invalidate inheritance info for `type`
@@ -1190,8 +1192,9 @@ public:
     void registerAssociatedDecl(Decl* original, DeclAssociationKind kind, Decl* associated);
 
     /// Collect associations from the core modules, the module being checked and its imports.
-    /// Without a current module, consult all loaded modules in addition to the core.
-    /// The list remains valid until the next registration or the end of this context.
+    /// During reflection, use all loaded modules in place of the current module and its imports.
+    /// The list is valid until the next call to `registerAssociatedDecl` or the end of this
+    /// context.
     List<RefPtr<DeclAssociation>> const& getAssociatedDeclsForDecl(Decl* decl);
 
     FunctionDifferentiableLevel _getFuncDifferentiableLevelImpl(
@@ -1271,18 +1274,19 @@ public:
     DeclRef<GenericDecl> getDependentGenericParent(DeclRef<Decl> declRef);
 
 private:
-    /// Each type can be queried for the first time at a different point in
-    /// the lifetime of a reflection session.
+    /// The extensions visible for one type and how far lookup has progressed for it.
     struct CachedExtensions : CandidateExtensionList
     {
-        // A negative count means we still need the builtin and imported extensions.
+        // Start at -1 until we collect the core modules and any explicit imports.
+        // During reflection, count the entries in loadedModulesList already visited
+        // for this type. When checking a module, the count stays at zero.
         Index processedModuleCount = -1;
     };
     Dictionary<Decl*, RefPtr<CachedExtensions>> m_mapDeclToCandidateExtensions;
+    // Once any type has been queried, later local extensions follow imported ones.
     bool m_hasStartedExtensionLookup = false;
 
-    /// Mapping from a decl to additional declarations of the same decl.
-    /// The additional declarations provide a location to hold extra decorations.
+    /// Associations visible for each declaration, such as its user-defined derivatives.
     OrderedDictionary<Decl*, RefPtr<DeclAssociationList>> m_mapDeclToAssociatedDecls;
 
     ASTBuilder* _getASTBuilder() { return m_linkage->getASTBuilder(); }

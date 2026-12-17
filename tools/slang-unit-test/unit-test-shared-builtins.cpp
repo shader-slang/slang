@@ -168,9 +168,22 @@ SLANG_UNIT_TEST(sharedBuiltinSaveAfterLookup, NoRenderApi)
     // Saving the core must preserve the entry we used and the ones we skipped.
     const char* source = "float f() { return float.dzero(); }";
     SLANG_CHECK_ABORT(_tryCompileWithBuiltins(global, source));
+
+    // Both writers traverse the same core instructions. Storing temporary
+    // data on those instructions during serialization would cause a data race.
+    ComPtr<slang::IGlobalSession> other;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(slang::createGlobalSession(other.writeRef())));
     ComPtr<slang::IBlob> archive;
-    SLANG_CHECK_ABORT(
-        SLANG_SUCCEEDED(global->saveCoreModule(SLANG_ARCHIVE_TYPE_RIFF, archive.writeRef())));
+    ComPtr<slang::IBlob> otherArchive;
+    SlangResult otherResult = SLANG_FAIL;
+    std::thread worker(
+        [&]()
+        { otherResult = other->saveCoreModule(SLANG_ARCHIVE_TYPE_RIFF, otherArchive.writeRef()); });
+    auto result = global->saveCoreModule(SLANG_ARCHIVE_TYPE_RIFF, archive.writeRef());
+    worker.join();
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(result));
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(otherResult));
+    SLANG_CHECK_ABORT(otherArchive && otherArchive->getBufferSize());
 
     ComPtr<slang::IGlobalSession> restored;
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(

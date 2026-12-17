@@ -19805,8 +19805,8 @@ void SemanticsDeclScopeWiringVisitor::visitNamespaceDecl(NamespaceDecl* decl)
     }
 }
 
-/// Create a list the first time a type is registered or queried. The module
-/// records its own extensions, while the semantic context also tracks imports.
+/// Return the list for `typeDecl`, creating an empty one if needed. Both the
+/// module's own list and the context's list of visible extensions start this way.
 template<typename T>
 static T* _getOrCreateExtensionList(Dictionary<Decl*, RefPtr<T>>& lists, Decl* typeDecl)
 {
@@ -19826,6 +19826,8 @@ List<ExtensionDecl*> const& SharedSemanticsContext::getCandidateExtensionsForTyp
     // vector extensions should not deserialize all the texture extensions.
     if (entry->processedModuleCount < 0)
     {
+        // Core extensions are visible without an import. Their modules belong
+        // to the global session, separate from this linkage's loaded modules.
         for (auto module : getSession()->coreModules)
         {
             if (auto extensions = module->getModuleDecl()->findCandidateExtensions(decl))
@@ -19874,19 +19876,17 @@ void SharedSemanticsContext::invalidateInheritanceInfo(Type* type)
 
 void SharedSemanticsContext::registerCandidateExtension(Decl* typeDecl, ExtensionDecl* extDecl)
 {
-    // The primary cache of extension declarations is on the `ModuleDecl`.
-    // We will add the `extDecl` to the cache for the module it belongs to.
-    //
-    // We can be sure that the resulting cache won't have lifetime issues,
-    // because all the extensions it contains are owned by the module itself,
-    // and the types used as keys had to be reachable/referenceable from the
-    // code inside the module for the given `extDecl` to extend them.
+    // We are checking the module that declares the extension, so its map
+    // is built here as we go. Only the embedded core can have entries that
+    // still need to be read from a file. The module owns the extension and
+    // already depends on the declaration of the type it extends.
     //
     auto moduleDecl = getModuleDecl(extDecl);
 
-    // Local extensions registered before the first lookup precede imports.
-    // Once lookup has started, collect imports before appending a new local
-    // extension, even if the first lookup was for a different type.
+    // Preserve the order we would get by collecting imports for all types at
+    // the first lookup. For example, if we query A and then register an extension
+    // of B, imported extensions of B must precede the new one even if nobody
+    // has queried B yet.
     if (m_hasStartedExtensionLookup)
         getCandidateExtensionsForTypeDecl(typeDecl);
 
@@ -19977,9 +19977,9 @@ List<RefPtr<DeclAssociation>> const& SharedSemanticsContext::getAssociatedDeclsF
     if (auto entry = m_mapDeclToAssociatedDecls.tryGetValue(decl))
         return (*entry)->associations;
 
-    // As with extensions, collect just the associations for this declaration.
-    // Unlike extensions, we also need to consult the module being checked
-    // because registering a derivative invalidates this entire cache.
+    // Registration appends extensions directly to the visible list. Registering
+    // a derivative instead clears the association cache, so we need to collect
+    // the current module's own associations again along with its imports.
     auto entry = new DeclAssociationList();
     m_mapDeclToAssociatedDecls.add(decl, entry);
     auto& list = entry->associations;

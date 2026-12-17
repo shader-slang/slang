@@ -321,9 +321,8 @@ public:
     /// Get the AST for the module (if it has been parsed)
     ModuleDecl* getModuleDecl() { return m_moduleDecl; }
 
-    /// Get the IR for this module, if available. Other sessions may share it.
-    /// Before modifying the IR, call ensurePrivateIRModule() and check for
-    /// success, then get the IR again because the pointer may have changed.
+    /// Get this module's IR, if available. Call `ensurePrivateIRModule` before
+    /// obtaining a pointer for modification.
     IRModule* getIRModule() { return m_irModule; }
 
     /// Get the list of other modules this module depends on
@@ -354,10 +353,7 @@ public:
 
     void setPathInfo(PathInfo pathInfo) { m_pathInfo = pathInfo; }
 
-    /// Set the IR for this module.
-    ///
-    /// This should only be called once, during creation of the module.
-    ///
+    /// Set the initial IR during module creation.
     void setIRModule(IRModule* irModule) { m_irModule = irModule; }
 
     /// Remember how to make a private copy if a client later modifies this IR.
@@ -371,7 +367,9 @@ public:
         m_sharedIRSourceLocReader = sourceLocReader;
     }
 
-    /// Replace shared IR with a private copy before the first write.
+    /// If the IR is shared, read a private copy before the first write.
+    /// On success, get the IR again because the pointer may have changed.
+    /// If reading fails, the module still refers to the shared IR.
     SlangResult ensurePrivateIRModule();
 
     Index getEntryPointCount() SLANG_OVERRIDE { return 0; }
@@ -498,7 +496,8 @@ private:
     // The IR for the module
     RefPtr<IRModule> m_irModule = nullptr;
 
-    // The module's AST read context retains both the file and the location reader.
+    // A non-null chunk means the IR is shared. To make a private copy we need
+    // the original file and its source location reader. The AST reader retains both.
     IRModuleChunk const* m_sharedIRChunk = nullptr;
     SerialSourceLocReader* m_sharedIRSourceLocReader = nullptr;
 

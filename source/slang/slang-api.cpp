@@ -185,8 +185,9 @@ SLANG_API SlangResult slang_createGlobalSessionImpl(
     SLANG_RETURN_ON_FAIL(
         slang_createGlobalSessionWithoutCoreModule(desc->apiVersion, globalSession.writeRef()));
 
-    // Only fresh sessions loading the compiler's embedded core can share it.
-    // Bootstrapping may be building the very module we would otherwise reuse.
+    // Share only the embedded core. When bootstrapping, the compiler may still
+    // be building that module. A core compiled from source or read from a local
+    // cache below can also differ from the embedded one.
     ISlangBlob* coreModuleBlob = slang_getEmbeddedCoreModule();
     if (coreModuleBlob)
     {

@@ -214,8 +214,8 @@ public:
     IDownstreamCompiler* getDownstreamCompiler(CodeGenTarget source, CodeGenTarget target);
 
 private:
-    // The shared IR refers to its owning session. Release that owner after all the
-    // modules and linkages in this session have dropped their references to the IR.
+    // Members are destroyed in reverse declaration order. Declare the cache
+    // before the modules and linkages so the owner of their IR outlives them.
     struct SharedModuleCache;
     std::shared_ptr<SharedModuleCache> m_sharedModuleCache;
 
@@ -318,8 +318,8 @@ public:
 
     void init();
 
-    /// Load the embedded core into a fresh session, reusing the archive contents
-    /// and IR of other sessions using the same embedded core.
+    /// Load the embedded core during session creation, before loading any other
+    /// modules. Overlapping sessions reuse the unpacked file and its IR.
     SlangResult loadSharedCoreModule(ISlangBlob* archive);
 
     /// Reuse an identical standard module file after normal import resolution.
@@ -393,10 +393,11 @@ private:
 
     void _initCodeGenTransitionMap();
 
+    /// Only the embedded core uses `coreCache` to share IR and defer AST lookups.
     SlangResult _readBuiltinModule(
         ISlangBlob* fileContents,
         BuiltinModuleInfo const& info,
-        SharedModuleCache* shared,
+        SharedModuleCache* coreCache,
         Module*& outModule);
 
     SlangResult _loadRequest(EndToEndCompileRequest* request, const void* data, size_t size);

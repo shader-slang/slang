@@ -61,14 +61,17 @@ SlangResult Module::ensurePrivateIRModule()
     // Precompilation adds export decorations and embeds the target code in the
     // module. Read a fresh copy from the original file before the first write
     // so that another session can keep linking against the shared instructions.
+    auto session = getLinkage()->getSessionImpl();
     RefPtr<IRModule> privateIR;
-    SLANG_RETURN_ON_FAIL(readSerializedModuleIR(
-        m_sharedIRChunk,
-        getLinkage()->getSessionImpl(),
-        m_sharedIRSourceLocReader,
-        privateIR));
-    if (m_irModule->getName())
+    SLANG_RETURN_ON_FAIL(
+        readSerializedModuleIR(m_sharedIRChunk, session, m_sharedIRSourceLocReader, privateIR));
+
+    // As in Session::loadModuleIR, only builtins take their name from the module.
+    // For example, importing slang.numerics gives the module the name "slang/numerics",
+    // but its IR must keep the declared name "numerics" from the file.
+    if (getLinkage() == session->getBuiltinLinkage())
         privateIR->setName(getNameObj());
+
     m_irModule = privateIR;
     m_sharedIRChunk = nullptr;
     m_sharedIRSourceLocReader = nullptr;
