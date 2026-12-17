@@ -16,7 +16,7 @@
 // the empty call, naming the 'nonempty(T)' constraint (non-exhaustive skips
 // the trailing constraint-declaration and function-declaration notes).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void addHelper(inout int acc, int v)
 {

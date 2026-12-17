@@ -157,12 +157,9 @@ option(
 option(SLANG_ENABLE_IR_BREAK_ALLOC "Enable _debugUID on IR allocation")
 option(
     SLANG_IGNORE_ABORT_MSG
-    "Ignore the system modal assert dialog while running build tools to help LLM workflow."
-    OFF
+    "On Windows, report CRT assertions, abort() and crashes on stderr instead of in modal dialogs, so unattended runs (CI, LLM workflows) never block."
+    ON
 )
-if(SLANG_IGNORE_ABORT_MSG)
-    add_compile_definitions(SLANG_IGNORE_ABORT_MSG=1)
-endif()
 option(
     SLANG_ENABLE_ASAN
     "Enable AddressSanitizer (ASan), and UndefinedBehaviorSanitizer (UBSan) if available as well"
@@ -189,6 +186,18 @@ if(SLANG_ENABLE_TSAN AND WIN32)
     message(FATAL_ERROR "SLANG_ENABLE_TSAN is not supported on Windows.")
 endif()
 option(SLANG_ENABLE_COVERAGE "Enable code coverage instrumentation")
+# We pass MSVC the /d1trimfile flag so that __FILE__ does not contain the build
+# machine's source path (see cmake/CompilerFlags.cmake). sccache does not
+# understand that flag: it reports "multiple input files" and skips the cache
+# for every compile that carries it, which on Windows is all of Slang's own
+# sources. CI builds that use sccache turn this internal option OFF to leave the
+# flag out, so __FILE__ then keeps the full path on MSVC. It is not meant for
+# release builds or for local use.
+advanced_option(
+    SLANG_INTERNAL_ALLOW_MSVC_TRIMFILE
+    "Internal CI workaround: pass /d1trimfile to MSVC; CI turns it OFF so that sccache can cache MSVC compiles"
+    ON
+)
 option(
     SLANG_ENABLE_TIME_TRACE
     "Enable Clang time trace profiling for build analysis"
@@ -747,6 +756,7 @@ endif()
 # Our targets
 #
 
+add_subdirectory(source/slang-unattended-error-reporting)
 add_subdirectory(source/core)
 add_subdirectory(source/slang-rt)
 add_subdirectory(source/compiler-core)
@@ -908,16 +918,6 @@ install(
     DESTINATION share/doc/slang
     PATTERN ".*" EXCLUDE
 )
-# With SLANG_EMBED_CORE_MODULE=OFF, slang-compiler and its PUBLIC_HEADERS are
-# only installed by the "generators" component, so install the public headers
-# for a default install here.
-if(NOT SLANG_EMBED_CORE_MODULE)
-    install(
-        DIRECTORY "${slang_SOURCE_DIR}/include/"
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-        PATTERN ".*" EXCLUDE
-    )
-endif()
 include(SlangUserSkills)
 slang_install_user_skills()
 include(CPack)

@@ -1,11 +1,11 @@
 // byte-address-buffer-align-error.slang
 
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1):-target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1):-target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1):-target spirv -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1):-target spirv -emit-spirv-directly -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK,exit-code=-1):-target cuda -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=LOC,non-exhaustive):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target glsl -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -emit-spirv-directly -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=LOC,non-exhaustive):-target spirv -entry computeMain -stage compute
 
 // Confirm that a non-power-of-two `alignment` for `(RW)ByteAddressBuffer` aligned load / stores is
 // rejected. (Per issue #11545 a non-power-of-two alignment is reported as error 41301; an alignment

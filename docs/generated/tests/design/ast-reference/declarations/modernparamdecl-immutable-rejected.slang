@@ -14,7 +14,7 @@
 // assigns to it; the CHECK pins the l-value diagnostic, which is what makes
 // the modern parameter's default immutability observable.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 func bump(x: int) -> int
 {

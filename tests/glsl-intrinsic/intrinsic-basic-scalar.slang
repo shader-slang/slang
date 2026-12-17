@@ -1,11 +1,11 @@
 //TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/intrinsic-basic-scalar.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_GLSL_SPIRV): -lang glsl tests/glsl-intrinsic/intrinsic-basic-scalar.slang -stage compute -entry computeMain -target spirv -emit-spirv-via-glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_SPIR): -lang glsl tests/glsl-intrinsic/intrinsic-basic-scalar.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL): -lang glsl tests/glsl-intrinsic/intrinsic-basic-scalar.slang -stage compute -entry computeMain -target hlsl -DTARGET_HLSL
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE_EX(filecheck=CHECK_HLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/intrinsic-basic-scalar.slang -stage compute -entry computeMain -target hlsl -DTARGET_HLSL
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl -output-using-type -emit-spirv-via-glsl
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl -output-using-type -emit-spirv-directly
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-llvm -compute -entry computeMain -source-language glsl -output-using-type -Xslang -DTARGET_LLVM
+//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 -1], stride=4):name=inputBuffer
 buffer MyBlockName1
@@ -464,7 +464,7 @@ bool Test_ScalarType()
         // CHECK_GLSL-COUNT-3: inverse(
         // CHECK_SPIR-COUNT-3: MatrixInverse{{ }}
 // TODO(#14248): `inverse` has no HLSL implementation. Remove TARGET_HLSL when it has one.
-#if !defined(TARGET_LLVM) && !defined(TARGET_HLSL)
+#if !defined(TARGETS_LLVM) && !defined(TARGET_HLSL)
         && equals(identity2x2, inverse(identity2x2))
         && equals(identity3x3, inverse(identity3x3))
         && equals(identity4x4, inverse(identity4x4))
@@ -506,7 +506,7 @@ bool Test_ScalarType()
         && genIType(-1) == findLSB(genIType(zero))
         && genIType(-1) == findLSB(genUType(zero))
 
-        // CHECK_GLSL-COUNT-2: findMSB(
+        // CHECK_GLSL-COUNT-2: firstbithigh_{{[0-9]+}}(
         // CHECK_SPIR: FindSMsb{{ }}
         // CHECK_SPIR: FindUMsb{{ }}
         && genIType(-1) == findMSB(genIType(zero))

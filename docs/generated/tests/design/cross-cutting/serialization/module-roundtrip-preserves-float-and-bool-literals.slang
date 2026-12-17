@@ -18,8 +18,8 @@
 // without an unrepresentable-literal warning. The bool pair is included
 // because bools share that same table.
 
-//TEST:COMPILE: docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang-module
+//TEST:COMPILE(id=compile): docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang-module
 
 module module_roundtrip_preserves_float_and_bool_literals;
 

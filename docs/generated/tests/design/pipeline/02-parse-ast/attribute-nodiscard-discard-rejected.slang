@@ -14,7 +14,7 @@
 // checker errors on a result-discarding call — the exact context the
 // doc names (an expression statement). CHECK pins the code E30059.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [NoDiscard]
 int produce()

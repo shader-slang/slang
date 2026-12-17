@@ -1,6 +1,6 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
-/* Test around extension to a built in, to allow associating types with builtins. 
+/* Test around extension to a built in, to allow associating types with builtins.
 
 Doesn't work
 
@@ -25,9 +25,9 @@ extension int : IIntegral
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
-    
+
     // Works
     int.Unsigned u = 10;
 

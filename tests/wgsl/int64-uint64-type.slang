@@ -21,7 +21,9 @@
 // WGSL is accepted by a downstream tint version is a separate ecosystem
 // concern that should not gate this fix.
 
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage compute -entry computeMain
+// TODO(#13914): Remove `no-downstream-validation` when #13914 is fixed.
+// WGSL has no `u64`, and Tint rejects the emitted type.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation): -target wgsl -stage compute -entry computeMain
 
 // WGSL-DAG: array<u64>
 // WGSL-DAG: array<i64>

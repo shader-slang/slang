@@ -1,9 +1,9 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE_LAUNCH,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_LAUNCH
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_MAX_RECORDS,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMAX_RECORDS
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE_ID,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_ID
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE_IS_PROGRAM_ENTRY,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_IS_PROGRAM_ENTRY
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_ALLOW_SPARSE_NODES,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DALLOW_SPARSE_NODES
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE_ARRAY_SIZE,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_ARRAY_SIZE
+//TEST:SIMPLE(diag=CHECK_NODE_LAUNCH,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_LAUNCH
+//TEST:SIMPLE(diag=CHECK_MAX_RECORDS,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMAX_RECORDS
+//TEST:SIMPLE(diag=CHECK_NODE_ID,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_ID
+//TEST:SIMPLE(diag=CHECK_NODE_IS_PROGRAM_ENTRY,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_IS_PROGRAM_ENTRY
+//TEST:SIMPLE(diag=CHECK_ALLOW_SPARSE_NODES,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DALLOW_SPARSE_NODES
+//TEST:SIMPLE(diag=CHECK_NODE_ARRAY_SIZE,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DNODE_ARRAY_SIZE
 import experimental.workgraph;
 
 struct GridData

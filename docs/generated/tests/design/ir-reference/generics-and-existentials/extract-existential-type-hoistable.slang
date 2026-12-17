@@ -34,6 +34,7 @@ void main()
     buf[1] = i.walk(inVal);
 }
 
-// CHECK: let  [[T:%[0-9]+]] : Type = extractExistentialType(%i)
-// CHECK: : [[T]] = extractExistentialValue(%i)
-// CHECK: : [[T]] = extractExistentialValue(%i)
+// CHECK: let  [[E:%[A-Za-z0-9_]+]] : %IFoo = makeExistential(
+// CHECK: let  [[T:%[A-Za-z0-9_]+]] : Type = extractExistentialType([[E]])
+// CHECK: : [[T]] = extractExistentialValue([[E]])
+// CHECK: : [[T]] = extractExistentialValue([[E]])

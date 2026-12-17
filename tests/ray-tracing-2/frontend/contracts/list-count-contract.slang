@@ -1,6 +1,9 @@
-//TEST:SIMPLE(filecheck=EMPTY): -experimental-feature -target hlsl -whole-program -DLIST_KIND=0
-//TEST:SIMPLE(filecheck=EMPTY): -experimental-feature -target hlsl -whole-program -DLIST_KIND=1
-//TEST:SIMPLE(filecheck=NONEMPTY): -experimental-feature -target hlsl -whole-program -DLIST_KIND=2
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: downstream compiler 'fxc' doesn't support whole program compilation
+//TEST:SIMPLE(filecheck=EMPTY,no-downstream-validation): -experimental-feature -target hlsl -whole-program -DLIST_KIND=0
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: downstream compiler 'fxc' doesn't support whole program compilation
+//TEST:SIMPLE(filecheck=EMPTY,no-downstream-validation): -experimental-feature -target hlsl -whole-program -DLIST_KIND=1
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: downstream compiler 'fxc' doesn't support whole program compilation
+//TEST:SIMPLE(filecheck=NONEMPTY,no-downstream-validation): -experimental-feature -target hlsl -whole-program -DLIST_KIND=2
 
 // Both generic list constraints and a generic schema must expose compile-time counts. Only the
 // counts reach code generation, so this test does not require structural stage lowering. Each

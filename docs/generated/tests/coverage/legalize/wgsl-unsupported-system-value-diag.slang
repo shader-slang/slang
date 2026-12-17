@@ -18,7 +18,7 @@
 // semantic (in its lowercased internal spelling) at the declaration site,
 // which is the observable difference from the semantic being ignored and
 // silently emitted as an ordinary location.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target wgsl -entry vertMain -stage vertex
+//TEST:SIMPLE(diag=CHECK):-target wgsl -entry vertMain -stage vertex
 
 struct VOut
 {

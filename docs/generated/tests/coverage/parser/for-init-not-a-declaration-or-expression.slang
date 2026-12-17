@@ -19,7 +19,7 @@
 // separators it never got, which is where the two trailing syntax errors come
 // from. They are pinned too so the test stays exhaustive.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main()

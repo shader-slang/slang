@@ -14,7 +14,7 @@
 // instead of 41010 / 41009. The helper is called from the entry point so the
 // fall-off path is reachable.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 202c -target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-std 202c -target spirv -entry main -stage compute
 
 uniform int n;
 uniform RWStructuredBuffer<int> buf;

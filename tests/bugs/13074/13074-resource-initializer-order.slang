@@ -2,7 +2,7 @@
 // `main` would move its increment past `after`. We reject the resource initializer rather than
 // change that observable order.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -O0 -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -O0 -validate-ir
 
 static uint sequence = 0;
 

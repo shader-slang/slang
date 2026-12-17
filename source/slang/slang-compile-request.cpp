@@ -5,16 +5,16 @@
 #include "compiler-core/slang-artifact-util.h"
 #include "core/slang-performance-profiler.h"
 #include "core/slang-type-text-util.h"
-#include "slang-ast-dump.h"
-#include "slang-check-impl.h"
 #include "slang-compiler.h"
-#include "slang-emit-source-writer.h"
-#include "slang-lower-to-ir.h"
 #include "slang-markdown.h"
 #include "slang-options.h"
-#include "slang-parser.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-serialize-container.h"
+#include "slang/ast/slang-ast-dump.h"
+#include "slang/emission/slang-emit-source-writer.h"
+#include "slang/lower-to-ir/slang-lower-to-ir.h"
+#include "slang/parser/slang-parser.h"
+#include "slang/semantic-checking/slang-check-impl.h"
+#include "slang/serialization/slang-serialize-container.h"
 
 namespace Slang
 {
@@ -208,7 +208,7 @@ static void _outputPreprocessorTokens(const TokenList& toks, ISlangWriter* write
     StringBuilder buf;
     for (const auto& tok : toks)
     {
-        buf << tok.getContent();
+        buf << tok.getLogicalSpelling();
         // We'll separate tokens with space for now
         buf.appendChar(' ');
     }
@@ -525,6 +525,7 @@ void FrontEndCompileRequest::parseTranslationUnit(TranslationUnitRequest* transl
             &includeSystem,
             combinedPreprocessorDefinitions,
             getLinkage(),
+            astBuilder->getTokenPool(),
             &preprocessorHandler);
 
         for (auto& segment : preprocessed)
@@ -654,6 +655,7 @@ List<PreprocessedSegment> preprocessSourceSegments(
     IncludeSystem* includeSystem,
     Dictionary<String, String> const& preprocessorDefinitions,
     Linkage* linkage,
+    TokenPool* tokenPool,
     PreprocessorHandler* preprocessorHandler)
 {
     List<PreprocessedSegment> result;
@@ -668,6 +670,7 @@ List<PreprocessedSegment> preprocessSourceSegments(
             includeSystem,
             preprocessorDefinitions,
             linkage,
+            tokenPool,
             seg.sourceLanguageDirective,
             ioLanguageVersion,
             preprocessorHandler);

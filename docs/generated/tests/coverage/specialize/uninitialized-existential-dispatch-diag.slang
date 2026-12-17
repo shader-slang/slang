@@ -18,7 +18,7 @@
 // dispatches dynamically on the possibly-uninitialized object.
 // The diagnostic fires twice on this target; non-exhaustive matches the form.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
 
 interface IFoo { int get(); }
 struct A : IFoo { int x; int get() { return x; } }

@@ -1,6 +1,6 @@
 //TEST:SIMPLE: -experimental-feature -entry Miss -no-codegen
-//TEST:COMPILE: tests/ray-tracing-2/frontend/module/stage_input_copy_library.slang -experimental-feature -o tests/ray-tracing-2/frontend/module/stage-input-copy-cache.slang-module
-//TEST:SIMPLE: -experimental-feature -r tests/ray-tracing-2/frontend/module/stage-input-copy-cache.slang-module -entry Miss -no-codegen
+//TEST:COMPILE(id=compile): tests/ray-tracing-2/frontend/module/stage_input_copy_library.slang -experimental-feature -o tests/ray-tracing-2/frontend/module/stage-input-copy-cache.slang-module
+//TEST:SIMPLE(wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/stage-input-copy-cache.slang-module -entry Miss -no-codegen
 
 import slang.raytracing.portable;
 import stage_input_copy_library;

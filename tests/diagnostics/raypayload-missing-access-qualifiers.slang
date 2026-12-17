@@ -1,6 +1,6 @@
 // raypayload-missing-access-qualifiers.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Test error for field in ray payload struct missing read/write access qualifiers
 

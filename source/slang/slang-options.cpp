@@ -30,8 +30,8 @@
 #include "slang-profile.h"
 #include "slang-repro.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-serialize-ir.h"
 #include "slang.h"
+#include "slang/serialization/slang-serialize-ir.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -747,17 +747,22 @@ void initCommandOptions(CommandOptions& options)
         {OptionKind::SkipSPIRVValidation,
          "-skip-spirv-validation",
          nullptr,
-         "Skips spirv validation."},
+         "Skips spirv validation. (Will be deprecated; in favor of "
+         "-validate-with-downstream-compiler) "
+         "It cannot be combined with `-validate-with-downstream-compiler`; `slangc` reports an "
+         "error for that pair."},
         {OptionKind::ValidateWithDownstreamCompiler,
          "-validate-with-downstream-compiler",
          nullptr,
          "After emitting code, compile or validate it with the downstream compiler that matches "
          "the target: the SPIR-V validator for `spirv`, the Metal compiler for `metal`, DXC for "
          "`hlsl` with shader model 6.0 or higher and FXC below that, glslang for `glsl`, Tint for "
-         "`wgsl`, NVRTC for `cuda`, and the C++ compiler for `cpp`. "
+         "`wgsl`, NVRTC for `cuda`, the C++ compiler for `cpp`, and the LLVM verifier in "
+         "`slang-llvm` for `llvm-ir` and `llvm-shader-ir`, and for the CPU targets that use LLVM. "
          "The exit code is not 0 if the downstream tool is not available, cannot run, or reports "
          "an error, or if the target has no downstream tool. "
-         "`-skip-spirv-validation` has priority over this option for SPIR-V targets."},
+         "NVRTC compiles only device code, so a `cuda` shader with host code, such as a "
+         "function with the `CudaHost` attribute, fails with this option."},
         {OptionKind::SourceEmbedStyle,
          "-source-embed-style",
          "-source-embed-style <source-embed-style>",
@@ -2424,13 +2429,11 @@ void OptionsParser::_appendUsageTitle(StringBuilder& out)
 void OptionsParser::_appendExitCodes(StringBuilder& out)
 {
     out << "Exit codes:\n";
-    out << "  0   Success.\n";
-    out << "  1   The command line was invalid, or the tool failed to run.\n";
-    out << "  -1  The compilation failed because of errors in the input.\n";
-    out << "  -2  The compiler hit an unexpected failure: an internal compiler error, an\n";
-    out << "      assertion, an exception or an abort. This is a bug in the compiler.\n";
-    out << "Where the exit status has only 8 bits (for example on Linux and macOS), -1 is\n";
-    out << "reported as 255 and -2 as 254.\n";
+    out << "  0  Success.\n";
+    out << "  1  The command line was invalid, or the tool failed to run.\n";
+    out << "  2  The compilation failed because of errors in the input.\n";
+    out << "  3  The compiler hit an unexpected failure: an internal compiler error, an\n";
+    out << "     assertion, an exception or an abort. This is a bug in the compiler.\n";
 }
 
 void OptionsParser::_outputMinimalUsage()
@@ -4832,6 +4835,16 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
     // option post-processing (e.g., entry point validation) use the correct settings
     // such as rich diagnostics and machine-readable output.
     applySettingsToDiagnosticSink(m_requestImpl->getSink(), m_sink, linkage->m_optionSet);
+
+    // `-validate-with-downstream-compiler` asks for validation and `-skip-spirv-validation` turns
+    // it off, so the two options contradict each other. We reject the pair instead of letting one
+    // silently win, in either order on the command line.
+    if (linkage->m_optionSet.getBoolOption(CompilerOptionName::ValidateWithDownstreamCompiler) &&
+        linkage->m_optionSet.getBoolOption(CompilerOptionName::SkipSPIRVValidation))
+    {
+        m_sink->diagnose(Diagnostics::ConflictingValidationOptions{});
+        return SLANG_FAIL;
+    }
 
     if (m_compileCoreModule)
     {

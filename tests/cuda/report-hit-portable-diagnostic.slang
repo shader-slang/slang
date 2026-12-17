@@ -4,10 +4,10 @@
 // scalar leaf that is not a supported single-register type (here `double`, which cannot fit one
 // 32-bit register).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -entry tooLarge -stage intersection
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK-TYPE): -target cuda -entry badType -stage intersection
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK-HALF): -target cuda -entry badHalf -stage intersection
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK-PTR): -target cuda -entry badPtr -stage intersection
+//TEST:SIMPLE(diag=CHECK): -target cuda -entry tooLarge -stage intersection
+//TEST:SIMPLE(diag=CHECK-TYPE): -target cuda -entry badType -stage intersection
+//TEST:SIMPLE(diag=CHECK-HALF): -target cuda -entry badHalf -stage intersection
+//TEST:SIMPLE(diag=CHECK-PTR): -target cuda -entry badPtr -stage intersection
 
 struct NineFloats
 {

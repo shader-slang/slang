@@ -14,7 +14,7 @@
 // CHECK pins the unexpected-token error (E20001) at the case, which is the
 // user-visible consequence of a case having no payload slot.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 enum E { A(int) }
 //CHECK: E20001

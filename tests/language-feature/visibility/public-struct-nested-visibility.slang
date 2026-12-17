@@ -2,7 +2,7 @@
 // aggregate inherits the aggregate's effective visibility, and a nested struct follows the same
 // rule. So a public nested struct (and its unmodified members) is accessible across modules, while
 // an `internal`/`private` nested struct is not.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #language slang 2025
 

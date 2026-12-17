@@ -17,7 +17,7 @@
 // the `return` keyword; the sibling test
 // accessordecl-implicit-getter-property.slang shows the accepted empty form.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S
 {

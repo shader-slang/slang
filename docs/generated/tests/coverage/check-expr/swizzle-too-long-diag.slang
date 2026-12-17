@@ -12,7 +12,7 @@
 // a fifth valid component sets anyError and the check returns nullptr, so the
 // member lookup reports E30027 rather than a swizzle-specific diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 float test(float4 v) { return v.xxxxx.x; }
 //CHECK:                        ^^^^^ member not found

@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T12:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 84e367782040254240d2878794cbff2815f0a6ccd2df6af1a236785a547a7918
+generated_at: 2026-12-14T23:10:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: a15dd6b9ed5dea9656d9dec96c4d5f2b999435a5f9c2e932bcae2dc7c419f7d9
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -11,7 +11,7 @@ warning: "Auto-generated. May drift from source. Do not edit by hand."
 
 This document is an EBNF-style approximation of the surface syntax
 that Slang's parser accepts. It is **reverse-engineered** from
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp), not
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp), not
 designed; mismatches with the implementation are bugs in this
 grammar. The intended reader is a tooling developer (syntax
 highlighter, formatter, language server) who needs an approximate
@@ -26,7 +26,8 @@ grammar for offline reasoning.
   [../pipeline/02-parse-ast.md](../pipeline/02-parse-ast.md). Such
   productions are flagged inline with a "context-sensitive" note.
 - The token-level vocabulary (terminals) is the catalog in
-  [tokens.md](tokens.md). The keywords used as terminals come from
+  [tokens.md](tokens.md). Whitespace, newlines, and comments are trivia
+  attached to tokens, so no production mentions them. The keywords used as terminals come from
   [keywords-and-builtins.md](keywords-and-builtins.md).
 - Functions, methods, and other declaration bodies are captured as
   raw token spans in stage 1 and re-parsed during checking. This
@@ -59,12 +60,10 @@ keyword or operator) or short aliases for token kinds from
 | `STRING_LIT` | `StringLiteral` |
 | `CHAR_LIT` | `CharLiteral` |
 
-The aliases are used purely to keep the grammar tables readable; the
-canonical names are the `TokenType` enumerators.
-
-For brevity, every non-terminal cites the parser function that
-implements it (in
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp)).
+The aliases only keep the grammar tables readable; the canonical names
+are the `TokenType` enumerators. Every non-terminal cites the parser
+function that implements it (in
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp)).
 
 ## Top-level structure
 
@@ -111,20 +110,19 @@ QualifiedName   ::= '::'? IDENT ('::' NameOrSubscript)*       -- parsed via the 
 NameOrSubscript ::= IDENT | '__subscript'                     -- ParseStaticMemberName
 ```
 
-A string-literal module name or import path is *not* unescaped: both
+A string-literal module name or import path is *not* unescaped:
 `parseModuleDeclarationDecl` and `parseFileReferenceDeclBase` decode it
 with `getFileNameTokenValue`
 ([slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp)),
-which only strips the surrounding quotes, so the backslash in
-`import "foo\bar";` stays literal instead of starting an escape.
+which only strips the quotes, so the backslash in `import "foo\bar";`
+stays literal.
 
-`ParseStaticMemberName` accepts the declaration keyword `__subscript`
-as a static member name, but only when another `::` follows it, as in
-`MyType::__subscript::get`; there the keyword is rewritten to the
-internal name a `SubscriptDecl` carries (`getSubscriptOperatorName`), so
-the path names the subscript's accessor. Without the trailing `::` the
-identifier keeps its ordinary meaning, leaving `MyType::__subscript(i)`
-unaffected.
+`ParseStaticMemberName` accepts the keyword `__subscript` as a static
+member name only when another `::` follows it, as in
+`MyType::__subscript::get`; the keyword is then rewritten to the internal
+name a `SubscriptDecl` carries (`getSubscriptOperatorName`), so the path
+names the subscript's accessor. Without the trailing `::` the identifier
+keeps its ordinary meaning.
 
 ## Declarations
 
@@ -137,7 +135,8 @@ CoreDecl        ::= TypedefDecl | TypeAliasDecl
                   | InterfaceDecl
                   | ExtensionDecl
                   | GenericDecl
-                  | FuncDecl    | ConstructorDecl | SubscriptDecl | PropertyDecl
+                  | FuncDecl    | ConstructorDecl | DeinitDecl
+                  | SubscriptDecl | PropertyDecl
                   | FuncExtensionDecl
                   | VarDecl     | LetDecl
                   | AssocTypeDecl
@@ -189,8 +188,8 @@ ClassDecl       ::= 'class'  IDENT Inheritance? StructBody    -- Parser::ParseCl
                                                               --   clause and no forward form)
 StructBody      ::= '{' StructMember* '}'                     -- parseDeclBody
 StructMember    ::= ModifierList? (VarDecl | FuncDecl | TypedefDecl | TypeAliasDecl
-                                  | ConstructorDecl | SubscriptDecl | PropertyDecl
-                                  | AssocTypeDecl)
+                                  | ConstructorDecl | DeinitDecl | SubscriptDecl
+                                  | PropertyDecl | AssocTypeDecl)
 
 EnumDecl        ::= 'enum' 'class'? IDENT? GenericParamList? Inheritance? WhereClause?
                     '{' (EnumCase (',' EnumCase)* ','?)? '}'  -- parseEnumDecl; body may be empty
@@ -237,41 +236,37 @@ Two of the `StructDecl` alternatives are easy to misread as their C or
 `typealias` counterparts, and neither behaves that way.
 
 The `'=' Type` form sets `aliasedType`
-([slang-parser.cpp](../../../../source/slang/slang-parser.cpp) line
-6766) and is a **link-time symbol alias**, not a type alias. Its
-intended spelling carries `export`, as in
-`export struct Foo : IFoo = Bar;`, and lowering turns it into an
+([slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) line
+6897) and is a **link-time symbol alias**, not a type alias. It is meant
+to carry `export`, as in `export struct Foo : IFoo = Bar;`, and lowering
+turns it into an
 `IRSymbolAlias`
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-lines 12519-12530). The name is therefore resolved when modules are linked,
-not while the declaring module is checked — which is why
-`isConcreteFieldOwningAggregate` (line 6107 in the same file) treats an
-`aliasedType` struct exactly like a bodyless `extern struct X;` and
-refuses to build a field-wise `IRMakeStruct` for it: the fields "only
-materialize during linking". Compile `struct Alias = Base;` on its own,
-with no link step to resolve it, and the name does not behave like
-`Base` at all — it has no members to access and no initializer
-conversion. If you want an ordinary alias, `typealias` is the
-construct; the two are unrelated.
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lines 13108-13135). The name is resolved when modules are linked, not
+while the declaring module is checked, which is why
+`isConcreteFieldOwningAggregate` (line 6600 in the same file) treats an
+`aliasedType` struct like a bodyless `extern struct X;` and builds no
+field-wise `IRMakeStruct` for it. Compiled on its own, `struct Alias = Base;`
+does not behave like `Base`: it has no members and no initializer
+conversion. For an ordinary alias, use `typealias`.
 
 The bodyless `'struct' IDENT ';'` form is accepted, but it does not
-admit a later definition of the same name, so it cannot be used the way
-a C forward declaration is. Only functions get the nuanced
-redeclaration treatment: `checkForRedeclaration` routes a pair of
-`FuncDecl`s to `checkFuncRedeclaration` — the comment there names "the
-inherited legacy of C forward declarations" as the reason — and for
-every other flavor of declaration falls through to
-"we do not allow duplicate declarations with the same name", reporting
-`Redeclaration` (E30200) plus `SeePreviousDeclarationOf`
-([slang-check-decl.cpp](../../../../source/slang/slang-check-decl.cpp)
-lines 14893-14913). A `struct Fwd;` followed by
-`struct Fwd { int v; }` is thus two conflicting declarations rather
-than a declaration completed by its definition, and a subsequent use of
-the name is additionally ambiguous between them.
+admit a later definition of the same name, so it is not a C forward
+declaration. Only functions get the nuanced redeclaration treatment:
+`checkRedeclaration` routes a pair of `FuncDecl`s to
+`checkFuncRedeclaration` (the comment there cites "the inherited legacy
+of C forward declarations") and, after a few narrow exemptions (a name
+equal to the module's, HLSL `for` initializer variables, an unscoped enum
+case alias), reports every other duplicate as `Redeclaration` (E30200)
+plus `SeePreviousDeclarationOf`
+([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp)
+lines 15356-15438). A `struct Fwd;` followed by `struct Fwd { int v; }`
+is thus two conflicting declarations, and a later use of the name is
+ambiguous between them.
 
 The `Attribute*` slot inside `'struct'` is a legacy placement, with the
-bracket *after* the keyword. `Parser::ParseStruct` still parses it to
-keep diagnostics sensible, but reports
+bracket *after* the keyword. `Parser::ParseStruct` still parses it but
+reports
 `DeprecatedBracketAttributesPlacement` from language version 2025 and
 `InvalidBracketAttributesPlacement` from 2026.
 
@@ -286,9 +281,9 @@ representation produced by the explicit `__constraint` form below, so
 the three spellings are equivalent.
 
 The standalone `__constraint` requirement (`parseInterfaceConstraintDecl`)
-declares a `GenericTypeConstraintDecl` directly in an interface body to
-refine the implicit `This` type and/or associated types inherited from
-base interfaces — e.g. `interface IDerived : IBase { __constraint DataType == This; }`.
+declares a `GenericTypeConstraintDecl` in an interface body to refine
+the implicit `This` type and/or associated types inherited from base
+interfaces — e.g. `interface IDerived : IBase { __constraint DataType == This; }`.
 It is valid only inside an interface; `isDeclAllowed` permits a
 `GenericTypeConstraintDecl` under an `InterfaceDecl` (interface
 requirement) or a `GenericDecl` (where the same node represents a
@@ -313,6 +308,11 @@ FuncDecl        ::= 'func' IDENT GenericParamList? '(' ParamList? ')' 'const'? (
 
 ConstructorDecl ::= '__init' GenericParamList? '(' ParamList? ')'
                     WhereClause? FuncBody                      -- parseConstructorDecl
+DeinitDecl      ::= '__deinit' '{' BodyTokens '}'               -- parseDeinitDecl; no parameter list
+                                                              --   (a '()' is diagnosed as
+                                                              --   DeinitWithParameterList, E20105, and
+                                                              --   skipped) and the body is mandatory;
+                                                              --   the node is a FuncDecl named '$deinit'
 SubscriptDecl   ::= '__subscript' GenericParamList? '(' ParamList? ')' '->' Type
                     WhereClause? AccessorBlock                 -- parseSubscriptDecl
                                                               -- routed through parseOptGenericDecl, so it
@@ -376,21 +376,21 @@ accepts it only when an initializer supplies the type
 (`deriveVarTypeFromInitExpr`): `func f(x) {...}` is rejected with
 `ParamWithoutTypeMustHaveInitializer` (E30621), whereas
 `func f(x = 1) {...}` takes its type from the default value
-([slang-check-decl.cpp](../../../../source/slang/slang-check-decl.cpp)
-lines 15084-15094).
+([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp)
+lines 15608-15618).
 
-A `__func_extension` names the higher-order form it is defining and
-then gives that form's signature. Its parameters go through
-`parseModernParamList`, so either parameter spelling is accepted, and
-the body is an ordinary `FuncBody`. User code must be compiled with
+A `__func_extension` names the higher-order form it defines and then
+gives that form's signature; its parameters go through
+`parseModernParamList` and its body is an ordinary `FuncBody`. User code
+must be compiled with
 `-experimental-feature` (declared in
 [slang-options.cpp](../../../../source/slang/slang-options.cpp), line
-1282); without it `visitFuncExtensionDecl` reports
+1310); without it `visitFuncExtensionDecl` reports
 `FuncExtensionRequiresExperimentalFeature` (warning 30131) and stops
 processing the declaration, while declarations from the core module are
 exempt
-([slang-check-decl.cpp](../../../../source/slang/slang-check-decl.cpp)
-lines 17462-17471). A head other than `fwd_diff`, `bwd_diff`, or
+([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp)
+lines 18128-18135). A head other than `fwd_diff`, `bwd_diff`, or
 `__apply` is diagnosed as `FuncExtensionUnsupportedOperator` or
 `FuncExtensionUnsupportedTarget`.
 
@@ -427,22 +427,20 @@ OperatorToken   ::= '+' | '-' | '*' | '/' | '%' | '!' | '~' | '<<' | '>>' | '=='
 ```
 
 `Declarator` is the shared C-style name-plus-suffix grammar
-(`parseDeclarator`, folded onto a base type by `UnwrapDeclarator`).
-It is used by `VarDecl`'s C-style form (through `VarDeclarator`)
-and, since the move to the shared machinery, by
-`TypedefDecl`: `typedef int arr[2];` and `typedef int* p;` now parse,
-with the trailing array suffix and the prefix `*` folded onto the
-alias type exactly as for a variable declaration.
+(`parseDeclarator`, folded onto a base type by `UnwrapDeclarator`). It is
+used by `VarDecl`'s C-style form (through `VarDeclarator`) and by
+`TypedefDecl`: `typedef int arr[2];` and `typedef int* p;` parse, with
+the array suffix and the prefix `*` folded onto the alias type exactly as
+for a variable declaration.
 
 An `operator <op>` name is syntactically just another declarator name,
-so the parser cannot reject `int operator+ = 10;` while reading the
-name. `UnwrapDeclarator` is the single point every C-style declarator
-passes through on its way to a declaration — variable, parameter,
-`typedef`, `property`, and function all call it — so it is where the
-restriction is enforced: it diagnoses `OperatorNameOnNonFunction`
-unless the caller passes `allowOperatorName`, which only the function
-branch of `ParseDeclaratorDecl` does (the branch taken when the
-declarator is followed by a parameter list or a generic `<`).
+so the parser cannot reject `int operator+ = 10;` while reading it.
+`UnwrapDeclarator` is the single point every C-style declarator passes
+through (variable, parameter, `typedef`, `property`, and function), so it
+enforces the restriction: it diagnoses `OperatorNameOnNonFunction` unless
+the caller passes `allowOperatorName`, which only the function branch of
+`ParseDeclaratorDecl` does (taken when the declarator is followed by a
+parameter list or a generic `<`).
 
 ### HLSL-compatibility declarations
 
@@ -481,12 +479,10 @@ CapabilityName        ::= IDENT
 ```
 
 The `':'` clause of both `SyntaxDecl` and `AttributeSyntaxDecl` is
-resolved by `astBuilder->findSyntaxClass`, so the names it can take
-are the compiler's own AST node classes, not types declared in the
-program being compiled. The core module is where the two forms are
-used, and it supplies a readable example of each — the first installs
-a modifier keyword, the second an attribute together with its
-parameters
+resolved by `astBuilder->findSyntaxClass`, so it names the compiler's own
+AST node classes, not types declared in the program being compiled. The
+core module uses both forms: the first installs a modifier keyword, the
+second an attribute with its parameters
 ([core.meta.slang](../../../../source/slang/core.meta.slang)):
 
 ```
@@ -494,26 +490,24 @@ syntax constexpr : ConstExprModifier;
 attribute_syntax [vk_binding(binding: int, set: int = 0)] : GLSLBindingAttribute;
 ```
 
-The single-atom restriction is not a deliberate design: after reading
-a name, `parseRequireCapabilityDecl` tries to continue the list with
+The single-atom restriction is not a deliberate design: after a name,
+`parseRequireCapabilityDecl` tries to continue the list with
 `AdvanceIf(parser, "+")` / `AdvanceIf(parser, ",")`, and that overload
-matches only an `Identifier` token whose text is the given string —
-never the `+` or `,` operator tokens the lexer actually produces. The
-loop therefore always stops after the first atom, and
-`__require_capability a + b;` fails at the following mandatory `';'`.
+matches only an `Identifier` token with the given text, never the `+` or
+`,` operator tokens the lexer produces. The loop always stops after the
+first atom, and `__require_capability a + b;` fails at the mandatory `';'`.
 
-The statement-level spelling is different: `__requireCapability` inside
-a function body *does* take parentheses and only allows commas —
+The statement-level `__requireCapability` inside a function body *does*
+take parentheses and commas:
 `'__requireCapability' '(' CapabilityName (',' CapabilityName)* ')' ';'`
-(`Parser::ParseRequireCapabilityStatement`). It is the only spelling
-that can name several atoms at once.
+(`Parser::ParseRequireCapabilityStatement`). It is the only spelling that
+can name several atoms.
 
 ## Statements
 
-Slang's exception-like control flow appears in two distinct places.
-`try` is an **expression** keyword (`'try' Expr`, listed under
-`KeywordExpr` in the next section); the statement-level handler is
-`do ... catch`, modelled after the loop forms. There is no
+Exception-like control flow appears in two places. `try` is an
+**expression** keyword (`'try' Expr`, under `KeywordExpr` in the next
+section); the statement-level handler is `do ... catch`. There is no
 `try { ... } catch { ... }` statement.
 
 ```
@@ -532,15 +526,21 @@ Stmt            ::= Block
 
 Block           ::= '{' Stmt* '}'                              -- Parser::parseBlockStatement
                                                               -- statement dispatch in ParseStatement
-IfStmt          ::= 'if' '(' Expr ')' Stmt ('else' Stmt)?      -- parseIfStatement
-IfLetStmt       ::= 'if' '(' 'let' IDENT '=' Expr ')' Stmt ('else' Stmt)?
+Body            ::= Block | Stmt                               -- Parser::parseControlFlowBody; see note
+IfStmt          ::= 'if' '(' Condition ')' Body ('else' Body)? -- parseIfStatement
+IfLetStmt       ::= 'if' '(' 'let' IDENT '=' ArgExpr ')' Body ('else' Body)?
                                                               -- parseIfLetStatement, selected when
                                                               --   'let' is two tokens after 'if'
-ForStmt         ::= 'for' '(' (DeclStmt | ExprStmt | ';') Expr? ';' Expr? ')' Stmt
+ForStmt         ::= 'for' '(' (DeclStmt | ExprStmt | ';') Expr? ';' Expr? ')' Body
                                                               -- ParseForStatement
-WhileStmt       ::= 'while' '(' Expr ')' Stmt                  -- ParseWhileStatement
-DoWhileStmt     ::= 'do' Stmt 'while' '(' Expr ')' ';'         -- ParseDoStatement
-DoCatchStmt     ::= 'do' Stmt ('catch' ('(' Param ')')? Stmt)+ -- ParseDoCatchStatement; chained catches nest
+WhileStmt       ::= 'while' '(' Condition ')' Body             -- ParseWhileStatement
+DoWhileStmt     ::= 'do' Body 'while' '(' Expr ')' ';'         -- ParseDoStatement /
+                                                              --   ParseDoWhileStatement
+DoCatchStmt     ::= 'do' Body ('catch' ('(' Param ')')? Body)+ -- ParseDoCatchStatement; chained catches nest
+
+Condition       ::= Expr                                       -- parseConditionClause (ExprConditionClause)
+                  | Type Declarator '=' ArgExpr                -- DeclConditionClause; HLSL source only
+                                                              --   (parseDeclConditionClause); see note
 
 SwitchStmt      ::= 'switch' '(' Expr ')' '{' SwitchCase* '}'  -- ParseSwitchStmt
 SwitchCase      ::= (CaseStmt | DefaultStmt) Stmt*
@@ -552,7 +552,7 @@ ContinueStmt    ::= 'continue' ';'                             -- ParseContinueS
                                                               -- (no optional label, unlike BreakStmt)
 ReturnStmt      ::= 'return' Expr? ';'                          -- ParseReturnStatement
 DiscardStmt     ::= 'discard' ';'                               -- ParseStatement (inline)
-DeferStmt       ::= 'defer' Stmt                                -- ParseDeferStatement
+DeferStmt       ::= 'defer' Body                                -- ParseDeferStatement
 ThrowStmt       ::= 'throw' Expr ';'                            -- ParseThrowStatement
                                                               -- (the ';' is mandatory:
                                                               --   ParseThrowStatement ends with
@@ -578,16 +578,39 @@ ExprStmt        ::= Expr ';'                                    -- ParseExpressi
 EmptyStmt       ::= ';'
 ```
 
+`Body` is `parseControlFlowBody`: a braced body goes straight to
+`ParseStatement`, while an unbraced body is wrapped in a `BlockStmt`
+with its own `ScopeDecl`, so `if (c) int i = 1;` scopes `i` as
+`if (c) { int i = 1; }` does. `for`, `while`, `do`, `defer`, `catch`, and
+`$for` bodies use the same wrapper.
+
+`Condition` is a `ConditionClause` in the AST (`ExprConditionClause` or
+`DeclConditionClause`). `parseConditionClause` asks
+`doesConditionStartWithDeclaration`, which looks for a top-level `=` or
+two adjacent identifiers before the closing parenthesis and then probes
+with lookahead parsers (`makeConditionLookaheadParser`) whether a type
+and declarator parse and whether the text is better read as an
+expression (so `if (getBuffer(i)[0] = 1, i > 0)` stays an expression).
+Only HLSL source accepts the declaration form, as in `if (int x = f())`;
+`maybePushConditionScope` then gives the statement a scope for the
+variable. Elsewhere, and in `do ... while`, a declaration is diagnosed
+(`VariableDeclarationNotAllowedAsCondition`, E30444) and the parser
+recovers with an `IncompleteExpr`.
+
+In HLSL source, `ParseForStatement` creates an `UnscopedForStmt` and
+pushes no scope, because HLSL puts a `for` initializer's variables in the
+enclosing scope; they carry an `HLSLForLoopInitializerAttribute`.
+
 `CompileTimeForStmt` is the legacy `$for` loop. `parseCompileTimeForStmt`
 reports `CompileTimeForIsDeprecated` (E30525) from language version 2025
 and `CompileTimeForIsRemoved` (E30526) from 202c; both name
 `[ForceUnroll] for` as the replacement. The loop variable is declared
 without a type; the checker gives it type `int` with a `const` modifier,
 and both `Range` arguments must be integer constants
-(`checkExpressionAndExpectIntegerConstant` with link-time folding), with
-an omitted first argument defaulting to 0
-([slang-check-stmt.cpp](../../../../source/slang/slang-check-stmt.cpp)
-lines 361-390).
+(`checkExpressionAndExpectIntegerConstant`, link-time folding), an
+omitted first argument defaulting to 0
+([slang-check-stmt.cpp](../../../../source/slang/semantic-checking/slang-check-stmt.cpp)
+lines 365-399).
 
 The statement dispatcher also recognizes a set of compiler-internal
 statement keywords, all matched by direct identifier lookahead in
@@ -601,14 +624,14 @@ InternalStmt    ::= '__target_switch' ...                       -- parseTargetSw
 ```
 
 A `try` at statement position is not a statement form of its own:
-`ParseStatement` routes it to `ParseExpressionStatement`, because `try`
-is an expression keyword (see `KeywordExpr` below).
+`ParseStatement` routes it to `ParseExpressionStatement` (`try` is an
+expression keyword; see `KeywordExpr` below).
 
 ## Expressions
 
 The expression grammar follows a precedence ladder implemented by a
 family of `parse...Expr` functions in
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp). Lower
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp). Lower
 numbers in the table below bind tighter (atom-level), higher numbers
 bind looser (assignment).
 
@@ -631,7 +654,7 @@ bind looser (assignment).
 | 14 | `=` `+=` `-=` `*=` `/=` `%=` `<<=` `>>=` `&=` `\|=` `^=` | right |
 | 15 | `,` (comma operator; the loosest level, and the default for `ParseExpression`) | left |
 
-The `Precedence` enum ([slang-parser.cpp](../../../../source/slang/slang-parser.cpp))
+The `Precedence` enum ([slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp))
 runs in the opposite direction from the table: `Comma` is its lowest
 enumerator and `Postfix` its highest, and `GetOpLevel` maps an operator
 token to one of them. `Parser::ParseExpression` takes the level to stop
@@ -685,7 +708,9 @@ AtomExpr        ::= Literal                                    -- parseAtomicExp
                   | LambdaExpr
                   | NewExpr
                   | SpirvAsmExpr                                -- 'spirv_asm' block (parsePrefixExpr
-                                                              --   -> parseSPIRVAsmExpr)
+                                                              --   -> parseSPIRVAsmExpr); an optional
+                                                              --   '[' '__assumeValidResourceOperands' ']'
+                                                              --   may precede the '{' body
 KeywordExpr     ::= 'this'
                   | 'try' UnaryExpr                            -- operand is a leaf (ParseLeafExpression)
                   | 'no_diff' UnaryExpr
@@ -720,7 +745,7 @@ AssignOp        ::= '=' | '+=' | '-=' | '*=' | '/=' | '%='
 A `LambdaExpr` is recognized in `parseAtomicExpr` when a parenthesized
 group is followed directly by `=>`. The value it produces is consumed
 through the `IFunc` interface declared in
-[core.meta.slang](../../../../source/slang/core.meta.slang) (line 2101),
+[core.meta.slang](../../../../source/slang/core.meta.slang) (line 2125),
 whose requirement is `TR operator()(expand each TP p)`. The runnable
 shape of the production is therefore a lambda passed to (or stored in)
 an `IFunc`-typed binding, which is what supplies the call syntax; a
@@ -735,8 +760,7 @@ float twice(float x)
 }
 ```
 
-The same pattern is exercised by
-`tests/language-feature/lambda/lambda-0.slang`.
+`tests/language-feature/lambda/lambda-0.slang` exercises the same pattern.
 
 ### Literal forms vs. token kinds
 
@@ -746,10 +770,10 @@ literal forms (`true`, `false`, `nullptr`, `none`) have no dedicated
 token kind: the lexer emits them as `Identifier`, and the parser
 recognises them through entries in the keyword syntax-decl table
 (`_makeParseExpr("true", parseTrueExpr)` and friends in
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp)). They
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp)). They
 are nonetheless grouped under `Literal` here because they map onto
 concrete `LiteralExpr` subclasses in
-[slang-ast-expr.h](../../../../source/slang/slang-ast-expr.h)
+[slang-ast-expr.h](../../../../source/slang/ast/slang-ast-expr.h)
 (`BoolLiteralExpr`, `NullPtrLiteralExpr`, `NoneLiteralExpr`)
 alongside `IntegerLiteralExpr`, `FloatingPointLiteralExpr`, and
 `StringLiteralExpr`. `CHAR_LIT` is also a `Literal` but lowers to an
@@ -760,7 +784,11 @@ dedicated character-literal node.
 concatenated into a single `StringLiteralExpr` by the `StringLiteral`
 case of `parseAtomicExpr`, so `"a" "b"` is one literal. A numeric
 literal's suffix stays part of its token text, so there is no syntactic
-distinction between a `half`, `float`, and `double` literal;
+distinction between a `half`, `float`, and `double` literal, and an
+integer literal's type comes from `_determineIntegerLiteralType`, which
+reads the suffix, the value, and the source language (in GLSL an
+unsuffixed literal that fits in 32 bits is an `int` carrying the raw bit
+pattern).
 `parseFloatingPointLiteralExpr` asks `getFloatingPointLiteralValue`
 ([slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp))
 to classify the suffix and reports a `FloatingPointLiteralType` of
@@ -780,32 +808,46 @@ generic application, otherwise back out and parse as a comparison.
 
 In body-parse mode (function bodies) a semantic visitor is available
 and `tryParseGenericApp` checks the base expression with `CheckTerm`
-first. A base that resolves to a `GenericDecl` commits to a generic
-application; so does one that resolves to a function or a type even
-when it is *not* generic, because a function or type name can never
-legally precede `<`, and committing produces a better diagnostic. A
-base known to be a value or other non-generic returns the comparison
-base. If the shape is not recognized (for example a `LetExpr` such as
-`h.o.get<4>()`), the kind stays `Unknown` and the parser falls through
-to the speculative parse and follower-token test above, even with a
-semantic visitor.
+first. Calling a member on an interface value opens the value into a
+temporary, so the checked base can come back wrapped in `LetExpr`
+bindings; `ExprLocalScope::skipBindings` looks through them before the
+base is classified. A base that resolves to a `GenericDecl` commits to a
+generic application; so does one that resolves to a function or a type
+even when it is *not* generic, because a function or type name can never
+legally precede `<`, and committing produces a better diagnostic. An
+overload set commits if any candidate is a generic, function, or type.
+A base known to be a value (a `DeclRefExpr` to something else, or an
+expression whose checked type is a `DeclRefType`, such as a swizzle)
+returns the comparison base. If the shape is not recognized, the kind
+stays `Unknown` and the parser falls through to the speculative parse
+and follower-token test above, even with a semantic visitor. When the
+kind is decided for a `MemberExpr`, the parser keeps the checked
+expression (with its `LetExpr` bindings) rather than checking the base a
+second time, because checking updates a `MemberExpr` in place.
+
+In `Box<Box<int>>`, `parseGenericApp` closes the inner list by replacing
+the lookahead `OpRsh` with the remaining `>` (`TokenPool::splitRightShift`;
+see [tokens.md](tokens.md)).
 
 Inside a generic argument list the ladder itself changes: while
 `genericDepth` is non-zero, `GetOpLevel` returns `Precedence::Invalid`
 for `>`, `>=`, and `>>`, so those tokens cannot be consumed as
 operators and are available to close the argument list
-([slang-parser.cpp](../../../../source/slang/slang-parser.cpp) lines
-8193-8206). `<`, `<=`, and the rest keep their normal precedence.
+([slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) lines
+8596-8618). `<`, `<=`, and the rest keep their normal precedence.
 
-The asymmetry is absolute, and parentheses do not rescue it.
-`genericDepth` is incremented only on entering a generic argument list
-and decremented on leaving it (lines 1819/1849, 3023/3042, 6498/6502);
-nothing resets it for a nested parenthesized subexpression. So `>`,
-`>=`, and `>>` are unavailable as operators *anywhere* inside an open
-generic argument list, `A<(x > y)>` included — the inner `>` still
-closes the list rather than comparing, and the parse fails at the
-unexpected `)`. Only the `<` family keeps working, so `A<(x < y)>` is
-the spelling that does what it looks like.
+Brackets restore the comparison reading. `genericDepth` is incremented
+on entering a generic argument or parameter list and decremented on
+leaving it (lines 1877/1907, 3077/3096, 6629/6633), and
+`ScopedGenericDepthReset` saves the depth and sets it to zero while the
+parser reads text inside `()`, `[]`, or `{}`. In `F<values[a > b]>` the
+inner `>` is a comparison, and the saved depth returns afterwards so the
+next `>` closes `F`'s list. The guard covers parenthesized expressions
+and tuples, call and subscript arguments, initializer lists, array-type
+suffixes, the operands of keyword forms such as `sizeof` and `fwd_diff`,
+lambda parameter clauses and braced bodies, and `spirv_asm` blocks. So
+`A<(x > y)>` compares, while a bare `>` outside any bracket, as in
+`A<x > y>`, still closes the list.
 
 ## Modifiers
 
@@ -845,11 +887,10 @@ ModifierTail    ::= '(' ... ')'                               -- per-modifier to
 The split follows `g_parseSyntaxEntries[]`: a modifier registered
 there with a syntax class alone is parsed by `parseSimpleSyntax` and
 takes no further tokens, while a tail is read by the modifier's own
-parse callback. Having a callback does not imply a tail, though:
-`shared`, `volatile`, `coherent`, `restrict`, `readonly`,
-`writeonly`, and `hitAttributeEXT` have one only to choose between
-HLSL and GLSL modifier nodes or to report a deprecation, and read
-nothing after the keyword, so they are listed as bare keywords above.
+parse callback. A callback does not imply a tail: `shared`, `volatile`,
+`coherent`, `restrict`, `readonly`, `writeonly`, and `hitAttributeEXT`
+have one only to choose between HLSL and GLSL modifier nodes or to
+report a deprecation, so they are listed as bare keywords above.
 
 A `ModifierTail` is not an `ArgList`. Each modifier reads a fixed
 token shape of its own: an identifier
@@ -872,10 +913,9 @@ AttributeName   ::= '::'? IDENT ('::' IDENT)*                  -- parseAttribute
 ArgList         ::= ArgExpr (',' ArgExpr)*                     -- ParseSquareBracketAttributes (ParseArgExpr loop)
 ```
 
-The bracket form `[name(args)]` is identical to a modifier in the
-AST representation — `ParseSquareBracketAttributes` constructs
-`UncheckedAttribute` nodes that flow through the same `Modifier` chain
-as keyword modifiers (see
+The bracket form `[name(args)]` is a modifier in the AST:
+`ParseSquareBracketAttributes` constructs `UncheckedAttribute` nodes
+that flow through the same `Modifier` chain as keyword modifiers (see
 [../ast-reference/modifiers.md](../ast-reference/modifiers.md)).
 Parsing performs no lookup: the `UncheckedAttribute` records the
 normalized name, arguments, and scope, and semantic checking later
@@ -932,21 +972,17 @@ a generic parameter takes a *single* supertype, unlike the where-clause
 `:` form, which accepts a comma-separated list.
 
 The `functype` form is listed because the parser accepts it, not
-because it is usable yet. `ParseGenericParamDecl` handles it by
-creating an ordinary `GenericTypeParamDecl` and then a
-`GenericTypeConstraintDecl` whose comment says "Create a
-func-type-constraint and add it" — but that constraint is never given a
+because it is usable yet. `ParseGenericParamDecl` creates an ordinary
+`GenericTypeParamDecl` and a `GenericTypeConstraintDecl` ("Create a
+func-type-constraint and add it"), but the constraint is never given a
 `sub` or `sup` and is never `AddMember`ed to the generic
-([slang-parser.cpp](../../../../source/slang/slang-parser.cpp) lines
-1731-1740). What survives is therefore an unconstrained type parameter
-with a dangling constraint node. The consequences follow from that: an
-optional `: Type` is handled by the shared tail below (lines
-1789-1803), which builds a normal subtype constraint and so demands an
-interface, rejecting a function type such as `functype(int) -> int` as
-a constraint; and because nothing records that the parameter is
-callable, invoking it in the body does not resolve. Treat the
-production as reserved syntax until the constraint is actually
-attached.
+([slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) lines
+1789-1797). What survives is an unconstrained type parameter. An
+optional `: Type` goes through the shared tail (lines 1845-1862), which
+builds a normal subtype constraint and so demands an interface, rejecting
+a function type such as `functype(int) -> int`; and because nothing
+records that the parameter is callable, invoking it in the body does not
+resolve. Treat the production as reserved syntax.
 
 Each `where` keyword introduces exactly one `WhereTerm`
 (`maybeParseGenericConstraints` loops over `while (AdvanceIf("where"))`);
@@ -960,22 +996,18 @@ rejected by the checker (`OptionalNonEmptyPackConstraintIsInvalid`,
 E30415, and `OptionalVariadicPackCountConstraintIsInvalid`, E30434). The
 `countof(Pack) == IntExpr` form is *oriented*: the reversed spelling
 `N == countof(Pack)` is recognized only to emit
-`VariadicPackCountConstraintRequiresCountofOnLeft` (E30437, "`countof(...)`
-pack-count constraint must be written with `countof(...)` on the left
-side"), which asks for the constraint to be rewritten as
-`countof(Pack) == IntExpr`, and the rest of that `where` clause is then
-skipped. A comparison other than `==` after `countof(Pack)` is consumed
-and reported as `VariadicPackCountConstraintRequiresEquality` (E30436). `nonempty(Pack)` and
-`countof(Pack) == IntExpr` are pack-shape constraints on a variadic
+`VariadicPackCountConstraintRequiresCountofOnLeft` (E30437), after which
+the rest of that `where` clause is skipped. A comparison other than `==`
+after `countof(Pack)` is consumed and reported as
+`VariadicPackCountConstraintRequiresEquality` (E30436). `nonempty(Pack)`
+and `countof(Pack) == IntExpr` are pack-shape constraints on a variadic
 `each` parameter; `__hasDiffTypeInfo(Type)` is a compiler-internal
 differentiability constraint.
 
 An `optional` conformance constraint is one the argument type does not
-have to satisfy, so anything the constraint provides has to be guarded
-by an `is` test before it is used; using it unguarded is diagnosed by
-the checker as `RequiredConstraintIsNotChecked` (E30403, "the constraint
-providing '...' is optional and must be checked with an 'is' statement
-before usage"):
+have to satisfy, so anything it provides has to be guarded by an `is`
+test before use; an unguarded use is diagnosed by the checker as
+`RequiredConstraintIsNotChecked` (E30403):
 
 ```
 interface IThing { void thing(); }
@@ -987,12 +1019,11 @@ void f<T>(T t) where optional T : IThing
 }
 ```
 
-Where-clauses appear after the parameter list (or after the result
-clause for function-style declarations) and are syntactically optional
-on every kind of generic declaration. The body that follows is
-captured as raw tokens during stage-1 parsing and is re-parsed lazily
-during checking, so the body sees a fully-resolved generic
-parameter list — see
+Where-clauses appear after the parameter list (or the result clause for
+function-style declarations) and are optional on every kind of generic
+declaration. The body that follows is captured as raw tokens in stage 1
+and re-parsed lazily during checking, so it sees a fully-resolved
+generic parameter list; see
 [../pipeline/02-parse-ast.md](../pipeline/02-parse-ast.md).
 
 ## Types
@@ -1026,28 +1057,25 @@ In HLSL source `signed`, and `unsigned` followed by `char`, `short`, or
 (`SignedTypeNameInHlsl`, `UnsupportedTraditionalIntegerTypeNameInHlsl`).
 
 Built-in concrete type names (`int`, `float`, `vector<T,N>`,
-`Texture2D<T>`, `RWStructuredBuffer<T>`, ...) are not part of the
-grammar; they are identifiers brought into scope by the meta-modules
-documented in [keywords-and-builtins.md](keywords-and-builtins.md).
+`Texture2D<T>`, ...) are not part of the grammar; they are identifiers
+brought into scope by the meta-modules documented in
+[keywords-and-builtins.md](keywords-and-builtins.md).
 
 ## Constraints solved at check time
 
-The grammar above intentionally accepts strings the parser will
-build into an AST that the semantic checker
+The grammar above intentionally accepts strings that the parser builds
+into an AST that the semantic checker
 ([../pipeline/03-semantic-check.md](../pipeline/03-semantic-check.md))
 later rejects. Examples:
 
-- `Type Identifier` declarations are syntactically valid but the
-  decision between "this is a function declaration" and "this is a
-  variable declaration" is decided by what follows the identifier;
-  the parser uses local lookahead.
-- A name that resolves to neither a type nor a function is rejected
-  at check time, not at parse time.
+- `Type Identifier` declarations are syntactically valid, and whether
+  one is a function or a variable is decided by local lookahead on what
+  follows the identifier.
+- A name that resolves to neither a type nor a function is rejected at
+  check time, not at parse time.
 - Generic argument lists may contain expressions that look like
-  comparisons; the disambiguation note above explains how the
-  parser breaks the tie.
+  comparisons; see the `<` disambiguation note above.
 
 These compromises are intentional: deferring the rejection lets the
-parser produce a recoverable AST that yields better diagnostics. The
-authoritative description of when each construct is rejected is the
-checker, not this grammar.
+parser produce a recoverable AST with better diagnostics. The checker,
+not this grammar, is authoritative on when each construct is rejected.

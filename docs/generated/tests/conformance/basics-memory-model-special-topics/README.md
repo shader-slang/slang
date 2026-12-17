@@ -23,7 +23,7 @@ Coverage strategy is **emission-first**: HLSL and SPIRV tests pin the compiler's
 observable behaviour for parameter passing (HLSL: `inout` keyword on signatures;
 SPIRV: Function-pointer passing for `out`/`inout`) and the aliased-resource binding
 shapes. The one normative "is UB" claim with a compiler-observable signal — passing
-the same variable to two `out`/`inout` parameters — is verified via a DIAGNOSTIC_TEST
+the same variable to two `out`/`inout` parameters — is verified via a TEST
 that pins diagnostic W30051. Pure runtime data-race semantics (C6, C9, C10) have no
 emission-observable signal and are recorded in `## Untested claims`.
 

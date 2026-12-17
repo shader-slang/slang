@@ -14,7 +14,7 @@
 // must be the trailing member of its composite. Placing a sized member
 // after it drives the unsized-member-placement check. CHECK pins E30070.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct S
 {

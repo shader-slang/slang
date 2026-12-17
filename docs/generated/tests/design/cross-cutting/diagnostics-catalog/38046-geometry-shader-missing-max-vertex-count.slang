@@ -14,7 +14,7 @@
 // A geometry shader entry point without `[maxvertexcount(...)]`
 // triggers E38046.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage geometry -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage geometry -entry main -profile sm_5_0
 
 struct V { float4 pos : SV_Position; };
 

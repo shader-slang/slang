@@ -14,7 +14,7 @@
 // with `#if 1` so the diagnostic is reached, and FileCheck the
 // emitted diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #if 1
 #error This is the error message!

@@ -14,7 +14,7 @@
 // `#endif` is only meaningful inside a conditional. A bare `#endif` with no
 // matching `#if` is rejected, and the CHECK pins that code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 #endif
 void main() {}
 

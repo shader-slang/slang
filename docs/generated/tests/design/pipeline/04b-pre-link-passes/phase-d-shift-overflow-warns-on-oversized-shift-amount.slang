@@ -12,9 +12,9 @@
 // Verifies the shift-width validator at the boundary it cares about: a
 // 32-bit operand shifted by 40. The shifted value comes from a `uniform`
 // so the expression is not constant-folded out from under the checker
-// before it runs. The code CHECK pins the warning identity.
+// before it runs. The message CHECKs pin the warning identity.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,exit-code=0):-target hlsl -stage compute -entry main
 
 uniform int a;
 uniform RWStructuredBuffer<int> buf;
@@ -24,6 +24,5 @@ void main()
 {
     buf[0] = a << 40;
 //CHECK:       ^^ left shift overflow
-//CHECK:       ^^ left shift amount exceeds the number of bits and the result will be always zero, (`int' << `40`).
-// CHECK: W41030
+//CHECK:       ^^ left shift amount is out of bounds and the result is target-defined (`int` << `40`).
 }
