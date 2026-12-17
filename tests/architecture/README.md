@@ -27,18 +27,22 @@ unavailable and executable tests when it cannot find a host compiler.
 
 ## What each test protects
 
-- [Class fields](class-interface-store.slang). Lowering must store the interface value in
-  the class field. Specialization must preserve the use of that field to compute the output.
+- [Class fields](class-interface-store.slang). Lowering must pair the initialized circle
+  with its witness table and store the pair in the holder. After specialization, the
+  method that computes the output must receive the payload loaded from that field.
 - [Definite assignment](class-out-field.slang). Writing the only field of an `out`
   parameter must initialize it whether the field type is explicit or comes from generic
-  substitution. Omitting the write must diagnose the same field in both cases.
+  substitution. Check the `HoldsClassReference` field path and the store in the lowered
+  IR. Omitting the write must diagnose the same field in both cases.
 - [Dispatch after a write](interface-dispatch-after-write.slang). A call must use the
-  current value's data and method together. A copy made before the write keeps its original
-  value. The CPU test uses opposite signs to reveal a stale method even when the data is fresh.
-- [Interface specialization](interface-specialization.slang). Both possible implementations
-  are known. Check that specialization resolves dispatch before HLSL emission, then check
-  the actual results on the CPU. The shader cases compile separately so that a failure in
-  one path leaves the others observable.
+  current value's data and method together. Follow the loads after an `out` call in
+  lowered IR and the dispatch tag and payload after an aliased write in specialized IR.
+  The CPU test also checks that a copy made before the write keeps its original value.
+- [Interface specialization](interface-specialization.slang). Compile each shader path
+  separately to check for unresolved interface operations. In both HLSL and host C++
+  builds, follow the values returned by the nested optional, both sides of `Result`
+  and the global initializer immediately after `specializeModule`. Run the CPU program
+  to check the answers.
 
 ## Adding a case
 
@@ -47,5 +51,14 @@ test checks `Optional<ITransform>` and the interface field in `Box` separately. 
 `Optional<Box>` fails, those controls narrow the problem to the interaction.
 
 Match only the IR operations and data dependencies that matter to the next stage.
-Use a runtime check when several lowerings are valid and the difference is observable
-only in the result.
+For example, capture the result of `makeOptionalValue` and check that `return_val`
+uses it. The constructor can still appear in the dump when the function always
+returns `none`. Use a runtime check for differences observable only in the result.
+
+To check the test itself, introduce a fault in an isolated compiler build. Change
+the return operand to `none` at the end of specialization and restore it in a later
+step. Verify that the IR check fails even when the CPU output matches the control.
+
+An IR dump only shows the state at that checkpoint. For example, definite assignment
+has already run by `LOWER-TO-IR`. To inspect what that analysis receives, use a
+focused `slang-static-unit-test` that can access the analysis directly.

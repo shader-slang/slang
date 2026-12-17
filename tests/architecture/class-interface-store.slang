@@ -27,10 +27,22 @@ class Holder
     }
 }
 
-// FRONT: ### LOWER-TO-IR:
-// FRONT: let [[ADDR:%[^ ]+]] : Ptr(%IShape) = get_field_addr({{.*}}, %shape)
-// FRONT: let [[VALUE:%[^ ]+]] : %IShape = makeExistential(
+// The constructor must pair the circle it initialized with the conformance for
+// Circle and store that pair on the object it returns.
+// FRONT: {{^}}### LOWER-TO-IR:
+// FRONT: {{^}}witness_table [[WITNESS:%[^ ]+]] : witness_table_t(%IShape)(%Circle)
+// FRONT-LABEL: {{^}}func {{%[^ ]+}} : Func(ClassRef(%Holder), Int)
+// FRONT: param [[RADIUS:%[^ ]+]] : Int
+// FRONT: [[HOLDER:%[^ ]+]] : ClassRef(%Holder) = allocObj
+// FRONT: [[CIRCLE:%[^ ]+]] : Ptr(%Circle) = var
+// FRONT: [[MEMBER:%[^ ]+]] : Ptr(Int) = get_field_addr([[CIRCLE]], %radius)
+// FRONT: store([[MEMBER]], [[RADIUS]])
+// FRONT: [[ADDR:%[^ ]+]] : Ptr(%IShape) = get_field_addr([[HOLDER]], %shape)
+// FRONT: [[DATA:%[^ ]+]] : %Circle = load([[CIRCLE]])
+// FRONT: [[VALUE:%[^ ]+]] : %IShape = makeExistential([[DATA]], [[WITNESS]])
 // FRONT: store([[ADDR]], [[VALUE]])
+// FRONT: return_val([[HOLDER]])
+// FRONT-LABEL: }
 
 RWStructuredBuffer<int> outputBuffer;
 
@@ -41,8 +53,14 @@ void computeMain()
     outputBuffer[0] = holder.shape.area();
 }
 
-// The concrete type may be known here or dispatch may still be dynamic.
-// SPECIALIZED: ### AFTER finalizeSpecialization:
-// SPECIALIZED: func %computeMain
-// SPECIALIZED: [[AREA:%[^ ]+]] : Int = call
+// Follow the payload from the field to the method call. A call on a newly
+// constructed circle could still have the right type and feed the same store.
+// SPECIALIZED: {{^}}### AFTER finalizeSpecialization:
+// SPECIALIZED-LABEL: {{^}}func %computeMain
+// SPECIALIZED: [[OBJECT:%[^ ]+]] : ClassRef(%Holder) = call
+// SPECIALIZED: [[FIELD:%[^ ]+]] : {{.*}} = get_field_addr([[OBJECT]], %shape)
+// SPECIALIZED: [[SHAPE:%[^ ]+]] : {{.*}} = load([[FIELD]])
+// SPECIALIZED: [[PAYLOAD:%[^ ]+]] : %Circle = GetValueFromTaggedUnion([[SHAPE]])
+// SPECIALIZED: [[AREA:%[^ ]+]] : Int = call {{%[^(]+}}([[PAYLOAD]])
 // SPECIALIZED: store({{[^,]+}}, [[AREA]])
+// SPECIALIZED-LABEL: }

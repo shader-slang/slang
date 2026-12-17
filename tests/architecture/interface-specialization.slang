@@ -6,6 +6,8 @@
 //TEST:SIMPLE(filecheck=IR): -target hlsl -DFN=success -dump-ir-after specializeModule
 //TEST:SIMPLE(filecheck=IR): -target hlsl -DFN=failure -dump-ir-after specializeModule
 //TEST:SIMPLE(filecheck=IR): -target hlsl -DGLOBAL_INIT -dump-ir-after specializeModule
+//TEST:SIMPLE(filecheck=FLOW): -target hlsl -DCHECK_FLOW -dump-ir-after specializeModule
+//TEST:SIMPLE(filecheck=FLOW): -target host-cpp -whole-program -dump-ir-after specializeModule
 
 // Both implementations are known to the compiler. Passing one through a wrapper must
 // preserve its data and the choice of method, even when the caller only sees the interface.
@@ -86,6 +88,21 @@ int nested(int kind)
     return 13;
 }
 
+// Check the return operands before a later pass can repair them. Just finding
+// makeOptionalValue is insufficient if both branches actually return none.
+// FLOW: {{^}}### AFTER specializeModule:
+// FLOW-LABEL: {{^}}func %findBox
+// FLOW: [[EMPTY:%[^ ]+]] : Optional(%Box) = makeOptionalNone
+// FLOW: return_val([[EMPTY]])
+// FLOW: [[BOX:%[^ ]+]] : Ptr(%Box) = var
+// FLOW: [[FIELD:%[^ ]+]] : {{.*}} = get_field_addr([[BOX]], %transform)
+// FLOW: [[CHOSEN:%[^ ]+]] : {{.*}} = call %choose(
+// FLOW: store([[FIELD]], [[CHOSEN]])
+// FLOW: [[LOADED:%[^ ]+]] : %Box = load([[BOX]])
+// FLOW: [[PRESENT:%[^ ]+]] : Optional(%Box) = makeOptionalValue([[LOADED]])
+// FLOW: return_val([[PRESENT]])
+// FLOW-LABEL: }
+
 // Exercise each half of the lowered Result independently. The other half has a
 // concrete type and a distinct sentinel so a default value cannot pass the test.
 ITransform tryChoose(int kind) throws int
@@ -127,19 +144,45 @@ int failure(int kind)
     }
 }
 
+// Each wrapper must return the Result that contains the chosen interface.
+// FLOW-LABEL: {{^}}func %tryChoose
+// FLOW: [[VALUE:%[^ ]+]] : {{.*}} = call %choose(
+// FLOW: [[OK:%[^ ]+]] : {{.*}} = makeResultValue([[VALUE]])
+// FLOW: return_val([[OK]])
+// FLOW-LABEL: }
+// FLOW-LABEL: {{^}}func %throwTransform
+// FLOW: [[ERROR:%[^ ]+]] : {{.*}} = call %choose(
+// FLOW: [[ERR:%[^ ]+]] : {{.*}} = makeResultError([[ERROR]])
+// FLOW: return_val([[ERR]])
+// FLOW-LABEL: }
+
 // Keep the global initializer out of the function-only shader builds.
 #ifndef FN
 static int initial = choose(1).apply(5);
 #endif
 
-#if defined(FN) || defined(GLOBAL_INIT)
+// The initializer must use the result of dispatch, even if a later pass folds it.
+// FLOW-LABEL: {{^}}global_var %initial
+// FLOW: [[TRANSFORM:%[^ ]+]] : {{.*}} = call %choose(1 : Int)
+// FLOW-DAG: [[TAG:%[^ ]+]] : {{.*}} = GetTagFromTaggedUnion([[TRANSFORM]])
+// FLOW-DAG: [[DATA:%[^ ]+]] : {{.*}} = GetValueFromTaggedUnion([[TRANSFORM]])
+// FLOW: [[INITIAL:%[^ ]+]] : Int = call {{%[^(]+}}([[TAG]], [[DATA]], 5 : Int)
+// FLOW: return_val([[INITIAL]])
+// FLOW-LABEL: }
+// FLOW: {{^}}###
+
+#if defined(FN) || defined(GLOBAL_INIT) || defined(CHECK_FLOW)
 RWStructuredBuffer<int> results;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
-#ifdef GLOBAL_INIT
+#if defined(CHECK_FLOW)
+    // Keep the same producers reachable in both the shader and the host program.
+    int kind = int(tid.x) - 1;
+    results[tid.x] = nested(kind) + success(kind) + failure(kind) + initial;
+#elif defined(GLOBAL_INIT)
     results[tid.x] = initial;
 #else
     // Threads 0, 1 and 2 exercise the fallback and both implementations.
@@ -147,12 +190,13 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 #endif
 }
 
-// Both implementations are known here. Check only ITransform, since the IR dump can
-// also contain unrelated generic library code. Direct calls and tag dispatch are valid.
-// IR: ### AFTER specializeModule:
-// IR-NOT: = lookupWitness({{[^,]+}}, %ITransform
-// IR-NOT: witness_table_t(%ITransform) = extractExistentialWitnessTable(
-// IR: ###
+// The individual shader checks allow either direct calls or tag dispatch. Check
+// only ITransform since the dump can contain unrelated generic library code.
+// Anchor the dump markers and assignments so debug source text cannot match the rules.
+// IR: {{^}}### AFTER specializeModule:
+// IR-NOT: {{^[^=]*}}= lookupWitness({{[^,]+}}, %ITransform
+// IR-NOT: {{^[^=]*}}witness_table_t(%ITransform) = extractExistentialWitnessTable(
+// IR: {{^}}###
 // IR: void computeMain
 #else
 export __extern_cpp int main()

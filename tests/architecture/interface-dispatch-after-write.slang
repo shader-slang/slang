@@ -1,4 +1,7 @@
 //TEST:EXECUTABLE:
+//TEST:SIMPLE(filecheck=LOWER): -no-codegen -validate-ir -dump-ir
+//TEST:SIMPLE(filecheck=FOLDED): -target host-cpp -whole-program -g0 -dump-ir-after specializeModule
+//TEST:SIMPLE(filecheck=STORED): -target host-cpp -whole-program -g3 -dump-ir-after specializeModule
 
 // Each call must use the current value's data and implementation together. The two
 // implementations have identical storage, so a stale method gives the wrong sign even
@@ -59,6 +62,19 @@ void checkOut()
     printf("out %d %d %d\n", before, sameType, reading.read());
 }
 
+// After the second write the magnitude and the method both change. The call
+// must use a payload and witness obtained from the updated storage.
+// LOWER: {{^}}### LOWER-TO-IR:
+// LOWER-LABEL: {{^}}func %checkOut
+// LOWER: call %replace([[SLOT:%[^,]+]], -7 : Int)
+// LOWER: [[VALUE:%[^ ]+]] : %IReading = load([[SLOT]])
+// LOWER: [[DATA:%[^ ]+]] : {{.*}} = extractExistentialValue([[VALUE]])
+// LOWER: [[RECEIVER:%[^ ]+]] : %IReading = load([[SLOT]])
+// LOWER: [[WITNESS:%[^ ]+]] : {{.*}} = extractExistentialWitnessTable([[RECEIVER]])
+// LOWER: [[METHOD:%[^ ]+]] : {{.*}} = lookupWitness([[WITNESS]],
+// LOWER: = call [[METHOD]]([[DATA]])
+// LOWER-LABEL: }
+
 void checkInOut()
 {
     IReading reading = makeReading(-3);
@@ -75,6 +91,29 @@ void checkAlias()
     *alias = makeReading(-5);
     printf("alias %d %d\n", before, reading.read());
 }
+
+// Without debug info the alias folds away. The tag and payload must both
+// come from the replacement. A stale tag would select Positive.read.
+// FOLDED: {{^}}### AFTER specializeModule:
+// FOLDED-LABEL: {{^}}func %checkAlias
+// FOLDED: [[NEW:%[^ ]+]] : {{.*}} = call %makeReading(-5 : Int)
+// FOLDED-DAG: [[DATA:%[^ ]+]] : {{.*}} = GetValueFromTaggedUnion([[NEW]])
+// FOLDED-DAG: [[TAG:%[^ ]+]] : {{.*}} = GetTagFromTaggedUnion([[NEW]])
+// FOLDED: = call {{%[^(]+}}([[TAG]], [[DATA]])
+// FOLDED-LABEL: }
+
+// With full debug info the variable stays in memory. Both loads used for
+// dispatch must read the slot after the store through the alias.
+// STORED: {{^}}### AFTER specializeModule:
+// STORED-LABEL: {{^}}func %checkAlias
+// STORED: [[NEW:%[^ ]+]] : {{.*}} = call %makeReading(-5 : Int)
+// STORED: store([[SLOT:%[^,]+]], [[NEW]])
+// STORED: [[VALUE:%[^ ]+]] : {{.*}} = load([[SLOT]])
+// STORED: [[DATA:%[^ ]+]] : {{.*}} = GetValueFromTaggedUnion([[VALUE]])
+// STORED: [[RECEIVER:%[^ ]+]] : {{.*}} = load([[SLOT]])
+// STORED: [[TAG:%[^ ]+]] : {{.*}} = GetTagFromTaggedUnion([[RECEIVER]])
+// STORED: = call {{%[^(]+}}([[TAG]], [[DATA]])
+// STORED-LABEL: }
 
 void checkLoop()
 {

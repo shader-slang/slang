@@ -25,13 +25,16 @@ void fill(out Container box, Counter value)
 #endif
 }
 
-// Check the write through the out parameter, independent of how class references are typed.
-// FIELD: ### LOWER-TO-IR:
-// FIELD: func %fill
+// Lowering marks the field path that definite assignment tracks. Check the
+// annotation as well as the store so that both spellings describe the same field.
+// FIELD: {{^}}### LOWER-TO-IR:
+// FIELD-LABEL: {{^}}func %fill
+// FIELD: [HoldsClassReference(%item)]
 // FIELD: param [[BOX:%[^ ]+]] : OutParam(
 // FIELD: param [[VALUE:%[^ ]+]] :
 // FIELD: let [[ADDR:%[^ ]+]] : {{.*}} = get_field_addr([[BOX]], %item)
 // FIELD: store([[ADDR]], [[VALUE]])
+// FIELD-LABEL: }
 
 // Both forms must diagnose the unassigned class reference when we omit the write.
 // MISSING: error[E41042]
