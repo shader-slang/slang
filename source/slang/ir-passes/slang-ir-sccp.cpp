@@ -130,6 +130,29 @@ bool isTargetDefinedConstantIntOp(IRInst* inst, TargetDefinedConstantIntOp& outO
     return true;
 }
 
+/// Return true if `inst` is a `makeVector` or `makeMatrix` whose every element is a constant
+/// literal. Such a tree is itself a constant value: a constant vector or matrix has no
+/// `IRConstant` representation (the `IRConstant` value union is scalar-only), so constant
+/// composites are exactly these make trees of element literals, which the emitters already
+/// know how to emit as constant data.
+static bool isConstantMakeTree(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_MakeVector:
+    case kIROp_MakeMatrix:
+        break;
+    default:
+        return false;
+    }
+    for (UInt i = 0; i < inst->getOperandCount(); i++)
+    {
+        if (!as<IRConstant>(inst->getOperand(i)))
+            return false;
+    }
+    return true;
+}
+
 // This file implements the Sparse Conditional Constant Propagation (SCCP) optimization.
 //
 // We will apply the optimization over individual functions, so we will start with
@@ -230,6 +253,10 @@ struct SCCPContext
         bool operator!=(LatticeVal const& that) { return !(*this == that); }
     };
 
+    // The set of opcodes the global-scope propagation can evaluate. This is a superset of the
+    // free `isEvaluableOpCode` below: the free function serves the translation and
+    // differentiability checks, which fold fewer operations, while the global-scope
+    // propagation folds every constexpr operation and now also constant make trees.
     static bool isEvaluableOpCode(IROp op)
     {
         switch (op)
@@ -238,6 +265,8 @@ struct SCCPContext
         case kIROp_BoolLit:
         case kIROp_FloatLit:
         case kIROp_StringLit:
+        case kIROp_MakeVector:
+        case kIROp_MakeMatrix:
         case kIROp_Add:
         case kIROp_Sub:
         case kIROp_Mul:
@@ -389,9 +418,24 @@ struct SCCPContext
             return LatticeVal::getConstant(inst);
             break;
 
-            // TODO: We might want to start having support for constant
-            // values of aggregate types (e.g., a `makeArray` or `makeStruct`
-            // where all the operands are constant is itself a constant).
+        case kIROp_MakeVector:
+        case kIROp_MakeMatrix:
+            {
+                // A make tree whose every element is a constant is itself a constant, so a
+                // `makeVector`/`makeMatrix` of literals resolves as a constant even in a
+                // fresh context (the shared `tryConstantFoldInst` entry point) or from
+                // another scope. A value already recorded in the map takes precedence: the
+                // map carries the monotone history of an instruction -- a value that has met
+                // to `Any` must not be re-minted as a constant -- and its value is at least
+                // as precise as the mint, because the make tree only becomes constant once
+                // its elements are.
+                LatticeVal latticeVal;
+                if (mapInstToLatticeVal.tryGetValue(inst, latticeVal))
+                    return latticeVal;
+                if (isConstantMakeTree(inst))
+                    return LatticeVal::getConstant(inst);
+            }
+            break;
 
         default:
             break;
@@ -1268,6 +1312,25 @@ struct SCCPContext
         case kIROp_StringLit:
         case kIROp_BoolLit:
             return LatticeVal::getConstant(inst);
+
+        case kIROp_MakeVector:
+        case kIROp_MakeMatrix:
+            {
+                // A make tree is a constant exactly when every element is, so the tree's
+                // lattice value follows its operand lattice values the same way the scalar
+                // evaluators treat theirs. This case is what re-interprets the tree when an
+                // element operation refines: consider `makeVector(x * 2, 3)` in a loop body,
+                // where the `x * 2` lattice value moves from `None` to a constant after the
+                // back edge -- the worklist re-queues the tree, its value moves from `None`
+                // to `Constant` here, and the tree's users (a `div` over it, say) are
+                // re-queued in turn and fold against the new element constants.
+                for (UInt i = 0; i < inst->getOperandCount(); i++)
+                {
+                    auto elementVal = getLatticeVal(inst->getOperand(i));
+                    SLANG_SCCP_RETURN_IF_NONE_OR_ANY(elementVal)
+                }
+                return LatticeVal::getConstant(inst);
+            }
 
         // We might also want to special-case certain
         // instructions where we shouldn't bother trying to
