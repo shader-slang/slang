@@ -25,6 +25,7 @@ class Guard
     __deinit { printf("  destroy %d\n", id); }
 }
 
+// The sum of the elements of `sequence`, which is zero when it has none.
 [noinline]
 int sum<S : IEnumerable<int>>(S sequence)
 {
@@ -34,6 +35,7 @@ int sum<S : IEnumerable<int>>(S sequence)
     return result;
 }
 
+// The first element of `list` that is greater than `limit`, or -1 when there is none.
 [noinline]
 int firstAbove(ArrayList<int> list, int limit)
 {
@@ -45,6 +47,8 @@ int firstAbove(ArrayList<int> list, int limit)
     return -1;
 }
 
+// Prints the elements that loops over a list of integers visit: none for a list without an
+// array, and all but the one that `continue` skips for a list of five.
 [noinline]
 void testInts()
 {
@@ -121,6 +125,7 @@ void testGuards()
     printf("  after the loop\n");
 }
 
+// Prints the rows of a list of lists, with one loop inside another.
 [noinline]
 void testNested()
 {
@@ -144,6 +149,7 @@ void testNested()
     printf("\n");
 }
 
+// Prints the number of objects that are alive, which is zero when the case released them all.
 void endCase()
 {
     printf("  live objects: %d\n", int(liveObjectCount()));
