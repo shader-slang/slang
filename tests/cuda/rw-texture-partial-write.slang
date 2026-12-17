@@ -10,6 +10,7 @@
 RWTexture1D<float4> t1D;
 RWTexture2D<float4> t2D;
 RWTexture3D<float4> t3D;
+RWTexture1DArray<float4> t1DArray;
 RWTexture2DArray<float4> t2DArray;
 RWTexture2D<float2> t2DFloat2;
 RWTexture2D<uint> t2DUint;
@@ -64,6 +65,15 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // CHECK-NEXT: [[T]].x = 6.0f;
     // CHECK: surf2DLayeredwrite<float4 >([[T]], [[H]], ({{.*}}).x * 16, ({{.*}}).y, ({{.*}}).z, SLANG_CUDA_BOUNDARY_MODE);
     t2DArray[tid].x = 6.0f;
+
+    // A 1D array texture spells the same layered access with the layer as its only other
+    // coordinate.
+    // CHECK: CUsurfObject [[H:_S[0-9]+]] = {{.*}}t1DArray_{{[0-9]+}};
+    // CHECK: float4 [[R:_S[0-9]+]] = surf1DLayeredread<float4 >({{.*}}t1DArray_{{[0-9]+}}, ({{.*}}).x * 16, ({{.*}}).y, SLANG_CUDA_BOUNDARY_MODE);
+    // CHECK: float4 [[T:_S[0-9]+]] = [[R]];
+    // CHECK-NEXT: [[T]].y = 7.0f;
+    // CHECK: surf1DLayeredwrite<float4 >([[T]], [[H]], ({{.*}}).x * 16, ({{.*}}).y, SLANG_CUDA_BOUNDARY_MODE);
+    t1DArray[uint2(tid.x, 1)].y = 7.0f;
 
     // The texel is accessed with the texture's own element type, so a `float2` texel is
     // 8 bytes wide rather than being widened to 4 components.

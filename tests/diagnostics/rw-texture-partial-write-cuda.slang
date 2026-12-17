@@ -1,11 +1,15 @@
 // A write to part of a texel of an `RWTexture` on CUDA is lowered to a non-atomic
 // read-modify-write of the whole texel, silently (shader-slang/slang#12627).
 // A write that replaces the whole texel needs no read, so it is not diagnosed. The CUDA
-// prelude converts on read only from half-based formats, and has no converting read for
-// layered surfaces, so a write that reads the texel through any other conversion is rejected.
+// prelude converts on read only where the element width matches the format, and has no
+// converting read for layered surfaces, so a write that reads the texel through any other
+// conversion is rejected.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0): -target cuda -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=UNSUPPORTED): -target cuda -entry computeMain -stage compute -DUNSUPPORTED
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=UNSUPPORTED): -target cuda -entry computeMain -stage compute -DUNSUPPORTED
+// The 8-wide element type is only rejected after this PR's pass has run, by the vector
+// validator; the FileCheck pins that the pass lowers it without crashing first.
+//TEST:SIMPLE(filecheck=WIDE,exit-code=2): -target cuda -entry wideMain -stage compute -DWIDE
 
 RWTexture2D<float4> gTex;
 [format("rgba8")]
@@ -16,6 +20,15 @@ RWTexture2DArray<float> gHalfScalarArray;
 #ifdef UNSUPPORTED
 [format("rgba16f")]
 RWTexture2DArray<float4> gHalfArray;
+[format("rg16f")]
+RWTexture2D<float4> gHalfMismatch;
+[format("rgba16f")]
+RWTexture2D<float2> gHalfNarrow;
+#endif
+
+#ifdef WIDE
+RWTexture2D<vector<float, 8>> gWideTex;
+RWStructuredBuffer<uint> gIndex;
 #endif
 
 [numthreads(1, 1, 1)]
@@ -45,5 +58,24 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     gHalfArray[tid].w = 1.0f;
 //UNSUPPORTED:        ^ error E56117
 //UNSUPPORTED:        ^ this write to a texel is lowered to a CUDA surface read that converts
+
+    // A `float4` element reads a wider texel than `rg16f` stores.
+    gHalfMismatch[tid.xy].w = 1.0f;
+//UNSUPPORTED:              ^ error E56117
+//UNSUPPORTED:              ^ this write to a texel is lowered to a CUDA surface read that converts
+
+    // A `float2` element reads a narrower texel than `rgba16f` stores.
+    gHalfNarrow[tid.xy].y = 1.0f;
+//UNSUPPORTED:            ^ error E56117
+//UNSUPPORTED:            ^ this write to a texel is lowered to a CUDA surface read that converts
 #endif
 }
+
+#ifdef WIDE
+[numthreads(1, 1, 1)]
+void wideMain(uint3 tid : SV_DispatchThreadID)
+{
+    gWideTex[tid.xy][gIndex[0]] = 1.0f;
+}
+#endif
+//WIDE: error[E38206]: invalid vector element count
