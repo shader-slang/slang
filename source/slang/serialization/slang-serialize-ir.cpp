@@ -851,9 +851,9 @@ Result readSerializedModuleInfo(
     IRModuleInfo info;
     auto sharedDecodingContext = RefPtr(new IRSerialReadContext(session, sourceLocReader));
     {
-        // operandIndices holds one index per instruction plus one per operand.
-        // Passing the chunk bounds lets the reader reserve space for the whole
-        // list up front and avoid copying it as it grows.
+        // `operandIndices` holds one index for each instruction's result type
+        // and one for each operand. We pass the chunk bounds so the reader can
+        // reserve space for the whole list up front and avoid copying it as it grows.
         Fossil::ReadContext readContext(dataChunk->getPayload(), dataChunk->getPayloadSize());
         Fossil::SerialReader reader(
             readContext,

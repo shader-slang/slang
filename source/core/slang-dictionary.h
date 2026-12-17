@@ -531,13 +531,14 @@ private:
         return node->value.value;
     }
 
-    // Allocate the first set of buckets or grow the table when it reaches its load limit.
-    // Rehashing only changes which bucket points to each list node, so pointers to
-    // existing values stay valid and iteration order stays the same.
+    // The first insertion allocates the buckets. At the load limit, we double
+    // the bucket count and rebuild the index. Reusing the list nodes preserves
+    // insertion order and keeps pointers to existing values valid.
     void maybeRehash()
     {
-        // Start small to avoid wasting space in dictionaries with few entries.
-        // For example, a witness table for a single-method interface may have just one entry.
+        // A small initial table saves space for dictionaries that never grow.
+        // For example, a dictionary of settings that differ from their defaults
+        // might contain just one entry.
         int newSize = 8;
         if (m_bucketCountMinusOne != -1)
         {

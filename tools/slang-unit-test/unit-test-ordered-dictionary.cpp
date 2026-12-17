@@ -1,5 +1,5 @@
-// Check that growing an ordered dictionary preserves insertion order, values,
-// and pointers to those values, even after a removal.
+// After removing an entry, we force several rehashes and check that the first
+// value stays at the same address. We also verify insertion order and values.
 
 #include "core/slang-basic.h"
 #include "unit-test/slang-unit-test.h"
@@ -13,7 +13,7 @@ SLANG_UNIT_TEST(orderedDictionaryGrowth, NoRenderApi)
     auto first = dict.tryGetValue(0);
     SLANG_CHECK_ABORT(first);
 
-    // Key 1 should stay absent from both lookups and iteration across multiple rehashes.
+    // Removing key 1 leaves a gap in the sequence we expect during iteration.
     dict.add(1, 1);
     dict.remove(1);
     for (int i = 2; i < 300; ++i)
