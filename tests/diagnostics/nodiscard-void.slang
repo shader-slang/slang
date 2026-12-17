@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG):
+//TEST:SIMPLE(diag=DIAG):
 
 // `[NoDiscard]` on a function that returns `void` has no result to discard,
 // so it is rejected at the declaration with an error.

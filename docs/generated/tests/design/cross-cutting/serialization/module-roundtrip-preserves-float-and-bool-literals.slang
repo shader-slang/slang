@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/cross-cutting/serialization.md#ir-flat-module-read-path
-//META: doc_section_digest=10281c5d9eb08c66e1e13b05f5697bb685e45b6016f92a04519f1ba6030c0993
+//META: doc_section_digest=3d26c4cc7f54936f66ceb81122bf0ed29dacea88aad893220d71594b4bd769fe
 //META: purpose=The flat-module literals table stores the raw bits of every bool and float constant, so 0.0, -0.0, the largest finite float, +inf and both bool values reload unchanged.
 //META: intent=boundary
 //META: pipeline_stage=link
@@ -18,8 +18,8 @@
 // without an unrepresentable-literal warning. The bool pair is included
 // because bools share that same table.
 
-//TEST:COMPILE: docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang-module
+//TEST:COMPILE(id=compile): docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-preserves-float-and-bool-literals.slang-module
 
 module module_roundtrip_preserves_float_and_bool_literals;
 

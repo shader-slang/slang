@@ -212,9 +212,9 @@ production). You may **not** mine them for behavioral claims that the
 doc does not make, and you may **not** write tests that probe internal
 class identity.
 
-- `source/slang/slang-ast-expr.h`
-- `source/slang/slang-ast-base.h`
-- `source/slang/slang-parser.cpp`
+- `source/slang/ast/slang-ast-expr.h`
+- `source/slang/ast/slang-ast-base.h`
+- `source/slang/parser/slang-parser.cpp`
 
 ## Test directives
 
@@ -224,7 +224,7 @@ its checker-attached type are the same regardless of backend). So:
 - `//TEST:INTERPRET(filecheck=CHECK):` — **primary** directive. Use
   `printf` to observe a typed value, the result of an operator, the
   branch a `SelectExpr` took, the value an `IndexExpr` produced, etc.
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for negative claims:
+- `//TEST:SIMPLE(diag=CHECK):` — for negative claims:
   assignment to non-l-value, undeclared decl-ref, unconvertible
   explicit cast, member-access of a non-existent field.
 - Multi-target `//TEST:SIMPLE` is appropriate only when **expression

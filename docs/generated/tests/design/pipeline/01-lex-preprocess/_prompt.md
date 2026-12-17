@@ -82,8 +82,8 @@ for behavioral claims that the doc does not make.
 - `source/compiler-core/slang-token.h`
 - `source/compiler-core/slang-token.cpp`
 - `source/compiler-core/slang-token-defs.h`
-- `source/slang/slang-preprocessor.h`
-- `source/slang/slang-preprocessor.cpp`
+- `source/slang/preprocessor/slang-preprocessor.h`
+- `source/slang/preprocessor/slang-preprocessor.cpp`
 
 If you find yourself thinking "this would cover the branch at
 `slang-preprocessor.cpp:NNNN`", stop and re-read the doc.
@@ -101,7 +101,7 @@ backend later consumes it. So:
   and FileCheck the emitted C++ source — `slangi` `printf` does
   not support `%s`.
 - For "is rejected" claims use
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`.
+  `//TEST:SIMPLE(diag=CHECK):`.
 - For `#include`-of-a-real-file claims, the test file must declare
   `-I` to the bundle directory so the helper header resolves. The
   helper header lives next to the `.slang` file and is named

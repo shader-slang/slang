@@ -15,7 +15,7 @@
 // initialized to a concrete type triggers the uninitialized-
 // existential dispatch error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 interface IFoo { int get(); }
 struct A : IFoo { int v; int get() { return v; } }

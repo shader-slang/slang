@@ -194,10 +194,10 @@ in `README.md`.
 
 ## Source files you may consult for verification only
 
-- `source/slang/slang-ast-val.h`
-- `source/slang/slang-ast-val.cpp`
-- `source/slang/slang-ast-base.h`
-- `source/slang/slang-ast-support-types.h`
+- `source/slang/ast/slang-ast-val.h`
+- `source/slang/ast/slang-ast-val.cpp`
+- `source/slang/ast/slang-ast-base.h`
+- `source/slang/ast/slang-ast-support-types.h`
 
 You may look at these files to confirm the surface form that
 produces a given `Val` class (e.g. that `let N : int` produces a
@@ -223,7 +223,7 @@ and its checker-attached behavior do not differ across backends):
 - `//TEST:INTERPRET(filecheck=CHECK):` — **primary** directive.
   Use `printf` to observe the run-time value of an array slot, a
   generic-bound count, or an interface dispatch result.
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for negative claims:
+- `//TEST:SIMPLE(diag=CHECK):` — for negative claims:
   cross-instantiation type-mismatch, undeclared-name in array bound
   (ErrorIntVal cascade-suppression).
 - Multi-target `//TEST:SIMPLE` only when the observable surface is
@@ -247,7 +247,7 @@ for inst.` for that path. Use `countof(T)` of a tuple/pack
   observation.
 - The runner's "Suggested annotations" output is the source of
   truth for diagnostic caret positions.
-- For `DIAGNOSTIC_TEST`, the `non-exhaustive` flag goes **inside**
+- For `TEST`, the `non-exhaustive` flag goes **inside**
   the parens: `(diag=CHECK,non-exhaustive)`. Omit it when all
   diagnostics are matched.
 

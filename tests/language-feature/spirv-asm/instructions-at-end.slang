@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-emit-spirv-directly -target spirv-asm -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-emit-spirv-directly -target spirv-asm -entry computeMain -stage compute
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

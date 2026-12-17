@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // An extern conformance is accepted without local witnesses, but a generic application that needs
 // to inspect one of those witnesses structurally cannot force an implementation into existence.

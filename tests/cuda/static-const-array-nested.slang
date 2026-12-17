@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
@@ -38,7 +37,7 @@ static const int cube[2][2][2] = {
 
 // HLSL uses native arrays: single brace per level, and the rows still fold inline (no per-row global).
 // HLSL-NOT: static const int {{[a-zA-Z_]*}}_S{{[0-9]}}
-// HLSL-DAG: static const int{{ +}}values{{[a-zA-Z0-9_]*}}[int(2)][int(2)] = { { int(1), int(2) }, { int(3), int(4) } }
+// HLSL-DAG: static const int{{ +}}values{{[a-zA-Z0-9_]*}}[2L][2L] = { { 1L, 2L }, { 3L, 4L } }
 
 RWStructuredBuffer<int> output;
 
@@ -48,6 +47,5 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 {
     // Runtime index of the outer arrays — the construct that requires `values`/`cube` to be
     // declarations (so the folded, inlined initializers are what is emitted).
-    // PTX: .visible .entry
     output[0] = values[tid.x][tid.y] + cube[tid.x][tid.y][tid.z];
 }

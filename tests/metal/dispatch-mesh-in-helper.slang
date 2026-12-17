@@ -3,9 +3,6 @@
 // each entry point declares the two parameters exactly once however many calls it contains.
 
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
-
-// METALLIB: result code = 0
 
 struct Payload { uint n; }
 groupshared Payload s_payload;

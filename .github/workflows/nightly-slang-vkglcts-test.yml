@@ -2,8 +2,8 @@ name: Nightly Slang VKGLCTS Test
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "00 07 * * *"
+  # Called by nightly.yml, which sets the start time of the nightly run.
+  workflow_call:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

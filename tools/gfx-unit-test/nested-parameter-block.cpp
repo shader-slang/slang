@@ -69,13 +69,15 @@ void nestedParameterBlockTestImpl(IDevice* device, UnitTestContext* context)
         createBuffer(device, 0, rhi::ResourceState::UnorderedAccess);
 
     Slang::ComPtr<IShaderObject> materialObject;
-    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObject(
+    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("MaterialSystem"),
         ShaderObjectContainerType::None,
         materialObject.writeRef())));
 
     Slang::ComPtr<IShaderObject> sceneObject;
-    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObject(
+    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("Scene"),
         ShaderObjectContainerType::None,
         sceneObject.writeRef())));
@@ -85,7 +87,8 @@ void nestedParameterBlockTestImpl(IDevice* device, UnitTestContext* context)
     cursor["scene"].setObject(sceneObject);
 
     Slang::ComPtr<IShaderObject> globalCB;
-    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObject(
+    SLANG_CHECK(SLANG_SUCCEEDED(device->createShaderObjectFromType(
+        shaderProgram,
         cursor[0].getTypeLayout()->getType(),
         ShaderObjectContainerType::None,
         globalCB.writeRef())));
@@ -122,12 +125,12 @@ void nestedParameterBlockTestImpl(IDevice* device, UnitTestContext* context)
     compareComputeResult(device, resultBuffer, std::array{1123u, 1123u, 1123u, 1123u});
 }
 
-SLANG_UNIT_TEST(nestedParameterBlockTestD3D12)
+SLANG_UNIT_TEST(nestedParameterBlockTestD3D12, D3D12)
 {
     runTestImpl(nestedParameterBlockTestImpl, unitTestContext, DeviceType::D3D12);
 }
 
-SLANG_UNIT_TEST(nestedParameterBlockTestVulkan)
+SLANG_UNIT_TEST(nestedParameterBlockTestVulkan, Vulkan)
 {
     runTestImpl(nestedParameterBlockTestImpl, unitTestContext, DeviceType::Vulkan);
 }

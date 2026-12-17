@@ -5,9 +5,9 @@
 #include "core/slang-string-util.h"
 #include "core/slang-token-reader.h"
 #include "core/slang-type-text-util.h"
-#include "slang-ast-builder.h"
-#include "slang-lookup.h"
 #include "slang-rich-diagnostics.h"
+#include "slang/ast/slang-ast-builder.h"
+#include "slang/semantic-checking/slang-lookup.h"
 
 namespace Slang
 {
@@ -1174,7 +1174,7 @@ void DocMarkdownWriter::_appendExpr(StringBuilder& sb, Expr* expr)
     }
     else if (auto litExpr = as<LiteralExpr>(expr))
     {
-        sb << litExpr->token.getContent();
+        sb << litExpr->token.getLogicalSpelling();
     }
     else
     {

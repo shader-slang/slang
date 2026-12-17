@@ -45,6 +45,19 @@ let a = 5;
 a = 6; // Error, `a` is immutable.
 ```
 
+## Compile-Time Constants (`constexpr`)
+
+The Slang language allows `constexpr` to be used as a modifier, but at present it is not fully implemented and will not behave as users familiar with `constexpr` in C++ might expect. Use of `constexpr` in Slang code is currently discouraged.
+
+Slang does not evaluate user-defined function bodies at compile time, so `constexpr` will parse but does not cause an expression to be evaluated at compile time. Depending on where the modifier appears, Slang currently reacts as follows:
+
+- On a **variable or global**, `constexpr` is treated as `const`, and Slang emits `warning 31227`. Use `static const` for a global constant instead.
+- On a **function or other callable declaration** (a method, initializer, subscript, accessor, or operator), `constexpr` is ignored, and Slang emits `warning 31228`.
+
+These warnings may be turned into errors in a future version of the Slang language.
+
+When you need a value that is guaranteed to be known at compile time, use a literal, a `static const` initialized from a compile-time constant, a preprocessor `#define`, or a generic value parameter (`struct Foo<int N> { ... }`).
+
 ## Namespaces
 
 You can use the `namespace` syntax to define symbols in a namespace:
@@ -339,7 +352,9 @@ void testMyType2()
 ```
 
 > ⚠️ **Warning:** Struct-from-struct inheritance is unstable in Slang 2025 and earlier language versions, and
-> has been removed in Slang 2026. Use composition (a struct as a member) instead.
+> has been removed in Slang 2026. Use composition (a struct as a member) instead. In those earlier versions, a
+> struct that inherits from another struct also cannot be used as an entry-point varying input or output when
+> targeting SPIR-V or GLSL, or as a varying input when targeting Metal or WGSL.
 
 ### Member Init Expressions
 
@@ -829,12 +844,11 @@ descriptor type a particular shader accesses. This affects only the default `OpC
 entries are unaffected.
 
 > **Note on `RaytracingAccelerationStructure`:** When the `spvDescriptorHeapEXT` capability is active and
-> a `DescriptorHandle<RaytracingAccelerationStructure>` is dereferenced, Slang loads a 64-bit device address
-> from the descriptor heap and converts it to an acceleration structure handle via
-> `OpConvertUToAccelerationStructureKHR`. The heap entry type is `uint64_t`, so the default heap stride is
-> based on the address width rather than the opaque acceleration structure type. This matches how GPU
-> drivers expose acceleration structure descriptors in the heap (as device addresses), and requires either
-> the `SPV_KHR_ray_tracing` or `SPV_KHR_ray_query` extension.
+> a `DescriptorHandle<RaytracingAccelerationStructure>` is dereferenced, Slang loads an
+> `OpTypeAccelerationStructureKHR` descriptor directly from the descriptor heap. The heap is a runtime
+> array of acceleration structures with an explicit stride of 8 bytes (the size of a device address),
+> unless `-spirv-resource-heap-stride` selects a larger one. This requires either the
+> `SPV_KHR_ray_tracing` or `SPV_KHR_ray_query` extension.
 
 ### Custom Descriptor Fetch
 
@@ -975,8 +989,7 @@ void test(DescriptorHandle<Texture2D> t)
 If the resource pointer value is not uniform and `nonuniform` is not called, the result may be
 undefined.
 
-Extensions
---------------------
+## Extensions
 
 Slang allows defining additional methods for a type outside its initial definition. For example, suppose we already have a type defined:
 
@@ -1013,8 +1026,7 @@ This feature is similar to extensions in Swift and extension methods in C#.
 >
 > You can only extend a type with additional methods. Extending with additional data fields is not allowed.
 
-Multi-level break
--------------------
+## Multi-level break
 
 Slang allows `break` statements with a label to jump into any ancestor control flow break points, and not just the immediate parent.
 Example:
@@ -1032,8 +1044,7 @@ for (int i = 0; i < 5; i++)
 }
 ```
 
-Force inlining
------------------
+## Force inlining
 
 Most downstream shader compilers will inline all function calls. However, you can instruct the Slang compiler to do the inlining
 by using the `[ForceInline]` decoration:
@@ -1043,8 +1054,7 @@ by using the `[ForceInline]` decoration:
 int f(int x) { return x + 1; }
 ```
 
-Error handling
------------------
+## Error handling
 
 Slang supports an error handling mechanism that is superficially similar to
 exceptions in many other languages, but has some unique characteristics.
@@ -1115,8 +1125,7 @@ A shader entry point function may not have a `throws` declaration, since it is
 invoked by the pipeline rather than by other Slang code. An entry point that
 calls a throwing function must handle the error with a `do-catch` statement.
 
-Special Scoping Syntax
--------------------
+## Special Scoping Syntax
 
 Slang supports three special scoping constructs to allow users to mix in custom decorators and content in the shader code. These constructs allow a rendering engine to define custom metadata in the shader, or map engine-specific block syntax to a meaningful block that is understood by the compiler via proper `#define`s.
 
@@ -1179,8 +1188,7 @@ __file_decl
 }
 ```
 
-Lambda Expressions (Experimental)
--------------------
+## Lambda Expressions (Experimental)
 
 > **Note:** Lambda support is experimental. Syntax and capture semantics may change in future versions.
 
@@ -1282,8 +1290,7 @@ Named function-object types (conforming to `IFunc`) work in the same position as
 - Captured variables are read-only (see above).
 - Each lambda expression has a unique anonymous type; two lambdas with the same signature are not directly interconvertible.
 
-User-Defined Attributes (Experimental)
--------------------
+## User-Defined Attributes (Experimental)
 
 In addition to many system-defined attributes, users can define their own custom attribute types to be used in the `[UserDefinedAttribute(args...)]` syntax. The following example shows how to define a custom attribute type.
 

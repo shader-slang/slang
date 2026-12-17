@@ -2,7 +2,7 @@
 // BuiltinOperationIntVal::tryFoldImpl. The diagnostic must point at the offending operator -- it
 // previously had no source location because the decl-free BuiltinOperationIntVal had nowhere to
 // take a location from; tryConstantFoldBuiltinOperatorExpr now passes the operator expr's loc.
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=DIAG):-target hlsl -stage compute -entry main
 
 RWStructuredBuffer<float> outputBuffer;
 

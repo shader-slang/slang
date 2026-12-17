@@ -4,7 +4,7 @@
 // the enclosing scope's container is a GenericDecl (rather than because
 // the enum itself has its own generic parameters).
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct GenericContainer<T>
 {

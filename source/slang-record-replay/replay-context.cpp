@@ -5,9 +5,9 @@
 #include "core/slang-io.h"
 #include "core/slang-platform.h"
 #include "proxy/proxy-component-type.h"
-#include "slang/slang-ast-type.h"
+#include "slang/ast/slang-ast-type.h"
+#include "slang/ast/slang-syntax.h"
 #include "slang/slang-compiler-api.h"
-#include "slang/slang-syntax.h"
 
 #include <chrono>
 #include <cinttypes>
@@ -208,8 +208,10 @@ ReplayContext::ReplayContext()
     , m_mode(Mode::Idle)
     , m_ttyLogging(isRecordLogRequested())
 {
-    // Don't call setMode() here - CharEncoding may not be initialized yet.
-    // The deferred setup will happen on first use via ensureInitialized().
+    // The singleton is created during static initialization, by the handler registration in
+    // replay-handlers.cpp, so the mode stays idle here. `ensureInitialized()` starts the
+    // recording on first use, which keeps the file I/O of `setMode(Record)` out of static
+    // initialization.
 }
 
 ReplayContext::ReplayContext(const void* data, size_t size)
@@ -250,8 +252,8 @@ ReplayContext::~ReplayContext()
 
 void ReplayContext::ensureInitialized()
 {
-    // Deferred out of the constructor because CharEncoding (used by the file I/O
-    // that setMode(Record) triggers) may not be initialized at static-init time.
+    // Deferred out of the constructor because the constructor of the singleton runs
+    // during static initialization and setMode(Record) does file I/O.
     // call_once so the resolution is thread-safe on the mutex-free idle fast path.
     std::call_once(
         m_initFlag,
@@ -848,6 +850,24 @@ void ReplayContext::notePlaybackOrphanedProxy(ISlangUnknown* proxy)
         ++(*existing);
     else
         m_playbackOrphanedProxies[proxy] = 1;
+}
+
+void ReplayContext::unnotePlaybackOrphanedProxyImpl(ISlangUnknown* proxy)
+{
+    uint32_t* existing = m_playbackOrphanedProxies.tryGetValue(proxy);
+    if (!existing)
+        return;
+    if (*existing > 1)
+        --(*existing);
+    else
+        m_playbackOrphanedProxies.remove(proxy);
+}
+
+void ReplayContext::playbackUserAddRefImpl(ISlangUnknown* proxy)
+{
+    uint32_t* existing = m_playbackOrphanedProxies.tryGetValue(proxy);
+    if (existing)
+        ++(*existing);
 }
 
 uint32_t ReplayContext::testOnlyGetOrphanedRefCountImpl(ISlangUnknown* proxy) const

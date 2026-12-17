@@ -14,7 +14,7 @@
 // A call expression requires a callable callee. An `int` local has no call
 // operator, so the CHECK pins the no-call-operation error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = 0; x(); }
 
 //CHECK: E30016
