@@ -276,8 +276,12 @@ public:
         Token identifierToken,
         Expr* initExpr,
         SourceLoc bindingEndLoc,
+        Stmt* bodyParentStmt,
         Stmt* negativeStatement);
     ForStmt* ParseForStatement();
+    /// Return whether the tokens ahead, which begin with `for`, are a loop over a sequence and
+    /// not an ordinary `for` loop.
+    bool isForEachStatementAhead();
     /// Parse a loop over the elements of a sequence, `for (name in sequence) body`.
     ForStmt* parseForEachStatement();
     WhileStmt* ParseWhileStatement();
@@ -7463,12 +7467,7 @@ Stmt* Parser::ParseStatement(Stmt* parentStmt, AllowCaseDefaultStatements allowC
     }
     else if (LookAheadToken("for"))
     {
-        // A name followed by `in` after the parenthesis begins a loop over a sequence. The
-        // initializer of an ordinary `for` loop begins the same way when it declares a
-        // variable that is named `in`, as in `for (int in = 0; in < 3; in++)`, and there the
-        // next token is `=`, which no sequence begins with.
-        if (LookAheadToken(TokenType::LParent, 1) && LookAheadToken(TokenType::Identifier, 2) &&
-            LookAheadToken("in", 3) && !LookAheadToken(TokenType::OpAssign, 4))
+        if (isForEachStatementAhead())
         {
             statement = parseForEachStatement();
         }
@@ -7861,7 +7860,13 @@ Stmt* Parser::parseIfLetStatement()
     SourceLoc bindingEndLoc = tokenReader.peekLoc();
     ReadToken(TokenType::RParent);
 
-    return parseOptionalBindingBody(ifStatement, identifierToken, initExpr, bindingEndLoc, nullptr);
+    return parseOptionalBindingBody(
+        ifStatement,
+        identifierToken,
+        initExpr,
+        bindingEndLoc,
+        ifStatement,
+        nullptr);
 }
 
 Stmt* Parser::parseOptionalBindingBody(
@@ -7869,6 +7874,7 @@ Stmt* Parser::parseOptionalBindingBody(
     Token identifierToken,
     Expr* initExpr,
     SourceLoc bindingEndLoc,
+    Stmt* bodyParentStmt,
     Stmt* negativeStatement)
 {
     // Consider:
@@ -7887,7 +7893,9 @@ Stmt* Parser::parseOptionalBindingBody(
     // condition clause, the name that is bound, the optional `initExpr`, and the location
     // `bindingEndLoc` of the token that ends the binding. A caller that supplies the `else` arm
     // passes it as `negativeStatement`; for a null `negativeStatement`, we parse an `else` arm
-    // when one follows the body.
+    // when one follows the body. `bodyParentStmt` is the statement that the source has around
+    // the body, which is `ifStatement` only when the source spells an `if`: an empty body gets
+    // the warning for an empty statement after an `if` in that case alone.
     auto condition = as<ExprConditionClause>(ifStatement->condition);
     SLANG_ASSERT(condition);
 
@@ -7940,7 +7948,7 @@ Stmt* Parser::parseOptionalBindingBody(
     AddMember(positiveScopeDecl, varDecl);
 
     // Now parse the body with the variable in scope
-    ifStatement->positiveStatement = parseControlFlowBody(ifStatement);
+    ifStatement->positiveStatement = parseControlFlowBody(bodyParentStmt);
     // The scope of the binding ends where the body does, which is at the next token.
     SourceLoc positiveScopeEndLoc = tokenReader.peekLoc();
     PopScope();
@@ -8323,6 +8331,21 @@ ForStmt* Parser::ParseForStatement()
     return stmt;
 }
 
+bool Parser::isForEachStatementAhead()
+{
+    // A name followed by `in` after the parenthesis begins a loop over a sequence. The
+    // initializer of an ordinary `for` loop begins the same way when it declares a variable
+    // that is named `in`, as in `for (int in = 0; in < 3; in++)`. Such a declaration goes on
+    // with `=`, `;` or `,`, and no sequence begins with one of those tokens.
+    if (!LookAheadToken(TokenType::LParent, 1) || !LookAheadToken(TokenType::Identifier, 2) ||
+        !LookAheadToken("in", 3))
+    {
+        return false;
+    }
+    return !LookAheadToken(TokenType::OpAssign, 4) && !LookAheadToken(TokenType::Semicolon, 4) &&
+           !LookAheadToken(TokenType::Comma, 4);
+}
+
 ForStmt* Parser::parseForEachStatement()
 {
     // Consider:
@@ -8408,6 +8431,7 @@ ForStmt* Parser::parseForEachStatement()
         identifierToken,
         nextCall,
         bindingEndLoc,
+        stmt,
         breakStatement);
 
     PopScope();
