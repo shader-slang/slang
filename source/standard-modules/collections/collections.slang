@@ -82,7 +82,8 @@ public class RuntimeArrayObject
     private void _retain();
 
     /// Pin the array object and return a pointer to its first element, which native code can
-    /// read and write the elements through. The elements are adjacent in memory.
+    /// read and write the elements through. The elements are adjacent in memory. The pointer
+    /// of an array object without elements gives access to no element.
     ///
     /// The pointer is valid while the array object is pinned. A pinned array object stays
     /// alive even when the program holds no reference to it, and every call of `pin` needs one

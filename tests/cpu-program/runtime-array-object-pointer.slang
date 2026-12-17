@@ -117,6 +117,22 @@ int testReplacedVariable()
     return sum;
 }
 
+int testEnd()
+{
+    // A pointer to the end of the elements is valid and gives access to no element. The pointer
+    // of an array object without elements is such a pointer.
+    let array = makeInts(4);
+    let empty = new RuntimeArrayObject<int>(0);
+    let pointer = array.pin();
+    let emptyPointer = empty.pin();
+    copyInts(emptyPointer, pointer + 4, 0);
+    let sum =
+        sumThrough(pointer + 4, 0) + sumThrough(pointer + 3, 1) + sumThrough(emptyPointer, 0);
+    array.unpin();
+    empty.unpin();
+    return sum;
+}
+
 export __extern_cpp int main()
 {
     // CHECK: result code = 0
@@ -136,6 +152,8 @@ export __extern_cpp int main()
         testReplacedVariable(),
         int(liveObjectCount()));
     // CHECK-NEXT: replaced variable: 6, live objects: 0
+    printf("end: %d, live objects: %d\n", testEnd(), int(liveObjectCount()));
+    // CHECK-NEXT: end: 4, live objects: 0
 
     // The two array objects below are pinned and never unpinned. Neither has a reference left
     // once its pointer exists, and both stay alive.
