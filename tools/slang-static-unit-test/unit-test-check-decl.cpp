@@ -130,6 +130,40 @@ SLANG_UNIT_TEST(checkedStructPreservesFieldOrderAndTypes, NoRenderApi)
     SLANG_CHECK(fieldTypes[2]->equals(floatType));
 }
 
+// Box<Counter> holds a required reference just like Direct. Reading the type
+// from the field declaration alone would see T in every Box. Lowering walks
+// the fields again and can still mark item correctly, so check the aggregate
+// type here before relying on its IR decorations.
+SLANG_UNIT_TEST(classReferenceKindUsesSubstitutedFieldTypes, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    auto module = env.checkModuleFromSource(
+        "classReferenceKindUsesSubstitutedFieldTypes",
+        "class Counter { int value; __init(int n) { value = n; } }\n"
+        "struct Direct { Counter item; }\n"
+        "struct Box<T> { T item; }\n"
+        "void inspect(Direct direct, Box<Counter> concrete, Box<int> scalar,\n"
+        "             Box<Optional<Counter>> maybe) {}\n");
+    SLANG_CHECK_ABORT(module != nullptr);
+
+    auto inspect = findMemberDecl<FuncDecl>(module->getModuleDecl(), "inspect");
+    SLANG_CHECK_ABORT(inspect != nullptr);
+    auto direct = findMemberDecl<ParamDecl>(inspect, "direct");
+    auto concrete = findMemberDecl<ParamDecl>(inspect, "concrete");
+    auto scalar = findMemberDecl<ParamDecl>(inspect, "scalar");
+    auto maybe = findMemberDecl<ParamDecl>(inspect, "maybe");
+    SLANG_CHECK_ABORT(direct && concrete && scalar && maybe);
+    SLANG_CHECK_ABORT(
+        direct->getType() && concrete->getType() && scalar->getType() && maybe->getType());
+
+    using Kind = HeldClassReferenceKind;
+    auto builder = env.getASTBuilder();
+    SLANG_CHECK(getHeldClassReferenceKind(builder, direct->getType()) == Kind::Required);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, concrete->getType()) == Kind::Required);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, scalar->getType()) == Kind::None);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, maybe->getType()) == Kind::Optional);
+}
+
 // A checked declaration can be mangled, and overloads that differ only in
 // parameter types receive different mangled names. Mangling is what keeps
 // overloads distinct across separately-compiled modules, so a collision here

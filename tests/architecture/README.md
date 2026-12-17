@@ -1,22 +1,47 @@
 # Architectural contract tests
 
-Functional and architectural tests both run in the existing
-[`slang-test` suite](../../tools/slang-test/README.md). Choose where to put a test
-based on what it protects.
+Choose where to put a test based on what it protects.
 
 - **Functional tests** check the behavior of a language feature. Keep them with the
   feature's other tests. For example, an optional test might check that `if (let ...)`
   enters the branch for a present value and skips it for `none`.
 - **Architectural tests** check a guarantee that one compiler stage makes to another.
-  Add them here and name the stages and the guarantee. For example, when a function
+  Name the stages and the guarantee. For example, when a function
   returns an `Optional<Box>` containing an interface field, specialization must preserve
   both possible implementations and their data so code generation can emit the correct call.
 
-Either kind of test can check diagnostics, inspect IR or run a program.
+Use the existing [`slang-test` suite](../../tools/slang-test/README.md) for contracts
+visible in diagnostics, IR dumps or program output. Put those cases here. When a
+later stage can hide a wrong internal decision, add a focused test in
+[`slang-static-unit-test`](../../tools/slang-static-unit-test/) that queries the
+decision directly.
+
+## Checking the same contract in both suites
+
+Suppose `Counter` is a class and `Box<T>` has a field `T item`. A `Box<Counter>`
+holds a required class reference, just like a struct that declares `Counter item`
+directly. Reading the field declaration without substituting `T` makes every box
+look dependent. Lowering walks the fields again and can still mark `item` correctly.
+
+The [static test](../../tools/slang-static-unit-test/unit-test-check-decl.cpp)
+calls `getHeldClassReferenceKind` on checked parameter types. The
+[global variable cases](class-reference-global.slang) check how semantic checking
+uses the result when a global has no initializer.
+
+| Type                          | Expected class-reference kind | Uninitialized global |
+| ----------------------------- | ----------------------------- | -------------------- |
+| Struct with a `Counter` field | `Required`                    | E30045               |
+| `Box<Counter>`                | `Required`                    | E30045               |
+| `Box<Optional<Counter>>`      | `Optional`                    | E30044               |
+| `Box<int>`                    | `None`                        | Compiles             |
+
+The [`out` parameter cases](class-out-field.slang) check the
+`HoldsClassReference(%item)` annotation and the store in lowered IR. Omitting
+the write must diagnose `box.item` with E41042 for both required-reference cases.
 
 ## Running the tests
 
-Run them from the repository root with a build that has FileCheck and a host C++ compiler.
+Run the source tests from the repository root with FileCheck and a host C++ compiler.
 
 ```sh
 build/Release/bin/slang-test -api cpu tests/architecture/
@@ -25,15 +50,21 @@ build/Release/bin/slang-test -api cpu tests/architecture/
 Check the number of ignored tests. The runner can skip FileCheck tests when FileCheck is
 unavailable and executable tests when it cannot find a host compiler.
 
-## What each test protects
+Run the classifier test separately in a [static build](../../docs/design/static-linked-unit-testing.md).
+The following example keeps it in a separate build directory and assumes that
+tests and Slang RHI are enabled.
+
+```sh
+cmake --preset default -B build-static -DSLANG_LIB_TYPE=STATIC
+cmake --build build-static --config Release --target slang-static-unit-test
+build-static/Release/bin/slang-static-unit-test classReferenceKindUsesSubstitutedFieldTypes
+```
+
+## Other contracts
 
 - [Class fields](class-interface-store.slang). Lowering must pair the initialized circle
   with its witness table and store the pair in the holder. After specialization, the
   method that computes the output must receive the payload loaded from that field.
-- [Definite assignment](class-out-field.slang). Writing the only field of an `out`
-  parameter must initialize it whether the field type is explicit or comes from generic
-  substitution. Check the `HoldsClassReference` field path and the store in the lowered
-  IR. Omitting the write must diagnose the same field in both cases.
 - [Dispatch after a write](interface-dispatch-after-write.slang). A call must use the
   current value's data and method together. Follow the loads after an `out` call in
   lowered IR and the dispatch tag and payload after an aliased write in specialized IR.
@@ -60,5 +91,5 @@ the return operand to `none` at the end of specialization and restore it in a la
 step. Verify that the IR check fails even when the CPU output matches the control.
 
 An IR dump only shows the state at that checkpoint. For example, definite assignment
-has already run by `LOWER-TO-IR`. To inspect what that analysis receives, use a
-focused `slang-static-unit-test` that can access the analysis directly.
+has already run by `LOWER-TO-IR`. The dump shows which annotations survived. The
+classifier test checks the AST decision independently of that dump.
