@@ -2164,40 +2164,21 @@ struct NativeRef
 //@public:
 
 /// Represents a string.
-/// This type is backed by the Slang core runtime (`Slang::String`), which is
-/// available on host CPU targets (e.g. `-target host-cpp`) and the LLVM-backed
-/// CPU path (`-emit-cpu-via-llvm`). It is explicitly rejected when generating
-/// kernel C++/CUDA output (`-target cpp`, `-target cuda`, `-target ptx`); use
-/// `NativeString` (a null-terminated `const char*`) there instead. On other
+/// A `String` value is available on host CPU targets (e.g. `-target host-cpp`),
+/// where it is a reference to a reference-counted array of bytes, and on the
+/// LLVM-backed CPU path (`-emit-cpu-via-llvm`). It is explicitly rejected when
+/// generating kernel C++/CUDA output (`-target cpp`, `-target cuda`, `-target ptx`);
+/// use `NativeString` (a null-terminated `const char*`) there instead. On other
 /// GPU/shader targets `String` is not a supported value type.
 __magic_type(StringType)
 __intrinsic_type($(kIROp_StringType))
 struct String
 {
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(int val);
+    /// Makes the empty string, which is also the value of a `String` variable
+    /// that is declared without an initial value.
+    __init() { this = ""; }
 
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(uint val);
-
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(int64_t val);
-
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(uint64_t val);
-
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(float val);
-
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(double val);
-
+    /// Makes a string with a copy of the bytes of `value` up to its first zero byte.
     [require(cpp)]
     __implicit_conversion($(kConversionCost_None))
     __intrinsic_op($(kIROp_MakeString))
@@ -2205,6 +2186,7 @@ struct String
 
     /// Returns the length of the string.
     [require(cpp)]
+    __intrinsic_op($(kIROp_GetStringLength))
     int64_t getLength();
 
     /// Returns the length of the string.

@@ -1000,6 +1000,8 @@ IRInst* AstOrIRType::getIRType(IRGenContext* context)
     return irType;
 }
 
+static void pinInTempScopeOfFullExpr(IRGenContext* context, IRInst* value);
+
 // Given a `DeclRef` for something callable, along with a bunch of
 // arguments, emit an appropriate call to it.
 LoweredValInfo emitCallToDeclRef(
@@ -1035,6 +1037,16 @@ LoweredValInfo emitCallToDeclRef(
         case kIROp_GetOffsetPtr:
             SLANG_ASSERT(argCount == 2);
             inst = builder->emitGetOffsetPtr(args[0], args[1]);
+            break;
+
+        case kIROp_GetNativeStr:
+            // The `NativeString` points into the bytes of the `String` that it is converted
+            // from, so the string stays alive until the full expression has been evaluated.
+            // The bytes of a literal are a constant, which needs no keeping alive.
+            SLANG_RELEASE_ASSERT(argCount == 1);
+            inst = builder->emitGetNativeString(args[0]);
+            if (!as<IRStringLit>(args[0]))
+                pinInTempScopeOfFullExpr(context, args[0]);
             break;
 
         case kIROp_CastToVoid:
@@ -3717,6 +3729,9 @@ struct TempScope
     /// Keep `value` alive until the scope ends.
     void hold(IRInst* value) { m_context->irBuilder->emitHoldLifetimeInTempScope(m_scope, value); }
 
+    /// Keep `value` alive until the scope ends, for a raw pointer into its memory.
+    void pin(IRInst* value) { m_context->irBuilder->emitPinInTempScope(m_scope, value); }
+
     /// Stop holding `value`, because a variable or the caller takes it over.
     void handOver(IRInst* value)
     {
@@ -3790,6 +3805,26 @@ static void holdTemporary(IRGenContext* context, Type* type, IRInst* value)
     // parameter or an interface, the pass that gives the scopes their storage decides.
     if (canTypeHoldClassReference(context, type))
         tempScope->hold(value);
+}
+
+/// Pin `value`, a `String` that is being converted to a `NativeString`, in the temp scope of the
+/// full expression that is being lowered, so that the pointer stays valid until the scope ends.
+static void pinInTempScopeOfFullExpr(IRGenContext* context, IRInst* value)
+{
+    // Consider `writeLog(NativeString(makeName()));`. The conversion is the last use of the
+    // string that `makeName()` returns, but the `NativeString` points into its bytes, which
+    // `writeLog` reads afterwards. The language keeps such a pointer valid until the full
+    // expression that contains the conversion has been evaluated, which only lowering can
+    // delimit, so we pin the string in the scope right where it is converted.
+    auto tempScope = context->tempScope;
+    if (!tempScope)
+    {
+        // A conversion without a scope is part of the value of a constant (see `holdTemporary`),
+        // whose string is a literal that is never released.
+        SLANG_ASSERT(!isEmittingCodeThatRuns(context));
+        return;
+    }
+    tempScope->pin(value);
 }
 
 /// Return whether a call of `decl` lowers to a call instruction, whose result is a value that
@@ -6954,7 +6989,11 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
 
     LoweredValInfo visitStringLiteralExpr(StringLiteralExpr* expr)
     {
-        auto irLit = context->irBuilder->getStringValue(expr->value.getUnownedSlice());
+        // Semantic checking gives a literal the string type that its context asks for.
+        auto builder = context->irBuilder;
+        auto text = expr->value.getUnownedSlice();
+        auto irLit = as<NativeStringType>(expr->type.type) ? builder->getNativeStringValue(text)
+                                                           : builder->getStringValue(text);
         context->shared->m_stringLiterals.add(irLit);
         return LoweredValInfo::simple(irLit);
     }

@@ -19,6 +19,13 @@ class NativeCallMarshallingContext
 public:
     DiagnosticSink* diagnosticSink = nullptr;
 
+    /// Whether `marshalNativeCall` marks each `String` argument with `keepPinnedUntilHere`
+    /// behind the call. A pass sets it when the target counts references and the arguments of
+    /// the calls it marshals can be temporaries, as the arguments of a `[COM]` method call are.
+    /// The body that `[DllImport]` gives a function passes on the parameters of that function,
+    /// which its caller keeps alive, so it needs no marker.
+    bool pinsStringArguments = false;
+
 public:
     /// Return the type that a value of `type` has in a native function signature. A reference
     /// to a `[COM]` interface is its own native type, because COM and the ownership pass agree
@@ -73,7 +80,12 @@ public:
     // Marshal a managed value to a native value for the return value of a native function.
     void marshalManagedValueToNativeResultValue(IRInst* originalArg, List<IRInst*>& args);
 
-    IRInst* marshalNativeValueToManagedValue(IRBuilder& builder, IRInst* nativeValue);
+    /// Convert `nativeValue`, which native code passed or returned, to the value of
+    /// `managedType` that the declaration of the parameter or result asks for.
+    IRInst* marshalNativeValueToManagedValue(
+        IRBuilder& builder,
+        IRType* managedType,
+        IRInst* nativeValue);
 
     IRInst* marshalNativeArgToManagedArg(
         IRBuilder& builder,

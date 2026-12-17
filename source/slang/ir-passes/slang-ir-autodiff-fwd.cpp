@@ -2818,8 +2818,10 @@ struct ForwardDiffTranslationContext
             // stay alive. They compute nothing, so the primal code keeps them and they have
             // no derivative.
         case kIROp_KeepAliveUntilHere:
+        case kIROp_KeepPinnedUntilHere:
         case kIROp_BeginTempScope:
         case kIROp_HoldLifetimeInTempScope:
+        case kIROp_PinInTempScope:
         case kIROp_EndTempScope:
             return translateNonDiffInst(builder, origInst);
 

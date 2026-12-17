@@ -98,7 +98,7 @@ The `shader` style implies
 The `host` style implies 
 
 * Execution style is akin to more regular CPU scalar code
-* Typically requires linking with `slang-rt` and use of `slang-rt` types such as `Slang::String` 
+* Typically requires linking with `slang-rt`
 * Allows use of `new` 
 * Allows the use of `class` for reference counted types
 * COM interfaces are reference counted
@@ -299,7 +299,9 @@ In terms of reflection `__global` variables are not visible.
 
 ## NativeString
 
-Slang supports a rich 'String' type when using the [host style](#compile-style), which for C++ targets is implemented as the `Slang::String` C++ type. The type is only available on CPU targets that support `slang-rt`. 
+Slang supports a `String` type when using the [host style](#compile-style). For C++ targets a `String` is a reference to a reference-counted array that holds the bytes of the string and a zero byte behind them, and the empty string is the null reference. The generated code counts the references to a string the way it counts the references to an instance of a `class`.
+
+A `String` parameter of a [COM interface](#com-interface) method, or of a function with `[DllImport]` or `[DllExport]`, is passed as `const char*`. Converting a `String` to a `NativeString` gives a pointer to the bytes of the string. The pointer is valid until the full expression that contains the conversion has been evaluated, so it can be passed to a function, and must not be kept afterwards.
 
 Some limited String-like support is available via `NativeString` type which for C/C++ CPU targets is equivalent to `const char*`. For GPU targets this will use the same hash mechanism as normally available. 
 

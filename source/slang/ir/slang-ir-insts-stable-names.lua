@@ -922,5 +922,8 @@ return {
 	["getRuntimeArrayObjectCount"] = 950,
 	["getRuntimeArrayObjectElementPtr"] = 951,
 	["isUniquelyReferenced"] = 952,
-	["takeRuntimeArrayObjectElement"] = 953
+	["takeRuntimeArrayObjectElement"] = 953,
+	["keepPinnedUntilHere"] = 954,
+	["pinInTempScope"] = 955,
+	["getStringLength"] = 956
 }

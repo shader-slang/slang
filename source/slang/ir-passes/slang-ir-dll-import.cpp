@@ -17,7 +17,6 @@ struct DllImportContext
 
     IRFunc* loadDllFunc = nullptr;
     IRFunc* loadFuncPtrFunc = nullptr;
-    IRFunc* stringGetBufferFunc = nullptr;
 
     IRFunc* createBuiltinIntrinsicFunc(
         UInt paramCount,
@@ -44,7 +43,9 @@ struct DllImportContext
         {
             IRBuilder builder(module);
             builder.setInsertInto(module->getModuleInst());
-            IRType* stringType = builder.getStringType();
+            // The functions of the runtime take the name of a library or of a function as a
+            // `NativeString`, so that the stub passes a constant and allocates nothing.
+            IRType* stringType = builder.getNativeStringType();
             loadDllFunc = createBuiltinIntrinsicFunc(
                 1,
                 &stringType,
@@ -61,7 +62,7 @@ struct DllImportContext
             IRBuilder builder(module);
             builder.setInsertInto(module->getModuleInst());
 
-            IRType* stringType = builder.getStringType();
+            IRType* stringType = builder.getNativeStringType();
             IRType* uintType = builder.getUIntType();
             IRType* paramTypes[] = {
                 builder.getPtrType(builder.getVoidType()),
@@ -74,24 +75,6 @@ struct DllImportContext
                 UnownedStringSlice("_slang_rt_load_dll_func($0, $1, $2)"));
         }
         return loadFuncPtrFunc;
-    }
-
-    IRFunc* getStringGetBufferFunc()
-    {
-        if (!stringGetBufferFunc)
-        {
-            IRBuilder builder(module);
-            builder.setInsertInto(module->getModuleInst());
-
-            IRType* stringType = builder.getStringType();
-            IRType* paramTypes[] = {stringType};
-            stringGetBufferFunc = createBuiltinIntrinsicFunc(
-                1,
-                paramTypes,
-                builder.getPtrType(builder.getCharType()),
-                UnownedStringSlice("const_cast<char*>($0.getBuffer())"));
-        }
-        return stringGetBufferFunc;
     }
 
     uint32_t getStdCallArgumentSize(IRFunc* func)
@@ -161,13 +144,13 @@ struct DllImportContext
             modulePtr = builder.emitCallInst(
                 builder.getPtrType(builder.getVoidType()),
                 getLoadDllFunc(),
-                builder.getStringValue(dllImportDecoration->getLibraryName()));
+                builder.getNativeStringValue(dllImportDecoration->getLibraryName()));
         }
         auto argumentSize =
             builder.getIntValue(builder.getUIntType(), getStdCallArgumentSize(func));
         IRInst* loadDllFuncArgs[] = {
             modulePtr,
-            builder.getStringValue(dllImportDecoration->getFunctionName()),
+            builder.getNativeStringValue(dllImportDecoration->getFunctionName()),
             argumentSize};
         auto loadedNativeFuncPtr = builder.emitCallInst(
             builder.getPtrType(builder.getVoidType()),

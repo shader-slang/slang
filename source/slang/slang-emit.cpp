@@ -106,6 +106,7 @@
 #include "slang/ir-passes/slang-ir-lower-optional-type.h"
 #include "slang/ir-passes/slang-ir-lower-reinterpret.h"
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
+#include "slang/ir-passes/slang-ir-lower-string-type.h"
 #include "slang/ir-passes/slang-ir-lower-tuple-types.h"
 #include "slang/ir-passes/slang-ir-metadata.h"
 #include "slang/ir-passes/slang-ir-metal-legalize.h"
@@ -1819,6 +1820,14 @@ Result linkAndOptimizeIR(
     default:
         break;
     }
+
+    // A target that counts references represents a `String` as a reference to an array object
+    // of bytes, so that strings are counted like every other reference. The passes above give
+    // native calls their signatures, in which a `String` parameter is still a `String`, and
+    // `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
+    // variable, so the lowering sits between them.
+    if (doesTargetSupportClassInstances(targetRequest))
+        SLANG_PASS(lowerStringType);
 
     // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a
     // generic parameter of the calling code. The types are concrete now, and `Optional` and COM

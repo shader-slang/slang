@@ -388,8 +388,9 @@ IRInst* IRSpecContext::maybeCloneValue(IRInst* originalValue)
 
     case kIROp_StringLit:
         {
+            // A string literal is a `String` or a `NativeString`, as its type says.
             IRConstant* c = (IRConstant*)originalValue;
-            return builder->getStringValue(c->getStringSlice());
+            return builder->getStringValue(cloneType(this, c->getDataType()), c->getStringSlice());
         }
         break;
 
