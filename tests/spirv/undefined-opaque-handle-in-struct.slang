@@ -2,22 +2,22 @@
 // Exercise nested arguments, replaced handles, parameter groups, conditional writes,
 // and Poison whose resource uses disappear before emission, at default optimization and -O0.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry readOrdinaryField -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry readOrdinaryField -stage compute -Wno-41016 -O0
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passToCalleeThatReplacesHandles -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passToCalleeThatReplacesHandles -stage compute -Wno-41016 -O0
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleFieldOnTakenPath -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleFieldOnTakenPath -stage compute -Wno-41016 -O0
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passNestedToCallee -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passNestedToCallee -stage compute -Wno-41016 -O0
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry readFieldBesideConstantBuffer -stage compute -Wno-41016 -Wno-31106 -Wno-31107
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry readFieldBesideConstantBuffer -stage compute -Wno-41016 -Wno-31106 -Wno-31107 -O0
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleThroughConstantBufferOnTakenPath -stage compute -Wno-41016 -Wno-31106 -Wno-31107
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleThroughConstantBufferOnTakenPath -stage compute -Wno-41016 -Wno-31106 -Wno-31107 -O0
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleZeroLengthArrayElementOnTakenPath -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleZeroLengthArrayElementOnTakenPath -stage compute -Wno-41016 -O0
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passStructWrittenOnOnePath -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passStructWrittenOnOnePath -stage compute -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry readOrdinaryField -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry readOrdinaryField -stage compute -validate-ir -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passToCalleeThatReplacesHandles -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passToCalleeThatReplacesHandles -stage compute -validate-ir -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleFieldOnTakenPath -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleFieldOnTakenPath -stage compute -validate-ir -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passNestedToCallee -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passNestedToCallee -stage compute -validate-ir -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry readFieldBesideConstantBuffer -stage compute -validate-ir -Wno-41016 -Wno-31106 -Wno-31107
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry readFieldBesideConstantBuffer -stage compute -validate-ir -Wno-41016 -Wno-31106 -Wno-31107 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleThroughConstantBufferOnTakenPath -stage compute -validate-ir -Wno-41016 -Wno-31106 -Wno-31107
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleThroughConstantBufferOnTakenPath -stage compute -validate-ir -Wno-41016 -Wno-31106 -Wno-31107 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleZeroLengthArrayElementOnTakenPath -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry sampleZeroLengthArrayElementOnTakenPath -stage compute -validate-ir -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passStructWrittenOnOnePath -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=CHECK):-target spirv -entry passStructWrittenOnOnePath -stage compute -validate-ir -Wno-41016 -O0
 
 // CHECK-DAG: %[[IMG:[A-Za-z0-9_]+]] = OpTypeImage %float 2D 2 0 0 1
 // CHECK-DAG: %[[SMP:[A-Za-z0-9_]+]] = OpTypeSampler
@@ -33,7 +33,7 @@ cbuffer Settings
     uint useArgs;
 };
 
-// Separate the sampling handles from their ordinary scale when legalizing an undefined aggregate.
+// Resource splitting separates the texture and sampler from the ordinary scale field.
 struct SampleArgs
 {
     Texture2D<float4> texture;
@@ -48,8 +48,8 @@ void readOrdinaryField()
     outputBuffer[0] = args.scale + gTexture.SampleLevel(gSampler, float2(0), 0);
 }
 
-// The callee replaces the handles of its copy of `args` before sampling through them, and reads the
-// ordinary field only when `useArgs` is set.
+// The callee replaces both handles in its copy of args before sampling.
+// It reads the original scale only when useArgs is nonzero.
 float4 sampleWithArgs(Texture2D<float4> t, SamplerState s, SampleArgs args)
 {
     float4 scale = float4(1);
@@ -69,7 +69,7 @@ void passToCalleeThatReplacesHandles()
     outputBuffer[0] = sampleWithArgs(gTexture, gSampler, args);
 }
 
-// Sample the undefined texture field when useArgs != 0; otherwise sample gTexture.
+// If useArgs != 0, a sample from the undefined texture field replaces the sample from gTexture.
 [numthreads(1, 1, 1)]
 void sampleFieldOnTakenPath()
 {
@@ -80,7 +80,7 @@ void sampleFieldOnTakenPath()
     outputBuffer[0] = r;
 }
 
-// A struct nested in another one, as the argument of a call that is not inlined.
+// The [noinline] helper receives both sampling handles through the nested SampleArgs field.
 struct OuterArgs
 {
     SampleArgs inner;
@@ -104,14 +104,14 @@ void passNestedToCallee()
     outputBuffer[0] = sampleNested(outer);
 }
 
-// Provide the texture-containing element type stored in a constant buffer.
+// Resource splitting moves the texture out of the constant buffer and leaves scale inside.
 struct TextureAndScale
 {
     Texture2D<float4> texture;
     float4 scale;
 };
 
-// Pair a constant buffer whose element contains a texture with an ordinary weight.
+// getWeight can read the outer weight without touching the buffer or its extracted texture.
 struct ArgsWithConstantBuffer
 {
     ConstantBuffer<TextureAndScale> constants;
@@ -130,7 +130,7 @@ void readFieldBesideConstantBuffer()
     outputBuffer[0] = getWeight(args) + gTexture.SampleLevel(gSampler, float2(0), 0);
 }
 
-// Sample through the undefined constant-buffer field when useArgs != 0; otherwise use gTexture.
+// The shader samples gTexture first, then the texture in the undefined buffer if useArgs != 0.
 [numthreads(1, 1, 1)]
 void sampleThroughConstantBufferOnTakenPath()
 {
@@ -146,8 +146,8 @@ cbuffer Indices
     uint argsIndex;
 };
 
-// Access a poison element of the zero-length array when useArgs != 0; otherwise use gTexture.
-// This compile-only case checks cleanup of the undefined resource access.
+// When useArgs != 0, the shader replaces the gTexture sample with one from a zero-length array.
+// Indexing that array produces poison, so this compile-only test exercises access cleanup.
 [numthreads(1, 1, 1)]
 void sampleZeroLengthArrayElementOnTakenPath()
 {
@@ -174,8 +174,8 @@ float4 sampleArgs(SampleArgs args)
     return args.texture.SampleLevel(args.samplerState, float2(0), 0) * args.scale;
 }
 
-// Initialize args with the bound handles only when useArgs != 0, then pass it to the sampler.
-// The uninitialized branch exercises the compiler; this entry point is not executed.
+// Only the useArgs != 0 path initializes args. Both paths pass it to sampleArgs.
+// This compile-only test exercises the merge of bound and undefined handles.
 [numthreads(1, 1, 1)]
 void passStructWrittenOnOnePath()
 {

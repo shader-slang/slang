@@ -1,23 +1,11 @@
-// These tests check diagnostic parity for undefined reads, including the existing
-// textual-target limitations: uninitialized HLSL resources, and unnamed undefined
-// resource or data arguments in GLSL/WGSL/Metal output. Downstream validation is
-// omitted for those targets; the SPIR-V cases retain validation.
-
-// Check that a never-written texture that SPIR-V cannot compile is rejected the same way whether it
-// is a local variable (the `...Plain` entry points) or a field of a never-written struct (the
-// `...Struct` entry points), and that HLSL, GLSL, Metal and WGSL compile both spellings.
+// Direct SPIR-V rejects both the local and struct spellings before validation.
+// COPY keeps an undefined texture next to a bound one in an array. ARRAY passes
+// a local array of opaque handles to a sampling function. Check the distinct
+// errors for these two cases along with the warnings from all four entry points.
 //
-// A texture copied into an array next to a bound texture stays an undefined handle that the direct
-// SPIR-V path can neither remove nor give an `OpUndef`, so both spellings report a use of an
-// uninitialized opaque handle at the same place (COPY_PLAIN, COPY_STRUCT). An array of textures
-// passed to a function that samples it is a local opaque array, which SPIR-V does not support for
-// either spelling (ARRAY_PLAIN, ARRAY_STRUCT). The other targets report only the
-// uninitialized-variable warnings for all four entry points (TEXT), and HLSL emits the same
-// uninitialized local texture array, read by the sample, for both spellings of the passed array
-// (HLSL_ARRAY).
-//
-// The front end reports the uninitialized-variable warnings for every function in the module,
-// whichever entry point is compiled, so every run expects all of them.
+// HLSL, GLSL, Metal and WGSL check only Slang's exit status and warnings (TEXT).
+// HLSL_ARRAY also checks that the sample reads an uninitialized local array.
+// These runs skip downstream validation.
 
 //TEST:SIMPLE(diag=COPY_PLAIN): -target spirv -entry copyPlain -stage compute
 //TEST:SIMPLE(diag=COPY_STRUCT): -target spirv -entry copyStruct -stage compute

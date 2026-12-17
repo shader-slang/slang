@@ -25,7 +25,8 @@ class DiagnosticSink;
 /// `SPIRVAsm` blocks, so that the accesses it must find are visible in the caller.
 void eliminateUndefinedOpaqueHandles(IRModule* module, CodeGenContext* codeGenContext);
 
-/// Reports each undefined opaque handle that remains in `module` as a use of an uninitialized
-/// opaque handle, because SPIR-V for Vulkan has no valid `OpUndef` of such a type.
+/// Reports each undefined image, sampler, acceleration structure or uniform parameter
+/// group left in `module`. Call this after SPIR-V legalization and dead-code elimination
+/// so that unused handles have already been removed.
 void diagnoseUndefinedOpaqueHandles(IRModule* module, DiagnosticSink* sink);
 } // namespace Slang

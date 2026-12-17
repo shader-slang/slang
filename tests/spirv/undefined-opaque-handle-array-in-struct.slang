@@ -1,18 +1,18 @@
 // Check that a never-written array of textures compiles to SPIR-V the same way whether it is a
 // local variable or a field of a never-written struct.
 //
-// When an element is sampled only on a path that accesses the resource (SAMPLED), the struct
+// When useArgs != 0, the shader samples an undefined array element (SAMPLED). The struct
 // spelling leaves an `OpUndef` of the image-array type, as the local spelling does; the
 // validator accepts it, because VUID-12464 forbids an `OpUndef` only of an image, sampler or
 // acceleration-structure type itself. When only an ordinary field of the struct is read (UNUSED),
 // no `OpUndef` of the image or image-array type is left.
 
-//TEST:SIMPLE(filecheck=SAMPLED):-target spirv -entry sampleArrayOnTakenPath -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=SAMPLED):-target spirv -entry sampleArrayOnTakenPath -stage compute -Wno-41016 -O0
-//TEST:SIMPLE(filecheck=SAMPLED):-target spirv -entry sampleArrayFieldOnTakenPath -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=SAMPLED):-target spirv -entry sampleArrayFieldOnTakenPath -stage compute -Wno-41016 -O0
-//TEST:SIMPLE(filecheck=UNUSED):-target spirv -entry readFieldBesideArray -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=UNUSED):-target spirv -entry readFieldBesideArray -stage compute -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=SAMPLED):-target spirv -entry sampleArrayOnTakenPath -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=SAMPLED):-target spirv -entry sampleArrayOnTakenPath -stage compute -validate-ir -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=SAMPLED):-target spirv -entry sampleArrayFieldOnTakenPath -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=SAMPLED):-target spirv -entry sampleArrayFieldOnTakenPath -stage compute -validate-ir -Wno-41016 -O0
+//TEST:SIMPLE(filecheck=UNUSED):-target spirv -entry readFieldBesideArray -stage compute -validate-ir -Wno-41016
+//TEST:SIMPLE(filecheck=UNUSED):-target spirv -entry readFieldBesideArray -stage compute -validate-ir -Wno-41016 -O0
 
 // SAMPLED: %[[IMG:[A-Za-z0-9_]+]] = OpTypeImage %float 2D 2 0 0 1
 // SAMPLED-NOT: OpUndef %[[IMG]]
@@ -32,7 +32,7 @@ cbuffer Settings
     uint useArgs;
 };
 
-// Sample the undefined local array when useArgs != 0; otherwise sample gTexture.
+// The shader samples gTexture first, then samples the undefined local array if useArgs != 0.
 [numthreads(1, 1, 1)]
 void sampleArrayOnTakenPath()
 {
@@ -50,7 +50,7 @@ struct ArrayArgs
     float4 scale;
 };
 
-// Sample the undefined array field when useArgs != 0; otherwise sample gTexture.
+// Here the shader samples gTexture first, then the undefined array field if useArgs != 0.
 [numthreads(1, 1, 1)]
 void sampleArrayFieldOnTakenPath()
 {

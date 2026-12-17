@@ -1,26 +1,15 @@
-// These tests check diagnostic parity for undefined reads, including the existing
-// textual-target limitations: uninitialized HLSL resources, and unnamed undefined
-// resource or data arguments in GLSL/WGSL/Metal output. Downstream validation is
-// omitted for those targets; the DXIL and SPIR-V cases retain validation.
-
-// Check that a never-written resource has the same outcome on SPIR-V, HLSL, GLSL, Metal and WGSL,
-// the targets that split resources out of structs, whether it is a local variable (the `...Plain`
-// entry points) or a field of a never-written struct (the `...Struct` entry points): a resource
-// that is replaced before use, one that is sampled, a buffer that is read, a `ConstantBuffer` and a
-// `ParameterBlock` whose fields are read, and one written on only one path. Each run checks the
-// exit status and every diagnostic. The DXIL runs also have DXC check the HLSL for the pairs whose
-// local spelling DXC accepts.
+// Compare an uninitialized resource local (...Plain) with the same resource in an
+// uninitialized aggregate (...Struct). Check Slang's exit status and diagnostics
+// for each pair. The SPIR-V and DXIL runs also validate the generated code.
 //
-// The test does not compare the emitted code, but both spellings resolve the resource the same way
-// on each target. SPIR-V removes a sample or load through an undefined texture and leaves an
-// undefined buffer as an undefined pointer. On HLSL and GLSL, a read through an undefined texture
-// or buffer is emitted as it is for the local: HLSL declares an uninitialized local resource, which
-// DXC rejects, and GLSL names a value that it does not declare. Metal and WGSL compile every pair.
+// The HLSL, GLSL, Metal and WGSL runs skip downstream validation and make no
+// assertions about the emitted text. For example, HLSL can contain an uninitialized
+// resource local and GLSL can reference an undeclared value.
 //
-// The front end reports the uninitialized-variable warnings for every function in the module,
-// whichever entry point is compiled, so every run expects all of them. They match between the
-// spellings, except that the front end does not report a possible use of a resource local that is
-// written on only one path, while it does report one for a struct, as it does for a `float4` local.
+// Every run sees the front-end warnings for the whole module. The writeOnOnePath
+// pair records an existing difference before legalization. The front end warns
+// about the conditionally initialized struct but issues no such warning for the
+// texture local.
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry passUnusedPlain -stage compute
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry passUnusedStruct -stage compute
@@ -90,6 +79,8 @@
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry readConstantBufferStruct
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry readParameterBlockPlain
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry readParameterBlockStruct
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry readParameterBlockPlain -O0
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry readParameterBlockStruct -O0
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry writeOnOnePathPlain
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry writeOnOnePathStruct
 
@@ -102,14 +93,14 @@ cbuffer Settings
     uint useArgs;
 };
 
-// Pair a texture with ordinary data to exercise resource splitting.
+// Resource splitting moves the texture out of the struct and leaves scale behind.
 struct TextureArgs
 {
     Texture2D<float4> texture;
     float4 scale;
 };
 
-// Pair a structured buffer with ordinary data to exercise buffer splitting.
+// The same split applies when the resource is a structured buffer.
 struct BufferArgs
 {
     StructuredBuffer<float4> values;
@@ -202,20 +193,20 @@ void readBufferStruct()
 //CHECK:                        ^ use of uninitialized variable 'args'
 }
 
-// Provide the ordinary element data read through either kind of parameter group.
+// Both kinds of parameter group hold the same ordinary data.
 struct Scale
 {
     float4 value;
 };
 
-// Keep the constant-buffer field separate from the aggregate's ordinary weight.
+// The shader reads constants.value and leaves the outer weight unused.
 struct ConstantBufferArgs
 {
     ConstantBuffer<Scale> constants;
     float4 weight;
 };
 
-// Keep the parameter-block field separate from the aggregate's ordinary weight.
+// This case keeps the outer weight but reads the value through a parameter block.
 struct ParameterBlockArgs
 {
     ParameterBlock<Scale> block;

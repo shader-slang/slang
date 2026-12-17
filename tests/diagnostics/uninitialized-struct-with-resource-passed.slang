@@ -1,12 +1,7 @@
-// Check that passing a never-written struct that holds a texture to a function compiles to DXIL and
-// to SPIR-V with only the uninitialized-variable warnings. In the first entry point the function
-// replaces the texture before it uses it; in the second the texture is in the element type of a
-// `ConstantBuffer` field that the function does not use; in the third the struct is written on only
-// one path before a function samples its texture, and the compiler resolves that texture to the
-// one written on that path.
-//
-// The front end reports the uninitialized-variable warning for every function in the module,
-// whichever entry point is compiled, so every run expects all of them.
+// Passing a struct to a helper must compile to DXIL and SPIR-V when the helper
+// replaces the texture or ignores the constant buffer containing it. In the third
+// case only one path initializes the struct, so that path supplies the texture.
+// Each run expects the front-end warnings from all three entry points.
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target dxil -profile cs_6_0 -entry passStruct -Wno-31106 -Wno-31107
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target spirv -entry passStruct -stage compute -Wno-31106 -Wno-31107
@@ -18,7 +13,7 @@
 Texture2D<float4> gTexture;
 RWStructuredBuffer<float4> outputBuffer;
 
-// Exercise a direct texture field alongside ordinary data passed to a callee.
+// loadWith replaces both the texture and the scale before reading either field.
 struct SampleArgs
 {
     Texture2D<float4> texture;
@@ -42,8 +37,8 @@ void passStruct()
 //CHECK:                      ^ use of uninitialized variable 'args'
 }
 
-// Leave the parameter group unused while the callee replaces the ordinary weight.
-// Its element type contains a texture, so recursive resource containment is exercised too.
+// Here the texture is nested inside a constant buffer. The callee ignores the entire
+// buffer and replaces the outer weight before reading it.
 struct ArgsWithConstantBuffer
 {
     ConstantBuffer<SampleArgs> constants;

@@ -931,41 +931,42 @@ struct PeepholeContext : InstPassBase
             }
             break;
         case kIROp_FieldExtract:
-            if (inst->getOperand(0)->getOp() == kIROp_MakeStruct)
             {
-                auto field = as<IRFieldExtract>(inst)->field.get();
-                Index fieldIndex = -1;
-                auto structType = as<IRStructType>(inst->getOperand(0)->getDataType());
-                if (structType)
+                auto extract = cast<IRFieldExtract>(inst);
+                auto makeStruct = as<IRMakeStruct>(extract->getBase());
+                if (!makeStruct)
                 {
-                    Index i = 0;
-                    for (auto sfield : structType->getFields())
-                    {
-                        // skip the void field
-                        if (as<IRVoidType>(sfield->getFieldType()))
-                        {
-                            continue;
-                        }
-
-                        if (sfield->getKey() == field)
-                        {
-                            fieldIndex = i;
-                            break;
-                        }
-                        i++;
-                    }
-                    if (fieldIndex != -1 &&
-                        fieldIndex < (Index)inst->getOperand(0)->getOperandCount())
-                    {
-                        inst->replaceUsesWith(inst->getOperand(0)->getOperand((UInt)fieldIndex));
-                        maybeRemoveOldInst(inst);
-                        changed = true;
-                    }
+                    changed |= tryFoldElementExtractFromUpdateInst(extract);
+                    break;
                 }
-            }
-            else
-            {
-                changed |= tryFoldElementExtractFromUpdateInst(inst);
+
+                auto structType = as<IRStructType>(makeStruct->getDataType());
+                if (!structType)
+                    break;
+
+                UInt i = 0;
+                for (auto sfield : structType->getFields())
+                {
+                    if (i == makeStruct->getOperandCount())
+                        break;
+
+                    // Resource splitting can leave a void field for layout without
+                    // an operand. Default construction supplies an explicit void
+                    // operand for that same field until cleanUpVoidType runs.
+                    auto arg = makeStruct->getOperand(i);
+                    if (as<IRVoidType>(sfield->getFieldType()) &&
+                        !as<IRVoidType>(arg->getDataType()))
+                        continue;
+
+                    if (sfield->getKey() == extract->getField())
+                    {
+                        extract->replaceUsesWith(arg);
+                        maybeRemoveOldInst(extract);
+                        changed = true;
+                        break;
+                    }
+                    ++i;
+                }
             }
             break;
         case kIROp_GetElement:
@@ -2170,22 +2171,15 @@ struct PeepholeContext : InstPassBase
             }
         case kIROp_Store:
             {
-                // Storing an undefined value writes nothing meaningful, so the
-                // store can normally be dropped as a no-op -- with one
-                // exception. A `LoadFromUninitializedMemory` value is the
-                // compiler's record that the program read an uninitialized
-                // location; the uninitialized-use checker (a later,
-                // validation-only pass) needs this store to survive so it can
-                // diagnose the read (e.g. `x = uninit;`). Plain poison /
-                // synthesized `Undefined` values carry no such evidence, so
-                // those stores are still elided.
+                // A `LoadFromUninitializedMemory` value is the compiler's record that
+                // the program read an uninitialized location. The uninitialized-use
+                // checker needs this store to survive so it can diagnose the read
+                // (e.g. `x = uninit;`). A store of `Poison` carries no such evidence,
+                // so we can drop it here.
                 //
-                // A preserved store can survive to codegen on textual targets
-                // (HLSL/GLSL/CPU emit a store of the undefined value); on
-                // SPIR-V the backend re-elides it. Either way it is benign: the
-                // program genuinely copied an undefined value, so emitting an
-                // undefined store faithfully preserves that meaning -- it is the
-                // same value any later load of the destination would observe.
+                // A preserved store can reach code generation even on SPIR-V targets.
+                // For example, storing an uninitialized `float4` can emit an `OpStore`
+                // of an `OpUndef` value.
                 auto storedVal = as<IRStore>(inst)->getVal();
                 if (as<IRUndefined>(storedVal) && !as<IRLoadFromUninitializedMemory>(storedVal))
                 {

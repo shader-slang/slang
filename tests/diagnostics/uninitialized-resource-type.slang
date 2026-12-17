@@ -4,11 +4,10 @@
 //TEST:SIMPLE(diag=CHECK2,exit-code=0,no-downstream-validation): -target hlsl -DTEST_2
 //TEST:SIMPLE(filecheck=HLSL2,no-downstream-validation): -target hlsl -DTEST_2 -entry cs_main -stage compute
 
-// Check that a field of resource type cannot be given an initializer list (TEST_1), and that a
-// never-written struct with an array of textures, passed to a function that samples the array on
-// a path, compiles for HLSL with only the uninitialized-variable warning (TEST_2). The struct's
-// texture array is emitted as an uninitialized local array that the sample reads, which is also
-// how HLSL emits a never-written local array of textures.
+// TEST_1 rejects an initializer list for a resource field. In TEST_2, process
+// samples bar[0] only when foo.sample_bar is true. Passing the unwritten struct
+// should produce just the uninitialized-variable warning. Check that HLSL reads
+// the same uninitialized array it would emit for a plain local.
 
 // HLSL2: Texture2D<float4 > [[BAR:[A-Za-z0-9_]+]][2L];
 // HLSL2: [[BAR]][int(0)].Sample(

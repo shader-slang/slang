@@ -2243,9 +2243,9 @@ Result linkAndOptimizeIR(
         //
         SLANG_PASS(legalizeResourceTypes, targetProgram, sink);
 
-        // Resource legalization exposes undefined buffer and pointer values that were part of
-        // an undefined aggregate. Fold accesses through them just as we did for standalone
-        // undefined values before legalization.
+        // The first legalizeEmptyArray pass could only see the undefined aggregate.
+        // Splitting its fields can expose a load through an undefined ParameterBlock.
+        // Fold these accesses here even at -O0, before target-specific lowering.
         SLANG_PASS(legalizeEmptyArray, sink);
 
         // We also need to legalize empty types for Metal targets.

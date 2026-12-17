@@ -1,6 +1,6 @@
-// Check that a shader that passes a never-written struct holding a texture to a function, which
-// samples the texture only on a path that is not taken, runs on Vulkan and returns the value that
-// it computes without the struct's texture.
+// This Vulkan shader passes an uninitialized SampleArgs to sampleIfFlagged.
+// The test sets flags[0] to zero so the helper skips the branch that reads those fields.
+// The result must still match the scaled sample from the bound texture.
 
 //TEST:COMPARE_COMPUTE(targets=vk,filecheck-buffer=CHECK): -output-using-type -xslang -Wno-41016
 //TEST:COMPARE_COMPUTE(targets=vk,filecheck-buffer=CHECK): -output-using-type -xslang -Wno-41016 -xslang -O0
@@ -17,7 +17,7 @@ SamplerState gSampler;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float4> outputBuffer;
 
-// Leave these sampling arguments uninitialized while keeping their resource-access path untaken.
+// SampleArgs keeps the uninitialized texture, sampler and scale in one argument.
 struct SampleArgs
 {
     Texture2D<float4> texture;
@@ -25,8 +25,8 @@ struct SampleArgs
     float4 scale;
 };
 
-// Sample the supplied handles with scale (1, 2, 3, 4) when flags[0] == 0.
-// The other path reads args, whose undefined handles must not be accessed by this runtime test.
+// When flags[0] == 0, the helper returns the bound texture sample scaled by (1, 2, 3, 4).
+// A nonzero flag would replace that result with a sample from the uninitialized handles in args.
 float4 sampleIfFlagged(Texture2D<float4> t, SamplerState s, SampleArgs args)
 {
     float4 r = t.SampleLevel(s, float2(0), 0) * float4(1, 2, 3, 4);
@@ -35,8 +35,8 @@ float4 sampleIfFlagged(Texture2D<float4> t, SamplerState s, SampleArgs args)
     return r;
 }
 
-// With the initialized test inputs (flags[0] == 0 and a unit texture), write (1, 2, 3, 4)
-// and (1, 1, 1, 1) to the two output elements without reading the undefined sampling arguments.
+// The bound texture returns ones. With flags[0] == 0, the first output is the scaled sample
+// (1, 2, 3, 4) and the second is the unscaled sample (1, 1, 1, 1).
 [numthreads(1, 1, 1)]
 void computeMain()
 {
