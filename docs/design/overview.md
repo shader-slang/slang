@@ -37,7 +37,9 @@ The AST is lowered to IR, and from then on the compiler uses only the IR. IR ins
 
 The one exception is `IRHighLevelDeclDecoration`, which lets the mandatory optimization passes refer to AST declarations in diagnostics. `stripFrontEndOnlyInstructions` removes it at the end of lowering.
 
-Type layout follows the same rule. Layout is computed in the front end (see [Parameter Binding and Type Layout](#parameter-binding-and-type-layout)) and lowered into the IR once per target by `TargetProgram::createIRModuleForLayout`, as `IRTypeLayout`, `IRVarLayout`, and `IREntryPointLayout` instructions. Back-end passes read these. When a layout is wrong, the fix belongs in the front-end computation or its lowering, not in a second layout calculation in an IR pass. Separate IR-side layout calculations have been a recurring source of bugs, because they drift from the layout that reflection reports to the application.
+Type layout follows the same rule. The layout of any type reachable from a shader parameter is computed once, in the front end (see [Parameter Binding and Type Layout](#parameter-binding-and-type-layout)), and lowered into the IR once per target by `TargetProgram::createIRModuleForLayout`. Back-end passes and emitters read that lowered layout. When it is wrong, the fix belongs in the front-end computation or its lowering, not in a second calculation in an IR pass. Such second calculations have been a recurring source of bugs, because they drift from the layout that reflection reports to the application.
+
+The IR does need its own layout for types the front end never lays out: types used only as values in function bodies (for example `ByteAddressBuffer.Load<T>`, `sizeof`, and `bit_cast`) and types created by IR passes (for example `AnyValue` packing for dynamic dispatch). `slang-ir-layout.cpp` computes these, and it must follow the same rules as the front end so the two cannot disagree.
 
 The "Front End"
 ---------------
