@@ -51,9 +51,15 @@ jobs:
 
   # 2. Runs the slang-test jobs of ci.yml for each slangc option, including the
   # GPU tiers.
+  #
+  # OFF until the repository variable ENABLE_WEEKLY_SLANG_OPTIONS is `true`,
+  # because the workflow has not been tested yet. To enable it, set the variable
+  # (Settings > Secrets and variables > Actions > Variables). To disable it
+  # again, delete the variable or set it to any other value. A manual run of
+  # weekly-slang-options.yml (`workflow_dispatch`) works at any time.
   slang-options:
     needs: [cmake-options]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && vars.ENABLE_WEEKLY_SLANG_OPTIONS == 'true' }}
     permissions:
       id-token: write
       contents: read
