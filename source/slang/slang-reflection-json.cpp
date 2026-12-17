@@ -2,6 +2,7 @@
 #include "slang-reflection-json.h"
 
 #include "core/slang-blob.h"
+#include "core/slang-string-util.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
 #include "slang/ast/slang-ast-support-types.h"
@@ -320,20 +321,22 @@ static void emitReflectionVarBindingInfoJSON(
 // generic type that share the same base name, and gives the built-in composite and resource
 // types (which have no declared name at all) a stable spelling.
 //
-// `getFullName` only fails for a null type, which callers here never pass (they have already
-// dereferenced the type), so we assert rather than fabricate an empty name. The blob's
-// buffer is NUL-terminated because `getFullName` builds it from a `String`, so reading to
-// the terminator cannot run past the end.
+// `getFullName` only fails for a null type, and every type layout this emitter opens as an
+// object has a non-null type: the one layout without a type is the `{"kind": "None"}`
+// placeholder, which `emitReflectionMissingTypeLayoutJSON` emits without calling the
+// wrappers. The precondition is asserted rather than silently fabricating an empty name.
 static String getTypeFullName(slang::TypeReflection* type)
 {
+    SLANG_ASSERT(type);
     ComPtr<ISlangBlob> blob;
     SlangResult const result = type->getFullName(blob.writeRef());
     SLANG_RELEASE_ASSERT(SLANG_SUCCEEDED(result));
-    return String((const char*)blob->getBufferPointer());
+    return StringUtil::getString(blob);
 }
 
-// Emit the `fullName` key with a type's full name, as the first field of a type object
-// opened by `emitReflectionTypeJSON` / `emitReflectionTypeLayoutJSON`. Every type object
+// Emit the `fullName` key with a type's full name, for a type object opened by
+// `emitReflectionTypeJSON` / `emitReflectionTypeLayoutJSON`, both of which call this before
+// any per-kind field — an order the reflection filecheck pins rely on. Every type object
 // carries the field except the `{"kind": "None"}` placeholder emitted for a type layout
 // that does not exist, which names no type.
 static void emitReflectionFullNameInfoJSON(PrettyWriter& writer, slang::TypeReflection* type)
@@ -772,14 +775,13 @@ static void emitReflectionTypeInfoJSON(
             writer << "\"targetType\": ";
 
             auto pointeeType = pointerType->getElementType();
-            // This type walk reaches struct content only through resource result types,
-            // which are constrained to texel-compatible fields, so no construct routes a
-            // pointer here today; the case is kept so every kind has one shape, and its
-            // fallback mirrors the layout walk below. The ReflectionTracker has visited a
-            // non-expandable pointee earlier in this walk — a self-referential struct such
-            // as `struct Node { Node* next; }`, or a struct that was fully expanded under an
-            // earlier field — so instead of expanding it again it is named by its full type
-            // name, which keeps the reference self-describing.
+            // Struct content reaches this walk only through texture-like result types,
+            // feedback result types, and generic constraints — structured buffers, whose
+            // elements are arbitrary structs, are routed through the layout walk in
+            // `emitReflectionTypeLayoutKindInfoJSON` — so no construct routes a pointer
+            // here today. The case is kept so every kind has one shape, and its fallback
+            // mirrors the layout walk's: a pointee the ReflectionTracker declines to
+            // expand is named by its full type name.
             if (reflectionTracker.canRecurseIntoType(pointeeType))
             {
                 emitReflectionTypeJSON(writer, pointeeType, reflectionTracker);
@@ -957,11 +959,10 @@ static void emitReflectionTypeLayoutKindInfoJSON(
             auto valueType = valueTypeLayout->getType();
             // A pointee is only expanded when it is a struct the ReflectionTracker has not
             // visited yet; any other pointee is completely described by its full type name,
-            // so it is emitted as a string:
-            // int* p becomes -> { "kind": "pointer", "valueType": "int" }
-            // This walk keeps a pre-existing, narrower policy than the type walk in
-            // `emitReflectionTypeInfoJSON` (which expands an unvisited pointee of any kind):
-            // layout objects are only worth expanding for structs, whose fields carry layout.
+            // so `int* p` is emitted with "valueType": "int". This walk's policy is
+            // narrower than the type walk in `emitReflectionTypeInfoJSON` (which expands
+            // an unvisited pointee of any kind): layout objects are only worth expanding
+            // for structs, whose fields carry layout.
             if (reflectionTracker.canRecurseIntoType(valueType) &&
                 valueType->getKind() == slang::TypeReflection::Kind::Struct)
             {
@@ -973,9 +974,6 @@ static void emitReflectionTypeLayoutKindInfoJSON(
             }
             else
             {
-                // A pointee that is not expanded — one the tracker has already visited, or
-                // any non-struct pointee such as `int` — is named by its full type name,
-                // which keeps the reference self-describing.
                 auto fullName = getTypeFullName(valueType);
                 writer.writeEscapedString(fullName.getUnownedSlice());
             }
@@ -1543,9 +1541,9 @@ static void emitReflectionJSON(
     writer << "{\n";
     writer.indent();
 
-    // Absence of this field is implicitly version "1.0". Additive output fields — the
-    // scope objects in "1.1", the "fullName" field on type objects in "1.2" — bump the
-    // minor version.
+    // Absence of this field is implicitly version "1.0". Additive output changes bump the
+    // minor version: the scope objects in "1.1"; the "fullName" field on type objects and
+    // the full-type-name pointer fallback strings in "1.2".
     writer << "\"version\": \"1.2\",\n";
 
     writer << "\"parameters\": [\n";
