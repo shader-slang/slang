@@ -1207,14 +1207,19 @@ Type* DifferentialPairType::getPrimalType()
     return as<Type>(_getGenericTypeArg(this, 0));
 }
 
-// A differential pair carries a primal and a derivative of the same type; it has no single
-// scalar element type, so an arithmetic query about its components has no answer.
+// A differential pair holds a primal and a derivative of independently-typed values, not the
+// components of an arithmetic aggregate, so `getScalarType()` answers null. Answering the
+// primal's scalar type instead would classify a pair parameter as floating-point, and a
+// pair's argument is always a constructor call — never one of the reflectable literal
+// shapes — so it would be unconditionally rejected. The base-class answer is
+// `SLANG_UNEXPECTED`, which aborts the compile.
 BasicExpressionType* DifferentialPairType::_getScalarTypeOverride()
 {
     return nullptr;
 }
 
-// A differential pointer pair has no scalar element type either, for the same reason.
+// A differential pointer pair is the same kind of composite, so `getScalarType()` answers
+// null here too; the base-class answer would abort the compile.
 BasicExpressionType* DifferentialPtrPairType::_getScalarTypeOverride()
 {
     return nullptr;

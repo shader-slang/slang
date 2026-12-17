@@ -2847,7 +2847,7 @@ err(
     "attribute-float-argument-must-be-literal",
     31011,
     "attribute floating-point argument must be a literal",
-    span { loc = "arg:Expr", message = "argument ~argIndex:Int of attribute '~attrName:Name' must be an integer literal or, for a scalar parameter, a floating-point literal of the parameter's own precision to be reflectable; the front end does not evaluate floating-point math, because the result may vary across targets and hosts" }
+    span { loc = "arg:Expr", message = "argument ~argIndex:Int of attribute '~attrName:Name' must be an integer literal to be reflectable; for a scalar parameter, a floating-point literal of the parameter's own precision is also reflectable (`h` for half, `l` for double); the front end does not evaluate floating-point math, because the result may vary across targets and hosts" }
 )
 
 --

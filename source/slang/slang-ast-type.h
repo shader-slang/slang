@@ -92,6 +92,8 @@ FIDDLE(abstract)
 class ArithmeticExpressionType : public DeclRefType
 {
     FIDDLE(...)
+    // The scalar `BasicExpressionType` of this arithmetic type, or null when the type has no
+    // scalar element type, such as a differential pair.
     BasicExpressionType* getScalarType();
 
     // Overrides should be public so base classes can access

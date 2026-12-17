@@ -798,8 +798,9 @@ const int kUnsizedArrayMagicLength = 0x7FFFFFFF;
 /// referenced constant, an explicit conversion such as `float(2)` — would need the front
 /// end to evaluate floating-point math to produce a value, which the language reserves
 /// for the targets, so it reflects no value. `spReflectionUserAttribute_GetArgumentValueFloat`
-/// reads through this helper, and semantic checking reports an error for a user-defined
-/// attribute argument that reflects no value.
+/// reads through this helper, and semantic checking reports an error for a floating-point
+/// parameter's argument that reflects no value; an argument that reports an error of its own
+/// keeps that error alone.
 std::optional<float> tryGetReflectedFloatAttributeArgValue(Expr* arg);
 
 /// Get the module dclaration that a declaration is associated with, if any.
