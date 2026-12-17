@@ -32,15 +32,14 @@ TOTAL_WIDTH = PIXELS_PER_HOUR * 24  # 6360px for 24h
 # like materialx, rtx, slangpy that follow the same naming pattern
 VALID_OS = {"linux", "macos", "windows"}
 
-# Matches the two forms of a CI job name. The CI workflow groups the jobs of a
-# configuration. The name of the job that calls the build or the test workflow is
-# a zero-width space, so a name looks like "windows-debug-cl-x86_64 / <blank> /
-# test-t4". A job that is not in a group has no blank part:
-# "linux-release-gcc-wasm / build". Older runs have "<phase>-<configuration> /
-# <job>", for example "build-windows-debug-cl-x86_64 / build".
+# Matches the two forms of a CI job name. The CI workflow names a job after its
+# configuration and its phase, for example "windows-debug-cl-x86_64 / build" or
+# "windows-debug-cl-x86_64 / test-t4". Older runs have
+# "<phase>-<configuration> / <job>", for example
+# "build-windows-debug-cl-x86_64 / build".
 _JOB_NAME_RES = (
     re.compile(
-        r"^(?P<os>linux|macos|windows)-[^ /]+ / (?:\u200b / )?"
+        r"^(?P<os>linux|macos|windows)-[^ /]+ / "
         r"(?:(?P<build>build)|test-(?:t4|sm80plus|nogpu|metal|rhi))$"
     ),
     re.compile(r"^(?P<phase>build|test)-(?P<os>[a-z0-9_]+)"),
@@ -882,8 +881,8 @@ def generate_statistics(data, config, output_dir):
         ci_sol_avg.append(round(sum(sols) / len(sols), 1) if sols else 0)
 
     # Build and test duration breakdown per OS (CI workflow only)
-    # Parse job names like "linux-debug-gcc-x86_64 / <blank> / build"
-    # and "windows-release-cl-x86_64 / <blank> / test-t4"
+    # Parse job names like "linux-debug-gcc-x86_64 / build"
+    # and "windows-release-cl-x86_64 / test-t4"
     os_phases = defaultdict(lambda: defaultdict(list))  # os -> phase -> [durations]
     os_phase_by_date = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     for j in active:
