@@ -1934,6 +1934,16 @@ void WGSLSourceEmitter::emitVectorTypeNameImpl(IRType* elementType, IRIntegerVal
 
 void WGSLSourceEmitter::emitFrontMatterImpl(TargetRequest* /* targetReq */)
 {
+    // Slang does not conform to WGSL's uniformity analysis: thread-local globals are
+    // emitted as `var<private>` reads that the analysis cannot prove uniform, so subgroup
+    // operations and derivative calls gated on them would be rejected. Both filterable
+    // uniformity rules are therefore disabled module-wide rather than per use; barrier
+    // uniformity has no filterable rule, so barriers in divergent control flow still
+    // fail validation.
+    m_writer->emit("diagnostic(off, derivative_uniformity);\n");
+    m_writer->emit("diagnostic(off, subgroup_uniformity);\n");
+    m_writer->emit("\n");
+
     if (m_f16ExtensionEnabled)
     {
         m_writer->emit("enable f16;\n");
