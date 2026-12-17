@@ -249,12 +249,10 @@ AttributeDecl* SemanticsVisitor::lookUpAttributeDecl(Name* attributeName, Scope*
 }
 
 // Return true when `type` is a scalar, vector or matrix whose component type is a builtin
-// floating-point type: `half`, `float` or `double`. A typedef of an attribute field's type
-// (such as `typedef float MyFloat;`) reaches this point as a `NamedExpressionType`, so the
-// type is canonicalized before it is classified.
+// floating-point type: `half`, `float` or `double`.
 static bool _hasFloatingPointElementType(Type* type)
 {
-    auto arithmeticType = as<ArithmeticExpressionType>(type->getCanonicalType());
+    auto arithmeticType = as<ArithmeticExpressionType>(type);
     if (!arithmeticType)
         return false;
     // A vector or matrix of a non-scalar element type, such as `vector<Foo, 2>`, is an
