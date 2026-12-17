@@ -679,19 +679,20 @@ struct FunctionParameterSpecializationContext
             //
             ioInfo.key.vals.add(structKey);
         }
-        else if (oldArg->getOp() == kIROp_Load)
+        else if (auto load = as<IRLoad>(oldArg))
         {
-            auto oldBase = oldArg->getOperand(0);
-            getCallInfoForArg(ioInfo, oldBase);
+            getCallInfoForArg(ioInfo, load->getPtr());
         }
-        else if (
-            oldArg->getOp() == kIROp_CastDynamicResource ||
-            oldArg->getOp() == kIROp_SizedBufferToUnsizedBuffer)
+        else if (auto cast = as<IRCastDynamicResource>(oldArg))
         {
-            // Resource views are reconstructed in the callee with the original result
-            // type. Their underlying resource determines the specialization key.
-            auto oldBase = oldArg->getOperand(0);
-            getCallInfoForArg(ioInfo, oldBase);
+            getCallInfoForArg(ioInfo, cast->getResource());
+        }
+        else if (auto unsizedView = as<IRSizedBufferToUnsizedBuffer>(oldArg))
+        {
+            // Include the view type in the key so that loads from a sized buffer and its
+            // unsized view get distinct specializations.
+            ioInfo.key.vals.add(unsizedView->getFullType());
+            getCallInfoForArg(ioInfo, unsizedView->getBuffer());
         }
         else if (auto oldCombined = as<IRMakeCombinedTextureSampler>(oldArg))
         {

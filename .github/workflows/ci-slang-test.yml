@@ -46,6 +46,7 @@ on:
 
 jobs:
   test-slang:
+    name: test-${{ inputs.gpu-tier }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 120
     defaults:
