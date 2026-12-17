@@ -318,15 +318,30 @@ static void emitReflectionVarBindingInfoJSON(
 // Get a type's full name, for example `Wrapper<uint>` or `vector<float,3>`, as
 // `TypeReflection::getFullName` prints it. The full name distinguishes instantiations of a
 // generic type that share the same base name, and gives the built-in composite and resource
-// types (which have no declared name at all) a stable spelling. Every type object in the
-// JSON output carries this value as its `fullName` field.
+// types (which have no declared name at all) a stable spelling.
+//
+// `getFullName` only fails for a null type, which callers here never pass (they have already
+// dereferenced the type), so we assert rather than fabricate an empty name. The blob's
+// buffer is NUL-terminated because `getFullName` builds it from a `String`, so reading to
+// the terminator cannot run past the end.
 static String getTypeFullName(slang::TypeReflection* type)
 {
     ComPtr<ISlangBlob> blob;
-    SLANG_ASSERT(SLANG_SUCCEEDED(type->getFullName(blob.writeRef())));
-    if (!blob)
-        return String();
+    SlangResult const result = type->getFullName(blob.writeRef());
+    SLANG_RELEASE_ASSERT(SLANG_SUCCEEDED(result));
     return String((const char*)blob->getBufferPointer());
+}
+
+// Emit the `fullName` key with a type's full name, as the first field of a type object
+// opened by `emitReflectionTypeJSON` / `emitReflectionTypeLayoutJSON`. Every type object
+// carries the field except the `{"kind": "None"}` placeholder emitted for a type layout
+// that does not exist, which names no type.
+static void emitReflectionFullNameInfoJSON(PrettyWriter& writer, slang::TypeReflection* type)
+{
+    auto fullName = getTypeFullName(type);
+    writer.maybeComma();
+    writer << "\"fullName\": ";
+    writer.writeEscapedString(fullName.getUnownedSlice());
 }
 
 static void emitReflectionNameInfoJSON(PrettyWriter& writer, char const* name)
@@ -757,14 +772,20 @@ static void emitReflectionTypeInfoJSON(
             writer << "\"targetType\": ";
 
             auto pointeeType = pointerType->getElementType();
+            // This type walk reaches struct content only through resource result types,
+            // which are constrained to texel-compatible fields, so no construct routes a
+            // pointer here today; the case is kept so every kind has one shape, and its
+            // fallback mirrors the layout walk below. The ReflectionTracker has visited a
+            // non-expandable pointee earlier in this walk — a self-referential struct such
+            // as `struct Node { Node* next; }`, or a struct that was fully expanded under an
+            // earlier field — so instead of expanding it again it is named by its full type
+            // name, which keeps the reference self-describing.
             if (reflectionTracker.canRecurseIntoType(pointeeType))
             {
                 emitReflectionTypeJSON(writer, pointeeType, reflectionTracker);
             }
             else
             {
-                // A pointee that is already being expanded on the active path is named by
-                // its full type name, so the deduplicated repeat stays self-describing.
                 auto fullName = getTypeFullName(pointeeType);
                 writer.writeEscapedString(fullName.getUnownedSlice());
             }
@@ -934,9 +955,13 @@ static void emitReflectionTypeLayoutKindInfoJSON(
             writer << "\"valueType\": ";
 
             auto valueType = valueTypeLayout->getType();
-            // Avoid recursing into a pointer to self.
-            // Additionally, only expand when the pointer points to a struct
+            // A pointee is only expanded when it is a struct the ReflectionTracker has not
+            // visited yet; any other pointee is completely described by its full type name,
+            // so it is emitted as a string:
             // int* p becomes -> { "kind": "pointer", "valueType": "int" }
+            // This walk keeps a pre-existing, narrower policy than the type walk in
+            // `emitReflectionTypeInfoJSON` (which expands an unvisited pointee of any kind):
+            // layout objects are only worth expanding for structs, whose fields carry layout.
             if (reflectionTracker.canRecurseIntoType(valueType) &&
                 valueType->getKind() == slang::TypeReflection::Kind::Struct)
             {
@@ -948,9 +973,9 @@ static void emitReflectionTypeLayoutKindInfoJSON(
             }
             else
             {
-                // A pointee that is not expanded — a deduplicated repeat, or any non-struct
-                // pointee such as `int` — is named by its full type name, so the reference
-                // stays self-describing.
+                // A pointee that is not expanded — one the tracker has already visited, or
+                // any non-struct pointee such as `int` — is named by its full type name,
+                // which keeps the reference self-describing.
                 auto fullName = getTypeFullName(valueType);
                 writer.writeEscapedString(fullName.getUnownedSlice());
             }
@@ -1171,10 +1196,7 @@ static void emitReflectionTypeLayoutJSON(
     CommaTrackerRAII commaTracker(writer);
     writer << "{\n";
     writer.indent();
-    auto fullName = getTypeFullName(typeLayout->getType());
-    writer.maybeComma();
-    writer << "\"fullName\": ";
-    writer.writeEscapedString(fullName.getUnownedSlice());
+    emitReflectionFullNameInfoJSON(writer, typeLayout->getType());
     emitReflectionTypeLayoutInfoJSON(writer, typeLayout, reflectionTracker);
     writer.dedent();
     writer << "\n}";
@@ -1185,6 +1207,8 @@ static void emitReflectionTypeLayoutJSON(
 /// A GLSL `buffer` block that stays a storage buffer, as it does on SPIR-V and GLSL targets, has
 /// no element type layout, so `getElementTypeLayout()` returns null for it. That is a valid answer
 /// from the reflection API, and the JSON describes it as a layout of kind `None` with no sizes.
+/// It is also the one layout-shaped object with no `fullName`: it names no type, so there is
+/// nothing to name.
 static void emitReflectionMissingTypeLayoutJSON(PrettyWriter& writer)
 {
     CommaTrackerRAII commaTracker(writer);
@@ -1209,10 +1233,7 @@ static void emitReflectionTypeJSON(
     CommaTrackerRAII commaTracker(writer);
     writer << "{\n";
     writer.indent();
-    auto fullName = getTypeFullName(type);
-    writer.maybeComma();
-    writer << "\"fullName\": ";
-    writer.writeEscapedString(fullName.getUnownedSlice());
+    emitReflectionFullNameInfoJSON(writer, type);
     emitReflectionTypeInfoJSON(writer, type, reflectionTracker);
     writer.dedent();
     writer << "\n}";
