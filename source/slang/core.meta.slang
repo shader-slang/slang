@@ -5161,6 +5161,13 @@ attribute_syntax [anyValueSize(size:int)] : AnyValueSizeAttribute;
 __attributeTarget(InterfaceDecl)
 attribute_syntax [Specialize] : SpecializeAttribute;
 
+/// @experimental
+/// Mark an interface that a class cannot declare a conformance to: neither the declaration of
+/// a class nor an extension of a class type can list the interface, or an interface that
+/// inherits from it.
+__attributeTarget(InterfaceDecl)
+attribute_syntax [ValueTypeOnly] : ValueTypeOnlyAttribute;
+
 /// @internal
 /// Marks a declaration as a builtin declaration.
 __attributeTarget(DeclBase)

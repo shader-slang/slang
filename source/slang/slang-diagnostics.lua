@@ -4256,10 +4256,10 @@ err(
 )
 
 err(
-    "class-cannot-declare-hashable-conformance",
+    "class-cannot-conform-to-value-type-only-interface",
     30823,
     "a class type cannot declare a conformance to '~interfaceType:Type'",
-    span { loc = "inheritanceDecl:Decl", message = "every class type conforms to '~interfaceType' already, by the identity of the object, and cannot be given another conformance" }
+    span { loc = "inheritanceDecl:Decl", message = "'~interfaceType' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it" }
 )
 
 err(

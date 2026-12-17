@@ -10888,8 +10888,9 @@ static Decl* findHashableHelperDecl(InterfaceDecl* hashableInterfaceDecl, KnownB
     return nullptr;
 }
 
-/// Return the members of the struct `structDeclRef` whose values make up a value of the
-/// struct, in the order of their declarations: its fields and its bit fields.
+/// Return the non-static fields of the struct `structDeclRef`, in the order of their
+/// declarations, with one difference: the result has each bit field, which is a property, and
+/// leaves out the backing field that holds the bits of the bit fields.
 static List<DeclRef<Decl>> getMembersThatHoldValue(
     ASTBuilder* astBuilder,
     DeclRef<StructDecl> structDeclRef)
@@ -13778,12 +13779,9 @@ void SemanticsDeclBasesVisitor::visitStructDecl(StructDecl* decl)
 }
 
 /// Diagnose `inheritanceDecl`, which a class or an extension of a class type lists, when its
-/// base is `IHashable` or an interface that inherits from `IHashable`.
-///
-/// Every class conforms to `IHashable` through one extension in the module that declares the
-/// interface, which compares the identity of two objects. A second conformance would leave it
-/// open which of the two a dictionary uses for its keys.
-static void diagnoseHashableConformanceOfClass(
+/// base is an interface that is marked `[ValueTypeOnly]` or that inherits from such an
+/// interface.
+static void diagnoseValueTypeOnlyConformanceOfClass(
     SemanticsVisitor* visitor,
     InheritanceDecl* inheritanceDecl)
 {
@@ -13791,16 +13789,24 @@ static void diagnoseHashableConformanceOfClass(
     if (!isDeclRefTypeOf<InterfaceDecl>(baseType))
         return;
 
-    // The facets of the base interface are the interface itself and every interface that it
-    // inherits from, so `interface IKey : IHashable {}` is found as well as `IHashable`.
+    // Consider:
+    //
+    //     [ValueTypeOnly] interface IHashable { ... }
+    //     interface IKey : IHashable {}
+    //     class Node : IKey { ... }
+    //
+    // The facets of the base interface `IKey` are the interface itself and every interface
+    // that it inherits from, so we find `IHashable` for `Node` as we do for a class that
+    // lists `IHashable` directly.
     auto inheritanceInfo = visitor->getShared()->getInheritanceInfo(baseType);
     for (auto facet : inheritanceInfo.facets)
     {
         auto interfaceDeclRef = facet->getDeclRef().as<InterfaceDecl>();
-        if (!interfaceDeclRef ||
-            !isKnownBuiltinDecl(interfaceDeclRef.getDecl(), KnownBuiltinDeclName::IHashable))
+        if (!interfaceDeclRef)
             continue;
-        visitor->getSink()->diagnose(Diagnostics::ClassCannotDeclareHashableConformance{
+        if (!interfaceDeclRef.getDecl()->hasModifier<ValueTypeOnlyAttribute>())
+            continue;
+        visitor->getSink()->diagnose(Diagnostics::ClassCannotConformToValueTypeOnlyInterface{
             .interfaceType = facet->getType(),
             .inheritanceDecl = inheritanceDecl});
         return;
@@ -13845,7 +13851,7 @@ void SemanticsDeclBasesVisitor::visitClassDecl(ClassDecl* decl)
         auto baseDeclRef = baseDeclRefType->getDeclRef();
         if (auto baseInterfaceDeclRef = baseDeclRef.as<InterfaceDecl>())
         {
-            diagnoseHashableConformanceOfClass(this, inheritanceDecl);
+            diagnoseValueTypeOnlyConformanceOfClass(this, inheritanceDecl);
         }
         else if (auto baseStructDeclRef = baseDeclRef.as<ClassDecl>())
         {
@@ -18710,7 +18716,7 @@ void SemanticsDeclBasesVisitor::visitExtensionDecl(ExtensionDecl* decl)
         }
 
         if (isDeclRefTypeOf<ClassDecl>(decl->targetType.type))
-            diagnoseHashableConformanceOfClass(this, inheritanceDecl);
+            diagnoseValueTypeOnlyConformanceOfClass(this, inheritanceDecl);
 
         // TODO: At this point we have the `baseInterfaceDeclRef`
         // and could use it to perform further validity checks,

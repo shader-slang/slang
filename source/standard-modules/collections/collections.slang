@@ -406,14 +406,16 @@ public typealias HashCode = uint;
 /// compiler provides each of the two methods that the struct does not declare: they compare
 /// and combine the fields, so the type of every field has to conform. A struct that inherits
 /// from another struct declares both methods itself, because the fields of the base are not
-/// among its fields. Every class type conforms already, by the identity of the object, and
-/// cannot be given another conformance.
+/// among its fields. Every class type conforms already, by the identity of the object. The
+/// interface is marked `[ValueTypeOnly]`, so a class cannot be given another conformance,
+/// which would leave it open which of the two a dictionary uses for its keys.
 ///
 /// @remarks A conformance that declares the methods itself has to meet three requirements, and
 /// the behavior of a dictionary whose key type does not meet them is undefined:
 /// `isIdenticalTo` is an equivalence relation, two identical values have the same hash code,
 /// and neither result changes for a value while it is a key of a dictionary.
 [KnownBuiltin("IHashable")]
+[ValueTypeOnly]
 public interface IHashable
 {
     /// Return whether `this` and `other` are identical.
