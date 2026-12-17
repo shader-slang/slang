@@ -20,7 +20,11 @@ RWStructuredBuffer<float> input;
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=output
 RWStructuredBuffer<float> output;
 
-// The wrappers of the `float` and `half` calls come before `computeMain` and call `mad`.
+// The wrappers of the `float` and `half` calls come before `computeMain` and call `mad`. The FXC
+// run has the two `float` wrappers, and the DXC run also has the two `half` wrappers.
+// CHECK-NOT: fma(
+// CHECK: mad(
+// CHECK: mad(
 // CHECK-NOT: fma(
 // CHECK: void computeMain(
 // CHECK: fma(
