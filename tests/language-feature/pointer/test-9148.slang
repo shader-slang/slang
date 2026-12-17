@@ -4,6 +4,11 @@
 // expects, so the compiler cannot lower the access. The compiler used to abort with an
 // internal-error assertion here (shader-slang/slang#9148); it must report a proper error that
 // points at the user code instead.
+//
+// The error points at the access expression inside the callee, not at `&buf[0]` in main:
+// the mismatch is only detectable after the call-site cast has been pushed into the
+// specialized callee, so the access is the expression that cannot be lowered and the
+// address-of location is no longer available.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 

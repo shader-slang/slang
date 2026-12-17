@@ -1199,7 +1199,13 @@ struct LoweredElementTypeContext
     // target layout (std430 and friends). The wrapper structs those configs mint are
     // distinct types with distinct field keys, so the key lookup fails and the address
     // cannot be lowered.
-    bool canResolveFieldAddressAgainstStorageBase(IRInst* basePtr, IRInst* fieldKey)
+    //
+    // The base-type case analysis mirrors `IRBuilder::emitFieldAddress`, which resolves the
+    // same lookup: both call sites pass the storage operand of a cast (always a pointer) or
+    // an address re-emitted against it, and a non-pointer base cannot get past that builder
+    // without tripping its own asserts. Treating such a base as unresolvable is the safe
+    // outcome for every input the re-emission can receive.
+    bool canResolveFieldAddressAgainstStorageBase(IRInst* basePtr, IRStructKey* fieldKey)
     {
         auto basePtrType = unwrapAttributedType(basePtr->getDataType());
         IRType* valueType = nullptr;
@@ -1215,7 +1221,7 @@ struct LoweredElementTypeContext
         {
             return false;
         }
-        return findStructField(valueType, (IRStructKey*)fieldKey) != nullptr;
+        return findStructField(valueType, fieldKey) != nullptr;
     }
 
     // Report that the address of a buffer element whose type requires layout conversion is
@@ -1231,10 +1237,15 @@ struct LoweredElementTypeContext
     // once as the pointee of `test`'s parameter (natural). Each lowering wraps the array in
     // its own struct with its own field key, so pushing the call-site cast into the
     // specialized callee re-emits a field address whose key the std430 storage struct does
-    // not define. That used to abort with an assertion; we now diagnose it and replace the
-    // address with a poison value. The poison only needs to keep the IR structurally valid
-    // until compilation stops with the reported error, and every emitter can print it.
-    void diagnoseUnsupportedAddressOfConvertedBufferElement(IRBuilder& builder, IRInst* inst)
+    // not define. We report that as a user error and replace the address with a poison
+    // value. The name says both effects: after this call `inst` is gone from the IR and the
+    // callers' early returns from the use traversal are only correct because of that.
+    //
+    // The poison must survive the IR passes that still run after this one; it never reaches
+    // a target emitter, because compilation stops with the reported error before emission.
+    void diagnoseAndNeutralizeUnsupportedAddressOfConvertedBufferElement(
+        IRBuilder& builder,
+        IRInst* inst)
     {
         auto loc = getDiagnosticSourceLoc(inst);
         if (diagnosedAddressOfConvertedBufferElementLocs.add(loc.getRaw()))
@@ -1316,11 +1327,17 @@ struct LoweredElementTypeContext
                                             getLoweredTypeInfo(originalBaseValueType, config);
                                         if (arrayLowerInfo.loweredInnerArrayType)
                                         {
+                                            // The wrapper field access synthesized here names
+                                            // the key of `config`, which is the cast's config
+                                            // rather than the config the storage base was
+                                            // lowered under. A mixed-config chain (a cloned
+                                            // callee) therefore fails this lookup, and the
+                                            // re-emission cannot succeed.
                                             if (!canResolveFieldAddressAgainstStorageBase(
                                                     ptrVal,
                                                     arrayLowerInfo.loweredInnerStructKey))
                                             {
-                                                diagnoseUnsupportedAddressOfConvertedBufferElement(
+                                                diagnoseAndNeutralizeUnsupportedAddressOfConvertedBufferElement(
                                                     builder,
                                                     user);
                                                 return;
@@ -1335,6 +1352,11 @@ struct LoweredElementTypeContext
                                                     ptrType),
                                                 ptrVal,
                                                 arrayLowerInfo.loweredInnerStructKey);
+                                            // The synthesized chain replaces `user`, and a later
+                                            // cast-push-through round re-emits against it in
+                                            // turn. Keep the user's location on it so a
+                                            // diagnostic raised against the chain still points
+                                            // at user code.
                                             storageBaseAddr->sourceLoc = user->sourceLoc;
                                         }
                                     }
@@ -1342,6 +1364,12 @@ struct LoweredElementTypeContext
                                     {
                                         // We are tring to get a pointer to a lowered matrix
                                         // element. We process this insts at a later phase.
+                                        // Matrix addressing that crosses a mixed-config chain
+                                        // does not dispatch here: the callee's own rewriting
+                                        // round has already decomposed it into wrapper field
+                                        // addresses, so the FieldAddress guard below is what
+                                        // reports it (verified for load, store and dynamic-index
+                                        // accesses through a specialized callee).
                                         SLANG_ASSERT(user->getOp() == kIROp_GetElementPtr);
                                         lowerMatrixAddresses(
                                             module,
@@ -1357,19 +1385,28 @@ struct LoweredElementTypeContext
                                 case kIROp_GetElementPtr:
                                 case kIROp_FieldAddress:
                                     {
-                                        // For standard gep instructions, use the
-                                        // IR builder to auto-deduce result type
-                                        // of the new GEP inst.
+                                        // Only a FieldAddress can fail the key check here: it
+                                        // names a field by its per-config struct key, while a
+                                        // GetElementPtr names an element by position and its
+                                        // only key, the wrapper access in the array case above,
+                                        // has already been pre-checked. The failing input shape
+                                        // is a mixed-config chain whose callee body was already
+                                        // rewritten into wrapper field addresses (array and
+                                        // matrix members alike), so the key belongs to a
+                                        // config the storage base was not lowered under.
                                         if (user->getOp() == kIROp_FieldAddress &&
                                             !canResolveFieldAddressAgainstStorageBase(
                                                 storageBaseAddr,
-                                                user->getOperand(1)))
+                                                as<IRStructKey>(((IRFieldAddress*)user)->getField())))
                                         {
-                                            diagnoseUnsupportedAddressOfConvertedBufferElement(
+                                            diagnoseAndNeutralizeUnsupportedAddressOfConvertedBufferElement(
                                                 builder,
                                                 user);
                                             return;
                                         }
+                                        // For standard gep instructions, use the
+                                        // IR builder to auto-deduce result type
+                                        // of the new GEP inst.
                                         ShortList<IRInst*> newArgs;
                                         for (UInt i = 1; i < user->getOperandCount(); i++)
                                             newArgs.add(user->getOperand(i));
@@ -1717,6 +1754,13 @@ struct LoweredElementTypeContext
         IRFuncType* specializedFuncType,
         List<IRCastStorageToLogicalBase*>& outNewCasts)
     {
+        // This is where a mixed TypeLoweringConfig chain is born: the cloned callee's body
+        // was already rewritten against the config of its (pointer) parameters, while the
+        // storage-typed argument comes from the config of the buffer it was taken from. Any
+        // re-emission of addressing inside the clone must therefore pre-check that the
+        // storage struct defines the field key it names — see
+        // `canResolveFieldAddressAgainstStorageBase` and its call sites in
+        // `deferStorageToLogicalCasts` — instead of emitting against the foreign key.
         IRBuilder builder(call);
         builder.setInsertBefore(call->getCallee());
 

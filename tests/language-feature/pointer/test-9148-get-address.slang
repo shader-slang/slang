@@ -2,6 +2,10 @@
 // `__getAddress` instead of the `&` operator: the lowering path is shared, so both forms
 // must produce the same clean error instead of an internal compiler error
 // (shader-slang/slang#9148).
+//
+// Like test-9148.slang, the error points at the access expression inside the callee: the
+// call-site cast is consumed by specialization, so the access is the expression that cannot
+// be lowered and the address-of location is no longer available.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
