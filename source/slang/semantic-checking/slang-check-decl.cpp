@@ -4139,9 +4139,10 @@ static bool isMissingRequiredClassReferenceInitializer(
     return true;
 }
 
-/// Returns whether this type can be initialized by setting each scalar component to zero.
-/// Records fully checked struct specializations in `knownValueTypes` for this traversal.
-static bool canZeroInitializeHLSLValueType(
+/// Returns whether a typed empty initializer list can supply the implicit zero value
+/// without bypassing a constructor or field initializer. We record fully checked nested
+/// struct specializations in `knownValueTypes` for this traversal.
+static bool canZeroInitializeValueType(
     SemanticsVisitor* visitor,
     Type* type,
     std::optional<HashSet<Type*>>& knownValueTypes,
@@ -4149,12 +4150,12 @@ static bool canZeroInitializeHLSLValueType(
 {
     type = unwrapModifiedType(type);
 
-    // Multiple fields can have the same specialized struct type. Check its fields once.
+    // Several fields can share a struct specialization, so we check its fields only once.
     if (knownValueTypes && knownValueTypes->contains(type))
         return true;
 
     // A recursive declaration can reach us before its fields have finished checking.
-    // Stop at the compiler's nesting limit and leave diagnosis to type checking.
+    // At the nesting limit we leave diagnosis to type checking.
     if (depth >= kMaxTypeNestingDepth)
         return false;
 
@@ -4177,14 +4178,13 @@ static bool canZeroInitializeHLSLValueType(
         if (arrayType->isUnsized())
             return false;
 
-        return canZeroInitializeHLSLValueType(
+        return canZeroInitializeValueType(
             visitor,
             arrayType->getElementType(),
             knownValueTypes,
             depth + 1);
     }
 
-    // For a struct, check each instance field and the base struct separately.
     auto structRef = isDeclRefTypeOf<StructDecl>(type);
     if (!structRef)
         return false;
@@ -4206,34 +4206,35 @@ static bool canZeroInitializeHLSLValueType(
     if (structDecl->hasModifier<ExternModifier>())
         return false;
 
-    // Let constructor overload resolution handle user-defined constructors.
+    // Constructor overload resolution handles user-defined constructors.
     if (visitor->_hasExplicitConstructor(structDecl, false))
         return false;
 
-    // Inspect instance fields with the type arguments of this specialization.
+    // We need the enclosing struct's type arguments to determine each field's type.
     auto astBuilder = visitor->getASTBuilder();
     for (auto fieldRef : getFields(astBuilder, structRef, MemberFilterStyle::Instance))
     {
         auto field = fieldRef.getDecl();
-        // Preserve a field initializer such as `uint count = 1;`.
-        if (field->initExpr)
+        // A checked empty list uses the field's default value, so we check its type below.
+        // A field default such as `uint count = 1;` takes precedence over zero initialization.
+        if (getFieldInitializerToEvaluate(field) != nullptr)
             return false;
 
         visitor->ensureDecl(field, DeclCheckState::SignatureChecked);
         auto fieldType = getType(astBuilder, fieldRef);
-        if (!canZeroInitializeHLSLValueType(visitor, fieldType, knownValueTypes, depth + 1))
+        if (!canZeroInitializeValueType(visitor, fieldType, knownValueTypes, depth + 1))
             return false;
     }
 
     // getFields visits only the fields declared directly on this struct.
     if (auto baseType = findBaseStructType(astBuilder, structRef))
     {
-        if (!canZeroInitializeHLSLValueType(visitor, baseType, knownValueTypes, depth + 1))
+        if (!canZeroInitializeValueType(visitor, baseType, knownValueTypes, depth + 1))
             return false;
     }
 
-    // Only nested structs can occur again in this traversal. Defer allocating the set
-    // until we have checked the fields and base of the first such struct.
+    // The root struct cannot occur inside itself in a valid type. We allocate the set
+    // only when the first nested struct passes all checks.
     if (depth != 0)
     {
         if (!knownValueTypes)
@@ -4243,24 +4244,34 @@ static bool canZeroInitializeHLSLValueType(
     return true;
 }
 
-/// Returns whether the declaration is eligible for HLSL's implicit file-scope zero initializer.
-static bool isZeroInitializedHLSLStatic(SemanticsVisitor* visitor, VarDeclBase* varDecl)
+/// Returns whether we can represent the variable's implicit zero as a typed empty list.
+static bool canUseZeroInitializer(
+    SemanticsVisitor* visitor,
+    VarDeclBase* varDecl,
+    bool includeInstanceFields)
 {
-    // Use the language of the translation unit that declares the variable. An HLSL entry
-    // point can import a Slang module.
-    if (visitor->getSourceLanguage() != SourceLanguage::HLSL)
-        return false;
-
-    // Function-local statics and static members follow separate initialization rules.
     if (!_isMutableFileOrNamespaceScopeStaticVariable(varDecl))
-        return false;
+    {
+        // With `-zero-initialize`, we also use empty lists for plain struct fields.
+        // That lets lowering share the two `Leaf` values in `struct Pair { Leaf a; Leaf b; };`.
+        if (!includeInstanceFields)
+            return false;
+
+        // Locals and fields of other aggregate types use the usual default initialization.
+        if (!as<StructDecl>(getParentDecl(varDecl)))
+            return false;
+
+        // Static members have separate storage and do not contribute to the instance value.
+        if (isEffectivelyStatic(varDecl))
+            return false;
+    }
 
     // Storage such as groupshared cannot have an initializer.
     if (!isDefaultInitializable(varDecl))
         return false;
 
     std::optional<HashSet<Type*>> knownValueTypes;
-    return canZeroInitializeHLSLValueType(visitor, varDecl->getType(), knownValueTypes);
+    return canZeroInitializeValueType(visitor, varDecl->getType(), knownValueTypes);
 }
 
 void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
@@ -4280,17 +4291,21 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
     const HeldClassReferenceKind heldClassReferenceKind =
         getHeldClassReferenceKind(getASTBuilder(), varDecl->getType());
 
-    // Only variable declarations with no written initializer need an implicit value.
-    bool needsHLSLStaticZeroInitializer = false;
+    bool needsZeroInitializer = false;
     if (!varDecl->initExpr && as<VarDecl>(varDecl))
     {
-        // HLSL requires zero-initialization even without `-zero-initialize`. Wait until
-        // after default constructor lookup below before adding the initializer.
-        needsHLSLStaticZeroInitializer = isZeroInitializedHLSLStatic(this, varDecl);
+        const bool zeroInitialize = getOptionSet().hasOption(CompilerOptionName::ZeroInitialize);
+
+        // HLSL requires zero initialization for mutable file- and namespace-scope statics
+        // even without the option. We check the declaring translation unit's language
+        // because an HLSL entry point can import a Slang module.
+        const bool zeroInitializeStatics =
+            zeroInitialize || getSourceLanguage() == SourceLanguage::HLSL;
+        needsZeroInitializer =
+            zeroInitializeStatics && canUseZeroInitializer(this, varDecl, zeroInitialize);
 
         // For other variables, the option uses the usual default-initialization rules.
-        if (!needsHLSLStaticZeroInitializer &&
-            getOptionSet().hasOption(CompilerOptionName::ZeroInitialize))
+        if (zeroInitialize && !needsZeroInitializer)
         {
             varDecl->initExpr = constructDefaultInitExprForType(this, varDecl);
         }
@@ -4451,13 +4466,14 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
             }
         }
 
-        // For `static uint values[4];`, use the same typed empty initializer list that
-        // `_readAggregateValueFromInitializerList` produces for `{}`. During lowering,
-        // `getDefaultVal` builds a `MakeArrayFromElement` with a zero element.
-        // For structs, coercing `{}` could select a synthesized constructor. Building the
-        // typed list directly lets `getDefaultVal` emit a `MakeStruct` that later passes
+        // For `static uint values[4];`, we build the same typed empty initializer list that
+        // `_readAggregateValueFromInitializerList` produces for `{}`. `getDefaultVal` lowers
+        // it to a `MakeArrayFromElement` with a zero element.
+        //
+        // For structs, coercing `{}` could select a synthesized constructor. We build the
+        // typed list directly so `getDefaultVal` emits a `MakeStruct` that later passes
         // can recognize as a zero constant.
-        if (!varDecl->initExpr && needsHLSLStaticZeroInitializer)
+        if (!varDecl->initExpr && needsZeroInitializer)
         {
             auto zero = m_astBuilder->create<InitializerListExpr>();
             zero->loc = varDecl->nameAndLoc.loc;

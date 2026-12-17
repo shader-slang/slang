@@ -620,8 +620,8 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         return diagnosed;
     }
 
-    /// Returns whether the target already supplies the initial value of this global and
-    /// evaluating its initializer has no observable effects.
+    /// Returns whether we can omit a single-block initializer that computes only constants
+    /// and returns the same zero bits that HLSL uses to initialize the static implicitly.
     bool isRedundantZeroInitializer(IRGlobalVar* globalVar)
     {
         // HLSL starts static storage at zero. For example, emitting an explicit zero for
@@ -630,7 +630,6 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         if (!isHLSLBasedTarget(target))
             return false;
 
-        // Without an initializer block there is nothing to remove.
         auto block = globalVar->getFirstBlock();
         if (!block)
             return false;
@@ -642,12 +641,13 @@ struct MoveGlobalVarInitializationToEntryPointsPass
         if (block->getNextBlock())
             return false;
 
-        // An initializer that does not return normally must still execute.
+        // We only recognize blocks that return a value directly.
         auto returnInst = as<IRReturn>(block->getTerminator());
         if (!returnInst)
             return false;
 
-        // Preserve the exact bits of the result, including the sign of floating-point zero.
+        // HLSL implicitly initializes floating-point statics to `+0.0f`.
+        // Omitting an explicit `-0.0f` initializer would lose the sign bit.
         InstHashSet knownZeros;
         if (!isAllZeroBitsConstant(returnInst->getVal(), knownZeros))
             return false;
@@ -677,7 +677,6 @@ struct MoveGlobalVarInitializationToEntryPointsPass
 
             if (isRedundantZeroInitializer(globalVar))
             {
-                // The redundancy check proved that this is the entire initializer.
                 globalVar->getFirstBlock()->removeAndDeallocate();
                 continue;
             }

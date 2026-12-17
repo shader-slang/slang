@@ -2,8 +2,8 @@
 //TEST:SIMPLE_EX(filecheck=SLANG): -lang slang tests/hlsl/file-scope-static-zero.hlsl -target spirv-asm
 
 // Invocation zero skips the assignment and reads the initial value (#15003).
-// Compile the same shader in both languages. Only HLSL requires a zero store
-// before the branch, and both must keep the assignment inside the branch.
+// In HLSL mode we emit a zero store before the branch. In Slang mode we leave
+// `value` uninitialized. Both modes retain the conditional write of 7.
 static uint value;
 RWStructuredBuffer<uint> outputBuffer;
 

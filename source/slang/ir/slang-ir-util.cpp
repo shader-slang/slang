@@ -2554,8 +2554,8 @@ bool isAllZeroBitsConstant(IRInst* inst, InstHashSet& knownZeros)
     case kIROp_MakeArray:
     case kIROp_MakeArrayFromElement:
     case kIROp_MakeStruct:
-        // In makeStruct(pair, pair), both operands refer to the same instruction.
-        // Wait until we encounter a shared value before borrowing a set from the module.
+        // In `makeStruct(pair, pair)`, checking `pair` once avoids visiting its fields twice.
+        // We borrow a set from the module only when we encounter a value with multiple uses.
         if (!knownZeros.set && inst->hasMoreThanOneUse())
             knownZeros = InstHashSet(inst->getModule());
         if (knownZeros.set && knownZeros.contains(inst))

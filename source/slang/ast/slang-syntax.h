@@ -380,6 +380,26 @@ Type* getParamTypeWithModeWrapper(
     Type* paramValueType,
     ParamPassingMode paramMode);
 
+/// Returns the initializer we need to evaluate separately, or null if we can build
+/// the default value from the field's type. A checked empty list requests that default.
+inline Expr* getFieldInitializerToEvaluate(VarDeclBase* field)
+{
+    auto initExpr = field->initExpr;
+    auto list = as<InitializerListExpr>(initExpr);
+    if (!list || list->args.getCount() != 0)
+        return initExpr;
+
+    // Before coercion, even an empty list can select a constructor.
+    if (!list->type || as<InitializerListType>(list->type))
+        return initExpr;
+
+    // Lowering diagnoses deprecated interface defaults when it materializes the value.
+    if (list->isDeprecatedInterfaceDefault)
+        return initExpr;
+
+    return nullptr;
+}
+
 inline SubstExpr<Expr> getInitExpr(ASTBuilder* astBuilder, DeclRef<VarDeclBase> declRef)
 {
     return declRef.substitute(astBuilder, declRef.getDecl()->initExpr);

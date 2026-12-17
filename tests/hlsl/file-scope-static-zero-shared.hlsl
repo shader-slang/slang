@@ -1,11 +1,14 @@
 //TEST:SIMPLE(filecheck=IR): -no-codegen -dump-ir -g0 -validate-ir
+//TEST:SIMPLE(filecheck=IR): -no-codegen -dump-ir -g0 -validate-ir -zero-initialize
+//TEST:SIMPLE_EX(filecheck=IR): -lang slang tests/hlsl/file-scope-static-zero-shared.hlsl -no-codegen -dump-ir -g0 -validate-ir -zero-initialize
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -profile sm_6_0
 
-// Check how Slang initializes the HLSL static `tree`. In the IR for this initializer,
-// each pair of sibling fields should use the same value. The generated HLSL can omit
-// the initializer because HLSL already initializes static variables to zero.
+// With `-zero-initialize`, the compiler also initializes the fields of each struct.
+// We still expect one `makeStruct` per distinct type, just as in HLSL without the flag.
+// Each parent reuses the same value for both children. HLSL implicitly initializes statics
+// to zero, so the emitted declaration needs no initializer.
 
-// The default value of a leaf contains a single zero.
+// The zero in this field is the first operand we look for in the IR.
 struct Leaf
 {
     uint value;
@@ -18,7 +21,7 @@ struct Pair
     Leaf second;
 };
 
-// The left and right subtrees should reuse the same `Pair` even though it contains two leaves.
+// We expect both subtrees to reuse the same `Pair` value.
 struct Tree
 {
     Pair left;

@@ -568,7 +568,8 @@ bool isZero(IRInst* inst);
 /// SPIR-V `OpConstantNull` or storage that starts zeroed.
 bool isAllZeroBitsConstant(IRInst* inst);
 
-/// Share proven zero values across checks of the same initializer while its IR is unchanged.
+/// Returns whether `inst` is a constant with all bits zero. We can reuse `knownZeros` across
+/// checks of the same initializer as long as its IR stays unchanged.
 bool isAllZeroBitsConstant(IRInst* inst, InstHashSet& knownZeros);
 
 bool isOne(IRInst* inst);

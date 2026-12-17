@@ -5,7 +5,7 @@
 //
 // The first element of `state` holds an `Optional<Inner>`. Lowering `none` gives it an
 // `Inner` placeholder and a false flag. The second element is the fallback returned by
-// the first exchange. Its nonzero value keeps HLSL from omitting the entire initializer.
+// the first exchange. We use `-1` so the HLSL backend cannot omit the initializer.
 
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute -line-directive-mode none
 //TEST:SIMPLE(filecheck=CPP): -target host-cpp -entry computeMain -stage compute -line-directive-mode none

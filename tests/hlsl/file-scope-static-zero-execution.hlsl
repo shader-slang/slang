@@ -1,6 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=cpu+vk+dx11+dx12, filecheck-buffer=CHECK): -source-language hlsl -output-using-type
 
-#pragma warning(disable:30816) // Exercise HLSL struct inheritance.
+#pragma warning(disable:30816) // We use inheritance to test base fields.
 
 // The inherited field must start at zero even though it is declared on the base.
 struct Base
@@ -8,7 +8,7 @@ struct Base
     uint first;
 };
 
-// Check both the derived field and the inherited field in a standalone value and an array.
+// We check both fields in `gPair` and `gPairs[1]` to cover arrays of derived structs.
 struct Pair : Base
 {
     float second;
@@ -30,16 +30,16 @@ static uint gTable[4];
 static Pair gPairs[2];
 static uint gLarge[1000];
 
-// Supply zero at dispatch so the compiler must preserve the conditional writes
-// but the shader reads the initial values of the file- and namespace-scope statics.
+// We pass zero at dispatch so the shader reads the initial values of the statics.
+// The compiler cannot know the value of `gate`, so it must account for both paths.
 //TEST_INPUT:cbuffer(data=[0 0 0 0]):name=Params
 cbuffer Params
 {
     uint gate;
 };
 
-// Start each slot at 99 so a missing write cannot pass as a zero.
-//TEST_INPUT:ubuffer(data=[99 99 99 99 99 99 99 99 99 99 99], stride=4):out,name=output
+// Each slot starts at 99 so a missing write cannot pass as zero.
+//TEST_INPUT:ubuffer(data=[99 99 99 99 99 99 99 99 99 99 99 99], stride=4):out,name=output
 RWStructuredBuffer<uint> output;
 
 [numthreads(1, 1, 1)]
@@ -56,6 +56,7 @@ void computeMain()
         gPair.second = 6;
         gTable[2] = 8;
         gPairs[1].first = 9;
+        gPairs[1].second = 10;
         gLarge[500] = 13;
     }
 
@@ -67,16 +68,18 @@ void computeMain()
     output[5] = uint(gPair.second);
     output[6] = gTable[2];
     output[7] = gPairs[1].first;
+    output[8] = asuint(gPairs[1].second);
 
-    // This nonzero result distinguishes a successful dispatch from an all-zero buffer.
-    output[8] = 1234;
+    // The value 1234 distinguishes a successful dispatch from an all-zero buffer.
+    output[9] = 1234;
 
-    // Read two untouched elements and a dynamically indexed element of the large array.
-    output[9] = gTable[3] + gPairs[0].first;
-    output[10] = gLarge[(gate % 500) + 500];
+    // We read two untouched elements. The dynamic index into `gLarge` selects 500 at dispatch.
+    output[10] = gTable[3] + gPairs[0].first;
+    output[11] = gLarge[(gate % 500) + 500];
 }
 
 // CHECK: type: uint32_t
+// CHECK-NEXT: {{^}}0{{$}}
 // CHECK-NEXT: {{^}}0{{$}}
 // CHECK-NEXT: {{^}}0{{$}}
 // CHECK-NEXT: {{^}}0{{$}}

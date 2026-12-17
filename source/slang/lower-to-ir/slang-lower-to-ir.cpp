@@ -6573,27 +6573,18 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         UNREACHABLE_RETURN(LoweredValInfo());
     }
 
-    Type* getOriginalTypeFromModifiedType(Type* type)
-    {
-        auto innerType = type;
-        while (auto modifiedType = as<ModifiedType>(innerType))
-            innerType = modifiedType->getBase();
-        return innerType;
-    }
-
     // A null pointer disables sharing for the current initializer.
     Dictionary<Type*, IRInst*>* defaultStructValues = nullptr;
 
-    /// Build the default value of `type`. If semantic checking selected a user-defined
+    /// Builds the default value of `type`. If semantic checking selected a user-defined
     /// constructor, we lower the resulting call expression separately.
     ///
-    /// Consider `struct Pair { Leaf a; Leaf b; };` where `Leaf` has no field initializers.
-    /// When lowering an empty initializer list, we can use the same `makeStruct` result for
-    /// both fields. If each enclosing struct contains two fields of the previous type,
-    /// constructing them independently doubles the work at each level.
+    /// In `struct Pair { Leaf a; Leaf b; };`, both fields can share a `makeStruct` result
+    /// when `Leaf` has no field initializers. If each enclosing struct contains two fields
+    /// of the previous type, constructing them independently doubles the work at each level.
     LoweredValInfo getDefaultVal(Type* type)
     {
-        type = getOriginalTypeFromModifiedType(type);
+        type = unwrapModifiedType(type);
 
         auto irType = lowerType(context, type);
         if (auto basicType = as<BasicExpressionType>(type); basicType)
@@ -6698,24 +6689,23 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             getBuilder()->emitDefaultConstruct(lowerType(context, expr->type)));
     }
 
-    /// Evaluate the field initializer if present. Otherwise, build the default value of
-    /// the field's type after substituting the enclosing type's generic arguments.
-    /// A field initializer disables sharing for the rest of this initialization.
+    /// Builds the default value of a field after substituting the enclosing type's
+    /// generic arguments. We lower a typed empty list in the enclosing initializer so
+    /// repeated fields can share the same value.
     LoweredValInfo getDefaultVal(DeclRef<VarDeclBase> decl)
     {
-        if (auto initExpr = decl.getDecl()->initExpr)
+        if (auto initExpr = getFieldInitializerToEvaluate(decl.getDecl()))
         {
-            // For `uint id = nextID();`, each instance needs its own call. Clear the cache
-            // pointer before lowering the call so we cannot reuse the enclosing struct.
+            // For `uint id = nextID();`, each instance needs its own call. We clear
+            // `defaultStructValues` before lowering the call so we cannot cache an
+            // enclosing struct that contains its result.
             defaultStructValues = nullptr;
             return lowerRValueExpr(context, initExpr);
         }
-        else
-        {
-            Type* type = decl.substitute(getASTBuilder(), decl.getDecl()->type);
-            SLANG_ASSERT(type);
-            return getDefaultVal(type);
-        }
+
+        auto type = getType(getASTBuilder(), decl);
+        SLANG_ASSERT(type);
+        return getDefaultVal(type);
     }
 
     LoweredValInfo visitMakeArrayFromElementExpr(MakeArrayFromElementExpr* expr)
@@ -6729,7 +6719,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             getBuilder()->emitMakeArrayFromElement(irType, irDefaultElement));
     }
 
-    /// Lower a checked initializer list, supplying defaults for omitted elements.
+    /// Lowers a checked initializer list and supplies defaults for omitted elements.
     /// For example, the checker supplies an empty list to zero-initialize `static Pair p;`
     /// in HLSL. We share default struct values only within that list because an instruction
     /// emitted for one initializer may not dominate a use in another.
@@ -6752,12 +6742,12 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
                     Diagnostics::InterfaceDefaultInitializer{.expr = expr});
 
             // Scalars, vectors, matrices and arrays of them have no struct fields to share.
-            auto elementType = unwrapArrayType(getOriginalTypeFromModifiedType(type.type));
+            auto elementType = unwrapArrayType(unwrapModifiedType(type.type));
             if (as<ArithmeticExpressionType>(elementType))
                 return getDefaultVal(type.type);
 
-            // Keep the original pointer so we can return the dictionary to the pool even
-            // if a field initializer clears `defaultStructValues`.
+            // We keep a local copy of the pointer so we can return the dictionary to the pool
+            // even if a field initializer clears `defaultStructValues`.
             auto& pool = getBuilder()->getModule()->getContainerPool();
             auto values = pool.template getDictionary<Type, IRInst>();
             defaultStructValues = values;

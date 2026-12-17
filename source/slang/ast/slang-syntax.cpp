@@ -27,7 +27,6 @@ bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
     if (decl->findModifier<IntrinsicTypeModifier>())
         return false;
 
-    // A struct value contains its declared instance fields.
     if (aggTypeDeclRef.as<StructDecl>())
         return true;
 
@@ -35,8 +34,8 @@ bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
     if (aggTypeDeclRef.as<GLSLInterfaceBlockDecl>())
         return true;
 
-    // Other aggregate declarations include classes, whose values are references, and
-    // synthesized autodiff contexts, whose representation is supplied during lowering.
+    // Class values are references, and lowering supplies the layout of synthesized
+    // autodiff contexts.
     return false;
 }
 
