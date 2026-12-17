@@ -82,11 +82,12 @@ private:
     // wrong results, so we warn instead. WGSL needs one more check: the workgroup's x dimension
     // must be a multiple of the subgroup size.
     //
-    // Only a literal wave size is checked here. Like `[numthreads]`, `[WaveSize]` accepts a
-    // link-time constant expression such as `[WaveSize(W * 2)]`, and its operand stays an
-    // arithmetic instruction until `simplifyIR` folds it, which happens after this pass. The
-    // passes that inspect `[numthreads]` this early (e.g. `emitCalcGroupExtents`) likewise skip
-    // an operand that is not an `IRIntLit`, and the emitters read the folded value later.
+    // Like `[numthreads]`, `[WaveSize]` accepts a link-time constant expression such as
+    // `[WaveSize(W * 2)]`, and its operand stays an arithmetic instruction until `simplifyIR`
+    // folds it, which happens after this pass. The checks that need the value (CUDA, WGPU) only
+    // look at a literal operand, as the passes that inspect `[numthreads]` this early (e.g.
+    // `emitCalcGroupExtents`) do. The CPU targets need no value: every accepted size (4..128) is
+    // wider than their one-lane wave, so an expression is diagnosed there too.
     void checkWaveSizeDecoration(IRFunc* entryPoint, IRWaveSizeDecoration* decoration)
     {
         // Metal drops the attribute whatever its value is.
@@ -100,7 +101,17 @@ private:
 
         auto waveSizeLiteral = as<IRIntLit>(decoration->getOperand(0));
         if (!waveSizeLiteral)
+        {
+            if (isCPUTarget(m_target))
+            {
+                m_sink->diagnose(
+                    Diagnostics::WaveSizeExpressionMismatchOnTarget{
+                        .target = getTargetName(),
+                        .targetWaveSize = int(kCpuWaveSize),
+                        .location = decoration->sourceLoc});
+            }
             return;
+        }
         const Int waveSize = Int(waveSizeLiteral->getValue());
 
         if (isCUDATarget(m_target))

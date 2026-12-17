@@ -6640,6 +6640,13 @@ warning(
     span { loc = "location", message = "the entry point runs with ~targetWaveSize:int-lane waves, so code that assumes ~waveSize:int lanes per wave computes wrong results" }
 )
 
+warning(
+    "wave-size-expression-mismatch-on-target",
+    56116,
+    "'WaveSize' cannot be honored on target '~target', whose wave size is always ~targetWaveSize:int; the attribute will be ignored",
+    span { loc = "location", message = "the wave size is a link-time expression, and every size 'WaveSize' accepts (4 to 128) is wider than the ~targetWaveSize:int-lane waves the entry point runs with, so code that assumes the requested width computes wrong results" }
+)
+
 -- SPIRV (57001-57007)
 
 warning(

@@ -18,19 +18,19 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[base + 3] = WaveReadLaneFirst(x);
 }
 
-// BUF: 1
-// BUF-NEXT: 0
-// BUF-NEXT: 1
-// BUF-NEXT: 1
-// BUF-NEXT: 1
-// BUF-NEXT: 0
-// BUF-NEXT: 11
-// BUF-NEXT: 11
-// BUF-NEXT: 1
-// BUF-NEXT: 0
-// BUF-NEXT: 21
-// BUF-NEXT: 21
-// BUF-NEXT: 1
-// BUF-NEXT: 0
-// BUF-NEXT: 31
-// BUF-NEXT: 31
+// BUF: {{^}}1{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}11{{$}}
+// BUF-NEXT: {{^}}11{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}21{{$}}
+// BUF-NEXT: {{^}}21{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}31{{$}}
+// BUF-NEXT: {{^}}31{{$}}
