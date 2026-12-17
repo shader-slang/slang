@@ -27,6 +27,12 @@ on:
   # Called by nightly.yml, which sets the start time of the nightly run.
   workflow_call:
 
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   static:
     name: static-${{ matrix.os }}-${{ matrix.config }}-${{ matrix.compiler }}-${{ matrix.platform }}

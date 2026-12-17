@@ -37,11 +37,14 @@ on:
     paths:
       - "docs/generated/**"
       - "docs/language-reference/**"
-      - ".github/workflows/nightly-check-doc-gaps.yml"
+      - ".github/workflows/check-doc-gaps.yml"
 
+# A pull request run is replaced by the next push to the same pull request.
+# Any other run waits for the running one for the same ref and does not cancel it.
+# In a call from nightly.yml, `github.workflow` is the name of the caller.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   doc-gaps:

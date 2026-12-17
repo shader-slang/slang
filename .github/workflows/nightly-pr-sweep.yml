@@ -15,6 +15,12 @@ on:
 
 permissions: {}
 
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   board-sweep:
     # Repo-scoped writes (assignees, review requests, comments) use
