@@ -1,4 +1,5 @@
 //TEST:SIMPLE(diag=CHECK):-experimental-feature
+#language slang 202c
 
 // The entry that a loop over a dictionary gives to its body is a copy of the key and the value,
 // and it is read-only: a program changes the value of an entry by assigning to the dictionary
@@ -33,8 +34,8 @@ void writeEntries(
 //CHECK:               ^ left of '=' is not an l-value.
     }
 
-    var iterator = dictionary.makeIterator();
-    iterator.next().value.value = 1;
-//CHECK:                        ^ left of '=' is not an l-value
-//CHECK:                        ^ left of '=' is not an l-value.
+    var cursor = dictionary.makeCursor();
+    dictionary.readAndMoveNext(cursor).value.value = 1;
+//CHECK:                                           ^ left of '=' is not an l-value
+//CHECK:                                           ^ left of '=' is not an l-value.
 }

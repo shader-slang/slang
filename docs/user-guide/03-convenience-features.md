@@ -588,7 +588,8 @@ void test()
 ## `for`-`in` loops
 
 Slang supports the `for (name in sequence)` syntax to visit the elements of a sequence one at a time. The loop
-declares `name` as an immutable variable that holds the current element, for example:
+is part of Slang 202c, which a program selects with the `-std 202c` option or with `#language slang 202c`. The
+loop declares `name` as an immutable variable that holds a copy of the current element, for example:
 
 ```slang
 int sum(int values[4])
@@ -600,10 +601,15 @@ int sum(int values[4])
 }
 ```
 
+The loop can also be written `for (let x in values)`, which means the same. It cannot be written with `var`:
+an assignment to the loop variable would not change the element in the sequence.
+
 `break` and `continue` work as in any other loop. The sequence can be an array, or a value of any type that
-conforms to the `IEnumerable<T>` interface, where `T` is the type of the elements. A type conforms by providing
-a `makeIterator` method, which returns an iterator. An iterator has a `[mutating]` method `next`, which returns
-the next element, or `none` after the last one:
+conforms to the `IEnumerable<T>` interface, where `T` is the type of the elements. A sequence hands out its
+elements through a cursor, which is a value that records how far the loop has come. A type conforms by providing
+a type `Cursor`, a `makeCursor` method, which returns a cursor at the first element, and a `readAndMoveNext`
+method, which returns the element at a cursor and moves the cursor to the next element, or returns `none` after
+the last one:
 
 ```slang
 // The integers from `first` up to, but not including, `end`.
@@ -612,22 +618,18 @@ struct IntRange : IEnumerable<int>
     int first;
     int end;
 
-    struct Iterator : IIterator<int>
+    // A cursor is the next integer that the range hands out.
+    typealias Cursor = int;
+
+    Cursor makeCursor() { return first; }
+
+    Optional<int> readAndMoveNext(inout Cursor cursor)
     {
-        int current;
-        int end;
-
-        [mutating]
-        Optional<int> next()
-        {
-            if (current >= end)
-                return none;
-            current++;
-            return current - 1;
-        }
+        if (cursor >= end)
+            return none;
+        cursor++;
+        return cursor - 1;
     }
-
-    Iterator makeIterator() { return Iterator(first, end); }
 }
 
 int sumOfRange()
@@ -639,21 +641,23 @@ int sumOfRange()
 }
 ```
 
-The loop `for (x in sequence) body` is shorthand for the following code, in which `iterator` stands for a variable
-that the program cannot name:
+The loop `for (x in sequence) body` is shorthand for the following code, in which `cursor` stands for a variable
+that the program cannot name, except that the loop evaluates `sequence` only once, before the first iteration:
 
 ```slang
-for (var iterator = sequence.makeIterator();;)
+for (var cursor = sequence.makeCursor();;)
 {
-    if (let x = iterator.next())
+    if (let x = sequence.readAndMoveNext(cursor))
         body
     else
         break;
 }
 ```
 
-The loop evaluates `sequence` once, before the first iteration. An iterator of an array holds a copy of the
-array, so an assignment to the array inside the loop does not change the elements that the loop visits.
+The sequence keeps the elements, so a loop over an array does not copy the array. In return, the body of the loop
+must not add an element to the sequence that the loop visits or remove one from it: the behavior of a loop that
+does is undefined. When the body assigns to an element that the loop has not visited yet, it is unspecified whether
+the loop visits the old value or the new one.
 
 A generic function can accept any sequence by using `IEnumerable<T>` as a constraint:
 
