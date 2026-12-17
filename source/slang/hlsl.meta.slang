@@ -12216,7 +12216,7 @@ T fma(T a, T b, T c)
     case cuda: __intrinsic_asm "$P_fma($0, $1, $2)";
     case glsl: __intrinsic_asm "fma";
     case hlsl:
-        if (__isFloat<T>() || __isHalf<T>())
+        if (__isFloatingPoint<T>() || __isHalf<T>())
             return mad(a, b, c);
         else
             __intrinsic_asm "fma($0, $1, $2)";
