@@ -1,10 +1,11 @@
 //TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature -g
+#language slang 202c
 
 // Checks a `Dictionary` in a program that is compiled with debug information. A dictionary has
-// no precondition of its own: a key without an entry reads as `none`, and removing such a key
-// does nothing. It keeps its entries and its table in lists, and what it does with those lists
-// passes their checks when entries are added, replaced, found, removed and visited, and when
-// the dictionary drops its removed entries and rebuilds its table.
+// no precondition that a program checks: a key without an entry reads as `none`, and removing
+// such a key does nothing. It keeps its entries and its table in lists, and what it does with
+// those lists passes their checks when entries are added, replaced, found, removed and
+// visited, and when the dictionary drops its removed entries and rebuilds its table.
 
 import slang.collections;
 

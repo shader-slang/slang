@@ -1,13 +1,14 @@
 //TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
+#language slang 202c
 
 // Checks `Dictionary<K, V>` of the `collections` module: lookups find what was stored, also
 // after removals and when many keys share a home slot, the entries keep the order in which
 // they were added, a copy of a dictionary has its own entries, dictionaries and lists nest in
 // each other, a dictionary releases the references of an entry when the entry is removed or
-// its value is replaced, a loop over a dictionary visits the entries that the dictionary had
-// when the loop began, and a value that is an optional can be a stored `none`. Each case prints
-// what it read, and `main` prints the number of objects that are still alive after each case,
-// which must be zero.
+// its value is replaced, the cursors of a dictionary and a loop over it visit each entry once,
+// and a value that is an optional can be a stored `none`. Each case prints what it read, and
+// `main` prints the number of objects that are still alive after each case, which must be
+// zero.
 
 import slang.collections;
 
@@ -65,17 +66,17 @@ void printNodes(Dictionary<int, Node> dictionary)
 // Return the entry that a loop over `dictionary` visits after `position` other entries.
 KeyValuePair<int, int> entryAt(Dictionary<int, int> dictionary, int position)
 {
-    var iterator = dictionary.makeIterator();
+    var cursor = dictionary.makeCursor();
     for (int i = 0; i < position; i++)
-        iterator.next();
-    return iterator.next().value;
+        dictionary.readAndMoveNext(cursor);
+    return dictionary.readAndMoveNext(cursor).value;
 }
 
 // Return the key of the entry that a loop over `dictionary` visits first.
 K firstKey<K : IHashable, V>(Dictionary<K, V> dictionary)
 {
-    var iterator = dictionary.makeIterator();
-    return iterator.next().value.key;
+    var cursor = dictionary.makeCursor();
+    return dictionary.readAndMoveNext(cursor).value.key;
 }
 
 // A dictionary is a sequence of its entries for generic code.
@@ -677,45 +678,52 @@ void testRemovedEntries()
     printf("  after removing all: count %d, visited %d\n", small.count, visited);
 }
 
-// An iterator has the entries that the dictionary had when the iterator was made, whatever
-// happens to the dictionary afterwards, and it keeps the objects alive that they refer to. A
-// loop over a dictionary can therefore modify the dictionary.
-[noinline]
-void testIteration()
+// Print the entries that `readAndMoveNext` returns for `cursor` until it returns `none`.
+void printRest(Dictionary<int, int> dictionary, inout Dictionary<int, int>.Cursor cursor)
 {
-    Dictionary<int, int> squares;
-    for (int i = 1; i <= 4; i++)
-        squares[i] = i * i;
-    var iterator = squares.makeIterator();
-
-    // The dictionary is modified in every way: a value is written, an entry is removed and
-    // entries are added.
-    squares[2] = 400;
-    squares.remove(1);
-    squares[9] = 81;
-    squares[10] = 100;
-    printf("  the iterator produces:");
     for (;;)
     {
-        if (let entry = iterator.next())
+        if (let entry = dictionary.readAndMoveNext(cursor))
             printf(" %d:%d", entry.key, entry.value);
         else
             break;
     }
-    printf(", then a value: %d, dictionary:", int(iterator.next().hasValue));
-    printEntries(squares);
-    printf(", sum: %d\n", sumValues(squares));
+}
 
-    // The loop removes the entries with an even key and adds an entry for each other one. It
-    // visits neither the entries that it adds nor an entry twice.
+// The cursors of a dictionary are independent of each other, step over the entries that were
+// removed before they were made, and read the dictionary as it is at each call, so a cursor
+// reads a value that was replaced after the cursor was made. A loop over a dictionary visits
+// each entry once and can replace the value of the entry that it visits, and it holds no
+// entry after it has ended.
+[noinline]
+void testIteration()
+{
+    // The first, a middle and the last entry are removed.
+    Dictionary<int, int> squares;
+    for (int i = 1; i <= 6; i++)
+        squares[i] = i * i;
+    squares.remove(1);
+    squares.remove(4);
+    squares.remove(6);
+
+    var first = squares.makeCursor();
+    printf("  the first cursor reads: %d", squares.readAndMoveNext(first).value.key);
+    var second = squares.makeCursor();
+    printf(", the second:");
+    printRest(squares, second);
+    printf(", then a value: %d", int(squares.readAndMoveNext(second).hasValue));
+
+    // Replacing a value adds no entry and removes none, so the first cursor is still valid.
+    squares[3] = 900;
+    printf(", the first goes on:");
+    printRest(squares, first);
+    printf("\n");
+
     int visited = 0;
     for (entry in squares)
     {
         visited++;
-        if (entry.key % 2 == 0)
-            squares.remove(entry.key);
-        else
-            squares[entry.key * 100] = entry.value;
+        squares[entry.key] = entry.value + entry.key;
     }
     printf("  visited: %d, after the loop:", visited);
     printEntries(squares);
@@ -729,14 +737,15 @@ void testIteration()
     Dictionary<int, Guard> guards;
     guards[1] = new Guard(60);
     guards[2] = new Guard(61);
+    printf("  the loop visits:");
+    for (entry in guards)
     {
-        var keptIterator = guards.makeIterator();
-        printf("  clear\n");
-        guards.clear();
-        printf("  end of the scope of the iterator, whose first entry has %d\n",
-            keptIterator.next().value.value.id);
+        printf(" %d", entry.value.id);
+        break;
     }
-    printf("  end of the scope of the dictionary\n");
+    printf("\n  clear\n");
+    guards.clear();
+    printf("  after clear\n");
 }
 
 void printOptionalEntry(Dictionary<int, Optional<int>> dictionary, int key)
@@ -945,16 +954,16 @@ export __extern_cpp int main()
     printf("iteration:\n");
     // CHECK-NEXT: iteration:
     testIteration();
-    // CHECK-NEXT:   the iterator produces: 1:1 2:4 3:9 4:16, then a value: 0, dictionary: { 2:400 3:9 4:16 9:81 10:100 }, sum: 606
-    // CHECK-NEXT:   visited: 5, after the loop: { 3:9 9:81 300:9 900:81 }
-    // CHECK-NEXT:   visited after a loop over an empty dictionary: 5
+    // CHECK-NEXT:   the first cursor reads: 2, the second: 2:4 3:9 5:25, then a value: 0, the first goes on: 3:900 5:25
+    // CHECK-NEXT:   visited: 3, after the loop: { 2:6 3:903 5:30 }
+    // CHECK-NEXT:   visited after a loop over an empty dictionary: 3
     // CHECK-NEXT:   create 60
     // CHECK-NEXT:   create 61
+    // CHECK-NEXT:   the loop visits: 60
     // CHECK-NEXT:   clear
-    // CHECK-NEXT:   end of the scope of the iterator, whose first entry has 60
     // CHECK-NEXT:   destroy 60
     // CHECK-NEXT:   destroy 61
-    // CHECK-NEXT:   end of the scope of the dictionary
+    // CHECK-NEXT:   after clear
     endCase();
     // CHECK-NEXT:   live objects: 0
     printf("optional values:\n");

@@ -1099,25 +1099,23 @@ interface IRWArray<T> : IArray<T>
     }
 }
 
-/// Represents types that produce the elements of a sequence one at a time.
-/// @param T The type of the elements.
-/// @remarks An iterator is a value that remembers how far it has come in its sequence. A copy
-/// of an iterator continues from the same element, independently of the original.
-interface IIterator<T>
-{
-    /// Return the next element of the sequence, or `none` when the iterator has produced every
-    /// element. A call that returns an element moves the iterator past that element.
-    [mutating]
-    Optional<T> next();
-}
-
 /// Represents types whose elements a loop of the form `for (x in sequence)` can visit.
 /// @param T The type of the elements.
 /// @remarks This interface is implemented by `Array`.
 ///
-/// The loop `for (x in sequence) body` calls `sequence.makeIterator()` once, and then calls
-/// `next()` on the iterator before each iteration. The loop runs `body` with the returned
-/// element as `x`, which `body` cannot assign to, and ends when `next()` returns `none`.
+/// A sequence hands out its elements through a *cursor*, a value that records how far a
+/// traversal of the sequence has come. The sequence keeps the elements and a cursor keeps only
+/// a position, so a traversal does not copy the sequence.
+///
+/// The loop `for (x in sequence) body`, which is part of Slang 202c, evaluates `sequence`
+/// once, calls `makeCursor()` once, and then calls `readAndMoveNext` before each iteration.
+/// The loop runs `body` with the returned element as `x`, which `body` cannot assign to, and
+/// ends when `readAndMoveNext` returns `none`.
+///
+/// A cursor is valid for the sequence that made it, until an element is added to that sequence
+/// or removed from it. The behavior of `readAndMoveNext` with a cursor that is not valid is
+/// undefined, so the body of a loop must not add an element to the sequence that the loop
+/// visits or remove one from it.
 /// @example The following example shows how to define a generic function that computes the sum
 /// of the elements of a sequence, and a type that such a function accepts.
 /// ```csharp
@@ -1135,22 +1133,18 @@ interface IIterator<T>
 ///     int first;
 ///     int end;
 ///
-///     struct Iterator : IIterator<int>
+///     // A cursor is the next integer that the range hands out.
+///     typealias Cursor = int;
+///
+///     Cursor makeCursor() { return first; }
+///
+///     Optional<int> readAndMoveNext(inout Cursor cursor)
 ///     {
-///         int current;
-///         int end;
-///
-///         [mutating]
-///         Optional<int> next()
-///         {
-///             if (current >= end)
-///                 return none;
-///             current++;
-///             return current - 1;
-///         }
+///         if (cursor >= end)
+///             return none;
+///         cursor++;
+///         return cursor - 1;
 ///     }
-///
-///     Iterator makeIterator() { return Iterator(first, end); }
 /// }
 ///
 /// int sumOfExamples()
@@ -1161,11 +1155,15 @@ interface IIterator<T>
 /// ```
 interface IEnumerable<T>
 {
-    /// The type of the iterator that `makeIterator` returns.
-    associatedtype Iterator : IIterator<T>;
+    /// The type of a cursor of the sequence.
+    associatedtype Cursor;
 
-    /// Return an iterator whose first call of `next` returns the first element.
-    Iterator makeIterator();
+    /// Return a cursor at the first element of the sequence.
+    Cursor makeCursor();
+
+    /// Return the element at `cursor` and move `cursor` to the element after it, or return
+    /// `none` when `cursor` is past the last element.
+    Optional<T> readAndMoveNext(inout Cursor cursor);
 }
 
 // The "comma operator" is effectively just a generic function that returns its second
@@ -2428,36 +2426,28 @@ struct Array : IRWArray<T>, IEnumerable<T>
     __intrinsic_op($(kIROp_GetArrayLength))
     int getCount();
 
-    typealias Iterator = ArrayIterator<T, N>;
+    /// The cursor of an array is the index of the element that `readAndMoveNext` returns, or
+    /// `N` when no element is left.
+    typealias Cursor = int;
 
-    /// Return an iterator that produces the elements in the order of their indices. The
-    /// iterator holds a copy of the array, so it produces the elements that the array has at
-    /// the time of the call.
-    Iterator makeIterator() { return Iterator(this); }
-}
+    [ForceInline]
+    Cursor makeCursor() { return 0; }
 
-/// The iterator of an `Array`, which produces the elements in the order of their indices.
-__generic<T, let N : int>
-struct ArrayIterator : IIterator<T>
-{
-    internal T _elements[N];
-
-    /// The index of the element that `next` returns, or `N` when no element is left.
-    internal int _index;
-
-    internal __init(T elements[N])
+    /// Return the element at the index `cursor` and add one to `cursor`, or return `none` when
+    /// `cursor` is `N`.
+    [ForceInline]
+    Optional<T> readAndMoveNext(inout Cursor cursor)
     {
-        _elements = elements;
-        _index = 0;
-    }
-
-    [mutating]
-    Optional<T> next()
-    {
-        if (_index >= N)
-            return none;
-        _index++;
-        return _elements[_index - 1];
+        // We inline the two methods, so that a loop over an array reads each element where
+        // the array is stored: a call would pass the whole array by value. The method has one
+        // `return`, because inlining a function with several wraps its body in a loop.
+        Optional<T> element = none;
+        if (cursor < N)
+        {
+            element = this[cursor];
+            cursor++;
+        }
+        return element;
     }
 }
 

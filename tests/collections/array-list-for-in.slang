@@ -1,10 +1,11 @@
 //TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
+// The `for`-`in` loop is part of Slang 202c.
+#language slang 202c
+
 // Checks the loop `for (x in list)` over an `ArrayList<T>`: the loop visits the elements in the
-// order of their indices, it visits the elements that the list had when the loop began even
-// when the body modifies the list, and the iterator gives up the array of the list when the
-// loop ends. `main` prints the number of objects that are still alive after each case, which
-// must be zero.
+// order of their indices, and it gives up the array of the list when it ends. `main` prints the
+// number of objects that are still alive after each case, which must be zero.
 
 import slang.collections;
 
@@ -47,8 +48,9 @@ int firstAbove(ArrayList<int> list, int limit)
     return -1;
 }
 
-// Prints the elements that loops over a list of integers visit: none for a list without an
-// array, and all but the one that `continue` skips for a list of five.
+// Prints what loops over a list of integers find: no element for a list without an array,
+// and for a list of five the elements but the one that `continue` skips, their sum from a
+// generic function, and the first element above a limit, which a `return` in the loop gives.
 [noinline]
 void testInts()
 {
@@ -70,42 +72,27 @@ void testInts()
         firstAbove(list, 30));
 }
 
-// The loop holds a copy of the list, so the body can modify the list without changing the
-// elements that the loop visits.
+// The loop shares the array of the list while it runs, and no longer: after a loop that
+// `break` ends, the list owns its array again, so an `append` that fits writes in place and
+// the capacity stays what `reserve` made it.
 [noinline]
-void testModifyDuringLoop()
+void testAfterLoop()
 {
     ArrayList<int> list;
-    list.reserve(16);
+    list.reserve(32);
     for (int i = 1; i <= 3; i++)
         list.append(i);
 
-    printf("  visited:");
-    for (x in list)
-    {
-        list.append(x * 10);
-        printf(" %d", x);
-    }
-    printf("\n  list:");
-    for (x in list)
-        printf(" %d", x);
-    // The first `append` in the loop copied the elements, because the iterator shared the
-    // array, and a copy that sharing forces gets no more room than it needs.
-    printf("\n  capacity after the loop: %d\n", list.capacity);
-
-    // The iterator is gone after the loop, so the list owns its array again and an `append`
-    // that fits writes in place.
-    list.reserve(32);
     for (x in list)
     {
         if (x == 2)
             break;
     }
     list.append(7);
-    printf("  capacity after a loop without a modification: %d\n", list.capacity);
+    printf("  capacity after the loop: %d\n", list.capacity);
 }
 
-// The iterator keeps the elements alive until the loop ends, and no longer.
+// The loop keeps no element alive after it ends: `clear` after the loop destroys the objects.
 [noinline]
 void testGuards()
 {
@@ -114,15 +101,10 @@ void testGuards()
         list.append(new Guard(i));
 
     for (guard in list)
-    {
-        if (guard.id == 1)
-        {
-            printf("  clear the list in the loop\n");
-            list.clear();
-        }
-        printf("  visit %d, count: %d\n", guard.id, list.count);
-    }
+        printf("  visit %d\n", guard.id);
     printf("  after the loop\n");
+    list.clear();
+    printf("  after clear\n");
 }
 
 // Prints the rows of a list of lists, with one loop inside another.
@@ -162,43 +144,40 @@ export __extern_cpp int main()
     // CHECK-NEXT: }
     // CHECK-NEXT: standard output = {
     printf("ints:\n");
-    // CHECK-NEXT: ints:
+    // CHECK-NEXT: ints:{{$}}
     testInts();
-    // CHECK-NEXT:   elements: 1 4 16 25
-    // CHECK-NEXT:   sum: 55, first above 10: 16, first above 30: -1
+    // CHECK-NEXT:   elements: 1 4 16 25{{$}}
+    // CHECK-NEXT:   sum: 55, first above 10: 16, first above 30: -1{{$}}
     endCase();
-    // CHECK-NEXT:   live objects: 0
-    printf("modify during the loop:\n");
-    // CHECK-NEXT: modify during the loop:
-    testModifyDuringLoop();
-    // CHECK-NEXT:   visited: 1 2 3
-    // CHECK-NEXT:   list: 1 2 3 10 20 30
-    // CHECK-NEXT:   capacity after the loop: 8
-    // CHECK-NEXT:   capacity after a loop without a modification: 32
+    // CHECK-NEXT:   live objects: 0{{$}}
+    printf("after the loop:\n");
+    // CHECK-NEXT: after the loop:{{$}}
+    testAfterLoop();
+    // CHECK-NEXT:   capacity after the loop: 32{{$}}
     endCase();
-    // CHECK-NEXT:   live objects: 0
+    // CHECK-NEXT:   live objects: 0{{$}}
     printf("guards:\n");
-    // CHECK-NEXT: guards:
+    // CHECK-NEXT: guards:{{$}}
     testGuards();
-    // CHECK-NEXT:   create 1
-    // CHECK-NEXT:   create 2
-    // CHECK-NEXT:   create 3
-    // CHECK-NEXT:   clear the list in the loop
-    // CHECK-NEXT:   visit 1, count: 0
-    // CHECK-NEXT:   visit 2, count: 0
-    // CHECK-NEXT:   visit 3, count: 0
-    // CHECK-NEXT:   destroy 1
-    // CHECK-NEXT:   destroy 2
-    // CHECK-NEXT:   destroy 3
-    // CHECK-NEXT:   after the loop
+    // CHECK-NEXT:   create 1{{$}}
+    // CHECK-NEXT:   create 2{{$}}
+    // CHECK-NEXT:   create 3{{$}}
+    // CHECK-NEXT:   visit 1{{$}}
+    // CHECK-NEXT:   visit 2{{$}}
+    // CHECK-NEXT:   visit 3{{$}}
+    // CHECK-NEXT:   after the loop{{$}}
+    // CHECK-NEXT:   destroy 1{{$}}
+    // CHECK-NEXT:   destroy 2{{$}}
+    // CHECK-NEXT:   destroy 3{{$}}
+    // CHECK-NEXT:   after clear{{$}}
     endCase();
-    // CHECK-NEXT:   live objects: 0
+    // CHECK-NEXT:   live objects: 0{{$}}
     printf("nested:\n");
-    // CHECK-NEXT: nested:
+    // CHECK-NEXT: nested:{{$}}
     testNested();
-    // CHECK-NEXT:   rows: [ 0 ] [ 10 11 ] [ 20 21 22 ]
+    // CHECK-NEXT:   rows: [ 0 ] [ 10 11 ] [ 20 21 22 ]{{$}}
     endCase();
-    // CHECK-NEXT:   live objects: 0
+    // CHECK-NEXT:   live objects: 0{{$}}
     return 0;
     // CHECK-NEXT: }
 }

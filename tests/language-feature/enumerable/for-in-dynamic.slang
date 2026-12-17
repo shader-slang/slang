@@ -1,7 +1,11 @@
 // Checks the loop `for (x in sequence)` over a sequence whose type is the interface
-// `IEnumerable<int>`, so that `makeIterator` and `next` are dispatched at run time.
+// `IEnumerable<int>`, so that `makeCursor` and `readAndMoveNext` are dispatched at run time.
+// The two types have different cursor types.
 
 //TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+
+// The `for`-`in` loop is part of Slang 202c.
+#language slang 202c
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
@@ -12,24 +16,18 @@ struct IntRange : IEnumerable<int>
     int first;
     int end;
 
-    // The values that the range has left: `current` is the next one, and `end` is not one of
-    // them.
-    struct Iterator : IIterator<int>
+    // A cursor is the next integer that the range hands out.
+    typealias Cursor = int;
+
+    Cursor makeCursor() { return first; }
+
+    Optional<int> readAndMoveNext(inout Cursor cursor)
     {
-        int current;
-        int end;
-
-        [mutating]
-        Optional<int> next()
-        {
-            if (current >= end)
-                return none;
-            current++;
-            return current - 1;
-        }
+        if (cursor >= end)
+            return none;
+        cursor++;
+        return cursor - 1;
     }
-
-    Iterator makeIterator() { return Iterator(first, end); }
 }
 
 // The same value `count` times.
@@ -38,23 +36,21 @@ struct Repeated : IEnumerable<int>
     int value;
     int count;
 
-    // The values that are left: `remaining` of them, which is never negative.
-    struct Iterator : IIterator<int>
+    // A cursor holds the number of values that are left, which is never negative.
+    struct Cursor
     {
-        int value;
         int remaining;
-
-        [mutating]
-        Optional<int> next()
-        {
-            if (remaining == 0)
-                return none;
-            remaining--;
-            return value;
-        }
     }
 
-    Iterator makeIterator() { return Iterator(value, count); }
+    Cursor makeCursor() { return Cursor(count); }
+
+    Optional<int> readAndMoveNext(inout Cursor cursor)
+    {
+        if (cursor.remaining == 0)
+            return none;
+        cursor.remaining--;
+        return value;
+    }
 }
 
 // The sum of the elements of `sequence`, which is zero when it has none.

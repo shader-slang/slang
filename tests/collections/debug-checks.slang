@@ -4,10 +4,11 @@
 // Checks which operations of the containers check their preconditions. A program that is
 // compiled with debug information ends with an error when an index is out of range, or when an
 // empty list is asked for its last element. A program without debug information has no code
-// for these checks. A `Dictionary` has no precondition, and so no check of its own. This test
-// reads the generated code for every checked operation, `debug-check-array-list.slang` runs a
-// program that one of the checks ends, and `debug-check-dictionary.slang` runs a dictionary,
-// which uses lists, with the checks on.
+// for these checks. No program checks the precondition of `readAndMoveNext`, which a list and
+// a dictionary have, and a `Dictionary` has no other precondition, and so no check of its own.
+// This test reads the generated code for every checked operation,
+// `debug-check-array-list.slang` runs a program that one of the checks ends, and
+// `debug-check-dictionary.slang` runs a dictionary, which uses lists, with the checks on.
 
 import slang.collections;
 

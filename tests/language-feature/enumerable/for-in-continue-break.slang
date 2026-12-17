@@ -7,6 +7,9 @@
 
 //TEST:COMPARE_COMPUTE(targets=all-metal, filecheck-buffer=CHECK):-output-using-type
 
+// The `for`-`in` loop is part of Slang 202c.
+#language slang 202c
+
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
 
@@ -16,24 +19,18 @@ struct IntRange : IEnumerable<int>
     int first;
     int end;
 
-    // The values that the range has left: `current` is the next one, and `end` is not one of
-    // them.
-    struct Iterator : IIterator<int>
+    // A cursor is the next integer that the range hands out.
+    typealias Cursor = int;
+
+    Cursor makeCursor() { return first; }
+
+    Optional<int> readAndMoveNext(inout Cursor cursor)
     {
-        int current;
-        int end;
-
-        [mutating]
-        Optional<int> next()
-        {
-            if (current >= end)
-                return none;
-            current++;
-            return current - 1;
-        }
+        if (cursor >= end)
+            return none;
+        cursor++;
+        return cursor - 1;
     }
-
-    Iterator makeIterator() { return Iterator(first, end); }
 }
 
 int[4] makeValues()

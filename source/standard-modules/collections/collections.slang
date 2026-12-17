@@ -19,9 +19,11 @@ begins. A program that is compiled with debug information (`-g`) checks the prec
 the operations of a container, and ends with an error message when one is false. A program
 without debug information checks no precondition. No program checks the preconditions of
 `RuntimeArrayObject<T>`: a container checks before it reaches its array, and a program that
-uses an array object itself gets no check. The behavior of a program is undefined when a
-precondition that is not checked is false. An operation whose comment states no precondition
-has none.
+uses an array object itself gets no check. No program checks the precondition of
+`readAndMoveNext` of a container either, because a container keeps no record of whether an
+element was added or removed since a cursor was made. The behavior of a program is undefined
+when a precondition that is not checked is false. An operation whose comment states no
+precondition has none.
 */
 [ExperimentalModule]
 module collections;
@@ -134,7 +136,8 @@ public bool __isUniquelyReferenced(__ref T reference);
 ///
 /// An *index* of a list is at least zero and less than `count`.
 ///
-/// A loop of the form `for (x in list)` visits the elements in the order of their indices.
+/// A loop of the form `for (x in list)` visits the elements in the order of their indices. The
+/// body of such a loop must not add an element to `list` or remove one from it.
 ///
 /// @remarks A list is not safe to use from more than one thread, and neither are a list and a
 /// copy of it, because the two can share one array.
@@ -358,38 +361,25 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
         _debugCheck(index >= 0 && index < _count, format, index, _count);
     }
 
-    /// The iterator of a list, which produces the elements in the order of their indices.
-    public struct Iterator : IIterator<T>
+    /// A cursor of a list is the index of the element that `readAndMoveNext` returns, or
+    /// `count` when no element is left.
+    public typealias Cursor = int;
+
+    /// Return a cursor at the first element.
+    public Cursor makeCursor() { return 0; }
+
+    /// Return the element at the index `cursor` and add one to `cursor`, or return `none` when
+    /// `cursor` is not an index.
+    ///
+    /// Precondition: `cursor` comes from `makeCursor()` of this list or from an earlier call of
+    /// this method, and no element was added to the list or removed from it since.
+    public Optional<T> readAndMoveNext(inout Cursor cursor)
     {
-        /// A copy of the list that the iterator was made from. The copy shares the array of
-        /// that list, and a list that is modified while a copy shares its array gets an array
-        /// of its own, so the iterator keeps the elements that it was made with.
-        internal ArrayList<T> _list;
-
-        /// The index of the element that `next` returns, or the count of the list when no
-        /// element is left.
-        internal int _index = 0;
-
-        internal __init(ArrayList<T> list) { _list = list; }
-
-        /// Return the next element of the list, or `none` when the iterator has produced every
-        /// element.
-        [mutating]
-        public Optional<T> next()
-        {
-            if (_index >= _list.count)
-                return none;
-            _index++;
-            return _list[_index - 1];
-        }
+        if (cursor >= _count)
+            return none;
+        cursor++;
+        return this[cursor - 1];
     }
-
-    /// Return an iterator that produces the elements that the list has at the time of the
-    /// call. A modification of the list afterwards does not change what the iterator produces,
-    /// so a loop `for (x in list)` can modify `list`. The list shares its array with the
-    /// iterator, as with any copy, so the first modification of the list during the loop
-    /// copies the elements.
-    public Iterator makeIterator() { return Iterator(this); }
 
     /// Give the list an array that no other list shares and that has room for at least
     /// `minimumCapacity` elements. The list has an array afterwards, also when it is empty.
@@ -831,7 +821,8 @@ internal HashCode _getStoredHash(HashCode hash)
 /// The entries are in the order in which they were added: a new entry is the last one, and
 /// removing an entry leaves the order of the others as it is. A loop of the form
 /// `for (entry in dictionary)` visits the entries in that order, and `entry.key` and
-/// `entry.value` are the key and the value of an entry.
+/// `entry.value` are the key and the value of an entry. The body of such a loop must not add
+/// an entry to `dictionary` or remove one from it.
 ///
 /// @remarks The conformance of `K` has to meet the requirements that `IHashable` states. A
 /// dictionary is not safe to use from more than one thread, and neither are a dictionary and a
@@ -965,47 +956,39 @@ public struct Dictionary<K : IHashable, V> : IEnumerable<KeyValuePair<K, V>>
         _count = 0;
     }
 
-    /// The iterator of a dictionary, which produces the entries in the order in which they
-    /// were added.
-    public struct Iterator : IIterator<KeyValuePair<K, V>>
+    /// A cursor of a dictionary, which is at an entry or past the last one.
+    public struct Cursor
     {
-        /// A copy of `_entries` of the dictionary that the iterator was made from. The copy
-        /// shares the array of that list, and a list that is modified while a copy shares
-        /// its array gets an array of its own, so the iterator keeps the entries that it was
-        /// made with.
-        internal ArrayList<Entry> _entries;
-
-        /// The index in `_entries` at which `next` goes on.
+        /// The index in `_entries` at which `readAndMoveNext` goes on looking for an entry.
         internal int _index = 0;
-
-        internal __init(ArrayList<Entry> entries) { _entries = entries; }
-
-        /// Return the next entry of the dictionary, or `none` when the iterator has produced
-        /// every entry.
-        [mutating]
-        public Optional<KeyValuePair<K, V>> next()
-        {
-            let entryCount = _entries.count;
-            if (_index >= entryCount)
-                return none;
-            let entries = _entries._buffer.value;
-            while (_index < entryCount)
-            {
-                let index = _index;
-                _index++;
-                if (entries[index].hash != _removedEntryHash)
-                    return KeyValuePair<K, V>(entries[index].key, entries[index].value);
-            }
-            return none;
-        }
     }
 
-    /// Return an iterator that produces the entries that the dictionary has at the time of
-    /// the call. A modification of the dictionary afterwards does not change what the
-    /// iterator produces, so a loop `for (entry in dictionary)` can modify `dictionary`. The
-    /// dictionary shares its entries with the iterator, as with any copy, so the first
-    /// modification of the dictionary during the loop copies the entries.
-    public Iterator makeIterator() { return Iterator(_entries); }
+    /// Return a cursor at the first entry.
+    public Cursor makeCursor() { return Cursor(); }
+
+    /// Return the entry at `cursor` and move `cursor` to the entry after it, or return `none`
+    /// when `cursor` is past the last entry.
+    ///
+    /// Precondition: `cursor` comes from `makeCursor()` of this dictionary or from an earlier
+    /// call of this method, and no entry was added to the dictionary or removed from it since.
+    public Optional<KeyValuePair<K, V>> readAndMoveNext(inout Cursor cursor)
+    {
+        let entryCount = _entries.count;
+        if (cursor._index >= entryCount)
+            return none;
+
+        // We read the entries through the array object, as `_findEntry` does, so stepping
+        // over a removed entry copies nothing.
+        let entries = _entries._buffer.value;
+        while (cursor._index < entryCount)
+        {
+            let index = cursor._index;
+            cursor._index++;
+            if (entries[index].hash != _removedEntryHash)
+                return KeyValuePair<K, V>(entries[index].key, entries[index].value);
+        }
+        return none;
+    }
 
     /// Return the index in `_entries` of the entry of `key`, or -1 when there is none. `hash`
     /// is what `_getStoredHash` returns for the hash code of `key`.
@@ -1131,16 +1114,27 @@ public extension<K : IHashable, V : IHashable> Dictionary<K, V> : IHashable
     {
         if (count != other.count)
             return false;
-        var otherIterator = other.makeIterator();
-        for (entry in this)
+
+        // The `for`-`in` loop is part of Slang 202c, which this module is not written in, so
+        // the two functions here call the cursor methods of the dictionary themselves.
+        var cursor = makeCursor();
+        var otherCursor = other.makeCursor();
+        for (;;)
         {
-            // The two dictionaries have the same number of entries, so `other` has an entry
-            // for each entry of `this`.
-            let otherEntry = otherIterator.next().value;
-            if (!entry.key.isIdenticalTo(otherEntry.key))
-                return false;
-            if (!entry.value.isIdenticalTo(otherEntry.value))
-                return false;
+            if (let entry = readAndMoveNext(cursor))
+            {
+                // The two dictionaries have the same number of entries, so `other` has an
+                // entry for each entry of `this`.
+                let otherEntry = other.readAndMoveNext(otherCursor).value;
+                if (!entry.key.isIdenticalTo(otherEntry.key))
+                    return false;
+                if (!entry.value.isIdenticalTo(otherEntry.value))
+                    return false;
+            }
+            else
+            {
+                break;
+            }
         }
         return true;
     }
@@ -1148,10 +1142,18 @@ public extension<K : IHashable, V : IHashable> Dictionary<K, V> : IHashable
     public HashCode getHashCode()
     {
         HashCode hash = HashCode(count);
-        for (entry in this)
+        var cursor = makeCursor();
+        for (;;)
         {
-            hash = combineHash(hash, entry.key.getHashCode());
-            hash = combineHash(hash, entry.value.getHashCode());
+            if (let entry = readAndMoveNext(cursor))
+            {
+                hash = combineHash(hash, entry.key.getHashCode());
+                hash = combineHash(hash, entry.value.getHashCode());
+            }
+            else
+            {
+                break;
+            }
         }
         return hash;
     }
