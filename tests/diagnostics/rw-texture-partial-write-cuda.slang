@@ -7,8 +7,9 @@
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target cuda -entry computeMain -stage compute
 //TEST:SIMPLE(diag=UNSUPPORTED): -target cuda -entry computeMain -stage compute -DUNSUPPORTED
-// The 8-wide element type is only rejected after this PR's pass has run, by the vector
-// validator; the FileCheck pins that the pass lowers it without crashing first.
+// An eight-wide element type reaches the vector-width validator only after the
+// image-subscript legalization pass has run; the FileCheck pins that the pass
+// lowers it without crashing first.
 //TEST:SIMPLE(filecheck=WIDE,exit-code=2): -target cuda -entry wideMain -stage compute -DWIDE
 
 RWTexture2D<float4> gTex;
@@ -16,6 +17,8 @@ RWTexture2D<float4> gTex;
 RWTexture2D<float4> gUnormTex;
 [format("r16f")]
 RWTexture2DArray<float> gHalfScalarArray;
+[format("rg16f")]
+RWTexture2D<float2> gHalfPair;
 
 #ifdef UNSUPPORTED
 [format("rgba16f")]
@@ -24,6 +27,8 @@ RWTexture2DArray<float4> gHalfArray;
 RWTexture2D<float4> gHalfMismatch;
 [format("rgba16f")]
 RWTexture2D<float2> gHalfNarrow;
+[format("rg16f")]
+RWTexture2D<int2> gIntOnHalf;
 #endif
 
 #ifdef WIDE
@@ -48,6 +53,10 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // write.
     gHalfScalarArray[tid].x = 1.0f;
 
+    // A matching element width takes the converting read, so it is accepted like the rest
+    // of this run.
+    gHalfPair[tid.xy].x = 1.0f;
+
 #ifdef UNSUPPORTED
     // There is no converting read from `rgba8`.
     gUnormTex[tid.xy].w = 1.0f;
@@ -68,6 +77,11 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     gHalfNarrow[tid.xy].y = 1.0f;
 //UNSUPPORTED:            ^ error E56117
 //UNSUPPORTED:            ^ this write to a texel is lowered to a CUDA surface read that converts
+
+    // An `int2` element has no converting read at all.
+    gIntOnHalf[tid.xy].x = 1;
+//UNSUPPORTED:           ^ error E56117
+//UNSUPPORTED:           ^ this write to a texel is lowered to a CUDA surface read that converts
 #endif
 }
 
