@@ -3829,7 +3829,7 @@ public:
     // The one witness case that does decay — an enum subject joined against a
     // built-in interface such as `__BuiltinIntegerType`, where only the tag
     // type can conform — is handled directly in
-    // `GenericArgumentSolver::tryJoinEnumSubjectWithTagType`, gated on the
+    // `GenericArgumentSolver::tryJoinWithEnumTagTypeAsSubject`, gated on the
     // interface being built-in and on the subject having been solved from
     // ordinary argument inference (so a value argument is typically present
     // for coercion to check, and the witness re-proof guards the remaining
