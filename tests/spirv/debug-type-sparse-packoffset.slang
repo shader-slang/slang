@@ -1,7 +1,15 @@
+// Check that a gap introduced by packoffset is included in the debug sizes of a
+// nested member and its enclosing struct, the array stride and the next field's offset.
+
 //TEST:SIMPLE(filecheck=CHECK): -entry main -stage compute -target spirv-asm -O0 -g2
 
+// Placing x at byte 52 leaves a gap at the start of Inner.
 struct Inner { float x : packoffset(c3.y); };
+
+// Outer inherits the full 64-byte std140 size of its only member.
 struct Outer { Inner value; };
+
+// The offset of tail shows how much space both array elements occupy.
 struct Block { Outer elements[2]; float tail; };
 ConstantBuffer<Block> input;
 RWStructuredBuffer<float> result;
@@ -12,8 +20,6 @@ void main(uint3 id : SV_DispatchThreadID)
     result[id.x] = input.elements[id.x & 1].value.x + input.tail;
 }
 
-// x ends at byte 56. Each std140 array element gets a 64-byte slot, and both
-// the member and its enclosing debug type describe the full slot.
 // CHECK-DAG: OpMemberDecorate %Inner_std140 0 Offset 52
 // CHECK-DAG: OpDecorate %{{[^ ]+}} ArrayStride 64
 // CHECK-DAG: OpMemberDecorate %Block_std140 1 Offset 128

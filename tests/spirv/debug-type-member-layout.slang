@@ -46,6 +46,8 @@ cbuffer Reordered
     float4 fourth : packoffset(c2);
 };
 
+// In std140, last fits at byte 28 just after v. Rec occupies 32 bytes both as a
+// constant buffer element and as a field of Holder.
 struct Rec
 {
     float a;

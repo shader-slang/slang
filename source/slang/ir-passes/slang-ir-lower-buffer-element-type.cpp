@@ -497,6 +497,11 @@ struct LoweredElementTypeContext
     TargetProgram* target;
     BufferElementTypeLoweringOptions options;
 
+    // Direct SPIR-V emission can encode each field's byte offset with OpMemberDecorate.
+    // Other emitters may lay out fields consecutively, so copying explicit offsets into
+    // their storage types could make GetDimensions disagree with the emitted stride.
+    const bool lowerPackOffsets;
+
     struct SpecializationKey
     {
         IRFunc* callee;
@@ -515,7 +520,7 @@ struct LoweredElementTypeContext
     Dictionary<IRFunc*, List<IRFunc*>> specializedFuncsByOriginal;
 
     LoweredElementTypeContext(TargetProgram* target, BufferElementTypeLoweringOptions inOptions)
-        : target(target), options(inOptions)
+        : target(target), options(inOptions), lowerPackOffsets(target->shouldEmitSPIRVDirectly())
     {
         leafTypeLoweringPolicy =
             getBufferElementTypeLoweringPolicy(options.loweringPolicyKind, target, options);
@@ -881,7 +886,7 @@ struct LoweredElementTypeContext
                         // A struct used only through a pointer or descriptor handle may
                         // have no reflected layout. In that case, packoffset still gives
                         // us the offset of `b`, and IR layout places `a`.
-                        if (config.lowerToPhysicalType)
+                        if (lowerPackOffsets && config.lowerToPhysicalType)
                         {
                             if (auto placed =
                                     field->getKey()->findDecoration<IRPackOffsetDecoration>())
@@ -1884,7 +1889,7 @@ struct LoweredElementTypeContext
         bool hasPackOffset = false;
         for (auto globalInst : module->getGlobalInsts())
         {
-            if (as<IRStructKey>(globalInst))
+            if (lowerPackOffsets && as<IRStructKey>(globalInst))
             {
                 hasPackOffset |= globalInst->findDecoration<IRPackOffsetDecoration>() != nullptr;
                 continue;
