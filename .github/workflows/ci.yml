@@ -820,6 +820,7 @@ jobs:
   # (https://github.com/actions/runner/issues/1961). Use "Re-run all jobs"
   # in that case.
   test-falcor:
+    name: windows-release-cl-x86_64
     needs: [filter, build-windows-release-cl-x86_64, falcor-approval-gate]
     if: >-
       always() && needs.filter.outputs.should-run == 'true' &&
@@ -842,6 +843,7 @@ jobs:
   # could start before build-windows-release-cl-x86_64 had finished
   # uploading its artifact.
   test-falcor-perf:
+    name: windows-release-cl-x86_64
     needs: [filter, build-windows-release-cl-x86_64]
     if: needs.filter.outputs.should-run == 'true'
     permissions:

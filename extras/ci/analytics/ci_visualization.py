@@ -40,7 +40,7 @@ VALID_OS = {"linux", "macos", "windows"}
 _JOB_NAME_RES = (
     re.compile(
         r"^(?P<os>linux|macos|windows)-[^ /]+ / "
-        r"(?:(?P<build>build)|test-(?:t4|sm80plus|nogpu|metal|slang-rhi))$"
+        r"(?:(?P<build>build)|test-(?:t4|sm80plus|nogpu|metal|slang-rhi)|Test \((?:Falcor|Falcor Perf)\))$"
     ),
     re.compile(r"^(?P<phase>build|test)-(?P<os>[a-z0-9_]+)"),
 )
