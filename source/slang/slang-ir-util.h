@@ -665,6 +665,10 @@ IRParam* getParamAt(IRBlock* block, UIndex ii);
 /// Specialization constants and all other cases, including missing thread counts, select quad.
 DerivativeGroupMode inferDerivativeGroupMode(IRFunc* entryPoint);
 
+/// true when the Metal dispatch sets the threadgroup size of a compute, mesh or amplification entry
+/// point, because a numthreads axis is a spec constant.
+bool isMetalThreadGroupSizeSetByDispatch(IRFunc* entryPoint);
+
 void verifyComputeDerivativeGroupModifiers(
     DiagnosticSink* sink,
     SourceLoc errorLoc,

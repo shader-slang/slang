@@ -244,18 +244,13 @@ void MetalSourceEmitter::emitEntryPointAttributesImpl(
 
     const auto emitRequiredThreadsPerThreadgroup = [&]()
     {
-        if (getTargetCaps().implies(CapabilityAtom::metallib_4_0))
+        // Metal accepts only literals here, so the host dispatches the size it sets for the
+        // function constant.
+        if (getTargetCaps().implies(CapabilityAtom::metallib_4_0) &&
+            !isMetalThreadGroupSizeSetByDispatch(irFunc))
         {
             Int sizeAlongAxis[kThreadGroupAxisCount];
-            Int specializationConstantIds[kThreadGroupAxisCount];
-            getComputeThreadGroupSize(irFunc, sizeAlongAxis, specializationConstantIds);
-
-            // Metal rejects function constants here, and the attribute is only a hint.
-            for (auto id : specializationConstantIds)
-            {
-                if (id >= 0)
-                    return;
-            }
+            getComputeThreadGroupSize(irFunc, sizeAlongAxis);
 
             m_writer->emit("[[required_threads_per_threadgroup(");
             for (int ii = 0; ii < kThreadGroupAxisCount; ++ii)

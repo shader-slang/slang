@@ -8,6 +8,148 @@
 
 namespace Slang
 {
+// If we see a `GetWorkGroupSize` instruction, we should materialize it by replacing its uses
+// with a constant that represent the workgroup size of the calling entrypoint. This is trivial
+// if the `GetWorkGroupSize` instruction is used from a function called by one entry point. If
+// it is used in a place reachable from multiple entry points, we will introduce a global
+// variable to represent the workgroup size, and replace the uses with a load from the global
+// variable. We will assign the value of the global variable at the start of each entry point.
+//
+// with `useMetalDispatchSize`, an entry point whose Metal dispatch sets the threadgroup size reads
+// it from a `[[threads_per_threadgroup]]` parameter, so its value always goes through the global.
+static void materializeGetWorkGroupSize(
+    IRModule* module,
+    Dictionary<IRInst*, HashSet<IRFunc*>>& referenceGraph,
+    IRInst* workgroupSizeInst,
+    bool useMetalDispatchSize)
+{
+    auto isThreadGroupSizeSetByDispatch = [&](IRFunc* func)
+    { return useMetalDispatchSize && isMetalThreadGroupSizeSetByDispatch(func); };
+
+    IRBuilder builder(workgroupSizeInst);
+    traverseUses(
+        workgroupSizeInst,
+        [&](IRUse* use)
+        {
+            if (auto parentFunc = getParentFunc(use->getUser()))
+            {
+                auto referenceSet = referenceGraph.tryGetValue(parentFunc);
+                if (!referenceSet)
+                    return;
+                if (referenceSet->getCount() == 1)
+                {
+                    // If the function that uses the workgroup size is only used by one entry
+                    // point, we can materialize the workgroup size by substituting the use with
+                    // a constant.
+                    auto entryPoint = *referenceSet->begin();
+                    if (isThreadGroupSizeSetByDispatch(entryPoint))
+                        return;
+                    auto numthreadsDecor = entryPoint->findDecoration<IRNumThreadsDecoration>();
+                    if (!numthreadsDecor)
+                        return;
+                    builder.setInsertBefore(use->getUser());
+                    IRInst* values[3] = {
+                        numthreadsDecor->getOperand(0),
+                        numthreadsDecor->getOperand(1),
+                        numthreadsDecor->getOperand(2)};
+
+                    auto workgroupSize = builder.emitMakeVector(
+                        builder.getVectorType(builder.getIntType(), 3),
+                        3,
+                        values);
+                    builder.replaceOperand(use, workgroupSize);
+                }
+            }
+        });
+
+    // If workgroupSizeInst still has uses, it means it is used by multiple entry points.
+    // We need to introduce a global variable and assign value to it in each entry point.
+
+    if (!workgroupSizeInst->hasUses())
+    {
+        workgroupSizeInst->removeAndDeallocate();
+        return;
+    }
+    builder.setInsertBefore(workgroupSizeInst);
+    auto globalVar = builder.createGlobalVar(workgroupSizeInst->getFullType());
+
+    // Replace all remaining uses of the workgroupSize inst of a load from globalVar, and record
+    // which entry points reach them.
+    HashSet<IRFunc*> reachingEntryPoints;
+    traverseUses(
+        workgroupSizeInst,
+        [&](IRUse* use)
+        {
+            if (auto parentFunc = getParentFunc(use->getUser()))
+            {
+                if (auto referenceSet = referenceGraph.tryGetValue(parentFunc))
+                {
+                    for (auto entryPoint : *referenceSet)
+                        reachingEntryPoints.add(entryPoint);
+                }
+            }
+            builder.setInsertBefore(use->getUser());
+            auto load = builder.emitLoad(globalVar);
+            builder.replaceOperand(use, load);
+        });
+
+    // Now insert assignments from each entry point.
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        auto func = as<IRFunc>(getResolvedInstForDecorations(globalInst));
+        if (!func)
+            continue;
+        if (isThreadGroupSizeSetByDispatch(func))
+        {
+            if (!reachingEntryPoints.contains(func))
+                continue;
+            builder.setInsertBefore(func->getFirstBlock()->getFirstOrdinaryInst());
+            auto threadsPerThreadgroup =
+                builder.emitParam(builder.getVectorType(builder.getUIntType(), 3));
+            builder.addTargetSystemValueDecoration(
+                threadsPerThreadgroup,
+                toSlice("threads_per_threadgroup"));
+            builder.addNameHintDecoration(
+                threadsPerThreadgroup,
+                toSlice("threads_per_threadgroup"));
+            fixUpFuncType(func);
+            builder.emitStore(
+                globalVar,
+                builder.emitCast(workgroupSizeInst->getFullType(), threadsPerThreadgroup));
+        }
+        else if (auto numthreadsDecor = func->findDecoration<IRNumThreadsDecoration>())
+        {
+            auto firstBlock = func->getFirstBlock();
+            if (!firstBlock)
+                continue;
+            builder.setInsertBefore(firstBlock->getFirstOrdinaryInst());
+            IRInst* args[3] = {
+                numthreadsDecor->getOperand(0),
+                numthreadsDecor->getOperand(1),
+                numthreadsDecor->getOperand(2)};
+            auto workgroupSize = builder.emitMakeVector(workgroupSizeInst->getFullType(), 3, args);
+            builder.emitStore(globalVar, workgroupSize);
+        }
+    }
+
+    workgroupSizeInst->removeAndDeallocate();
+}
+
+void materializeWorkGroupSize(IRModule* module, bool useMetalDispatchSize)
+{
+    Dictionary<IRInst*, HashSet<IRFunc*>> referenceGraph;
+    buildEntryPointReferenceGraph(referenceGraph, module);
+
+    List<IRInst*> workgroupSizeInsts;
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (inst->getOp() == kIROp_GetWorkGroupSize)
+            workgroupSizeInsts.add(inst);
+    }
+    for (auto inst : workgroupSizeInsts)
+        materializeGetWorkGroupSize(module, referenceGraph, inst, useMetalDispatchSize);
+}
+
 struct GlobalVarTranslationContext
 {
     CodeGenContext* context;
@@ -18,20 +160,19 @@ struct GlobalVarTranslationContext
         buildEntryPointReferenceGraph(referencingEntryPoints, module);
 
         List<IRInst*> entryPoints;
-        List<IRInst*> getWorkGroupSizeInsts;
 
         // Traverse the module to find all entry points.
-        // If we see a `GetWorkGroupSize` instruction, we will materialize it.
         //
         for (auto inst : module->getGlobalInsts())
         {
             if (inst->getOp() == kIROp_Func && inst->findDecoration<IREntryPointDecoration>())
                 entryPoints.add(inst);
-            else if (inst->getOp() == kIROp_GetWorkGroupSize)
-                getWorkGroupSizeInsts.add(inst);
         }
-        for (auto inst : getWorkGroupSizeInsts)
-            materializeGetWorkGroupSize(module, referencingEntryPoints, inst);
+
+        // Metal may add a launch parameter for the size, so legalizeIRForMetal materializes it
+        // after fixEntryPointCallsites has split ordinary calls from launches.
+        if (!isMetalTarget(context->getTargetFormat()))
+            materializeWorkGroupSize(module, false);
         IRBuilder builder(module);
 
         for (auto entryPoint : entryPoints)
@@ -426,98 +567,6 @@ struct GlobalVarTranslationContext
             IRType* newFuncType = builder.getFuncType(paramTypes, resultType);
             entryPointFunc->setFullType(newFuncType);
         }
-    }
-
-    // If we see a `GetWorkGroupSize` instruction, we should materialize it by replacing its uses
-    // with a constant that represent the workgroup size of the calling entrypoint. This is trivial
-    // if the `GetWorkGroupSize` instruction is used from a function called by one entry point. If
-    // it is used in a place reachable from multiple entry points, we will introduce a global
-    // variable to represent the workgroup size, and replace the uses with a load from the global
-    // variable. We will assign the value of the global variable at the start of each entry point.
-    //
-    void materializeGetWorkGroupSize(
-        IRModule* module,
-        Dictionary<IRInst*, HashSet<IRFunc*>>& referenceGraph,
-        IRInst* workgroupSizeInst)
-    {
-        IRBuilder builder(workgroupSizeInst);
-        traverseUses(
-            workgroupSizeInst,
-            [&](IRUse* use)
-            {
-                if (auto parentFunc = getParentFunc(use->getUser()))
-                {
-                    auto referenceSet = referenceGraph.tryGetValue(parentFunc);
-                    if (!referenceSet)
-                        return;
-                    if (referenceSet->getCount() == 1)
-                    {
-                        // If the function that uses the workgroup size is only used by one entry
-                        // point, we can materialize the workgroup size by substituting the use with
-                        // a constant.
-                        auto entryPoint = *referenceSet->begin();
-                        auto numthreadsDecor = entryPoint->findDecoration<IRNumThreadsDecoration>();
-                        if (!numthreadsDecor)
-                            return;
-                        builder.setInsertBefore(use->getUser());
-                        IRInst* values[3] = {
-                            numthreadsDecor->getOperand(0),
-                            numthreadsDecor->getOperand(1),
-                            numthreadsDecor->getOperand(2)};
-
-                        auto workgroupSize = builder.emitMakeVector(
-                            builder.getVectorType(builder.getIntType(), 3),
-                            3,
-                            values);
-                        builder.replaceOperand(use, workgroupSize);
-                    }
-                }
-            });
-
-        // If workgroupSizeInst still has uses, it means it is used by multiple entry points.
-        // We need to introduce a global variable and assign value to it in each entry point.
-
-        if (!workgroupSizeInst->hasUses())
-        {
-            workgroupSizeInst->removeAndDeallocate();
-            return;
-        }
-        builder.setInsertBefore(workgroupSizeInst);
-        auto globalVar = builder.createGlobalVar(workgroupSizeInst->getFullType());
-
-        // Replace all remaining uses of the workgroupSize inst of a load from globalVar.
-        traverseUses(
-            workgroupSizeInst,
-            [&](IRUse* use)
-            {
-                builder.setInsertBefore(use->getUser());
-                auto load = builder.emitLoad(globalVar);
-                builder.replaceOperand(use, load);
-            });
-
-        // Now insert assignments from each entry point.
-        for (auto globalInst : module->getGlobalInsts())
-        {
-            auto func = as<IRFunc>(getResolvedInstForDecorations(globalInst));
-            if (!func)
-                continue;
-            if (auto numthreadsDecor = func->findDecoration<IRNumThreadsDecoration>())
-            {
-                auto firstBlock = func->getFirstBlock();
-                if (!firstBlock)
-                    continue;
-                builder.setInsertBefore(firstBlock->getFirstOrdinaryInst());
-                IRInst* args[3] = {
-                    numthreadsDecor->getOperand(0),
-                    numthreadsDecor->getOperand(1),
-                    numthreadsDecor->getOperand(2)};
-                auto workgroupSize =
-                    builder.emitMakeVector(workgroupSizeInst->getFullType(), 3, args);
-                builder.emitStore(globalVar, workgroupSize);
-            }
-        }
-
-        workgroupSizeInst->removeAndDeallocate();
     }
 };
 

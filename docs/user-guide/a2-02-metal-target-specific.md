@@ -345,3 +345,8 @@ Translates to:
 constant int fc_a_0 [[function_constant(7)]];
 constant int a_0 = is_function_constant_defined(fc_a_0) ? fc_a_0 : 2;
 ```
+
+When the target includes `metallib_4_0`, Slang emits `[[required_threads_per_threadgroup(x, y, z)]]` from `[numthreads]` on compute, mesh and amplification entry points.
+Metal accepts only integer constants in that attribute, so when an axis of `[numthreads]` is a specialization constant, Slang omits the attribute and the dispatch call sets the threadgroup size.
+
+In that case `WorkgroupSize()` reads `[[threads_per_threadgroup]]`, so it returns the dispatched size. `SV_GroupIndex` always maps to `[[thread_index_in_threadgroup]]`.

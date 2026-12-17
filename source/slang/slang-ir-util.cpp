@@ -2842,6 +2842,26 @@ IRType* dropNormAttributes(IRType* const t)
     return t;
 }
 
+bool isMetalThreadGroupSizeSetByDispatch(IRFunc* entryPoint)
+{
+    auto entryPointDecor = entryPoint->findDecoration<IREntryPointDecoration>();
+    if (!entryPointDecor)
+        return false;
+    auto stage = entryPointDecor->getProfile().getStage();
+    if (stage != Stage::Compute && stage != Stage::Mesh && stage != Stage::Amplification)
+        return false;
+
+    auto numThreads = entryPoint->findDecoration<IRNumThreadsDecoration>();
+    if (!numThreads)
+        return false;
+    for (UInt axis = 0; axis < numThreads->getOperandCount(); ++axis)
+    {
+        if (as<IRGlobalParam>(numThreads->getOperand(axis)))
+            return true;
+    }
+    return false;
+}
+
 DerivativeGroupMode inferDerivativeGroupMode(IRFunc* entryPoint)
 {
     if (auto decoration = entryPoint->findDecoration<IRDerivativeGroupDecoration>())

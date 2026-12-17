@@ -1,17 +1,23 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -capability metallib_4_0 -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=METALLIB): -target metallib -capability metallib_4_0 -entry computeMain -stage compute
+//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG): -target metal -capability metallib_4_0 -entry computeMain -stage compute
 
-// Metal only accepts integer constants in required_threads_per_threadgroup, so the attribute is omitted.
+// Metal rejects a function constant in required_threads_per_threadgroup, so the dispatch sets the
+// size, and SV_GroupIndex and WorkgroupSize() read it from native Metal attributes.
 
 [vk::constant_id(0)]
 const int kSizeX = 8;
 
 RWStructuredBuffer<int> outputBuffer;
 
-// CHECK: function_constant(0)
-// CHECK-NOT: required_threads_per_threadgroup
+// CHECK-NOT: {{\[\[}}required_threads_per_threadgroup
 // CHECK: {{\[\[}}kernel{{\]\]}}
+// CHECK-SAME: {{\[\[}}thread_index_in_threadgroup{{\]\]}}
+// CHECK-SAME: {{\[\[}}threads_per_threadgroup{{\]\]}}
+// CHECK: int3(threads_per_threadgroup
+// METALLIB: @computeMain
 [numthreads(kSizeX, 1, 1)]
-void computeMain(uint3 dtid: SV_DispatchThreadID)
+void computeMain(uint gi: SV_GroupIndex)
 {
-    outputBuffer[dtid.x] = (int)dtid.x;
+    outputBuffer[gi] = WorkgroupSize().x;
 }

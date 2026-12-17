@@ -5,6 +5,7 @@
 #include "slang-ir-legalize-binary-operator.h"
 #include "slang-ir-legalize-varying-params.h"
 #include "slang-ir-specialize-address-space.h"
+#include "slang-ir-translate-global-varying-var.h"
 #include "slang-ir-util.h"
 #include "slang-ir.h"
 #include "slang-rich-diagnostics.h"
@@ -432,6 +433,10 @@ static void legalizeSubpassInputsForMetal(
 
 void legalizeIRForMetal(IRModule* module, TargetProgram* targetProgram, DiagnosticSink* sink)
 {
+    // after fixEntryPointCallsites, so ordinary-call clones never get [[threads_per_threadgroup]]
+    // and a clone reads the size of the entry point that calls it.
+    materializeWorkGroupSize(module, true);
+
     List<EntryPointInfo> entryPoints;
     for (auto inst : module->getGlobalInsts())
     {
