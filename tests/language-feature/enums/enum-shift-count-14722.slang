@@ -4,7 +4,9 @@
 // (constrained to `__BuiltinIntegerType`), after which argument coercion
 // applies the implicit enum-to-tag conversion — the same conversion that
 // already lets `+` and `|` take an enum operand, and that makes
-// `let x : int = E.A;` compile. Before the fix this failed with
+// `let x : int = E.A;` compile. The left operand is covered too: both shift
+// parameters carry the same constraint, so `Options.Mask >> 1` below exercises
+// the left parameter's nomination. Before the fix this failed with
 // `no overload for '<<' applicable to arguments of type (int, Options)`.
 // The inference mechanism itself is covered by
 // enum-generic-builtin-arg-14722.slang; its gates by
@@ -25,7 +27,7 @@ uint64_t shiftLeft(uint64_t value, Options count)
     return value << count;
 }
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
@@ -53,4 +55,8 @@ void computeMain()
     acc <<= Options.Shift; // the compound form accepts an enum shift amount too
     // CHECK: 15360
     outputBuffer[9] = acc;
+    uint acc2 = 0xF000;
+    acc2 >>= Options.Shift; // the right-assign compound form is generated from the same template
+    // CHECK: 960
+    outputBuffer[10] = acc2;
 }

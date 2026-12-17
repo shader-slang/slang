@@ -2,9 +2,12 @@
 
 // Pin the gates on the enum-to-tag decay in generic argument inference
 // (shader-slang/slang#14722):
-//  * The decay only applies to built-in interfaces. A user interface that the
-//    enum's tag type happens to conform to does not license inferring the tag
-//    type — the enum itself must conform, and it does not.
+//  * The decay only applies to built-in interfaces. Two user-interface shapes
+//    pin this from both sides. `IFoo` is one the enum's tag type does not
+//    conform to, so the join fails regardless of the gate. `IInteger` is one
+//    the tag type DOES conform to transitively — without the `[builtin]`
+//    gate the retry would nominate `int` and the call would be silently
+//    accepted, so this case is what actually discriminates the gate.
 //  * Inference only nominates a candidate; argument coercion remains the sole
 //    arbiter of whether the call applies. In the default Slang dialect an enum
 //    is implicitly convertible only to its tag type, so a
@@ -59,5 +62,18 @@ void computeMainDefaults()
     ^^^^^^ type argument doesn't conform to interface
     ^^^^^^ type argument 'E' does not conform to the required interface '__BuiltinIntegerType'
 */
+}
+
+T usePublicIface< T : IInteger >( T value) { return value; }
+/*CHECK:
+  ^^^^^^^^^^^^^^ see declaration of func usePublicIface<T> -> T
+*/
+
+[numthreads(1, 1, 1)]
+void computeMainPublicIface()
+{
+    let i = usePublicIface(E.A);
+//CHECK:                  ^ type argument doesn't conform to interface
+//CHECK:                  ^ type argument 'E' does not conform to the required interface 'IInteger'
 }
 

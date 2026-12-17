@@ -25,8 +25,10 @@ void updateOpt<T>(inout T x) where optional T : __BuiltinIntegerType {}
 
 enum E : uint { A = 3, B = 7, C }
 enum class Scoped : int { S1 = 2, S2 }
+enum Small : uint8_t { X = 5 }
+enum Big : int64_t { Y = 6 }
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<uint> outputBuffer;
 
 [numthreads(1, 1, 1)]
@@ -46,4 +48,10 @@ void computeMain()
     updateOpt(e); // optional constraint unsatisfied: T stays E, `inout` binds
     // CHECK: 8
     outputBuffer[3] = uint(e);
+    let small = myFunc(Small.X); // an 8-bit tag nominates uint8_t
+    // CHECK: 5
+    outputBuffer[4] = uint(small);
+    let big = myFunc(Big.Y); // a 64-bit tag nominates int64_t
+    // CHECK: 6
+    outputBuffer[5] = uint(big);
 }

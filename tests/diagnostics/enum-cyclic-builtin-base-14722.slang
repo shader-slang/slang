@@ -3,10 +3,14 @@
 // Pin that an enum whose own generic base asks for its conformance produces
 // the cyclic-reference diagnostic rather than a crash (shader-slang/slang#14722):
 // checking `ERec : IRec<ERec>` solves `ERec`'s `T : __BuiltinIntegerType` witness
-// constraint while the enum is still mid-check, before its tag type is assigned,
-// so the enum-to-tag nomination in generic argument inference must simply find
-// nothing to nominate and leave the cyclic-reference diagnosis in charge. A
-// fatal diagnostic aborts compilation, so this case lives in its own file.
+// constraint while the enum is still mid-check. The enum-to-tag nomination in
+// generic argument inference does not apply here because `ERec` is an explicitly
+// written generic argument (`CallerProvidedOrdinaryArg`), so the nomination's
+// argument-provenance gate declines before anything else. The null-tag guard in
+// the same helper is a second, defense-in-depth safety: mid-check the enum's
+// tag type is not yet assigned, and if some other path ever reached the
+// nomination with a mid-check enum, it would still find nothing to nominate
+// rather than crash. Either way the cyclic-reference diagnosis stays in charge.
 
 interface IRec<T : __BuiltinIntegerType> {}
 
