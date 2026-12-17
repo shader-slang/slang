@@ -13,9 +13,8 @@ import sys
 import tempfile
 
 from history import import_records, regenerate
-from job_names import standard_test_job_id
 from publish_data import publish_site, publish_snapshot
-from track import gh_json
+from track import gh_json, standard_test_job_id
 
 
 REPO = "shader-slang/slang"

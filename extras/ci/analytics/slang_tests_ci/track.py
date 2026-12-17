@@ -20,7 +20,6 @@ import tarfile
 from collections import Counter, defaultdict
 
 from history import capture as capture_history, store as store_history
-from job_names import standard_test_job_id
 
 RESULT = re.compile(r"(passed|ignored|failed\(expected\)|FAILED) test: '(tests/[^']+)'\s*(?:[0-9.eE+-]+(?:s|ms|us|ns))?\s*")
 DIRECTIVE = re.compile(r"^\s*//[/]*\s*(DISABLE_)?(DIAGNOSTIC_TEST|TEST)(?=\s*[:(])", re.M)
@@ -28,6 +27,27 @@ DIRECTIVE = re.compile(r"^\s*//[/]*\s*(DISABLE_)?(DIAGNOSTIC_TEST|TEST)(?=\s*[:(
 IGNORE = re.compile(r"^[ \t]*///*[ \t]*TEST_IGNORE_FILE(?=[:(]|\r?$)", re.M)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 EXECUTED = {"passed", "failed(expected)", "FAILED"}
+# The configuration that ci.yml uses as the first part of a job name, for example "linux-debug-gcc-x86_64".
+CONFIGURATION = re.compile(r"(?:linux|windows|macos)-(?:debug|release)-[^-]+-(?:x86_64|aarch64)")
+
+
+def standard_test_job_id(job_name):
+    """Return the job id of a standard slang-test job, or None for any other job.
+
+    ci.yml names a job after its configuration and its phase, so a job name is
+    "linux-debug-gcc-x86_64 / test-t4" and the job id is
+    "test-linux-debug-gcc-x86_64-t4". Earlier runs have the job id in the name:
+    "test-linux-debug-gcc-x86_64-t4 / test-slang". Both forms give the job id.
+    The slang-rhi jobs ("<configuration> / test-slang-rhi") are not standard slang-test jobs.
+    """
+    parts = job_name.split(" / ")
+    if len(parts) != 2:
+        return None
+    if parts[1] == "test-slang":
+        return parts[0]
+    if CONFIGURATION.fullmatch(parts[0]) and parts[1].startswith("test-") and parts[1] != "test-slang-rhi":
+        return f"test-{parts[0]}-{parts[1][len('test-'):]}"
+    return None
 
 
 def command(args, cwd=None):

@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import refresh
-from job_names import standard_test_job_id
+from track import standard_test_job_id
 from history import regenerate, store
 
 
@@ -26,7 +26,7 @@ class TestJobNames(unittest.TestCase):
             "windows-release-cl-aarch64 / test-nogpu": "test-windows-release-cl-aarch64-nogpu",
             "linux-release-gcc-x86_64 / test-sm80plus": "test-linux-release-gcc-x86_64-sm80plus",
             "test-windows-release-cl-x86_64-cpu / test-slang": "test-windows-release-cl-x86_64-cpu",
-            "linux-debug-gcc-x86_64 / test-rhi": None,
+            "linux-debug-gcc-x86_64 / test-slang-rhi": None,
             "test-windows-release-cl-x86_64-rhi / test-slang-rhi": None,
             "linux-debug-gcc-x86_64 / build": None,
             "build-linux-debug-gcc-x86_64 / build": None,
