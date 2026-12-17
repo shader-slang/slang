@@ -11,6 +11,10 @@
 // shapes. (The phi-argument path in the pass -- resolvePhiAddrSpace -- serves the pass's other,
 // pre-phi-elimination callers.) non-exhaustive: the diagnostic is raised during SPIR-V
 // legalization, after source locations have been dropped, so it carries no line to annotate.
+// The pre-pass runs only where its caller opts in (the SPIR-V legalizer); this shader is not
+// compilable input on the other targets (E36107: its integer-to-pointer literal bitcast is an
+// entry-reachable unavailable feature there), so the negative side -- no conflict diagnostic
+// off SPIR-V -- cannot be pinned with a compile of this file and rests on the opt-in flag.
 
 //CHECK: use of pointer with inconsistent address space
 

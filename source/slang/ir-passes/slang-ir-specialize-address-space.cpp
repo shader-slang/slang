@@ -17,6 +17,11 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     HashSet<IRFunc*> functionsToConsiderRemoving;
     DiagnosticSink* sink = nullptr;
 
+    // Whether to run the local-pointer-slot reconciliation pre-pass. Kept apart from `sink`
+    // (which every caller can pass) because only SPIR-V's logical/physical pointer split
+    // needs it; the pre-pass would silently retype slots on targets that do not model it.
+    bool reconcileSlots = false;
+
     // Reconciled contained address space of each local pointer slot (`Var`/`DebugVar`). A
     // load of one slot stored into another resolves to the source slot's *reconciled* space
     // (see `getStoredValueAddrSpace`), so the slot-reconciliation fixpoint converges
@@ -27,12 +32,29 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // spaces, so the fixpoint diagnoses each exactly once.
     HashSet<IRInst*> diagnosedAddrSpaceConflicts;
 
+    // Functions already enqueued through the non-pointer-arg call path. Each is enqueued at
+    // most once per module so a recursive call graph cannot re-feed the worklist forever:
+    // the drain loop in `processModule` re-evaluates its bound while items are appended.
+    HashSet<IRFunc*> nonPointerCallEnqueued;
+
+    // Set once the pass has diagnosed a recursion cycle. The targets that use this pass do
+    // not allow recursion at all, and one diagnosis is enough for a compile that is going
+    // to fail.
+    bool diagnosedRecursionCycle = false;
+
     AddressSpaceContext(
         IRModule* inModule,
         InitialAddressSpaceAssigner* inAddrSpaceAssigner,
-        DiagnosticSink* inSink)
-        : module(inModule), addrSpaceAssigner(inAddrSpaceAssigner), sink(inSink)
+        DiagnosticSink* inSink,
+        bool inReconcileSlots)
+        : module(inModule)
+        , addrSpaceAssigner(inAddrSpaceAssigner)
+        , sink(inSink)
+        , reconcileSlots(inReconcileSlots)
     {
+        // Slot reconciliation without a sink would silently skip the conflict diagnostic
+        // it exists to report.
+        SLANG_ASSERT(!reconcileSlots || sink);
     }
 
     AddressSpace getAddressSpaceFromVarType(IRInst* type)
@@ -105,8 +127,9 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // `getUnspecializedFunc`), and one lookup is enough.
     //
     // A call can already target a specialization when its caller is processed because:
-    // - the work list holds a callee once per call site without pointer arguments, so a caller
-    //   is processed again after its calls were rewritten (e.g. `f` called three times in
+    // - the work list holds a callee without pointer arguments at most once per module, and a
+    //   caller's fixpoint loop re-encounters a call after an earlier iteration of the same
+    //   visit rewrote it (e.g. `f`'s call to `Span.load` in
     //   tests/wgsl/address-space-specialization-dedup.slang);
     // - a caller is processed again when a callee's result address space changes;
     // - a function that was processed before it is cloned passes its rewritten calls on to the
@@ -199,6 +222,44 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                 joined = argAddrSpace;
         }
         return joined;
+    }
+
+    // True if `target` is reachable from `from` by following direct calls (`from` itself
+    // counts). Used to confirm that a refused re-enqueue closes a call-graph cycle before
+    // diagnosing it: a cycle needs the caller to call the refused callee and that callee to
+    // reach back to the caller. The query runs once per duplicate no-pointer-arg call site —
+    // a common shared-helper shape — so its cost matters: each run is bounded by the
+    // callee's reachable call graph over direct `IRCall`→`IRFunc` edges (a specialized
+    // clone counts as its own function), the same edge set the module-level recursion
+    // validation walks; because the no-pointer-arg branch leaves the call unmapped, the
+    // probe repeats on every fixpoint iteration of its caller.
+    static bool canReachFunc(IRFunc* from, IRFunc* target)
+    {
+        HashSet<IRFunc*> visited;
+        List<IRFunc*> work;
+        work.add(from);
+        while (work.getCount())
+        {
+            auto func = work.getLast();
+            work.removeLast();
+            if (!visited.add(func))
+                continue;
+            if (func == target)
+                return true;
+            for (auto block : func->getBlocks())
+            {
+                for (auto inst : block->getChildren())
+                {
+                    auto callInst = as<IRCall>(inst);
+                    if (!callInst)
+                        continue;
+                    auto callee = as<IRFunc>(callInst->getCallee());
+                    if (callee)
+                        work.add(callee);
+                }
+            }
+        }
+        return false;
     }
 
     // Return true if the address space of the function return type is changed.
@@ -319,7 +380,35 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                                 }
                                 if (!hasSpecializableArg)
                                 {
-                                    workList.add(callee);
+                                    // Enqueue each callee at most once per module. This is
+                                    // sound because a callee reached through this branch has
+                                    // no specializable pointer arguments, so nothing any
+                                    // caller does can change its outcome: cross-function
+                                    // updates flow only through the result-type-change
+                                    // refill path below, which this bound deliberately does
+                                    // not gate. Re-enqueuing would only re-process a body
+                                    // that has not changed — and a recursive callee would
+                                    // re-feed this worklist forever.
+                                    if (nonPointerCallEnqueued.add(callee))
+                                    {
+                                        workList.add(callee);
+                                    }
+                                    else if (
+                                        !diagnosedRecursionCycle && sink &&
+                                        canReachFunc(callee, func))
+                                    {
+                                        // The refused enqueue closes a call-graph cycle:
+                                        // `func` calls `callee`, which reaches back to
+                                        // `func`. The non-essential recursion validation
+                                        // (`checkForRecursiveFunctions`) would have
+                                        // rejected it had it not been disabled, and the
+                                        // targets that use this pass do not allow
+                                        // recursion, so diagnose it here.
+                                        sink->diagnose(Diagnostics::UnsupportedRecursion{
+                                            .callee = callee,
+                                            .location = callInst->sourceLoc});
+                                        diagnosedRecursionCycle = true;
+                                    }
                                     break;
                                 }
                                 // If callee doesn't have a body, don't specialize.
@@ -690,15 +779,14 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         // through derived pointer ops, phi/block parameters, calls, and returns via the
         // existing machinery, rather than leaving stale `Device` types on the users.
         //
-        // Gated to the SPIR-V path (the only caller that passes a `sink`). This pre-pass — and
-        // its `InconsistentPointerAddressSpace` conflict diagnostic — targets the logical-
-        // `StorageBuffer`-vs-physical-`Device` slot mismatch that only SPIR-V's split of logical
-        // and physical pointers makes ill-typed. The other callers (Metal/WGSL/GLSL legalization)
-        // pass no sink; their targets do not model that split, so retyping slots there would be a
-        // silent, undiagnosed change to their address-space handling with no correctness benefit.
-        // A caller that wants slot reconciliation (and the conflict diagnostic) must opt in with a
-        // sink.
-        if (sink)
+        // Gated to the SPIR-V path (the only caller that opts in with `reconcileSlots`). This
+        // pre-pass — and its `InconsistentPointerAddressSpace` conflict diagnostic — targets
+        // the logical-`StorageBuffer`-vs-physical-`Device` slot mismatch that only SPIR-V's
+        // split of logical and physical pointers makes ill-typed. The other callers
+        // (Metal/WGSL/GLSL legalization) do not opt in; their targets do not model that
+        // split, so retyping slots there would be a silent, undiagnosed change to their
+        // address-space handling with no correctness benefit.
+        if (reconcileSlots)
             reconcilePointerSlots();
 
         HashSet<IRFunc*> newWorkList;
@@ -722,6 +810,10 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
             workList.clear();
             for (auto f : newWorkList)
                 workList.add(f);
+            // Each round refills from only that round's result-type changes: keeping the
+            // pending set past the refill would re-add the same functions forever once any
+            // result type has changed, and the drain loop never exits.
+            newWorkList.clear();
         }
 
         applyAddressSpaceToInstType();
@@ -738,9 +830,10 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
 void specializeAddressSpace(
     IRModule* module,
     InitialAddressSpaceAssigner* addrSpaceAssigner,
-    DiagnosticSink* sink)
+    DiagnosticSink* sink,
+    bool reconcileSlots)
 {
-    AddressSpaceContext context(module, addrSpaceAssigner, sink);
+    AddressSpaceContext context(module, addrSpaceAssigner, sink, reconcileSlots);
     context.processModule();
 }
 
