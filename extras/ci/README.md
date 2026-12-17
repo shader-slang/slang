@@ -216,8 +216,8 @@ OPTIMIZATION RECOMMENDATIONS
    - Adding more runners to handle parallel workloads
 
 ⏱️  LONG-RUNNING JOBS (3 jobs over 20 minutes)
-   - macos-release-clang-aarch64 / build / build: 28.3 min
-   - windows-debug-cl-x86_64 / test-t4 / test-slang: 22.2 min
+   - macos-release-clang-aarch64 / build: 28.3 min
+   - windows-debug-cl-x86_64 / test-t4: 22.2 min
 
 🔧 RUNNER BOTTLENECKS (2 runners with 3+ sequential jobs)
    - slang-win-gcp-t4-runner-4: 4 jobs, 45.3 min

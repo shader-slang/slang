@@ -26,6 +26,7 @@ on:
 
 jobs:
   test-slang-rhi:
+    name: test-rhi
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 50
     defaults:

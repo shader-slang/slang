@@ -21,16 +21,15 @@ def make_test_job(system, conclusion="success"):
 class TestJobNames(unittest.TestCase):
     def test_recognizes_standard_test_jobs_in_both_name_forms(self):
         names = {
-            "linux-debug-gcc-x86_64 / test-t4 / test-slang": "test-linux-debug-gcc-x86_64-t4",
-            "macos-release-clang-aarch64 / test-metal / test-slang": "test-macos-release-clang-aarch64-metal",
-            "windows-release-cl-aarch64 / test-nogpu / test-slang": "test-windows-release-cl-aarch64-nogpu",
-            "linux-release-gcc-x86_64 / test-sm80plus / test-slang": "test-linux-release-gcc-x86_64-sm80plus",
+            "linux-debug-gcc-x86_64 / test-t4": "test-linux-debug-gcc-x86_64-t4",
+            "macos-release-clang-aarch64 / test-metal": "test-macos-release-clang-aarch64-metal",
+            "windows-release-cl-aarch64 / test-nogpu": "test-windows-release-cl-aarch64-nogpu",
+            "linux-release-gcc-x86_64 / test-sm80plus": "test-linux-release-gcc-x86_64-sm80plus",
             "test-windows-release-cl-x86_64-cpu / test-slang": "test-windows-release-cl-x86_64-cpu",
-            "linux-debug-gcc-x86_64 / test-rhi / test-slang-rhi": None,
+            "linux-debug-gcc-x86_64 / test-rhi": None,
             "test-windows-release-cl-x86_64-rhi / test-slang-rhi": None,
-            "linux-debug-gcc-x86_64 / build / build": None,
+            "linux-debug-gcc-x86_64 / build": None,
             "build-linux-debug-gcc-x86_64 / build": None,
-            "windows-release-cl-x86_64 / test-compile-regression / Test (Compile Regression)": None,
             "test-falcor / Test (Falcor)": None,
             "filter": None,
         }

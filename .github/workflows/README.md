@@ -47,13 +47,11 @@ changes every caller at once.
 
 ```mermaid
 flowchart LR
-  ci["ci.yml"] --> group & build & test & suites & san
-  group --> build & test & suites
+  ci["ci.yml"] --> build & test & suites & san
   sccache["sccache-populate.yml"] --> build
   nsan["nightly-slang-sanitizer-test.yml"] --> san
   copts["weekly-cmake-options.yml"] --> coptbuild
 
-  group["ci-group-*.yml"]
   build["ci-slang-build.yml<br>ci-slang-build-container.yml"]
   test["ci-slang-test.yml / -container<br>ci-rhi-test.yml / -container"]
   suites["ci-falcor-test.yml<br>ci-falcor-perf-test.yml<br>ci-slang-regression-test.yml<br>ci-mdl-benchmark-test.yml<br>ci-materialx-regression-test.yml"]
@@ -213,13 +211,10 @@ the community before merging the change.
 ## 2. Reusable building blocks (`workflow_call`)
 
 No trigger of their own; see the first diagram for who calls them. The
-`*-container` variants run inside the Linux CI container images. A
-`ci-group-*.yml` workflow holds the build of one configuration and the jobs that
-need it, so that the check list of a CI run shows them under one entry.
+`*-container` variants run inside the Linux CI container images.
 
 | Workflow                                             | Purpose                                  |
 | ---------------------------------------------------- | ---------------------------------------- |
-| `ci-group-*.yml`                                     | Group a build with its tests.            |
 | `ci-slang-build.yml`, `ci-slang-build-container.yml` | Build Slang for one matrix entry.        |
 | `ci-slang-test.yml`, `ci-slang-test-container.yml`   | Run `slang-test` for one platform.       |
 | `ci-rhi-test.yml`, `ci-rhi-test-container.yml`       | Run the slang-rhi test suite.            |

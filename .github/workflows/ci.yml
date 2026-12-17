@@ -116,13 +116,6 @@ jobs:
           echo "::error::priority-gate-yielded: higher-priority CI is active; ci-retry-yielded-bot will rerun this bot CI when quiet"
           exit 1
 
-  # One job for each configuration. A job calls a group workflow that holds the
-  # build of the configuration and the test jobs that need it, so the check list
-  # of a run shows the build and its tests together under the configuration. A
-  # test inside a group waits for the build of its group only. The jobs that
-  # check-ci must not wait for, and the jobs that need an approval, are outside
-  # the groups: the SM80 tests, the WASM build, and the Falcor build and test.
-  #
   # Linux x86_64 builds run in the CI container.
   #
   # RUNNER SELECTION — switchable between GitHub-hosted and the GCP self-hosted
@@ -140,153 +133,49 @@ jobs:
   # _work as UID:GID 1003, while GitHub-hosted runners use 1001 (the reusable
   # workflow's default). It is keyed off the SAME variable so the two never
   # diverge — set the variable → get the GCP UID; unset → get the hosted UID.
-  linux-debug-gcc-x86_64:
+  build-linux-debug-gcc-x86_64:
+    name: linux-debug-gcc-x86_64
     needs: [filter, wait-for-human-priority]
     if: >-
       needs.filter.outputs.should-run == 'true' &&
       (needs.wait-for-human-priority.result == 'success' ||
        needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-linux-x86_64.yml
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    # id-token is never part of the default GITHUB_TOKEN even when the repo
+    # default is "write"; it must be requested explicitly for the reusable
+    # workflow's GCP Workload Identity auth step. Set it on the caller so the
+    # token actually carries id-token:write rather than relying on the default.
     permissions:
       id-token: write
       contents: read
       packages: read
-      actions: read
     with:
       config: debug
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
 
-  # Runner selection and container-user tracking: see linux-debug-gcc-x86_64
+  # Runner selection and container-user tracking: see build-linux-debug-gcc-x86_64
   # above (both keyed off the `LINUX_BUILD_RUNS_ON` repository variable).
-  linux-release-gcc-x86_64:
+  build-linux-release-gcc-x86_64:
+    name: linux-release-gcc-x86_64
     needs: [filter, wait-for-human-priority]
     if: >-
       needs.filter.outputs.should-run == 'true' &&
       (needs.wait-for-human-priority.result == 'success' ||
        needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-linux-x86_64.yml
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    # id-token is never part of the default GITHUB_TOKEN even when the repo
+    # default is "write"; it must be requested explicitly for the reusable
+    # workflow's GCP Workload Identity auth step. Set it on the caller so the
+    # token actually carries id-token:write rather than relying on the default.
     permissions:
       id-token: write
       contents: read
       packages: read
-      actions: read
     with:
       config: release
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
-
-  # Linux ARM64 (GitHub-hosted runner, CI container).
-  linux-debug-gcc-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-linux-aarch64.yml
-    permissions:
-      id-token: write
-      contents: read
-      packages: read
-    with:
-      config: debug
-
-  linux-release-gcc-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-linux-aarch64.yml
-    permissions:
-      id-token: write
-      contents: read
-      packages: read
-    with:
-      config: release
-
-  # macOS
-  macos-debug-clang-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-macos-aarch64.yml
-    permissions:
-      id-token: write
-      contents: read
-    with:
-      config: debug
-
-  macos-release-clang-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-macos-aarch64.yml
-    permissions:
-      id-token: write
-      contents: read
-    with:
-      config: release
-
-  # Windows x86_64 (self-hosted)
-  windows-debug-cl-x86_64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-windows-x86_64.yml
-    permissions:
-      id-token: write
-      contents: read
-      actions: read
-    with:
-      config: debug
-
-  windows-release-cl-x86_64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-windows-x86_64.yml
-    permissions:
-      id-token: write
-      contents: read
-      actions: read
-    with:
-      config: release
-
-  # Windows ARM64 (GitHub-hosted, native, not cross-compiled)
-  windows-debug-cl-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-windows-aarch64.yml
-    permissions:
-      id-token: write
-      contents: read
-    with:
-      config: debug
-
-  windows-release-cl-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-group-windows-aarch64.yml
-    permissions:
-      id-token: write
-      contents: read
-    with:
-      config: release
 
   # WASM build runs in the clang CI container as `--user root`, like the
   # sanitizer job below, so there is no container-user concern. The container
@@ -296,8 +185,9 @@ jobs:
   # itself.
   #
   # RUNNER SELECTION: the `LINUX_BUILD_RUNS_ON` repository variable, as for the
-  # Linux x86_64 groups above.
-  linux-release-gcc-wasm:
+  # x86_64 builds above.
+  build-linux-release-gcc-wasm:
+    name: linux-release-gcc-wasm
     needs: [filter, wait-for-human-priority]
     if: >-
       needs.filter.outputs.should-run == 'true' &&
@@ -315,7 +205,7 @@ jobs:
   # and no runner-UID coupling — only the runner label switches.
   #
   # RUNNER SELECTION — switchable via the `LINUX_BUILD_RUNS_ON` repository
-  # variable, same as the Linux x86_64 groups above: unset → GitHub-hosted
+  # variable, same as the x86_64 builds above: unset → GitHub-hosted
   # `ubuntu-22.04`; set to a runs-on JSON string → the GCP build pool. id-token
   # is requested explicitly for GCP Workload Identity auth (never part of the
   # default GITHUB_TOKEN); it is harmless on GitHub-hosted.
@@ -334,6 +224,151 @@ jobs:
       packages: read
     with:
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
+
+  # macOS builds
+  build-macos-debug-clang-aarch64:
+    name: macos-debug-clang-aarch64
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: debug
+      runs-on: '["macos-latest"]'
+
+  build-macos-release-clang-aarch64:
+    name: macos-release-clang-aarch64
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: release
+      runs-on: '["macos-latest"]'
+
+  # Linux ARM64 builds (GitHub-hosted runner, CI container). The pinned
+  # container gives every run the same compiler and system libraries, so the
+  # sccache keys match between runs. The GitHub-hosted arm64 runner image
+  # changes often, and a host build missed the cache when two runs got
+  # different image versions. The jobs run as UID 1001, which owns the _work
+  # directory on the GitHub-hosted runners.
+  build-linux-debug-gcc-aarch64:
+    name: linux-debug-gcc-aarch64
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    # id-token must be requested explicitly for the reusable workflow's GCP
+    # Workload Identity auth step; see build-linux-release-gcc-x86_64.
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      platform: aarch64
+      config: debug
+      runs-on: '["ubuntu-24.04-arm"]'
+
+  build-linux-release-gcc-aarch64:
+    name: linux-release-gcc-aarch64
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build-container.yml
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    with:
+      platform: aarch64
+      config: release
+      runs-on: '["ubuntu-24.04-arm"]'
+
+  # Windows builds (self-hosted)
+  build-windows-debug-cl-x86_64:
+    name: windows-debug-cl-x86_64
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: debug
+      runs-on: '["Windows", "self-hosted", "build"]'
+
+  build-windows-release-cl-x86_64:
+    name: windows-release-cl-x86_64
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["Windows", "self-hosted", "build"]'
+
+  # Windows ARM64 build. GitHub-hosted, native — not cross-compiled.
+  build-windows-debug-cl-aarch64:
+    name: windows-debug-cl-aarch64
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      # Required by ci-slang-build.yml's GCP Workload Identity auth step
+      # (LLVM GCS cache); id-token is never part of the default GITHUB_TOKEN.
+      id-token: write
+      contents: read
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: debug
+      runs-on: '["windows-11-vs2026-arm"]'
+      build-llvm: true
+
+  build-windows-release-cl-aarch64:
+    name: windows-release-cl-aarch64
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      needs.filter.outputs.should-run == 'true' &&
+      (needs.wait-for-human-priority.result == 'success' ||
+       needs.wait-for-human-priority.result == 'skipped')
+    uses: ./.github/workflows/ci-slang-build.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: release
+      runs-on: '["windows-11-vs2026-arm"]'
+      build-llvm: true
 
   # Vet-and-approve gate for the Falcor-only rebuild below. A job that
   # calls a reusable workflow via `uses:` cannot itself carry
@@ -375,10 +410,9 @@ jobs:
   # long before a PR sitting in the Falcor approval queue gets looked at.
   # Building again here, only once approved, means the artifact this job
   # produces is always fresh when test-falcor actually needs it. The
-  # other consumers of the artifact of the build in the
-  # windows-release-cl-x86_64 group (dx/vk/cuda/rhi tests, MaterialX,
-  # compile-regression, benchmark) are unaffected -- they keep using the
-  # eagerly-built, ungated artifact.
+  # other six consumers of build-windows-release-cl-x86_64's artifact
+  # (dx/vk/cuda/rhi tests, MaterialX, compile-regression, benchmark) are
+  # unaffected -- they keep using the eagerly-built, ungated artifact.
   #
   # If test-falcor fails on a stale/inaccessible artifact from this job
   # (observed: the bridge relay's own GitHub API artifact lookup can fail
@@ -419,16 +453,45 @@ jobs:
       runs-on: '["Windows", "self-hosted", "build"]'
       artifact-name-suffix: "-falcor"
 
-  # The SM80 tests are outside the groups above: check-ci does not wait for
-  # them, and a group is part of check-ci. A job here waits for the group of its
-  # configuration, which holds the build. Its name puts it under that
-  # configuration in the check list.
+  # Linux tests (self-hosted GPU runner, containerized)
+  test-linux-debug-gcc-x86_64-t4:
+    name: linux-debug-gcc-x86_64
+    needs: [filter, build-linux-debug-gcc-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test-container.yml
+    with:
+      config: debug
+
+  test-linux-debug-gcc-x86_64-rhi:
+    name: linux-debug-gcc-x86_64
+    needs: [filter, build-linux-debug-gcc-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-rhi-test-container.yml
+    with:
+      config: debug
+
+  test-linux-release-gcc-x86_64-t4:
+    name: linux-release-gcc-x86_64
+    needs: [filter, build-linux-release-gcc-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test-container.yml
+    with:
+      config: release
+
+  test-linux-release-gcc-x86_64-rhi:
+    name: linux-release-gcc-x86_64
+    needs: [filter, build-linux-release-gcc-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-rhi-test-container.yml
+    with:
+      config: release
+
   # Linux x86_64 SM80+ capability tests (self-hosted L4/Blackwell runner).
   # Runs only cooperative-matrix / neural coverage that T4 cannot safely
   # execute after CUDA coopmat moves to Ampere-only mma.sync PTX.
   test-linux-release-gcc-x86_64-sm80:
-    name: linux-release-gcc-x86_64 / test-sm80plus
-    needs: [filter, linux-release-gcc-x86_64]
+    name: linux-release-gcc-x86_64
+    needs: [filter, build-linux-release-gcc-x86_64]
     if: needs.filter.outputs.should-run == 'true'
     uses: ./.github/workflows/ci-slang-test-container.yml
     with:
@@ -442,14 +505,340 @@ jobs:
   # tests/skip-list-debug.txt to this tier, so the slow neural tests stay
   # skipped in debug builds.
   test-linux-debug-gcc-x86_64-sm80:
-    name: linux-debug-gcc-x86_64 / test-sm80plus
-    needs: [filter, linux-debug-gcc-x86_64]
+    name: linux-debug-gcc-x86_64
+    needs: [filter, build-linux-debug-gcc-x86_64]
     if: needs.filter.outputs.should-run == 'true'
     uses: ./.github/workflows/ci-slang-test-container.yml
     with:
       config: debug
       runs-on: '["Linux", "self-hosted", "SM80Plus"]'
       gpu-tier: sm80plus
+
+  # Linux x86_64 debug CPU-only tests (GitHub-hosted; no GPU).
+  # Same as the release CPU job below, but with a debug build, so that
+  # SLANG_ASSERT checks run on the CPU and LLVM tests.
+  test-linux-debug-gcc-x86_64-cpu:
+    name: linux-debug-gcc-x86_64
+    needs: [filter, build-linux-debug-gcc-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: x86_64
+      config: debug
+      runs-on: '["ubuntu-24.04"]'
+      gpu-tier: nogpu
+
+  # Linux x86_64 CPU-only tests (GitHub-hosted; no GPU).
+  # Runs the test suite filtered to CPU and LLVM backends via
+  # -api cpu+llvm, so GPU-targeted test variants are ignored rather than run.
+  # Catches frontend / IR / diagnostic regressions on cheap hardware and
+  # complements the GPU-runner jobs.
+  test-linux-release-gcc-x86_64-cpu:
+    name: linux-release-gcc-x86_64
+    needs: [filter, build-linux-release-gcc-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: x86_64
+      config: release
+      runs-on: '["ubuntu-24.04"]'
+      gpu-tier: nogpu
+      slang-user-skills: true
+
+  # macOS tests
+  test-macos-debug-clang-aarch64:
+    name: macos-debug-clang-aarch64
+    needs: [filter, build-macos-debug-clang-aarch64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: debug
+      runs-on: '["macos-latest"]'
+      gpu-tier: metal
+
+  test-macos-debug-clang-aarch64-rhi:
+    name: macos-debug-clang-aarch64
+    needs: [filter, build-macos-debug-clang-aarch64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-rhi-test.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: debug
+      runs-on: '["macos-latest"]'
+
+  test-macos-release-clang-aarch64:
+    name: macos-release-clang-aarch64
+    needs: [filter, build-macos-release-clang-aarch64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: release
+      runs-on: '["macos-latest"]'
+      gpu-tier: metal
+
+  test-macos-release-clang-aarch64-rhi:
+    name: macos-release-clang-aarch64
+    needs: [filter, build-macos-release-clang-aarch64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-rhi-test.yml
+    with:
+      os: macos
+      compiler: clang
+      platform: aarch64
+      config: release
+      runs-on: '["macos-latest"]'
+
+  # Linux ARM64 tests (GitHub-hosted, CPU only)
+  test-linux-debug-gcc-aarch64-cpu:
+    name: linux-debug-gcc-aarch64
+    needs: [filter, build-linux-debug-gcc-aarch64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: aarch64
+      config: debug
+      runs-on: '["ubuntu-24.04-arm"]'
+      gpu-tier: nogpu
+
+  test-linux-release-gcc-aarch64-cpu:
+    name: linux-release-gcc-aarch64
+    needs: [filter, build-linux-release-gcc-aarch64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: linux
+      compiler: gcc
+      platform: aarch64
+      config: release
+      runs-on: '["ubuntu-24.04-arm"]'
+      gpu-tier: nogpu
+
+  # Windows ARM64 test (GitHub-hosted, native, CPU only — no GPU on this
+  # hosted image).
+  test-windows-debug-cl-aarch64-cpu:
+    name: windows-debug-cl-aarch64
+    needs: [filter, build-windows-debug-cl-aarch64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: debug
+      runs-on: '["windows-11-vs2026-arm"]'
+      gpu-tier: nogpu
+
+  test-windows-release-cl-aarch64-cpu:
+    name: windows-release-cl-aarch64
+    needs: [filter, build-windows-release-cl-aarch64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: aarch64
+      config: release
+      runs-on: '["windows-11-vs2026-arm"]'
+      gpu-tier: nogpu
+
+  # Windows x86_64 CPU-only tests (GitHub-hosted; no GPU).
+  # They use the artifact from the self-hosted build job and run only the
+  # (cpu) and (llvm) tests, so the paid T4 jobs below do not need to run them.
+  test-windows-debug-cl-x86_64-cpu:
+    name: windows-debug-cl-x86_64
+    needs: [filter, build-windows-debug-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: debug
+      runs-on: '["windows-2022"]'
+      gpu-tier: nogpu
+
+  test-windows-release-cl-x86_64-cpu:
+    name: windows-release-cl-x86_64
+    needs: [filter, build-windows-release-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["windows-2022"]'
+      gpu-tier: nogpu
+
+  # Windows GPU tests (self-hosted)
+  test-windows-debug-cl-x86_64-t4:
+    name: windows-debug-cl-x86_64
+    needs: [filter, build-windows-debug-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: debug
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+      gpu-tier: t4
+
+  test-windows-debug-cl-x86_64-rhi:
+    name: windows-debug-cl-x86_64
+    needs: [filter, build-windows-debug-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-rhi-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: debug
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+
+  test-windows-release-cl-x86_64-t4:
+    name: windows-release-cl-x86_64
+    needs: [filter, build-windows-release-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-slang-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+      gpu-tier: t4
+
+  test-windows-release-cl-x86_64-rhi:
+    name: windows-release-cl-x86_64
+    needs: [filter, build-windows-release-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-rhi-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["Windows", "self-hosted", "GCP-T4"]'
+
+  # MaterialX integration test (Windows only for initial validation).
+  test-materialx-windows-release:
+    needs: [filter, build-windows-release-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    uses: ./.github/workflows/ci-materialx-regression-test.yml
+    with:
+      os: windows
+      compiler: cl
+      platform: x86_64
+      config: release
+      runs-on: '["windows-latest"]'
+
+  # Verify docs/command-line-slangc-reference.md matches `slangc -help`.
+  # Reuses the release artifact built by build-linux-release-gcc-x86_64 instead
+  # of building slangc again from scratch (the old standalone
+  # check-cmdline-ref.yml did a full redundant build for this one check).
+  # Comment /regenerate-cmdline-ref on the PR to auto-fix a failure.
+  check-cmdline-ref:
+    needs: [filter, build-linux-release-gcc-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      - name: Download Slang release artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: slang-tests-linux-x86_64-gcc-release
+          path: artifacts
+
+      - name: Generate command line reference
+        run: |
+          # slangc is dynamically linked against libslang; the artifact lays
+          # libraries under Release/lib, separate from the Release/bin binaries.
+          chmod +x artifacts/Release/bin/* 2>/dev/null || true
+          export LD_LIBRARY_PATH="$PWD/artifacts/Release/lib:$LD_LIBRARY_PATH"
+          mkdir -p temp
+          # Capture stdout+stderr to match how the golden file is produced by
+          # slash-regenerate-cmdline-ref.yml; otherwise stray stderr output would be
+          # baked into the reference but missing here, causing a spurious diff.
+          artifacts/Release/bin/slangc -help-style markdown -h > temp/command-line-slangc-reference.md 2>&1
+
+      - name: Compare with existing reference
+        run: |
+          if ! diff -q temp/command-line-slangc-reference.md docs/command-line-slangc-reference.md > /dev/null; then
+            echo "Command line reference is out of date. Diff:"
+            diff -u docs/command-line-slangc-reference.md temp/command-line-slangc-reference.md
+            echo "Please run 'slangc -help-style markdown -h > docs/command-line-slangc-reference.md' or comment '/regenerate-cmdline-ref' on your PR."
+            exit 1
+          fi
+
+  # Verify docs/user-guide/a4-02-reference-capability-atoms.md matches
+  # source/slang/slang-capabilities.capdef.
+  # Reuses the release artifact built by build-linux-release-gcc-x86_64 instead
+  # of building slang-capability-generator again from scratch.
+  check-capability-atoms-ref:
+    needs: [filter, build-linux-release-gcc-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      - name: Download Slang release artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: slang-tests-linux-x86_64-gcc-release
+          path: artifacts
+
+      - name: Generate capability atoms reference
+        run: |
+          # slang-capability-generator may depend on libraries under Release/lib,
+          # separate from the Release/bin binaries.
+          chmod +x artifacts/Release/bin/* 2>/dev/null || true
+          export LD_LIBRARY_PATH="$PWD/artifacts/Release/lib:$LD_LIBRARY_PATH"
+          if [[ ! -x artifacts/Release/bin/slang-capability-generator ]]; then
+            echo "slang-capability-generator is missing from the Slang release artifact."
+            exit 1
+          fi
+          mkdir -p temp/capability temp/docs/user-guide
+          cp docs/user-guide/a4-02-reference-capability-atoms.md temp/docs/user-guide/a4-02-reference-capability-atoms.md
+          capdefs=(source/slang/*.capdef)
+          artifacts/Release/bin/slang-capability-generator \
+            "${capdefs[@]}" \
+            --target-directory temp/capability \
+            --doc temp/docs/user-guide/a4-02-reference-capability-atoms.md
+
+      - name: Compare with existing reference
+        run: |
+          if ! diff -q temp/docs/user-guide/a4-02-reference-capability-atoms.md docs/user-guide/a4-02-reference-capability-atoms.md > /dev/null; then
+            echo "Capability atoms reference is out of date. Diff:"
+            diff -u docs/user-guide/a4-02-reference-capability-atoms.md temp/docs/user-guide/a4-02-reference-capability-atoms.md
+            echo "Please regenerate docs/user-guide/a4-02-reference-capability-atoms.md with slang-capability-generator."
+            exit 1
+          fi
 
   # Deliberately NOT added to check-ci's required needs list below: the
   # Falcor 1 bridge (vet/approve flow, KVM environment, approval gate) is
@@ -467,9 +856,44 @@ jobs:
     with:
       slang-artifact-name: slang-tests-windows-x86_64-cl-release-falcor
 
+  # Not gated behind falcor-ci approval (runs on an ungated Windows perf
+  # runner, not the KVM bridge), so it depends directly on the eagerly-built,
+  # ungated artifact from build-windows-release-cl-x86_64 rather than
+  # waiting on the approval-gated build-windows-release-cl-x86_64-gpu-falcor.
+  # A single `uses:` job can only carry one `needs:` list, so this needed its
+  # own caller job separate from test-falcor above, fixing an artifact-not-
+  # found failure: test-falcor-perf previously had no needs: at all and
+  # could start before build-windows-release-cl-x86_64 had finished
+  # uploading its artifact.
+  test-falcor-perf:
+    needs: [filter, build-windows-release-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-falcor-perf-test.yml
+    with:
+      slang-artifact-name: slang-tests-windows-x86_64-cl-release
+
+  test-compile-regression:
+    needs: [filter, build-windows-release-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-slang-regression-test.yml
+
+  test-benchmark:
+    needs: [filter, build-windows-release-cl-x86_64]
+    if: needs.filter.outputs.should-run == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-mdl-benchmark-test.yml
+
   # One table in the run summary with the sccache size and hit rate of every
-  # build job. The group of a configuration returns the numbers of its build as the
-  # `sccache-row` output of its workflow, so the run summary does not get one section for
+  # build job. The build jobs return their numbers as the `sccache-row` output
+  # of their reusable workflow, so the run summary does not get one section for
   # each job. The Falcor build is not in the list: it waits for a manual
   # approval, and this job must not wait for it. This job is not in the needs
   # list of check-ci, because a report problem must never block a merge.
@@ -477,17 +901,17 @@ jobs:
     needs:
       [
         filter,
-        linux-debug-gcc-aarch64,
-        linux-debug-gcc-x86_64,
-        linux-release-gcc-aarch64,
-        linux-release-gcc-wasm,
-        linux-release-gcc-x86_64,
-        macos-debug-clang-aarch64,
-        macos-release-clang-aarch64,
-        windows-debug-cl-aarch64,
-        windows-debug-cl-x86_64,
-        windows-release-cl-aarch64,
-        windows-release-cl-x86_64,
+        build-linux-debug-gcc-aarch64,
+        build-linux-debug-gcc-x86_64,
+        build-linux-release-gcc-aarch64,
+        build-linux-release-gcc-wasm,
+        build-linux-release-gcc-x86_64,
+        build-macos-debug-clang-aarch64,
+        build-macos-release-clang-aarch64,
+        build-windows-debug-cl-aarch64,
+        build-windows-debug-cl-x86_64,
+        build-windows-release-cl-aarch64,
+        build-windows-release-cl-x86_64,
         sanitizer-linux-clang-x86_64,
       ]
     if: ${{ !cancelled() && needs.filter.outputs.should-run == 'true' }}
@@ -505,10 +929,11 @@ jobs:
 
   # Aggregate gate required by branch protection / the merge queue.
   #
-  # The group of a configuration holds its build and its tests, and a group
-  # succeeds only when every job inside it succeeds or is skipped by its own
-  # condition. Once the filter says CI should run, requiring every needed job to
-  # succeed ensures skipped jobs cannot hide a failed dependency (see #11553).
+  # The build jobs must be listed in `needs` even though every test job
+  # already depends on a build job: when a needed job fails, GitHub
+  # Actions marks the dependent jobs "skipped" (not "failed"). Once the
+  # filter says CI should run, requiring every needed job to succeed
+  # ensures skipped jobs cannot hide a failed dependency (see #11553).
   # The SM80 jobs (test-linux-{debug,release}-gcc-x86_64-sm80) are not in this
   # list on purpose. The SM80Plus runners are often not available for hours (see
   # issue 14252), and a required job that waits for a runner removes the pull
@@ -518,18 +943,44 @@ jobs:
     needs:
       [
         filter,
-        linux-debug-gcc-aarch64,
-        linux-debug-gcc-x86_64,
-        linux-release-gcc-aarch64,
-        linux-release-gcc-wasm,
-        linux-release-gcc-x86_64,
-        macos-debug-clang-aarch64,
-        macos-release-clang-aarch64,
-        windows-debug-cl-aarch64,
-        windows-debug-cl-x86_64,
-        windows-release-cl-aarch64,
-        windows-release-cl-x86_64,
+        build-linux-debug-gcc-aarch64,
+        build-linux-debug-gcc-x86_64,
+        build-linux-release-gcc-aarch64,
+        build-linux-release-gcc-wasm,
+        build-linux-release-gcc-x86_64,
+        build-macos-debug-clang-aarch64,
+        build-macos-release-clang-aarch64,
+        build-windows-debug-cl-aarch64,
+        build-windows-debug-cl-x86_64,
+        build-windows-release-cl-aarch64,
+        build-windows-release-cl-x86_64,
+        test-benchmark,
+        test-compile-regression,
+        test-falcor-perf,
+        test-linux-debug-gcc-aarch64-cpu,
+        test-linux-debug-gcc-x86_64-cpu,
+        test-linux-debug-gcc-x86_64-rhi,
+        test-linux-debug-gcc-x86_64-t4,
+        test-linux-release-gcc-aarch64-cpu,
+        test-linux-release-gcc-x86_64-cpu,
+        test-linux-release-gcc-x86_64-rhi,
+        test-linux-release-gcc-x86_64-t4,
+        test-macos-debug-clang-aarch64,
+        test-macos-debug-clang-aarch64-rhi,
+        test-macos-release-clang-aarch64,
+        test-macos-release-clang-aarch64-rhi,
+        test-materialx-windows-release,
+        test-windows-debug-cl-aarch64-cpu,
+        test-windows-debug-cl-x86_64-cpu,
+        test-windows-debug-cl-x86_64-rhi,
+        test-windows-debug-cl-x86_64-t4,
+        test-windows-release-cl-aarch64-cpu,
+        test-windows-release-cl-x86_64-cpu,
+        test-windows-release-cl-x86_64-rhi,
+        test-windows-release-cl-x86_64-t4,
         sanitizer-linux-clang-x86_64,
+        check-cmdline-ref,
+        check-capability-atoms-ref,
         wait-for-human-priority,
       ]
     runs-on: ubuntu-latest

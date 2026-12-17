@@ -20,16 +20,17 @@ _CONFIGURATION = re.compile(r"(?:linux|windows|macos)-(?:debug|release)-[^-]+-(?
 def standard_test_job_id(job_name):
     """Return the job id of a standard slang-test job, or None for any other job.
 
-    ci.yml groups the jobs of a configuration, so a job name is
-    "linux-debug-gcc-x86_64 / test-t4 / test-slang" and the job id is
+    ci.yml names a job after its configuration and its phase, so a job name is
+    "linux-debug-gcc-x86_64 / test-t4" and the job id is
     "test-linux-debug-gcc-x86_64-t4". Earlier runs have the job id in the name:
     "test-linux-debug-gcc-x86_64-t4 / test-slang". Both forms give the job id.
-    The slang-rhi jobs ("test-rhi / test-slang-rhi") are not standard slang-test jobs.
+    The slang-rhi jobs ("<configuration> / test-rhi") are not standard slang-test jobs.
     """
     parts = job_name.split(" / ")
-    if len(parts) == 2 and parts[1] == "test-slang":
+    if len(parts) != 2:
+        return None
+    if parts[1] == "test-slang":
         return parts[0]
-    if len(parts) == 3 and parts[2] == "test-slang" and _CONFIGURATION.fullmatch(parts[0]):
-        if parts[1].startswith("test-") and parts[1] != "test-rhi":
-            return f"test-{parts[0]}-{parts[1][len('test-'):]}"
+    if _CONFIGURATION.fullmatch(parts[0]) and parts[1].startswith("test-") and parts[1] != "test-rhi":
+        return f"test-{parts[0]}-{parts[1][len('test-'):]}"
     return None
