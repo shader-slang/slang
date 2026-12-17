@@ -330,7 +330,7 @@ jobs:
       runs-on: '["Windows", "self-hosted", "build"]'
       # test-falcor uses this artifact, and a PR can wait several days in
       # the Falcor approval queue.
-      tests-artifact-retention-days: 7
+      build-artifact-retention-days: 7
 
   # Windows ARM64 build. GitHub-hosted, native — not cross-compiled.
   build-windows-debug-cl-aarch64:
@@ -802,7 +802,7 @@ jobs:
   # test-falcor uses the artifact of build-windows-release-cl-x86_64. That
   # build runs eagerly, and a PR can wait a long time in the Falcor approval
   # queue. The build therefore keeps this artifact for 7 days (see
-  # `tests-artifact-retention-days` on that job), so the artifact is still
+  # `build-artifact-retention-days` on that job), so the artifact is still
   # there when the approval comes.
   #
   # On `merge_group`, falcor-approval-gate is skipped. GitHub Actions does

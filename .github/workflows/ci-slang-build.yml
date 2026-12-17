@@ -40,7 +40,7 @@ on:
         required: false
         type: string
         default: ""
-      tests-artifact-retention-days:
+      build-artifact-retention-days:
         description: >-
           Number of days to keep the slang-tests-* artifact. The default is
           one day. A caller raises it when a job can start long after the
@@ -416,7 +416,7 @@ jobs:
         with:
           name: slang-tests-${{ inputs.os }}-${{ inputs.platform }}-${{ inputs.compiler }}-${{ inputs.config }}${{ inputs.artifact-name-suffix }}
           path: artifacts-staging/
-          retention-days: ${{ inputs.tests-artifact-retention-days }}
+          retention-days: ${{ inputs.build-artifact-retention-days }}
 
       - name: Report sccache size
         id: sccache-report
