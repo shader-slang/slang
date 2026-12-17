@@ -283,7 +283,7 @@ change.)
    under 1,500 characters in total; `Fixes #N`; no `<details>` blocks. The process report
    (per-change reasoning, code traces, the input-shape check) goes in a PR comment, not in the
    description, because the description becomes the squash commit. `.github/PULL_REQUEST_TEMPLATE.md`
-   carries the headings and the `pr-text-lint` workflow checks the shape.
+   carries the headings and the `AI assistance:` line.
 
 ### Testing
 
