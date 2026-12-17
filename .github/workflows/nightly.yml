@@ -204,6 +204,12 @@ jobs:
     env:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_NIGHTLY }}
     steps:
+      # The jobs API can report a job that just ended as unfinished. A wait of a few
+      # minutes lets it show the final conclusion of the last job.
+      - name: Wait for the job results
+        if: ${{ env.SLACK_WEBHOOK_URL != '' }}
+        run: sleep 300
+
       - name: Write the summary
         if: ${{ env.SLACK_WEBHOOK_URL != '' }}
         env:
