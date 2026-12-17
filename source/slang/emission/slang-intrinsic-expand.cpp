@@ -322,6 +322,9 @@ CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrit
     const bool isLayered = textureType->isArray();
     if (isWrite)
     {
+        // Every converting write is available: `sust.p` converts in hardware to the surface's
+        // format and keeps the channels the format stores, whatever the source width. Only the
+        // read can lack a conversion, so the write returns before the read's checks.
         info.xScale = 1;
         return info;
     }
@@ -331,8 +334,36 @@ CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrit
     case ImageFormat::r16f:
     case ImageFormat::rg16f:
     case ImageFormat::rgba16f:
-        info.requiresHalf = true;
-        info.isConversionAvailable = !isLayered;
+        {
+            info.requiresHalf = true;
+
+            // The converting read is defined per element width: `surf*read_convert<T>` reads a
+            // `ushort`-based value with the same component count as `T`, so it only preserves the
+            // texel when the element width matches the format's channel count — `float` on `r16f`,
+            // `float2` on `rg16f`, `float4` on `rgba16f`.
+            auto elementType = textureType->getElementType();
+            UInt elementCount = 1;
+            if (auto vectorType = as<IRVectorType>(elementType))
+            {
+                elementType = vectorType->getElementType();
+                elementCount = UInt(getIntVal(vectorType->getElementCount()));
+            }
+            BaseType elementBaseType = BaseType::Void;
+            if (auto basicType = as<IRBasicType>(elementType))
+                elementBaseType = basicType->getBaseType();
+
+            const UInt formatChannelCount = formatDecoration->getFormat() == ImageFormat::r16f ? 1
+                                            : formatDecoration->getFormat() == ImageFormat::rg16f
+                                                ? 2
+                                                : 4;
+
+            if (isLayered)
+                info.isConversionAvailable = false;
+            else if (elementBaseType != BaseType::Float)
+                info.isConversionAvailable = false;
+            else if (elementCount != formatChannelCount)
+                info.isConversionAvailable = false;
+        }
         break;
     default:
         info.isConversionAvailable = false;
@@ -599,8 +630,9 @@ const char* IntrinsicExpandContext::_emitSpecial(const char* cursor)
         {
             // The $C intrinsic is a mechanism to change the name of an invocation depending on if
             // there is a format conversion required between the type associated by the resource and
-            // the backing ImageFormat. Currently this is only implemented on CUDA, where there are
-            // specialized versions of the RWTexture writes that will do a format conversion.
+            // the backing ImageFormat. Currently this is only implemented on CUDA, where the
+            // prelude has specialized versions of the surface reads and writes that perform the
+            // conversion.
             if (isCUDATarget(m_emitter->getTargetReq()))
             {
                 const CUDASurfaceAccessInfo access =

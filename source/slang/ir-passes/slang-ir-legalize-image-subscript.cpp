@@ -124,18 +124,12 @@ static void diagnoseUnavailableCUDASurfaceAccess(
         return;
     }
 
-    const bool isWrite = true;
-    if (readsTexel && !getCUDASurfaceAccessInfo(image, !isWrite).isConversionAvailable)
+    // Only the read of a read-modify-write can lack a conversion: converting writes exist for
+    // every format, so there is no write-side check to make.
+    if (readsTexel && !getCUDASurfaceAccessInfo(image, /*isWrite=*/false).isConversionAvailable)
     {
         sink->diagnose(Diagnostics::CudaSurfaceFormatConversionUnavailable{
             .access = "read",
-            .location = storeInst->sourceLoc,
-        });
-    }
-    else if (!getCUDASurfaceAccessInfo(image, isWrite).isConversionAvailable)
-    {
-        sink->diagnose(Diagnostics::CudaSurfaceFormatConversionUnavailable{
-            .access = "write",
             .location = storeInst->sourceLoc,
         });
     }

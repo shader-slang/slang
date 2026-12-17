@@ -6777,7 +6777,7 @@ err(
     "cuda-surface-format-conversion-unavailable",
     56117,
     "CUDA surface access cannot convert this texture's format",
-    span { loc = "location", message = "this write to a texel is lowered to a CUDA surface ~access:String that converts between the texture's [format(...)] and its element type, which the CUDA prelude does not do correctly. It converts on read only from 'r16f', 'rg16f' and 'rgba16f', and has no converting read for array textures." }
+    span { loc = "location", message = "this write to a texel is lowered to a CUDA surface ~access:String that converts between the texture's [format(...)] and its element type, which the CUDA prelude does not do correctly. It converts on read only where the element width matches the format ('float' on 'r16f', 'float2' on 'rg16f', 'float4' on 'rgba16f'), and has no converting read for array textures." }
 )
 
 err(
