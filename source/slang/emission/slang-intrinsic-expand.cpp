@@ -338,24 +338,22 @@ CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrit
             info.requiresHalf = true;
 
             // The converting read is defined per element width: `surf*read_convert<T>` reads a
-            // `ushort`-based value with the same component count as `T`, so it only preserves the
-            // texel when the element width matches the format's channel count — `float` on `r16f`,
-            // `float2` on `rg16f`, `float4` on `rgba16f`.
+            // `ushortN` value with the same component count as `T` and reinterprets it as
+            // `halfN`, so it only preserves the texel when the element width matches the
+            // format's channel count — `float` on `r16f`, `float2` on `rg16f`, `float4` on
+            // `rgba16f`. The prelude instantiates those reads only for `float` elements, so
+            // every other element base type is rejected too, along with layered surfaces,
+            // which have no converting read at all. The element count of a checked texture
+            // element type is always a constant, so the plain dereference inside
+            // `getIRVectorElementSize` cannot fail here.
             auto elementType = textureType->getElementType();
-            UInt elementCount = 1;
-            if (auto vectorType = as<IRVectorType>(elementType))
-            {
-                elementType = vectorType->getElementType();
-                elementCount = UInt(getIntVal(vectorType->getElementCount()));
-            }
+            const UInt elementCount = UInt(getIRVectorElementSize(elementType));
             BaseType elementBaseType = BaseType::Void;
-            if (auto basicType = as<IRBasicType>(elementType))
+            if (auto basicType = as<IRBasicType>(getIRVectorBaseType(elementType)))
                 elementBaseType = basicType->getBaseType();
 
-            const UInt formatChannelCount = formatDecoration->getFormat() == ImageFormat::r16f ? 1
-                                            : formatDecoration->getFormat() == ImageFormat::rg16f
-                                                ? 2
-                                                : 4;
+            const UInt formatChannelCount =
+                UInt(getImageFormatInfo(formatDecoration->getFormat()).channelCount);
 
             if (isLayered)
                 info.isConversionAvailable = false;
