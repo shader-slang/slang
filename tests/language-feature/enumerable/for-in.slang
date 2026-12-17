@@ -3,8 +3,19 @@
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
-//TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
+// The `for`-`in` loop is part of Slang 202c.
+#language slang 202c
+
+//TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
+
+struct Item
+{
+    int values[4];
+}
+
+//TEST_INPUT: set items = ubuffer(data=[1 2 3 4 5 6 7 8], stride=16)
+StructuredBuffer<Item> items;
 
 // The integers from `first` up to, but not including, `end`.
 struct IntRange : IEnumerable<int>
@@ -12,24 +23,18 @@ struct IntRange : IEnumerable<int>
     int first;
     int end;
 
-    // The values that the range has left: `current` is the next one, and `end` is not one of
-    // them.
-    struct Iterator : IIterator<int>
+    // A cursor is the next integer that the range hands out.
+    typealias Cursor = int;
+
+    Cursor makeCursor() { return first; }
+
+    Optional<int> readAndMoveNext(inout Cursor cursor)
     {
-        int current;
-        int end;
-
-        [mutating]
-        Optional<int> next()
-        {
-            if (current >= end)
-                return none;
-            current++;
-            return current - 1;
-        }
+        if (cursor >= end)
+            return none;
+        cursor++;
+        return cursor - 1;
     }
-
-    Iterator makeIterator() { return Iterator(first, end); }
 }
 
 // The sum of the elements of `sequence`, which is zero when it has none.
@@ -54,6 +59,13 @@ int[4] makeValues()
 {
     int values[4] = { 1, 2, 3, 4 };
     return values;
+}
+
+// The same array as `makeValues()`, after adding one to `calls`.
+int[4] makeValuesCounting(inout int calls)
+{
+    calls++;
+    return makeValues();
 }
 
 // The first element of `values` that is greater than `limit`, or -1 when there is none.
@@ -86,9 +98,9 @@ void computeMain()
     // CHECK: {{^}}8{{$}}
     outputBuffer[0] = skipping;
 
-    // `break` ends the loop.
+    // `break` ends the loop. The loop variable can be declared with `let`, which changes nothing.
     int stopping = 0;
-    for (x in values)
+    for (let x in values)
     {
         if (x == 4)
             break;
@@ -135,21 +147,8 @@ void computeMain()
     // CHECK-NEXT: {{^}}11{{$}}
     outputBuffer[8] = inner;
 
-    // The loop iterates over a copy of the array: a write to the array in the body does not
-    // change the elements that the loop visits.
-    int seen = 0;
-    for (x in values)
-    {
-        values[3] = 40;
-        seen += x;
-    }
-    // CHECK-NEXT: {{^}}10{{$}}
-    outputBuffer[9] = seen;
-    // CHECK-NEXT: {{^}}40{{$}}
-    outputBuffer[10] = values[3];
-
     // CHECK-NEXT: {{^}}3{{$}}
-    outputBuffer[11] = firstAbove(makeValues(), 2);
+    outputBuffer[9] = firstAbove(makeValues(), 2);
 
     // An ordinary `for` loop may still declare a variable that is named `in`: with an initial
     // value, without one, and together with another variable.
@@ -161,5 +160,22 @@ void computeMain()
     for (int in, step = 2; plain < 9; plain += step)
         in = step;
     // CHECK-NEXT: {{^}}9{{$}}
-    outputBuffer[12] = plain;
+    outputBuffer[10] = plain;
+
+    // The sequence can be an array that is stored in a buffer.
+    int fromBuffer = 0;
+    for (x in items[1].values)
+        fromBuffer += x;
+    // CHECK-NEXT: {{^}}26{{$}}
+    outputBuffer[11] = fromBuffer;
+
+    // The loop evaluates the sequence expression once.
+    int calls = 0;
+    int counted = 0;
+    for (x in makeValuesCounting(calls))
+        counted += x;
+    // CHECK-NEXT: {{^}}1{{$}}
+    outputBuffer[12] = calls;
+    // CHECK-NEXT: {{^}}10{{$}}
+    outputBuffer[13] = counted;
 }

@@ -118,7 +118,8 @@ public bool __isUniquelyReferenced(__ref T reference);
 ///
 /// An *index* of a list is at least zero and less than `count`.
 ///
-/// A loop of the form `for (x in list)` visits the elements in the order of their indices.
+/// A loop of the form `for (x in list)` visits the elements in the order of their indices. The
+/// body of such a loop must not add an element to `list` or remove one from it.
 ///
 /// @remarks A list is not safe to use from more than one thread, and neither are a list and a
 /// copy of it, because the two can share one array.
@@ -311,38 +312,25 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
         return body(pointer, lentCount);
     }
 
-    /// The iterator of a list, which produces the elements in the order of their indices.
-    public struct Iterator : IIterator<T>
+    /// A cursor of a list is the index of the element that `readAndMoveNext` returns, or
+    /// `count` when no element is left.
+    public typealias Cursor = int;
+
+    /// Return a cursor at the first element.
+    public Cursor makeCursor() { return 0; }
+
+    /// Return the element at the index `cursor` and add one to `cursor`, or return `none` when
+    /// `cursor` is not an index.
+    ///
+    /// Precondition: `cursor` comes from `makeCursor()` of this list or from an earlier call of
+    /// this method, and no element was added to the list or removed from it since.
+    public Optional<T> readAndMoveNext(inout Cursor cursor)
     {
-        /// A copy of the list that the iterator was made from. The copy shares the array of
-        /// that list, and a list that is modified while a copy shares its array gets an array
-        /// of its own, so the iterator keeps the elements that it was made with.
-        internal ArrayList<T> _list;
-
-        /// The index of the element that `next` returns, or the count of the list when no
-        /// element is left.
-        internal int _index = 0;
-
-        internal __init(ArrayList<T> list) { _list = list; }
-
-        /// Return the next element of the list, or `none` when the iterator has produced every
-        /// element.
-        [mutating]
-        public Optional<T> next()
-        {
-            if (_index >= _list.count)
-                return none;
-            _index++;
-            return _list[_index - 1];
-        }
+        if (cursor >= _count)
+            return none;
+        cursor++;
+        return this[cursor - 1];
     }
-
-    /// Return an iterator that produces the elements that the list has at the time of the
-    /// call. A modification of the list afterwards does not change what the iterator produces,
-    /// so a loop `for (x in list)` can modify `list`. The list shares its array with the
-    /// iterator, as with any copy, so the first modification of the list during the loop
-    /// copies the elements.
-    public Iterator makeIterator() { return Iterator(this); }
 
     /// Give the list an array that no other list shares and that has room for at least
     /// `minimumCapacity` elements. The list has an array afterwards, also when it is empty.

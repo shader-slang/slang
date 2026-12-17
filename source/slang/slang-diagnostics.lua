@@ -1115,6 +1115,20 @@ err(
 )
 
 err(
+    "for-in-loop-requires-slang-202c",
+    20027,
+    "a 'for'-'in' loop requires Slang 202c or later",
+    span { loc = "location", message = "a loop of the form 'for (x in sequence)' requires Slang 202c or later; select the language version with '-std 202c' or '#language slang 202c'" }
+)
+
+err(
+    "for-in-loop-variable-cannot-be-var",
+    20028,
+    "the variable of a 'for'-'in' loop cannot be declared with 'var'",
+    span { loc = "location", message = "the variable of a 'for'-'in' loop is immutable and holds a copy of the element; declare it with 'let' or without a keyword" }
+)
+
+err(
     "invalid-spirv-version",
     20012,
     "invalid SPIR-V version",

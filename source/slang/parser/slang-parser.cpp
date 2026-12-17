@@ -284,6 +284,19 @@ public:
     bool isForEachStatementAhead();
     /// Parse a loop over the elements of a sequence, `for (name in sequence) body`.
     ForStmt* parseForEachStatement();
+    /// Give `variable` the name `name` and the initial value `initExpr`, add it to the current
+    /// scope, and return the statement that declares it.
+    DeclStmt* declareSynthesizedVariable(
+        VarDeclBase* variable,
+        const char* name,
+        Expr* initExpr,
+        SourceLoc loc);
+    /// Return a call without arguments of the member `memberName` of `variable`.
+    InvokeExpr* makeMemberCallOnVariable(
+        VarDeclBase* variable,
+        const char* memberName,
+        SourceLoc memberLoc,
+        SourceLoc callLoc);
     WhileStmt* ParseWhileStatement();
     DoWhileStmt* ParseDoWhileStatement(Stmt* body);
     /// Parse a condition clause.
@@ -8333,17 +8346,71 @@ ForStmt* Parser::ParseForStatement()
 
 bool Parser::isForEachStatementAhead()
 {
-    // A name followed by `in` after the parenthesis begins a loop over a sequence. The
-    // initializer of an ordinary `for` loop begins the same way when it declares a variable
-    // that is named `in`, as in `for (int in = 0; in < 3; in++)`. Such a declaration goes on
-    // with `=`, `;` or `,`, and no sequence begins with one of those tokens.
-    if (!LookAheadToken(TokenType::LParent, 1) || !LookAheadToken(TokenType::Identifier, 2) ||
-        !LookAheadToken("in", 3))
-    {
+    // A name followed by `in` after the parenthesis begins a loop over a sequence, and so does
+    // such a name after `let` or `var`: the loop accepts `let`, and reports `var` as an error
+    // of its own. The initializer of an ordinary `for` loop begins the same way when it
+    // declares a variable that is named `in`, as in `for (int in = 0; in < 3; in++)`. Such a
+    // declaration goes on with `=`, `;` or `,`, and no sequence begins with one of those
+    // tokens.
+    if (!LookAheadToken(TokenType::LParent, 1))
         return false;
+
+    // We test for `let` and `var` first: in `for (let in in values)` the loop variable is
+    // `in`, and the test without `let` would take `let` for its name.
+    int nameOffset = 2;
+    if ((LookAheadToken("let", 2) || LookAheadToken("var", 2)) &&
+        LookAheadToken(TokenType::Identifier, 3) && LookAheadToken("in", 4))
+    {
+        nameOffset = 3;
     }
-    return !LookAheadToken(TokenType::OpAssign, 4) && !LookAheadToken(TokenType::Semicolon, 4) &&
-           !LookAheadToken(TokenType::Comma, 4);
+    if (!LookAheadToken(TokenType::Identifier, nameOffset) || !LookAheadToken("in", nameOffset + 1))
+        return false;
+
+    int sequenceOffset = nameOffset + 2;
+    return !LookAheadToken(TokenType::OpAssign, sequenceOffset) &&
+           !LookAheadToken(TokenType::Semicolon, sequenceOffset) &&
+           !LookAheadToken(TokenType::Comma, sequenceOffset);
+}
+
+DeclStmt* Parser::declareSynthesizedVariable(
+    VarDeclBase* variable,
+    const char* name,
+    Expr* initExpr,
+    SourceLoc loc)
+{
+    // The variable is one that a statement of the program stands for, such as `$cursor` of a
+    // loop over a sequence. Its name begins with `$`, so the program cannot refer to it.
+    variable->nameAndLoc = NameLoc(getName(this, name), loc);
+    variable->initExpr = initExpr;
+    variable->checkState = DeclCheckState::ReadyForParserLookup;
+    AddMember(currentScope->containerDecl, variable);
+
+    DeclStmt* declStmt = astBuilder->create<DeclStmt>();
+    declStmt->loc = loc;
+    declStmt->decl = variable;
+    return declStmt;
+}
+
+InvokeExpr* Parser::makeMemberCallOnVariable(
+    VarDeclBase* variable,
+    const char* memberName,
+    SourceLoc memberLoc,
+    SourceLoc callLoc)
+{
+    // The reference to `variable` gets no location, because it cannot fail to resolve.
+    VarExpr* variableExpr = astBuilder->create<VarExpr>();
+    variableExpr->scope = currentScope;
+    variableExpr->name = variable->getName();
+
+    MemberExpr* memberExpr = astBuilder->create<MemberExpr>();
+    memberExpr->baseExpression = variableExpr;
+    memberExpr->loc = memberLoc;
+    memberExpr->name = getName(this, memberName);
+
+    InvokeExpr* call = astBuilder->create<InvokeExpr>();
+    call->functionExpr = memberExpr;
+    call->loc = callLoc;
+    return call;
 }
 
 ForStmt* Parser::parseForEachStatement()
@@ -8352,23 +8419,42 @@ ForStmt* Parser::parseForEachStatement()
     //
     //     for (x in values) total += x;
     //
-    // The loop stands for the following `for` statement, in which `$iterator` is a name that
-    // the program cannot spell:
+    // The loop stands for the following `for` statement, in which `$sequence` and `$cursor` are
+    // names that the program cannot spell, and the two declarations are the initial statement:
     //
-    //     for (var $iterator = values.makeIterator();;)
-    //         if (let x = $iterator.next()) total += x; else break;
+    //     for (let $sequence = values; var $cursor = $sequence.makeCursor();;)
+    //         if (let x = $sequence.readAndMoveNext($cursor)) total += x; else break;
     //
     // We build exactly that statement, so that semantic checking and lowering need no code for
-    // this loop: member lookup finds `makeIterator` and `next`, and `break` and `continue` in
-    // the body refer to the `for` statement.
+    // this loop: member lookup finds `makeCursor` and `readAndMoveNext`, and `break` and
+    // `continue` in the body refer to the `for` statement. `$sequence` holds the sequence
+    // because the loop evaluates the sequence expression once.
     ForStmt* stmt = astBuilder->create<ForStmt>();
     stmt->scopeDecl = astBuilder->create<ScopeDecl>();
     pushScopeAndSetParent(stmt->scopeDecl);
     FillPosition(stmt);
     ReadToken("for");
     ReadToken(TokenType::LParent);
+    // The loop variable is immutable with or without `let`. We reject `var`, because the
+    // variable holds a copy of the element, and an assignment to it would look like one to the
+    // element. `isForEachStatementAhead` has found that a `let` or `var` here is followed by
+    // the name and `in`, so it is not the name.
+    if ((LookAheadToken("let") || LookAheadToken("var")) &&
+        LookAheadToken(TokenType::Identifier, 1) && LookAheadToken("in", 2))
+    {
+        if (LookAheadToken("var"))
+        {
+            sink->diagnose(
+                Diagnostics::ForInLoopVariableCannotBeVar{.location = tokenReader.peekLoc()});
+        }
+        ReadToken();
+    }
     auto identifierToken = ReadToken(TokenType::Identifier);
-    ReadToken("in");
+    Token inToken = ReadToken("in");
+    // The loop belongs to Slang 202c. For an earlier language version we report that and
+    // parse the loop all the same, so that this error is the only one that the loop gets.
+    if (currentModule->languageVersion < SLANG_LANGUAGE_VERSION_202C)
+        sink->diagnose(Diagnostics::ForInLoopRequiresSlang202c{.location = inToken.getLoc()});
     auto sequenceExpr = ParseInitExpr();
     SourceLoc bindingEndLoc = tokenReader.peekLoc();
     ReadToken(TokenType::RParent);
@@ -8378,44 +8464,35 @@ ForStmt* Parser::parseForEachStatement()
     // language server takes the location of such a reference for the place where the source
     // spells the name of the member, so a reference at the sequence would hide the sequence
     // from a query. We place it at the token that ends the binding, where the `hasValue`
-    // test of `parseOptionalBindingBody` is, and give the reference to `$iterator` no
-    // location, because it cannot fail to resolve.
+    // test of `parseOptionalBindingBody` is.
     SourceLoc sequenceLoc = sequenceExpr->loc;
 
-    // var $iterator = <sequence>.makeIterator();
-    MemberExpr* makeIteratorExpr = astBuilder->create<MemberExpr>();
-    makeIteratorExpr->baseExpression = sequenceExpr;
-    makeIteratorExpr->loc = bindingEndLoc;
-    makeIteratorExpr->name = getName(this, "makeIterator");
+    // let $sequence = <sequence>;
+    auto sequenceDecl = astBuilder->create<LetDecl>();
+    DeclStmt* sequenceDeclStmt =
+        declareSynthesizedVariable(sequenceDecl, "$sequence", sequenceExpr, sequenceLoc);
 
-    InvokeExpr* makeIteratorCall = astBuilder->create<InvokeExpr>();
-    makeIteratorCall->functionExpr = makeIteratorExpr;
-    makeIteratorCall->loc = sequenceLoc;
+    // var $cursor = $sequence.makeCursor();
+    auto cursorDecl = astBuilder->create<VarDecl>();
+    DeclStmt* cursorDeclStmt = declareSynthesizedVariable(
+        cursorDecl,
+        "$cursor",
+        makeMemberCallOnVariable(sequenceDecl, "makeCursor", bindingEndLoc, sequenceLoc),
+        sequenceLoc);
 
-    auto iteratorDecl = astBuilder->create<VarDecl>();
-    iteratorDecl->nameAndLoc = NameLoc(getName(this, "$iterator"), sequenceLoc);
-    iteratorDecl->initExpr = makeIteratorCall;
-    iteratorDecl->checkState = DeclCheckState::ReadyForParserLookup;
-    AddMember(currentScope->containerDecl, iteratorDecl);
+    SeqStmt* initialStatement = astBuilder->create<SeqStmt>();
+    initialStatement->loc = sequenceLoc;
+    initialStatement->stmts.add(sequenceDeclStmt);
+    initialStatement->stmts.add(cursorDeclStmt);
+    stmt->initialStatement = initialStatement;
 
-    DeclStmt* iteratorDeclStmt = astBuilder->create<DeclStmt>();
-    iteratorDeclStmt->loc = sequenceLoc;
-    iteratorDeclStmt->decl = iteratorDecl;
-    stmt->initialStatement = iteratorDeclStmt;
-
-    // if (let <name> = $iterator.next()) <body> else break;
-    VarExpr* iteratorExpr = astBuilder->create<VarExpr>();
-    iteratorExpr->scope = currentScope;
-    iteratorExpr->name = iteratorDecl->getName();
-
-    MemberExpr* nextExpr = astBuilder->create<MemberExpr>();
-    nextExpr->baseExpression = iteratorExpr;
-    nextExpr->loc = bindingEndLoc;
-    nextExpr->name = getName(this, "next");
-
-    InvokeExpr* nextCall = astBuilder->create<InvokeExpr>();
-    nextCall->functionExpr = nextExpr;
-    nextCall->loc = sequenceLoc;
+    // if (let <name> = $sequence.readAndMoveNext($cursor)) <body> else break;
+    InvokeExpr* readAndMoveNextCall =
+        makeMemberCallOnVariable(sequenceDecl, "readAndMoveNext", bindingEndLoc, sequenceLoc);
+    VarExpr* cursorExpr = astBuilder->create<VarExpr>();
+    cursorExpr->scope = currentScope;
+    cursorExpr->name = cursorDecl->getName();
+    readAndMoveNextCall->arguments.add(cursorExpr);
 
     IfStmt* ifStatement = astBuilder->create<IfStmt>();
     ifStatement->loc = stmt->loc;
@@ -8429,7 +8506,7 @@ ForStmt* Parser::parseForEachStatement()
     stmt->statement = parseOptionalBindingBody(
         ifStatement,
         identifierToken,
-        nextCall,
+        readAndMoveNextCall,
         bindingEndLoc,
         stmt,
         breakStatement);
