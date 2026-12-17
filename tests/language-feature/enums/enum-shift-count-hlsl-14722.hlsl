@@ -25,8 +25,12 @@ void computeMain()
 {
     outputBuffer[0] = Mask;
     outputBuffer[1] = 1024 >> Shift;
+    Options o = Mask;
+    o <<= 1; // the compound form takes an enum lvalue too (#14727)
+    outputBuffer[2] = o;
     //HLSL: outputBuffer{{.*}} = 64L;
     //HLSL: outputBuffer{{.*}} = 16L;
+    //HLSL: outputBuffer{{.*}} = 128L;
 }
 
 // CHECK: OpEntryPoint

@@ -27,7 +27,7 @@ uint64_t shiftLeft(uint64_t value, Options count)
     return value << count;
 }
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(1, 1, 1)]
@@ -56,7 +56,9 @@ void computeMain()
     // CHECK: 15360
     outputBuffer[9] = acc;
     uint acc2 = 0xF000;
-    acc2 >>= Options.Shift; // the right-assign compound form is generated from the same template
+    acc2 >>= Options.Shift; // the right-shift compound form accepts an enum shift amount too
     // CHECK: 960
     outputBuffer[10] = acc2;
+    // CHECK: 1
+    outputBuffer[11] = Options.Mask >> Options.Shift; // both operands enum: both parameters nominate
 }

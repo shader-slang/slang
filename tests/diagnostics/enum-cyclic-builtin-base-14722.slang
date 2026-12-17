@@ -11,6 +11,9 @@
 // tag type is not yet assigned, and if some other path ever reached the
 // nomination with a mid-check enum, it would still find nothing to nominate
 // rather than crash. Either way the cyclic-reference diagnosis stays in charge.
+// This is a no-crash pin that passes identically without the change — the
+// cyclic diagnostic pre-exists it — so it is not a behavioral regression test
+// of the nomination itself.
 
 interface IRec<T : __BuiltinIntegerType> {}
 

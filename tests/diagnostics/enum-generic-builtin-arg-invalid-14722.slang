@@ -3,11 +3,12 @@
 // Pin the gates on the enum-to-tag decay in generic argument inference
 // (shader-slang/slang#14722):
 //  * The decay only applies to built-in interfaces. Two user-interface shapes
-//    pin this from both sides. `IFoo` is one the enum's tag type does not
-//    conform to, so the join fails regardless of the gate. `IInteger` is one
-//    the tag type DOES conform to transitively — without the `[builtin]`
-//    gate the retry would nominate `int` and the call would be silently
-//    accepted, so this case is what actually discriminates the gate.
+//    pin this from both sides. `IFoo` is an interface that the enum's tag
+//    type does not conform to, so the join fails regardless of the gate.
+//    `IInteger` is an interface that the tag type does conform to
+//    transitively — without the `[builtin]` gate the retry would nominate
+//    `int` and the call would be silently accepted, so this case is what
+//    actually discriminates the gate.
 //  * Inference only nominates a candidate; argument coercion remains the sole
 //    arbiter of whether the call applies. In the default Slang dialect an enum
 //    is implicitly convertible only to its tag type, so a
@@ -75,5 +76,26 @@ void computeMainPublicIface()
     let i = usePublicIface(E.A);
 //CHECK:                  ^ type argument doesn't conform to interface
 //CHECK:                  ^ type argument 'E' does not conform to the required interface 'IInteger'
+}
+
+// A type parameter can also reach SolvedOrdinaryArg through witness-shape
+// facet discovery, with no value argument of its own. The nomination still
+// fires there, and stays sound because every witness is re-proved after the
+// rewrite: the dependent `B : IBox<T>` is checked against the nominated tag
+// and the ill-typed call is rejected rather than silently accepted.
+interface IBox<T> { T get(); }
+struct IntBox : IBox<E> { E get() { return E.A; } }
+
+T unbox<T : __BuiltinIntegerType, B : IBox<T>>(B b) { return b.get(); }
+/*CHECK:
+  ^^^^^ see declaration of func unbox<T, B> -> T
+*/
+
+[numthreads(1, 1, 1)]
+void computeMainFacetDiscovery()
+{
+    let y = unbox(IntBox());
+//CHECK:         ^ type argument doesn't conform to interface
+//CHECK:         ^ type argument 'IntBox' does not conform to the required interface 'IBox<int>'
 }
 
