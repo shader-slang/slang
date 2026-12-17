@@ -54,6 +54,8 @@ int[4] makeValues()
 
 int firstAbove(int values[4], int limit)
 {
+    // A loop attribute applies to the loop, as it does to an ordinary `for` loop.
+    [MaxIters(4)]
     for (x in values)
     {
         if (x > limit)
