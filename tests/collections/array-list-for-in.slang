@@ -163,43 +163,43 @@ export __extern_cpp int main()
     // CHECK-NEXT: }
     // CHECK-NEXT: standard output = {
     printf("ints:\n");
-    // CHECK-NEXT: ints:
+    // CHECK-NEXT: ints:{{$}}
     testInts();
-    // CHECK-NEXT:   elements: 1 4 16 25
-    // CHECK-NEXT:   sum: 55, first above 10: 16, first above 30: -1
+    // CHECK-NEXT:   elements: 1 4 16 25{{$}}
+    // CHECK-NEXT:   sum: 55, first above 10: 16, first above 30: -1{{$}}
     endCase();
-    // CHECK-NEXT:   live objects: 0
+    // CHECK-NEXT:   live objects: 0{{$}}
     printf("modify during the loop:\n");
-    // CHECK-NEXT: modify during the loop:
+    // CHECK-NEXT: modify during the loop:{{$}}
     testModifyDuringLoop();
-    // CHECK-NEXT:   visited: 1 2 3
-    // CHECK-NEXT:   list: 1 2 3 10 20 30
-    // CHECK-NEXT:   capacity after the loop: 8
-    // CHECK-NEXT:   capacity after a loop without a modification: 32
+    // CHECK-NEXT:   visited: 1 2 3{{$}}
+    // CHECK-NEXT:   list: 1 2 3 10 20 30{{$}}
+    // CHECK-NEXT:   capacity after the loop: 8{{$}}
+    // CHECK-NEXT:   capacity after a loop without a modification: 32{{$}}
     endCase();
-    // CHECK-NEXT:   live objects: 0
+    // CHECK-NEXT:   live objects: 0{{$}}
     printf("guards:\n");
-    // CHECK-NEXT: guards:
+    // CHECK-NEXT: guards:{{$}}
     testGuards();
-    // CHECK-NEXT:   create 1
-    // CHECK-NEXT:   create 2
-    // CHECK-NEXT:   create 3
-    // CHECK-NEXT:   clear the list in the loop
-    // CHECK-NEXT:   visit 1, count: 0
-    // CHECK-NEXT:   visit 2, count: 0
-    // CHECK-NEXT:   visit 3, count: 0
-    // CHECK-NEXT:   destroy 1
-    // CHECK-NEXT:   destroy 2
-    // CHECK-NEXT:   destroy 3
-    // CHECK-NEXT:   after the loop
+    // CHECK-NEXT:   create 1{{$}}
+    // CHECK-NEXT:   create 2{{$}}
+    // CHECK-NEXT:   create 3{{$}}
+    // CHECK-NEXT:   clear the list in the loop{{$}}
+    // CHECK-NEXT:   visit 1, count: 0{{$}}
+    // CHECK-NEXT:   visit 2, count: 0{{$}}
+    // CHECK-NEXT:   visit 3, count: 0{{$}}
+    // CHECK-NEXT:   destroy 1{{$}}
+    // CHECK-NEXT:   destroy 2{{$}}
+    // CHECK-NEXT:   destroy 3{{$}}
+    // CHECK-NEXT:   after the loop{{$}}
     endCase();
-    // CHECK-NEXT:   live objects: 0
+    // CHECK-NEXT:   live objects: 0{{$}}
     printf("nested:\n");
-    // CHECK-NEXT: nested:
+    // CHECK-NEXT: nested:{{$}}
     testNested();
-    // CHECK-NEXT:   rows: [ 0 ] [ 10 11 ] [ 20 21 22 ]
+    // CHECK-NEXT:   rows: [ 0 ] [ 10 11 ] [ 20 21 22 ]{{$}}
     endCase();
-    // CHECK-NEXT:   live objects: 0
+    // CHECK-NEXT:   live objects: 0{{$}}
     return 0;
     // CHECK-NEXT: }
 }
