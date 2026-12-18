@@ -1219,6 +1219,16 @@ Result linkAndOptimizeIR(
     if (target != CodeGenTarget::PyTorchCppBinding)
         SLANG_PASS(translateEntryPointInParamToBorrow, sink);
 
+    // On a target that counts references a `String` is an object, which a constant cannot
+    // hold. The check comes before the constants are replaced, because a use of a constant is
+    // a use of its value afterwards.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(checkStringConstants, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
     // Replace any global constants with their values.
     //
     SLANG_PASS(replaceGlobalConstants);
