@@ -44,7 +44,7 @@ The lexer stores a separate logical spelling, `value`, in the pool because remov
 Clients can read a token's kind, name, spellings, and location directly.
 A client that needs the raw lexeme can ask the owning `TokenPool` to materialize it.
 To iterate over the individual trivia lexemes, the client asks the pool to materialize the leading or trailing trivia.
-For a token recorded by byte range, the pool rescans just the requested range and owns the resulting list.
+For a token recorded by byte range, each request for nonempty trivia rescans that range and stores a new list of pointers to interned lexemes in the pool.
 
 Some operations, such as synthesizing a token, produce interned records directly.
 Two lexeme occurrences share a `LexemeObj` when the kind, both spellings, and name pointer match.
