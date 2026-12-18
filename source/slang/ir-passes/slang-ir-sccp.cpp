@@ -1252,9 +1252,9 @@ struct SCCPContext
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto c0 = as<IRConstant>(v0.value);
         // A composite constant (a make tree) is not a scalar whose bits the bit-cast can
-        // read. This guard is live today: `bit_cast` accepts vector and matrix operands
-        // (core.meta.slang) and a vector-to-scalar bit-cast reaches here with a constant
-        // make-tree operand once the lattice mints it as a constant.
+        // read. This guard is reachable in practice: `bit_cast` accepts vector and matrix
+        // operands, and a vector-to-scalar bit-cast arrives here with a constant make-tree
+        // operand.
         if (!c0)
             return LatticeVal::getAny();
 
