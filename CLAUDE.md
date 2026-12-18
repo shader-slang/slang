@@ -539,7 +539,7 @@ assert handling; the table below lists the modes.
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | _(unset)_                              | Throw a catchable `Slang::InternalError` (the default)                                                                                           |
 | `release-asserts-only`                 | Skip the `SLANG_ASSERT` and `SLANG_ASSERT_FAILURE` asserts and continue; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
-| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows attaching a debugger                                                            |
+| `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows attaching a debugger (with `SLANG_IGNORE_ABORT_MSG=OFF`; see below)             |
 | `debugbreak` (Windows, MSVC toolchain) | Hit a debug-break when a debugger is attached; fall back to `system` behavior when a debugger is not attached                                    |
 
 In a build compiled with exceptions disabled (`SLANG_DISABLE_EXCEPTIONS`) —
@@ -557,6 +557,7 @@ a permanent alias.
 In a release build the `SLANG_ASSERT` macro itself compiles away to an
 optimizer hint, so there the variable governs only the asserts that still
 reach the handler: `SLANG_ASSERT_FAILURE` and `SLANG_RELEASE_ASSERT`.
+
 On Windows, the CMake option `SLANG_IGNORE_ABORT_MSG`, which is ON by default, links an initializer into every
 executable and DLL that `slang_add_target` builds. It makes CRT assertions (`_ASSERTE`, STL debug checks,
 debug-heap checks such as `__acrt_first_block == header`), `assert()`, `abort()` and uncaught exceptions print
