@@ -38,21 +38,6 @@ struct Celsius : __INativeMarshal
     static Celsius fromNativeValue(int nativeValue) { return Celsius(float(nativeValue) / 10.0f); }
 }
 
-// A struct of plain data that holds a `Celsius`. Only a parameter whose type is `Celsius` is
-// converted, so a `Reading` crosses as its bytes.
-struct Reading
-{
-    Celsius temperature;
-    int id;
-}
-
-// What native code sees of a `Reading`.
-struct NativeReading
-{
-    float degrees;
-    int id;
-}
-
 // A text that owns its bytes, which native code sees as a pointer to them.
 struct Text : __INativeMarshal
 {
@@ -113,17 +98,6 @@ export float degreesOfCelsius(Celsius temperature)
 
 [DllImport("", "degreesOfCelsius")]
 float degreesOfTenths(int tenths);
-
-// Native code that receives the native value of a `Celsius`, the bytes of a `Reading` and the
-// bytes of an array of `Celsius`.
-[DllExport]
-export float nativeDegreeSum(int tenths, NativeReading reading, float rest[2])
-{
-    return float(tenths) / 10.0f + reading.degrees + rest[0] + rest[1];
-}
-
-[DllImport("", "nativeDegreeSum")]
-float degreeSum(Celsius first, Reading reading, Celsius rest[2]);
 
 // Native code that prints the bytes it is given and the live count, which shows whether the
 // caller's text is alive while the function runs.
@@ -206,19 +180,13 @@ void makeArchive(out IArchive archive)
 
 // An import converts its argument with `getNativeOwner` and `getNativeValue`, and an export
 // makes its parameter with `fromNativeValue`: 37 tenths are 3.7 degrees, where the initializer
-// that takes an `int` would make 37 degrees of them. A `Celsius` in a field or in an array
-// element is not converted: native code gets 2.5, 3 and 4 degrees as the `float` values that
-// they are, next to the 15 tenths of the parameter.
+// that takes an `int` would make 37 degrees of them.
 void testPlainData()
 {
     Celsius temperature = Celsius(21.5f);
     printf("%d\n", tenthsOf(temperature));
     printf("%d\n", tenthsOf(Celsius(21)));
     printf("%.1f\n", degreesOfTenths(37));
-
-    Reading reading = { Celsius(2.5f), 7 };
-    Celsius rest[2] = { Celsius(3.0f), Celsius(4.0f) };
-    printf("%.1f\n", degreeSum(Celsius(1.5f), reading, rest));
 }
 
 // The temporary text stays alive until the native function has returned, because the pointer
@@ -257,7 +225,6 @@ export __extern_cpp int main()
     // CHECK: 215
     // CHECK-NEXT: 210
     // CHECK-NEXT: 3.7
-    // CHECK-NEXT: 11.0
     // CHECK-NEXT: live 0
     testPlainData();
     printf("live %d\n", int(liveObjectCount()));
