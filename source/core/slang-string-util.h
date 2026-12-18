@@ -254,7 +254,6 @@ struct StringUtil
     /// "1e+300". The default "%g" format keeps only six significant digits, which would show 2^63
     /// and the slightly smaller values that still fit in `int64_t` the same way.
     static String formatFloatValueForDiagnostic(double value);
-
 };
 
 /* A helper class that allows parsing of lines from text with iteration. Uses
