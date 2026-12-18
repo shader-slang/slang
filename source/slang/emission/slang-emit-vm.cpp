@@ -603,6 +603,44 @@ public:
         return encodeArithmeticExtCode(extCode);
     }
 
+    // Some instructions of the VM read an integer operand as a type that the instruction or
+    // another operand fixes, whatever type the operand has in the IR: the count of a shift
+    // is read as the type of the shifted value, and an element index or pointer offset as a
+    // 32-bit integer. Reading an integer of another width like that gives the wrong value,
+    // and which one depends on the byte order of the host. So if the width of `inst` differs
+    // from the width in `toExtCode`, return an operand that holds `inst` converted to that
+    // type.
+    VMOperand ensureIntOperandOfWidth(
+        VMByteCodeFunctionBuilder& funcBuilder,
+        IRInst* inst,
+        ArithmeticExtCode toExtCode)
+    {
+        auto operand = ensureInst(inst);
+        auto fromExtCode = decodeArithmeticExtCode(getExtCode(inst->getDataType()));
+        if (fromExtCode.vectorSize != toExtCode.vectorSize ||
+            fromExtCode.scalarBitWidth == toExtCode.scalarBitWidth)
+            return operand;
+
+        size_t scalarSize = size_t(1) << toExtCode.scalarBitWidth;
+        size_t elementCount = toExtCode.vectorSize ? toExtCode.vectorSize : 1;
+        auto converted = allocReg(funcBuilder, scalarSize * elementCount, scalarSize);
+        writeInst(
+            funcBuilder,
+            VMOp::Cast,
+            encodeArithmeticExtCode(toExtCode) | (encodeArithmeticExtCode(fromExtCode) << 16),
+            converted,
+            operand);
+        return converted;
+    }
+
+    VMOperand ensureInt32Operand(VMByteCodeFunctionBuilder& funcBuilder, IRInst* inst)
+    {
+        ArithmeticExtCode int32ExtCode = {};
+        int32ExtCode.scalarType = kSlangByteCodeScalarTypeSignedInt;
+        int32ExtCode.scalarBitWidth = 2;
+        return ensureIntOperandOfWidth(funcBuilder, inst, int32ExtCode);
+    }
+
     VMInstHeader translateArithmeticOp(IRInst* inst)
     {
         VMInstHeader opInfo = {};
@@ -798,8 +836,6 @@ public:
         case kIROp_BitAnd:
         case kIROp_BitOr:
         case kIROp_BitXor:
-        case kIROp_Lsh:
-        case kIROp_Rsh:
         case kIROp_Less:
         case kIROp_Leq:
         case kIROp_Greater:
@@ -820,6 +856,20 @@ public:
                     ensureWorkingsetMemory(funcBuilder, inst),
                     ensureInst(inst->getOperand(0)),
                     ensureInst(inst->getOperand(1)));
+            }
+            break;
+        case kIROp_Lsh:
+        case kIROp_Rsh:
+            {
+                // The type of the count need not be the type of the shifted value.
+                auto opInfo = translateArithmeticOp(inst);
+                auto result = ensureWorkingsetMemory(funcBuilder, inst);
+                auto value = ensureInst(inst->getOperand(0));
+                auto count = ensureIntOperandOfWidth(
+                    funcBuilder,
+                    inst->getOperand(1),
+                    decodeArithmeticExtCode(opInfo.opcodeExtension));
+                writeInst(funcBuilder, opInfo.opcode, opInfo.opcodeExtension, result, value, count);
             }
             break;
         case kIROp_Neg:
@@ -986,7 +1036,7 @@ public:
                     &sizeAlignment);
                 auto stride = sizeAlignment.getStride();
                 auto baseOperand = ensureInst(base);
-                auto indexOperand = ensureInst(index);
+                auto indexOperand = ensureInt32Operand(funcBuilder, index);
                 writeInst(
                     funcBuilder,
                     VMOp::GetElementPtr,
@@ -1036,7 +1086,7 @@ public:
                     (uint32_t)sizeAlignment.getStride(),
                     ensureWorkingsetMemory(funcBuilder, inst),
                     ensureInst(base),
-                    ensureInst(offset));
+                    ensureInt32Operand(funcBuilder, offset));
             }
             break;
         case kIROp_FieldExtract:
@@ -1090,7 +1140,7 @@ public:
                     (uint32_t)stride,
                     ensureWorkingsetMemory(funcBuilder, inst),
                     baseOperand,
-                    ensureInst(index));
+                    ensureInt32Operand(funcBuilder, index));
             }
             break;
         case kIROp_BitCast:
