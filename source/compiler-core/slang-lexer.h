@@ -291,14 +291,6 @@ private:
     /// Returns `TokenType::Unknown` if the cursor is already at a raw token or EOF.
     TokenType _scanSourceTrivia();
 
-    /// Returns the delimiter for the newline that ends at the cursor.
-    ///
-    /// Requires that `start` points to the first byte consumed for that newline,
-    /// including any preceding line splices. `flags` describes the whitespace
-    /// context before the lexer consumed the newline. `m_hasLineSplice` is
-    /// true if those bytes include a line splice.
-    Token _makeSourceDirectiveEnd(const char* start, TokenFlags flags);
-
     /// Removes escaped newlines from `physical`.
     ///
     /// The result borrows lexer storage and expires at the next call to
