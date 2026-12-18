@@ -58,4 +58,18 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     // scalar path (this test's check is exhaustive, so a spurious diagnostic here fails it).
     if (4 > 8)
         outputBuffer[8] = (int2(tid.x, tid.y) / int2(1, 0)).x;
+
+    // A splat whose scalar folds to zero during the propagation carries the folded zero in
+    // its lattice value while the operand instruction is still the producing operation; the
+    // zero search reads the lattice value, so these report like the literal splat above.
+    static const int2 kComputedSplatZero = int2(7, 9) / int2(1 - 1);
+//CHECK:                                              ^ divide by zero
+    outputBuffer[9] = kComputedSplatZero.x;
+
+    static const int2 kComputedSplatRem = int2(7, 9) % int2(2 - 2);
+//CHECK:                                             ^ divide by zero
+    outputBuffer[10] = kComputedSplatRem.x;
+
+    outputBuffer[11] = (runtimeDividend / int2(1 - 1)).x;
+//CHECK:                                ^ divide by zero
 }

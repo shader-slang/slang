@@ -1458,7 +1458,10 @@ struct SCCPContext
         {
         case kIROp_MakeVectorFromScalar:
         case kIROp_MakeMatrixFromScalar:
-            return isIntegerZeroConstant(value->getOperand(0));
+            // Read the scalar's lattice value, not the operand instruction: a splat whose
+            // scalar folds to zero during the propagation carries the folded zero in the
+            // lattice, while the operand instruction is still the operation that produced it.
+            return constantCompositeHasIntegerZero(getLatticeVal(value->getOperand(0)));
         case kIROp_MakeVector:
         case kIROp_MakeMatrix:
             break;
