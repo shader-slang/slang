@@ -54,9 +54,9 @@ static const float2x2 kRowForm = float2x2(float2(1, 2), float2(3, 4)) * 2.0;
 void computeMain(uint3 tid: SV_DispatchThreadID)
 {
     // The `CHECK` lines pin the folded element values in the order the module prints the
-    // global constants (reverse declaration order); without this change every initializer
-    // survives as a `div`, `rem`, `sub`, `shl`, `rsh`, `neg`, `not`, `and`, `or`, `xor`,
-    // comparison or matrix `mul` instruction.
+    // global constants; without this change every initializer survives as a `div`, `rem`,
+    // `sub`, `shl`, `rsh`, `neg`, `not`, `and`, `or`, `xor`, comparison or matrix `mul`
+    // instruction.
 
     //CHECK: makeMatrix(1 : Int, 1 : Int, 3 : Int, 2 : Int)
     //CHECK: makeMatrix(5 : Float, 12 : Float, 21 : Float, 32 : Float)
@@ -99,7 +99,9 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     // The row-form multiply cannot fold, so this store keeps it alive in the dump; its
     // value is the elementwise product at run time.
     outputBuffer[32] = int(kRowForm[0][0]);
+    //BUF-NEXT: 2
     outputBuffer[33] = int(kMatrixSplatDiv[0][0]);
+    //BUF-NEXT: 0
     outputBuffer[0] = kDiv[i].x;
     //BUF: type: int32_t
     //BUF-NEXT: 2
