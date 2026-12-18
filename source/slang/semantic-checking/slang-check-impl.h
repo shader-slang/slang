@@ -4374,6 +4374,8 @@ public:
     {
         Member,
         Subscript,
+        /// The sequence of a `for`-`in` loop, which is never dereferenced.
+        ForInSequence,
     };
     Expr* checkBaseForMemberExpr(
         Expr* baseExpr,

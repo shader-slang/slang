@@ -327,8 +327,17 @@ LookupResult SemanticsStmtVisitor::lookUpEnumerableRequirement(Name* name, Type*
     // Member lookup in a type that conforms to `IEnumerable<T>` finds the requirement of the
     // interface, with the conformance that leads to it, next to what the type itself declares
     // under that name. A type that conforms for several `T` yields one such item for each.
+    // The lookup stays in `type`, where member lookup would go on to the type that a pointer
+    // points to, because the loop requires the conformance of the type of the sequence itself.
     LookupResult requirements;
-    for (auto item : lookUpMember(m_astBuilder, this, name, type, m_outerScope))
+    for (auto item : lookUpMember(
+             m_astBuilder,
+             this,
+             name,
+             type,
+             m_outerScope,
+             LookupMask::Default,
+             LookupOptions::NoDeref))
     {
         if (isKnownBuiltinDecl(
                 item.declRef.getDecl()->parentDecl,
@@ -373,13 +382,19 @@ void SemanticsStmtVisitor::resolveForInSequenceCalls(ForInStmt* stmt)
     makeCursorExpr->baseExpression = CheckTerm(makeCursorExpr->baseExpression);
     Type* sequenceType = makeCursorExpr->baseExpression->type.type;
 
+    // The base of each call is the sequence, opened when its type is an interface type. The
+    // base of a member reference would also be dereferenced, so that `for (x in pointer)`
+    // would visit the sequence that `pointer` points to; the loop takes `*pointer` for that.
     bool needDeref = false;
-    makeCursorExpr->baseExpression =
-        checkBaseForMemberExpr(makeCursorExpr->baseExpression, CheckBaseContext::Member, needDeref);
+    makeCursorExpr->baseExpression = checkBaseForMemberExpr(
+        makeCursorExpr->baseExpression,
+        CheckBaseContext::ForInSequence,
+        needDeref);
     readAndMoveNextExpr->baseExpression = checkBaseForMemberExpr(
         readAndMoveNextExpr->baseExpression,
-        CheckBaseContext::Member,
+        CheckBaseContext::ForInSequence,
         needDeref);
+    SLANG_ASSERT(!needDeref);
     Type* baseType = makeCursorExpr->baseExpression->type.type;
 
     Expr* makeCursorRef = nullptr;
