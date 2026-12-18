@@ -389,18 +389,15 @@ void printVMInst(StringBuilder& sb, VMModuleView* moduleView, VMInstHeader* inst
         case VMOp::Greater:
         case VMOp::Geq:
             {
-                ArithmeticExtCode extCode;
-                memcpy(&extCode, &inst->opcodeExtension, sizeof(extCode));
+                auto extCode = decodeArithmeticExtCode(inst->opcodeExtension);
                 sb << "." << extCode;
             }
             break;
         case VMOp::Cast:
             {
-                ArithmeticExtCode extCode;
-                memcpy(&extCode, &inst->opcodeExtension, sizeof(extCode));
+                auto extCode = decodeArithmeticExtCode(inst->opcodeExtension);
                 sb << "." << extCode;
-                uint32_t fromCode = inst->opcodeExtension >> 16;
-                memcpy(&extCode, &fromCode, sizeof(extCode));
+                extCode = decodeArithmeticExtCode(inst->opcodeExtension >> 16);
                 sb << "." << extCode;
             }
             break;
