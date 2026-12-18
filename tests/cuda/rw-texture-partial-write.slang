@@ -108,8 +108,9 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // CHECK: surf2Dwrite_convert<float2 >([[T]], [[H]], ({{.*}}).x * 1, ({{.*}}).y, SLANG_CUDA_BOUNDARY_MODE);
     t2DHalfPair[tid.xy].x = 9.0f;
 
-    // A norm-attributed element is measured by the value type it wraps, so the emitted
-    // call names the wrapped type and drops the attribute all the way through.
+    // A norm-attributed element is measured by the base type it wraps, so the emitted call
+    // names that base type, with the attribute dropped through emission: the read call, the
+    // intermediate temp, and the write call all spell the plain element.
     // CHECK: CUsurfObject [[H:_S[0-9]+]] = {{.*}}t2DHalfNormPair_{{[0-9]+}};
     // CHECK: float2 [[R:_S[0-9]+]] = surf2Dread_convert<float2 >({{.*}}t2DHalfNormPair_{{[0-9]+}}, ({{.*}}).x * 4, ({{.*}}).y, SLANG_CUDA_BOUNDARY_MODE);
     // CHECK: float2 [[T:_S[0-9]+]] = [[R]];

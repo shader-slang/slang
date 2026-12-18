@@ -1,8 +1,8 @@
 // A write to part of a texel of an `RWTexture` on CUDA is lowered to a non-atomic
 // read-modify-write of the whole texel, silently (shader-slang/slang#12627).
 // A write that replaces the whole texel needs no read, so it is not diagnosed. The CUDA
-// prelude converts on read only for a matching format and element pair ('float' on 'r16f',
-// 'float2' on 'rg16f', 'float4' on 'rgba16f'), and has no converting read for layered
+// prelude converts on read only for a matching format and element pair (`float` on `r16f`,
+// `float2` on `rg16f`, `float4` on `rgba16f`), and has no converting read for layered
 // surfaces, so a write that reads the texel through any other conversion is rejected.
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target cuda -entry computeMain -stage compute
@@ -22,7 +22,7 @@ RWTexture2D<float2> gHalfPair;
 [format("rg16f")]
 RWTexture2D<unorm float2> gHalfNormPair;
 [format("rg16f")]
-RWTexture2D<snorm float2> gHalfNormSnorm;
+RWTexture2D<snorm float2> gHalfSnormPair;
 
 #ifdef UNSUPPORTED
 [format("rgba16f")]
@@ -63,12 +63,12 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // of this run.
     gHalfPair[tid.xy].x = 1.0f;
 
-    // A norm-attributed element is measured by the value type it wraps, so it takes the
+    // A norm-attributed element is measured by the base type it wraps, so it takes the
     // converting read of the same width.
     gHalfNormPair[tid.xy].x = 1.0f;
 
     // A signed-norm element unwraps the same way.
-    gHalfNormSnorm[tid.xy].x = 1.0f;
+    gHalfSnormPair[tid.xy].x = 1.0f;
 
 #ifdef UNSUPPORTED
     // There is no converting read from `rgba8`.
@@ -96,7 +96,7 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 //UNSUPPORTED:           ^ error E56117
 //UNSUPPORTED:           ^ this write to a texel is lowered to a CUDA surface read that converts
 
-    // An attributed element is measured by its wrapped type, so a wrapped width that does
+    // An attributed element is measured by its base type, so a wrapped width that does
     // not match the format is still rejected.
     gHalfNormQuad[tid.xy].x = 1.0f;
 //UNSUPPORTED:              ^ error E56117
