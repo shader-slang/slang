@@ -149,6 +149,7 @@ struct PeepholeContext : InstPassBase
             switch (op->getOp())
             {
             case kIROp_MakeValuePack:
+            case kIROp_ConstexprMakeValuePack:
             case kIROp_Expand:
             case kIROp_TypePack:
             case kIROp_ExpandTypeOrVal:
@@ -171,6 +172,7 @@ struct PeepholeContext : InstPassBase
         switch (inst->getOp())
         {
         case kIROp_MakeValuePack:
+        case kIROp_ConstexprMakeValuePack:
         case kIROp_MakeTuple:
             return !hasNestedFlattenablePackOperand(inst);
         default:
@@ -538,6 +540,7 @@ struct PeepholeContext : InstPassBase
             {
             case kIROp_MakeTuple:
             case kIROp_MakeValuePack:
+            case kIROp_ConstexprMakeValuePack:
             case kIROp_MakeWitnessPack:
             case kIROp_TypePack:
                 {
@@ -572,8 +575,7 @@ struct PeepholeContext : InstPassBase
                 bool useLast = inst->getOp() == kIROp_ExtractLastFromPack;
                 IRInst* replacement = nullptr;
 
-                bool isValueLikePack =
-                    base->getOp() == kIROp_MakeValuePack || base->getOp() == kIROp_MakeTuple;
+                bool isValueLikePack = as<IRMakeValuePackBase>(base) || as<IRMakeTuple>(base);
                 bool isTypeLikePack =
                     base->getOp() == kIROp_TypePack || base->getOp() == kIROp_TupleType;
                 bool isWitnessLikePack = base->getOp() == kIROp_MakeWitnessPack;
@@ -643,7 +645,8 @@ struct PeepholeContext : InstPassBase
                 switch (base->getOp())
                 {
                 case kIROp_MakeValuePack:
-                    replacement = buildSlicedPack(base, kIROp_TypePack, kIROp_MakeValuePack);
+                case kIROp_ConstexprMakeValuePack:
+                    replacement = buildSlicedPack(base, kIROp_TypePack, base->getOp());
                     break;
                 case kIROp_MakeTuple:
                     replacement = buildSlicedPack(base, kIROp_TupleType, kIROp_MakeTuple);
@@ -861,12 +864,13 @@ struct PeepholeContext : InstPassBase
             break;
         case kIROp_MakeTuple:
         case kIROp_MakeValuePack:
+        case kIROp_ConstexprMakeValuePack:
             {
-                // Flatten nested MakeValuePack operands.
+                // Flatten nested value pack operands.
                 bool hasNestedPack = false;
                 for (UInt i = 0; i < inst->getOperandCount(); i++)
                 {
-                    if (as<IRMakeValuePack>(inst->getOperand(i)))
+                    if (as<IRMakeValuePackBase>(inst->getOperand(i)))
                     {
                         hasNestedPack = true;
                         break;
@@ -878,7 +882,7 @@ struct PeepholeContext : InstPassBase
                     for (UInt i = 0; i < inst->getOperandCount(); i++)
                     {
                         auto operand = inst->getOperand(i);
-                        if (auto nestedPack = as<IRMakeValuePack>(operand))
+                        if (auto nestedPack = as<IRMakeValuePackBase>(operand))
                         {
                             for (UInt j = 0; j < nestedPack->getOperandCount(); j++)
                                 flatOperands.add(nestedPack->getOperand(j));
@@ -891,8 +895,9 @@ struct PeepholeContext : InstPassBase
                     IRBuilder builder(module);
                     builder.setInsertBefore(inst);
                     IRInst* newInst = nullptr;
-                    if (inst->getOp() == kIROp_MakeValuePack)
-                        newInst = builder.emitMakeValuePack(
+                    if (as<IRMakeValuePackBase>(inst))
+                        newInst = builder.emitMakeValuePackBase(
+                            inst->getOp(),
                             (UInt)flatOperands.getCount(),
                             flatOperands.getArrayView().getBuffer());
                     else

@@ -1289,7 +1289,35 @@ local insts = {
 	{ makeStruct = {} },
 	{ makeTuple = {} },
 	{ makeTargetTuple = { struct_name = "MakeTargetTuple" } },
-	{ makeValuePack = { hoistable=true } },
+	{
+		-- A pack of values. Like a `TypePack`, a value pack flattens: a pack that has a pack as
+		-- an operand stands for the pack of all the elements.
+		MakeValuePackBase = {
+			-- The pack of values that code computes when it runs, such as the arguments that a
+			-- call passes for a parameter `expand each T v`. It is an ordinary instruction of the
+			-- block that computes it.
+			{ makeValuePack = {} },
+			-- The pack of compile-time values that a variadic generic value parameter such as
+			-- `let each D : int` is specialized with, as in `Dims<1, 2, 3>`. It is the hoistable
+			-- variant of `makeValuePack`, just as each constexpr arithmetic op is the hoistable
+			-- variant of the corresponding arithmetic op, so that equal packs are one instruction
+			-- and `Dims<1, 2, 3>` is one type.
+			--
+			-- Every value pack that is a generic argument is a `constexprMakeValuePack`, which
+			-- `IRBuilder::emitSpecializeInst` asserts: a `makeValuePack` in its place would be a
+			-- distinct instruction, and so a distinct type, at each mention.
+			--
+			-- The pack is placed by its operands, as every hoistable instruction is. The operands
+			-- are compile-time values, which are constants, generic parameters and hoistable
+			-- instructions, so the pack sits at module scope or in the block of a generic. The one
+			-- exception is `countOf`, which is an ordinary instruction: in a generic function, the
+			-- pack of `Dims<countof(E), 2>` sits in the body of the function, after the `countOf`.
+			-- Specialization folds the `countOf` to a constant and the pack moves to module scope,
+			-- so a specialized function has no compile-time pack in its body. The autodiff passes
+			-- therefore handle only `makeValuePack`.
+			{ constexprMakeValuePack = { hoistable = true } },
+		},
+	},
 	{ makeCombinedTextureSampler = { operands = { {"texture"}, {"sampler"} } } },
 	{ getTargetTupleElement = {} },
 	{

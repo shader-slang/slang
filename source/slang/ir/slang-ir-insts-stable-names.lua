@@ -181,7 +181,7 @@ return {
 	["makeStruct"] = 182,
 	["makeTuple"] = 183,
 	["makeTargetTuple"] = 184,
-	["makeValuePack"] = 185,
+	["MakeValuePackBase.makeValuePack"] = 185,
 	["getTargetTupleElement"] = 186,
 	["getTupleElement"] = 187,
 	["LoadResourceDescriptorFromHeap"] = 188,
@@ -924,5 +924,6 @@ return {
 	["isUniquelyReferenced"] = 952,
 	["takeRuntimeArrayObjectElement"] = 953,
 	["IsDouble"] = 954,
-	["IsFloat"] = 955
+	["IsFloat"] = 955,
+	["MakeValuePackBase.constexprMakeValuePack"] = 956
 }
