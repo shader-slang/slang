@@ -777,8 +777,9 @@ internal HashCode _getStoredHash(HashCode hash)
 /// The entries are in the order in which they were added: a new entry is the last one, and
 /// removing an entry leaves the order of the others as it is. A loop of the form
 /// `for (entry in dictionary)` visits the entries in that order, and `entry.key` and
-/// `entry.value` are the key and the value of an entry. The body of such a loop must not add
-/// an entry to `dictionary` or remove one from it.
+/// `entry.value` are the key and the value of an entry. The body of such a loop must not write
+/// to `dictionary`: it must not assign to `dictionary` or to the value of an entry, and it must
+/// not add an entry or remove one.
 ///
 /// @remarks The conformance of `K` has to meet the requirements that `IHashable` states. A
 /// dictionary is not safe to use from more than one thread, and neither are a dictionary and a
@@ -925,8 +926,8 @@ public struct Dictionary<K : IHashable, V> : IEnumerable<KeyValuePair<K, V>>
     /// Return the entry at `cursor` and move `cursor` to the entry after it, or return `none`
     /// when `cursor` is past the last entry.
     ///
-    /// Precondition: `cursor` comes from `makeCursor()` of this dictionary or from an earlier
-    /// call of this method, and no entry was added to the dictionary or removed from it since.
+    /// Precondition: `cursor` comes from `makeCursor()` of this dictionary or of a copy of it,
+    /// and the dictionary has not been written to since.
     public Optional<KeyValuePair<K, V>> readAndMoveNext(inout Cursor cursor)
     {
         let entryCount = _entries.count;

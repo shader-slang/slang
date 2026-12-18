@@ -2,9 +2,10 @@
 #language slang 202c
 
 // The entry that a loop over a dictionary gives to its body is a copy of the key and the value,
-// and it is read-only: a program changes the value of an entry by assigning to the dictionary
-// at the key of the entry, which the first statement of the first loop does. Every other
-// statement tries to write through an entry and is rejected.
+// and it is read-only: every statement in the loops below tries to write through an entry and
+// is rejected, and so is the statement that writes through the result of `readAndMoveNext`. A
+// program changes the value of an entry by assigning to the dictionary at the key of the
+// entry, outside of a loop over that dictionary, which the last statement does.
 
 import slang.collections;
 
@@ -14,8 +15,6 @@ void writeEntries(
 {
     for (entry in dictionary)
     {
-        dictionary[entry.key] = entry.value + 1;
-
         entry.value = 1;
 //CHECK:            ^ left of '=' is not an l-value
 //CHECK:            ^ left of '=' is not an l-value.
@@ -38,4 +37,6 @@ void writeEntries(
     dictionary.readAndMoveNext(cursor).value.value = 1;
 //CHECK:                                           ^ left of '=' is not an l-value
 //CHECK:                                           ^ left of '=' is not an l-value.
+
+    dictionary[1] = 2;
 }
