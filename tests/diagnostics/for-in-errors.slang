@@ -20,6 +20,24 @@ struct IntsAndFloats : IEnumerable<int>, IEnumerable<float>
     Optional<int> readAndMoveNext(inout int cursor) { return none; }
 }
 
+// A type that conforms to `IEnumerable<int>`.
+struct Countdown : IEnumerable<int>
+{
+    int first;
+
+    typealias Cursor = int;
+    int makeCursor() { return first; }
+    Optional<int> readAndMoveNext(inout int cursor)
+    {
+        if (cursor <= 0)
+            return none;
+        cursor--;
+        return cursor + 1;
+    }
+}
+
+ConstantBuffer<Countdown> gCountdown;
+
 void notEnumerable()
 {
     for (x in 5)
@@ -36,6 +54,38 @@ void methodsWithoutConformance(Lookalike sequence)
     for (x in sequence)
 //CHECK:      ^^^^^^^^ the sequence of a 'for'-'in' loop does not conform to 'IEnumerable<T>'
 //CHECK:      ^^^^^^^^ a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>', and type 'Lookalike' does not
+    {
+    }
+}
+
+// The loop requires the conformance of the type of the sequence itself. A member reference
+// such as `sequence.first` dereferences a pointer on its way to the member, and the loop does
+// not: a pointer to a sequence is no sequence, and `*sequence` names the one it points to.
+void pointerToSequence(Countdown* sequence)
+{
+    for (x in sequence)
+//CHECK:      ^^^^^^^^ the sequence of a 'for'-'in' loop does not conform to 'IEnumerable<T>'
+//CHECK:      ^^^^^^^^ a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>', and type 'Ptr<Countdown
+    {
+    }
+
+    for (x in *sequence)
+    {
+    }
+}
+
+// A constant buffer that holds a sequence is no sequence either, and a copy of what it holds
+// is one.
+void constantBufferOfSequence()
+{
+    for (x in gCountdown)
+//CHECK:      ^^^^^^^^^^ the sequence of a 'for'-'in' loop does not conform to 'IEnumerable<T>'
+//CHECK:      ^^^^^^^^^^ a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>', and type 'ConstantBuffer<Countdown
+    {
+    }
+
+    Countdown countdown = gCountdown;
+    for (x in countdown)
     {
     }
 }

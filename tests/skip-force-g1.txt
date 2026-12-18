@@ -186,10 +186,6 @@ tests/metal/system-val-conversion.slang
 tests/numerics/codegen.slang.1
 
 # tests/optimization/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.
-tests/optimization/buffer-load-defer-aliasing-1.slang
-tests/optimization/buffer-load-defer-aliasing-2.slang
-tests/optimization/buffer-load-defer-user-pointer.slang
-tests/optimization/buffer-load-defer-user-pointer.slang.1
 tests/optimization/buffer-store-defer.slang
 tests/optimization/buffer-store-defer.slang.1
 tests/optimization/defer-structured-buffer-load.slang

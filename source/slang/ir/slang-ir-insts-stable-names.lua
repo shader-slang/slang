@@ -566,7 +566,7 @@ return {
 	["TypeEquals"] = 582,
 	["IsInt"] = 583,
 	["IsBool"] = 584,
-	["IsFloat"] = 585,
+	["IsFloatingPoint"] = 585,
 	["IsHalf"] = 586,
 	["IsUnsignedInt"] = 587,
 	["IsSignedInt"] = 588,
@@ -922,5 +922,7 @@ return {
 	["getRuntimeArrayObjectCount"] = 950,
 	["getRuntimeArrayObjectElementPtr"] = 951,
 	["isUniquelyReferenced"] = 952,
-	["takeRuntimeArrayObjectElement"] = 953
+	["takeRuntimeArrayObjectElement"] = 953,
+	["IsDouble"] = 954,
+	["IsFloat"] = 955
 }

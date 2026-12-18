@@ -643,7 +643,9 @@ int sumOfRange()
 
 The loop requires the conformance. A type that has methods named `makeCursor` and `readAndMoveNext` and does not
 conform to `IEnumerable<T>` cannot be used as the sequence of a loop, and neither can a type that conforms to
-`IEnumerable<T>` for more than one type `T`, because the loop would have no single element type.
+`IEnumerable<T>` for more than one type `T`, because the loop would have no single element type. The conformance
+is that of the type of `sequence` itself: the loop does not dereference a pointer as a member reference does, so
+a pointer to a sequence is not a sequence, and `for (x in *pointer)` visits the sequence that `pointer` points to.
 
 The loop `for (x in sequence) body` is shorthand for the following code, in which `cursor` stands for a variable
 that the program cannot name and the two calls go to the methods that satisfy the requirements of

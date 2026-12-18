@@ -370,6 +370,13 @@ SLANG_INT_VECTOR_OPS(uintptr_t)
 
 SLANG_FLOAT_VECTOR_OPS(float)
 SLANG_FLOAT_VECTOR_OPS(double)
+// This header is also included by host code that does not include
+// "slang-cpp-scalar-intrinsics.h" and therefore has no `half`. Generated code includes the scalar
+// intrinsics first, and they define `SLANG_PRELUDE_HAS_HALF` next to the declaration of `half`
+// (the native 16-bit float type, or the software `struct half`, also when `SLANG_LLVM` is defined).
+#ifdef SLANG_PRELUDE_HAS_HALF
+SLANG_FLOAT_VECTOR_OPS(half)
+#endif
 
 #define SLANG_VECTOR_INT_NEG_OP(T)                      \
     template<int N>                                     \
