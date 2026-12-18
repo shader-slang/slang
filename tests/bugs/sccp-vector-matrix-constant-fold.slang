@@ -99,9 +99,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     // The row-form multiply cannot fold, so this store keeps it alive in the dump; its
     // value is the elementwise product at run time.
     outputBuffer[32] = int(kRowForm[0][0]);
-    //BUF-NEXT: 2
     outputBuffer[33] = int(kMatrixSplatDiv[0][0]);
-    //BUF-NEXT: 0
     outputBuffer[0] = kDiv[i].x;
     //BUF: type: int32_t
     //BUF-NEXT: 2
@@ -168,4 +166,6 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     //BUF-NEXT: 32
     outputBuffer[31] = int(kMatrixDiv[0][0]);
     //BUF-NEXT: 1
+    //BUF-NEXT: 2
+    //BUF-NEXT: 0
 }
