@@ -900,7 +900,9 @@ struct SCCPContext
         pendingFoldReports.clear();
     }
 
-    /// Return true if `c` is the integer constant 0.
+    /// Return true if `c` is the integer constant 0. Both zero-divisor checks leave the
+    /// division or remainder unfolded and report it as E30002 once the propagation has
+    /// converged.
     static bool isIntegerZeroConstant(IRInst* c)
     {
         auto irConstant = as<IRConstant>(c);
@@ -908,6 +910,7 @@ struct SCCPContext
                irConstant->value.intVal == 0;
     }
 
+    /// Return true if `divisor` is a scalar lattice value holding the integer constant 0.
     static bool isIntegerZeroDivisor(const LatticeVal& divisor)
     {
         return divisor.flavor == LatticeVal::Flavor::Constant &&
@@ -1205,8 +1208,10 @@ struct SCCPContext
     // Integer division and remainder are folded by `MathIntOps::div` and `MathIntOps::rem`, which
     // divide magnitudes as unsigned values, so `INT64_MIN / -1` cannot trap the host as x86-64
     // `idiv` would. Signed `MIN / -1` and `MIN % -1` are target-defined for every width, so they
-    // are reported and left unfolded. A division by a zero constant does not reach these functions;
-    // `interpretOverLattice` reports it as E30002 first.
+    // are reported and left unfolded. A division by a zero constant does not reach these
+    // functions: the scalar cases of `interpretOverLattice` report it as E30002 first, and a
+    // composite divisor is caught by the zero check in `evalCompositeOverLattice`, with the
+    // report emitted by `reportCompositeDivideByZero` once the propagation converges.
     LatticeVal evalDiv(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
         return genEvalImpl(
@@ -1421,13 +1426,15 @@ struct SCCPContext
         return c0->value.intVal != 0 ? v1 : v2;
     }
 
-    /// Return the lattice value of element `index` of the operand lattice value `v`: a
-    /// scalar constant returns itself (broadcast to every element, matching the language's
-    /// scalar-operand rules), and a make-tree operand contributes the lattice value of its
-    /// element instruction -- so an element operation that has already folded contributes
-    /// its folded constant, which is what lets `makeVector(x * 2, 3) + makeVector(4, 2)`
-    /// fold once `x * 2` does. The caller guarantees `index` is below the element count the
-    /// operand shape must match (checked one level up, before any indexing).
+    /// Return the lattice value of element `index` of the operand lattice value `v`. A
+    /// scalar constant returns itself, broadcast to every element, matching the language's
+    /// scalar-operand rules; a `makeVectorFromScalar`/`makeMatrixFromScalar` splat does the
+    /// same through its scalar operand; and a make-tree operand contributes the lattice
+    /// value of its element instruction -- so an element operation that has already folded
+    /// contributes its folded constant, which is what lets `makeVector(x * 2, 3) +
+    /// makeVector(4, 2)` fold once `x * 2` does. The caller has already checked that the
+    /// operand provides exactly one constant per element of the result, so `index` stays
+    /// below the operand's element count.
     LatticeVal getCompositeOperandElement(const LatticeVal& v, UInt index)
     {
         if (as<IRConstant>(v.value))
