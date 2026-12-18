@@ -172,24 +172,15 @@ void testAggregates()
 }
 
 static const String kName = "name";
-static const Label kLabel = { "constant", 7 };
-static const String kNames[2] = { "first", "second" };
 
-// Returns one string of a constant array, which leaves the other one to be released here.
-String pickName(int index)
-{
-    return kNames[index];
-}
-
-// A constant is no storage, so the strings of a constant are made where it is used, and the
-// code that uses it releases them.
+// A constant whose value is a literal is no storage, so each use of it is a use of the literal:
+// the field of `label` gets a string that is made here, which this function releases.
 void testConstants()
 {
     printf("%s %d\n", kName, kName.length);
-    Label label = kLabel;
-    printf("%s %d\n", label.text, label.id);
-    String picked = pickName(1);
-    printf("%s (live %d)\n", picked, int(liveObjectCount()));
+    Label label = { kName, 7 };
+    Label copy = label;
+    printf("%s %d (live %d)\n", copy.text, copy.id, int(liveObjectCount()));
 }
 
 // A call of a COM method passes the bytes of the temporary string to the method, which makes
@@ -238,8 +229,7 @@ export __extern_cpp int main()
     printf("live %d\n", int(liveObjectCount()));
 
     // CHECK-NEXT: name 4
-    // CHECK-NEXT: constant 7
-    // CHECK-NEXT: second (live 1)
+    // CHECK-NEXT: name 7 (live 1)
     // CHECK-NEXT: live 0
     testConstants();
     printf("live %d\n", int(liveObjectCount()));
