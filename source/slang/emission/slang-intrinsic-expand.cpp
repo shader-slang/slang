@@ -344,10 +344,13 @@ CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrit
             // format's channel count — `float` on `r16f`, `float2` on `rg16f`, `float4` on
             // `rgba16f`. The prelude instantiates those reads only for `float` elements, so
             // every other element base type is rejected too, along with layered surfaces,
-            // which have no converting read at all. The element count of a checked texture
-            // element type is always a constant, so the plain dereference inside
-            // `getIRVectorElementSize` cannot fail here.
-            auto elementType = textureType->getElementType();
+            // which have no converting read at all. `getIRVectorElementSize` and
+            // `getIRVectorBaseType` read the raw opcode without unwrapping, so a
+            // norm-attributed element type is measured by the value type it wraps; the
+            // element count is a literal here because emission runs after the specialization
+            // passes that resolve generic value parameters, so the helpers' plain
+            // dereference cannot fail.
+            auto elementType = dropNormAttributes(textureType->getElementType());
             const UInt elementCount = UInt(getIRVectorElementSize(elementType));
             BaseType elementBaseType = BaseType::Void;
             if (auto basicType = as<IRBasicType>(getIRVectorBaseType(elementType)))

@@ -19,6 +19,8 @@ RWTexture2D<float4> gUnormTex;
 RWTexture2DArray<float> gHalfScalarArray;
 [format("rg16f")]
 RWTexture2D<float2> gHalfPair;
+[format("rg16f")]
+RWTexture2D<unorm float2> gHalfNormPair;
 
 #ifdef UNSUPPORTED
 [format("rgba16f")]
@@ -56,6 +58,10 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // A matching element width takes the converting read, so it is accepted like the rest
     // of this run.
     gHalfPair[tid.xy].x = 1.0f;
+
+    // A norm-attributed element is measured by the value type it wraps, so it takes the
+    // converting read of the same width.
+    gHalfNormPair[tid.xy].x = 1.0f;
 
 #ifdef UNSUPPORTED
     // There is no converting read from `rgba8`.
