@@ -5831,8 +5831,8 @@ err(
 err(
     "constant-uses-string",
     41052,
-    "unsupported use of a String in a static const variable",
-    span { loc = "location", message = "the value of a static const variable is computed here with a String, by a call or a read of a variable; on this target a String is an object that is made at each use of the constant, which would repeat the computation. Declare the variable 'static' without 'const'" }
+    "a static const variable cannot hold a String or be computed from one",
+    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Declare the variable 'static' without 'const'" }
 )
 
 err(

@@ -171,27 +171,11 @@ void testAggregates()
     printf("%s (live %d)\n", copy.text, int(liveObjectCount()));
 }
 
-static const String kName = "name";
-static const Label kLabel = { "constant", 7 };
-static const String kNames[2] = { "first", "second" };
-
-// Returns one string of a constant array, which leaves the other one to be released here.
-String pickName(int index)
+// The arguments of this `printf` are all literals, so the pack of the arguments is a value of
+// the module, which is copied into this function, and no string is made of a literal.
+void testLiteralArguments()
 {
-    return kNames[index];
-}
-
-// A constant is no storage, so the strings of a constant are made where it is used, and the
-// code that uses it releases them. The only argument of the second `printf` is a constant, so
-// the pack of its arguments is a value of the module as the constants are.
-void testConstants()
-{
-    printf("%s %d\n", kName, kName.length);
-    printf("%s\n", kName);
-    Label label = kLabel;
-    printf("%s %d\n", label.text, label.id);
-    String picked = pickName(1);
-    printf("%s (live %d)\n", picked, int(liveObjectCount()));
+    printf("%s %s\n", "all", "literals");
 }
 
 // A call of a COM method passes the bytes of the temporary string to the method, which makes
@@ -239,12 +223,9 @@ export __extern_cpp int main()
     testAggregates();
     printf("live %d\n", int(liveObjectCount()));
 
-    // CHECK-NEXT: name 4
-    // CHECK-NEXT: name
-    // CHECK-NEXT: constant 7
-    // CHECK-NEXT: second (live 1)
+    // CHECK-NEXT: all literals
     // CHECK-NEXT: live 0
-    testConstants();
+    testLiteralArguments();
     printf("live %d\n", int(liveObjectCount()));
 
     // CHECK-NEXT: made (live 3)
