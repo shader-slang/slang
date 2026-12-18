@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target metal -entry meshMain
+//TEST:SIMPLE(diag=CHECK):-target metal -entry meshMain
 
 struct VsOutput {
   float4 pos : SV_Position;

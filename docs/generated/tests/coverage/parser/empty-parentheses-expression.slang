@@ -15,7 +15,7 @@
 // the invalid-empty-parentheses branch. CHECK pins E20005 and the observed
 // message text.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main()

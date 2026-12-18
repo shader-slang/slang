@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // Non-static member variable is not allowed inside an interface.
 // The parser allows VarDecl in InterfaceDecl, but the semantic nesting

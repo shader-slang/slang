@@ -15,7 +15,7 @@
 // to be implicit; an explicit-only converter violates this and
 // triggers E38042.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct B {}
 

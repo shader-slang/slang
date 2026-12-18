@@ -10,9 +10,10 @@
 // - Target version for negative test:     460
 //
 
-//DISABLE_TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragMain -stage fragment -target None
-//DISABLE_TEST(compute):COMPARE_COMPUTE(filecheck-buffer=POSITIVE_RESULT): None
-//TEST:SIMPLE(filecheck=NEGATIVE,exit-code=-1): -restrictive-capability-check -entry fragMain -stage fragment -target glsl -profile glsl_460
+//DISABLE_TEST:SIMPLE(filecheck=POSITIVE): -restrictive-capability-check -entry fragmentMain -stage fragment -target None
+//DISABLE_TEST:COMPARE_COMPUTE(targets=none, filecheck-buffer=POSITIVE_RESULT):
+//DISABLE_TEST:COMPARE_RENDER_COMPUTE(targets=none, filecheck-buffer=POSITIVE_RESULT):
+//TEST:SIMPLE(diag=NEGATIVE,non-exhaustive): -restrictive-capability-check -entry fragmentMain -stage fragment -target glsl -profile glsl_460
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
@@ -25,22 +26,39 @@ SamplerState samplerState;
 
 Texture2D<float4> feedbackSamplerInput2D;
 
-[shader("fragment")]
-void fragMain()
+cbuffer Uniforms
 {
-// POSITIVE-NOT: {{(error|warning).*}}:
-// POSITIVE: result code = 0
+    float4x4 modelViewProjection;
+}
+
+[shader("vertex")]
+float4 vertexMain(uint vertexID : SV_VertexID) : SV_Position
+{
+    float2 positions[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+    return float4(positions[vertexID], 0.5, 1);
+}
+
+[shader("fragment")]
+float4 fragmentMain(float4 position : SV_Position) : SV_Target
+{
 // POSITIVE-NOT: {{(error|warning).*}}:
 // POSITIVE-LABEL: main
 // POSITIVE-NOT: {{(error|warning).*}}:
 
-// Expect either a compilation error or warning 41012 for upgraded profile to support functionality
-// NEGATIVE: {{error[E[[:digit:]]+]}}:
+//NEGATIVE: error
+
+    // The triangle covers the whole viewport. Only the fragment of the pixel (0, 0) does the
+    // work, so that no two fragments write to the same element of the output buffer.
+    if (uint(position.x) != 0)
+        discard;
+    if (uint(position.y) != 0)
+        discard;
 
     int ret = 0;
     texHandle.WriteSamplerFeedbackLevel(feedbackSamplerInput2D, samplerState, float2(0, 0), float(0));
     ret = 0;
     outputBuffer[0] = 0x12345 + ret;
+    return float4(0, 0, 0, 1);
 }
 
 [numthreads(4, 1, 1)]

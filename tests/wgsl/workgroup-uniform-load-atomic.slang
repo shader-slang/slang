@@ -1,6 +1,8 @@
 // workgroupUniformLoad of a groupshared Atomic<T> maps to WGSL's workgroupUniformLoad on an
 // atomic<T> (which returns T), and to an atomic load on the other targets.
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage compute -entry computeMain
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// `workgroupUniformLoad` gets an `atomic` argument, which Tint rejects.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation): -target wgsl -stage compute -entry computeMain
 // No wgsl-spirv-asm run: the bundled slang-tint predates workgroupUniformLoad on atomics (Chrome 137,
 // see #13861); current Tint accepts the output.
 //TEST:SIMPLE(filecheck=VK): -target spirv -stage compute -entry computeMain

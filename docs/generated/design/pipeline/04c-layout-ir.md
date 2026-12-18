@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-02T21:20:48Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: ec9d30d850ec7e35bbb21364629106ad1c885d9bf8f52ed78e6df228739b2df5
+generated_at: 2026-12-14T23:07:06Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: f929ca957c9c7f70fb88947612e5590c0305e35bcc2e835fda79a25d29b5c6e8
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -11,10 +11,10 @@ warning: "Auto-generated. May drift from source. Do not edit by hand."
 
 This page documents the **layout IR module** built by
 `TargetProgram::createIRModuleForLayout`
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-line 16434), together with the parameter-binding pass that computes
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+line 17201), together with the parameter-binding pass that computes
 the `ProgramLayout` it consumes
-([slang-parameter-binding.cpp](../../../../source/slang/slang-parameter-binding.cpp)).
+([slang-parameter-binding.cpp](../../../../source/slang/layout-and-binding/slang-parameter-binding.cpp)).
 The layout IR module is a sibling of the per-translation-unit
 executable IR module described in
 [04-ast-to-ir.md](04-ast-to-ir.md); its only job is to carry
@@ -40,12 +40,12 @@ behavior rather than emit behavior.
 
 ## Source
 
-- [slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-  — `TargetProgram::createIRModuleForLayout` (line 16434) is the
-  constructor; the global-parameter loop is at lines 16479-16498,
-  the entry-point loop at 16536-16582, the obfuscation gate at
-  16585-16600, and the cache store at 16603. The accessor
-  `getOrCreateIRModuleForLayout` is defined at line 16074.
+- [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+  — `TargetProgram::createIRModuleForLayout` (line 17201) is the
+  constructor; the global-parameter loop is at lines 17248-17268,
+  the entry-point loop at 17303-17349, the obfuscation gate at
+  17352-17368, and the cache store at 17370. The accessor
+  `getOrCreateIRModuleForLayout` is defined at line 16841.
 - [slang-target-program.h](../../../../source/slang/slang-target-program.h)
   — declares the lazy accessor `getOrCreateIRModuleForLayout`
   (line 103), the read-only peek `getExistingIRModuleForLayout`
@@ -53,16 +53,16 @@ behavior rather than emit behavior.
   `createIRModuleForLayout` (line 120), the cache field
   `m_irModuleForLayout` (line 151), and the error latch
   `m_layoutHasErrors` (line 139).
-- [slang-parameter-binding.cpp](../../../../source/slang/slang-parameter-binding.cpp)
+- [slang-parameter-binding.cpp](../../../../source/slang/layout-and-binding/slang-parameter-binding.cpp)
   — computes the `ProgramLayout` instance (`m_layout`) that
   `createIRModuleForLayout` walks.
   `generateParameterBindings(TargetProgram*, DiagnosticSink*)`
-  (line 4456) is the entry point that returns the `ProgramLayout`;
-  `TargetProgram::getOrCreateLayout` (line 4843) is what stores it
+  (line 4459) is the entry point that returns the `ProgramLayout`;
+  `TargetProgram::getOrCreateLayout` (line 4846) is what stores it
   in `m_layout` and then immediately drives
   `createIRModuleForLayout`. `createIRModuleForLayout` asserts that
   `m_layout` is non-null before proceeding.
-- [slang-type-layout.cpp](../../../../source/slang/slang-type-layout.cpp)
+- [slang-type-layout.cpp](../../../../source/slang/layout-and-binding/slang-type-layout.cpp)
   — computes the per-type `TypeLayout` objects that parameter
   binding assembles into a `ProgramLayout`. This file is
   included in the manifest entry's `watched_paths` for this page; see [Manifest coverage](#manifest-coverage).
@@ -77,23 +77,23 @@ behavior rather than emit behavior.
 `createIRModuleForLayout` is a *transcription* step: every binding
 number, register space, and byte offset it writes into IR was
 already decided by
-[slang-parameter-binding.cpp](../../../../source/slang/slang-parameter-binding.cpp).
+[slang-parameter-binding.cpp](../../../../source/slang/layout-and-binding/slang-parameter-binding.cpp).
 Understanding the layout IR module therefore requires knowing what
 that pass guarantees.
 
 `generateParameterBindings(TargetProgram*, DiagnosticSink*)`
-(line 4456) drives the following ordered stages inside one
+(line 4459) drives the following ordered stages inside one
 `ParameterBindingContext`:
 
 | # | Stage | Anchor | What it does |
 |---|---|---|---|
-| 1 | Collect parameters | `collectParameters` (call at line 4509), then `collectSpecializationParams` (call at line 4519) | Builds the `sharedContext.parameters` list and the `programLayout->entryPoints` array; entry points are treated much like global parameters. |
-| 2 | Reserve explicit global bindings | `_generateParameterBindings` (line 1587), called per parameter at line 4543 | Honors `register`/`vk::binding`/`layout(binding=)` on *global* parameters, recording them in the used-range sets before anything is auto-allocated. |
-| 3 | Reserve explicit entry-point bindings | `addExplicitVkBindingsForEntryPointParameters` (line 1574), called per entry point at line 4547 | Added by PR #11712; see [Explicit `vk::binding` on entry-point parameters](#explicit-vkbinding-on-entry-point-parameters). |
-| 4 | Decide whether a default space is needed | `_calcNeedsDefaultSpace` (line 4199), consumed at line 4710 | Determines whether descriptor set 0 must be reserved for implicitly-placed parameters. |
-| 5 | Allocate the default space / constant buffer | `allocateUnusedSpaces` (line 855), called at line 4743 | Claims the first unused space. |
-| 6 | Complete the remaining bindings | `_completeBindings` (line 4095), called at line 4768 | Auto-allocates every resource kind not already placed. |
-| 7 | Place the bindless descriptor heap | lines 4809-4837, gated on the target implying `CapabilityName::descriptor_handle` | Scans upward for the first space not in `usedSpaces`, starting from the requested `-bindless-space-index`, and places the heap there. When that is not the requested space and the option was given explicitly, it warns with `Diagnostics::RequestedBindlessSpaceIndexUnavailable` — warning `39012` ("bindless space index unavailable"), with the span message "requested bindless space index '~requested' is unavailable, using the next available index '~available'." Either way `programLayout->bindlessSpaceIndex` is set to the space actually chosen. |
+| 1 | Collect parameters | `collectParameters` (call at line 4512), then `collectSpecializationParams` (call at line 4522) | Builds the `sharedContext.parameters` list and the `programLayout->entryPoints` array; entry points are treated much like global parameters. |
+| 2 | Reserve explicit global bindings | `_generateParameterBindings` (line 1587), called per parameter at line 4546 | Honors `register`/`vk::binding`/`layout(binding=)` on *global* parameters, recording them in the used-range sets before anything is auto-allocated. |
+| 3 | Reserve explicit entry-point bindings | `addExplicitVkBindingsForEntryPointParameters` (line 1574), called per entry point at line 4550 | Added by PR #11712; see [Explicit `vk::binding` on entry-point parameters](#explicit-vkbinding-on-entry-point-parameters). |
+| 4 | Decide whether a default space is needed | `_calcNeedsDefaultSpace` (line 4202), consumed at line 4713 | Determines whether descriptor set 0 must be reserved for implicitly-placed parameters. |
+| 5 | Allocate the default space / constant buffer | `allocateUnusedSpaces` (line 855), called at line 4746 | Claims the first unused space. |
+| 6 | Complete the remaining bindings | `_completeBindings` (line 4098), called at line 4771 | Auto-allocates every resource kind not already placed. |
+| 7 | Place the bindless descriptor heap | lines 4811-4841, gated on the target implying `CapabilityName::descriptor_handle` | Scans upward for the first space not in `usedSpaces`, starting from the requested `-bindless-space-index`, and places the heap there. When that is not the requested space and the option was given explicitly, it warns with `Diagnostics::RequestedBindlessSpaceIndexUnavailable` — warning `39012` ("bindless space index unavailable"), with the span message "requested bindless space index '~requested' is unavailable, using the next available index '~available'." Either way `programLayout->bindlessSpaceIndex` is set to the space actually chosen. |
 
 Two bookkeeping structures matter for reading the rest of this
 section, because they are independent and are easy to conflate:
@@ -115,8 +115,8 @@ silently ignored by binding: the parameter received a positionally
 defaulted binding. It is now honored on targets for which
 `doesTargetSupportVkBindingOnEntryPointParameters` returns true —
 defined in
-[slang-type-layout.cpp](../../../../source/slang/slang-type-layout.cpp)
-line 3388 as `isKhronosTarget(target) || isWGPUTarget(target)`,
+[slang-type-layout.cpp](../../../../source/slang/layout-and-binding/slang-type-layout.cpp)
+line 3389 as `isKhronosTarget(target) || isWGPUTarget(target)`,
 i.e. SPIR-V/GLSL and WGSL. Every other target still ignores the
 attribute in this position:
 
@@ -151,7 +151,7 @@ carry at least one honored annotation:
   consumes *two* kinds at once, so this function reserves both the
   descriptor slot and the `InputAttachmentIndex`.
 - `entryPointHasSupportedVkBindingParameters` (line 1894) selects
-  between the two completion paths at line 4006: entry points with
+  between the two completion paths at line 4009: entry points with
   an honored annotation go through
   `completeBindingsForEntryPointParameters` (line 1939), which
   completes parameter-by-parameter; all others take the ordinary
@@ -168,21 +168,21 @@ carry at least one honored annotation:
 
 The default-space calculation learned about this too:
 `isEntryPointParameterResourceExplicitlyBoundByVkBinding`
-(line 4135) and `allEntryPointParametersOfKindAreExplicitlyVkBound`
-(line 4164) let `_calcNeedsDefaultSpace` subtract kinds that are
+(line 4138) and `allEntryPointParametersOfKindAreExplicitlyVkBound`
+(line 4167) let `_calcNeedsDefaultSpace` subtract kinds that are
 fully placed by explicit annotations, so an entry point whose
 parameters are all explicitly bound no longer forces a default set.
 
 Whether the annotation is *ignorable* is diagnosed separately, in
-[slang-check-shader.cpp](../../../../source/slang/slang-check-shader.cpp):
-`isVkBindingCompatibleEntryPointParameterType` (line 1033) decides
+[slang-check-shader.cpp](../../../../source/slang/semantic-checking/slang-check-shader.cpp):
+`isVkBindingCompatibleEntryPointParameterType` (line 1043) decides
 which parameter types can have a binding placed at all, and
-`Diagnostics::UnhandledModOnEntryPointParameter` (lines 2702-2723) —
+`Diagnostics::UnhandledModOnEntryPointParameter` (lines 2823-2848) —
 warning `38010`, "modifier on entry point parameter is
 unsupported" — still fires for the rest (for example a plain
 varying scalar), and for programs where not every target in the
 `Linkage` honors the attribute
-(`_allTargetsSupportVkBindingOnEntryPointParameters`, line 1693).
+(`_allTargetsSupportVkBindingOnEntryPointParameters`, line 1765).
 The same diagnostic is also raised for `[[vk::push_constant]]`,
 `register`, and `packoffset` on entry-point parameters.
 
@@ -219,8 +219,8 @@ descriptor set 0:
       : SV_Target { return a.SubpassLoad() + b.SubpassLoad(); }
   ```
 
-- `doesEntryPointParameterResourceNeedDefaultSpace` (line 4109)
-  now returns `false` for `InputAttachmentIndex` (line 4127),
+- `doesEntryPointParameterResourceNeedDefaultSpace` (line 4112)
+  now returns `false` for `InputAttachmentIndex` (line 4130),
   alongside the sibling non-descriptor-space kinds
   `PushConstantBuffer`, `RegisterSpace`,
   `SubElementRegisterSpace`, `VaryingInput`, `VaryingOutput`,
@@ -276,8 +276,8 @@ diagnostic. PR #12280 (`c3791ed4e`) added three null checks (lines
 with the span message "the current compilation target does not support
 ray tracing entry point parameters for the '~stage' stage". A
 `SLANG_RELEASE_ASSERT(rules)` was also added at the top of
-`createTypeLayoutWith` (line 6525; the assert is at line 6532) in
-[slang-type-layout.cpp](../../../../source/slang/slang-type-layout.cpp)
+`createTypeLayoutWith` (line 6595; the assert is at line 6602) in
+[slang-type-layout.cpp](../../../../source/slang/layout-and-binding/slang-type-layout.cpp)
 as a backstop for any future null-rules caller.
 
 The Metal, CPU, and LLVM layout-rules families return `nullptr` from
@@ -299,7 +299,7 @@ family, and the example below cannot demonstrate it: WGSL does not support
 ray-tracing *stages*,
 so `-target wgsl -stage miss` is expected to abort with an
 unsupported-stage error from the WGSL emitter
-([slang-emit-wgsl.cpp](../../../../source/slang/slang-emit-wgsl.cpp)
+([slang-emit-wgsl.cpp](../../../../source/slang/emission/slang-emit-wgsl.cpp)
 line 244) rather than report anything about payload layout. This was
 not re-run for this revision. The WGSL family's three accessors return
 the GLSL ray-tracing rules, so the family would supply rules if a
@@ -336,8 +336,8 @@ support these parameters on SPIR-V, HLSL, and GLSL.
 
 - **Built together with the `ProgramLayout`, not separately.**
   `TargetProgram::getOrCreateLayout`
-  ([slang-parameter-binding.cpp](../../../../source/slang/slang-parameter-binding.cpp)
-  line 4843) takes the linkage's component-type operation mutex,
+  ([slang-parameter-binding.cpp](../../../../source/slang/layout-and-binding/slang-parameter-binding.cpp)
+  line 4846) takes the linkage's component-type operation mutex,
   computes `m_layout` via `generateParameterBindings` if it is not yet
   set, and then, in the same call, populates `m_irModuleForLayout`:
 
@@ -350,8 +350,8 @@ support these parameters on SPIR-V, HLSL, and GLSL.
 
   So *any* caller that asks for the program layout also pays for
   the layout IR module. `getOrCreateIRModuleForLayout`
-  ([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-  line 16074) is a two-line wrapper that calls `getOrCreateLayout`
+  ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+  line 16841) is a two-line wrapper that calls `getOrCreateLayout`
   and then returns the now-populated field; it does not itself
   invoke the constructor.
 - **Nothing is built when binding failed.** `getOrCreateLayout`
@@ -365,15 +365,15 @@ support these parameters on SPIR-V, HLSL, and GLSL.
   layout of an invalid program. `getOrCreateIRModuleForLayout` then
   returns the still-null `m_irModuleForLayout`. The absence is directly observable: a `-dump-ir` run of
   such a program prints the `### LOWER-TO-IR:` block emitted at the
-  end of `generateIRForTranslationUnit` (line 15853) and then stops,
+  end of `generateIRForTranslationUnit` (line 16620) and then stops,
   with no `EntryPointLayout(`, `structTypeLayout(` or `[layout(`
   anywhere in the output.
 - `createIRModuleForLayout` itself returns the cached module
-  immediately if one already exists (lines 16436-16437) and
+  immediately if one already exists (lines 17203-17204) and
   otherwise builds it and stores it on `m_irModuleForLayout`. It
-  `SLANG_ASSERT`s that `m_layout` is non-null (line 16440) and then
+  `SLANG_ASSERT`s that `m_layout` is non-null (line 17207) and then
   bails out with `nullptr` if it is null in a release build
-  (lines 16442-16443).
+  (lines 17210-17211).
 - Ordered **after** semantic check and parameter binding. The
   per-translation-unit executable IR is not a prerequisite of the
   construction itself, but it is what the `[import(...)]` stubs are
@@ -385,13 +385,13 @@ support these parameters on SPIR-V, HLSL, and GLSL.
   `linkIR`, which adds an existing layout module (obtained through
   `getExistingIRModuleForLayout`) to its module list so
   layout-decorated global symbols participate in linking
-  ([slang-ir-link.cpp](../../../../source/slang/slang-ir-link.cpp)
-  lines 2265-2267) and reads the module's global-scope
-  `IRLayoutDecoration` (line 2348). The end-to-end compile request also
+  ([slang-ir-link.cpp](../../../../source/slang/ir-passes/slang-ir-link.cpp)
+  lines 2284-2286) and reads the module's global-scope
+  `IRLayoutDecoration` (lines 2371-2372). The end-to-end compile request also
   calls `getOrCreateLayout` and then `getOrCreateIRModuleForLayout` for
   every target
   ([slang-compile-request.cpp](../../../../source/slang/slang-compile-request.cpp)
-  lines 880-881).
+  lines 886-887).
 
 ## Construction flow
 
@@ -441,9 +441,9 @@ flowchart TD
 ## Per-global-parameter steps
 
 For each `varLayout` in `globalStructLayout->fields` (lines
-16479-16498 of `createIRModuleForLayout`), where
+17248-17268 of `createIRModuleForLayout`), where
 `globalStructLayout` comes from
-`getScopeStructLayout(programLayout)` at line 16477:
+`getScopeStructLayout(programLayout)` at line 17244:
 
 | # | Step | Function | Notes |
 |---|---|---|---|
@@ -465,7 +465,7 @@ auto irGlobalStructTypeLayout =
 When the global scope is wrapped in a parameter group (a constant
 buffer or push-constant block), the module's layout decoration is
 an `IRVarLayout` whose type layout is an `IRParameterGroupTypeLayout`
-rather than the raw `IRStructTypeLayout` (lines 16506-16524). The parameter-group builder calls:
+rather than the raw `IRStructTypeLayout` (lines 17275-17293). The parameter-group builder calls:
 
 - `setContainerVarLayout(lowerVarLayout(context, paramGroupTypeLayout->containerVarLayout))`
 - `setElementVarLayout(irElementVarLayout)` where
@@ -482,7 +482,7 @@ builder->addLayoutDecoration(irModule->getModuleInst(), irGlobalScopeVarLayout);
 ## Per-entry-point steps
 
 For each `entryPointLayout` in `programLayout->entryPoints` (lines
-16536-16582):
+17303-17349):
 
 | # | Step | Function | Notes |
 |---|---|---|---|
@@ -491,14 +491,14 @@ For each `entryPointLayout` in `programLayout->entryPoints` (lines
 | 3 | Lower the function type | `lowerType(context, getFuncType(astBuilder, funcDeclRef))` | Produces an `IRFuncType`. |
 | 4 | Materialize the stub function | `getSimpleVal(context, emitDeclRef(context, funcDeclRef, irFuncType))` | Produces an `IRFunc` skeleton; usually `[import(...)]`. |
 | 5 | Attach import linkage if missing | `if (!irFunc->findDecoration<IRLinkageDecoration>()) builder->addImportDecoration(irFunc, mangledName)` | Wires the stub to its real implementation in the executable IR module by mangled name. |
-| 6 | Forward capability requirements | `SLANG_RELEASE_ASSERT(entryPointLayout->inferredCapabilityRequirements)`, build a `CapabilitySet`, call `lowerEntryPointShader64BitIndexingRequirement(builder, irFunc, set)` (line 15260; adds `IRShader64BitIndexingDecoration` when any target alternative contains `spvShader64BitIndexingEXT`), then call `builder->addRequireCapabilityAtomDecoration` for each atom in `[_spirv_1_0, latestSpirvAtom]` or `[metallib_2_3, latestMetalAtom]` | Lets the layout module advertise the SPIR-V / Metal capability set per entry point. Only SPIR-V-version and Metal-version atoms are forwarded, regardless of the selected target (see [Caveats and gotchas](#caveats-and-gotchas)). |
+| 6 | Forward capability requirements | `SLANG_RELEASE_ASSERT(entryPointLayout->inferredCapabilityRequirements)`, build a `CapabilitySet`, call `lowerEntryPointShader64BitIndexingRequirement(builder, irFunc, set)` (line 15956; adds `IRShader64BitIndexingDecoration` when any target alternative contains `spvShader64BitIndexingEXT`), then call `builder->addRequireCapabilityAtomDecoration` for each atom in `[_spirv_1_0, latestSpirvAtom]` or `[metallib_2_3, latestMetalAtom]` | Lets the layout module advertise the SPIR-V / Metal capability set per entry point. Only SPIR-V-version and Metal-version atoms are forwarded, regardless of the selected target (see [Caveats and gotchas](#caveats-and-gotchas)). |
 | 7 | Lower the entry-point layout | `lowerEntryPointLayout(context, entryPointLayout)` | Produces an `IREntryPointLayout` that encodes parameter bindings and stage. |
 | 8 | Attach `IRLayoutDecoration` | `builder->addLayoutDecoration(irFunc, irEntryPointLayout)` | The decoration the reflection API and the linker query. |
 
 ## Optional obfuscation pass
 
 When `linkage->m_optionSet.shouldObfuscateCode()` is true (lines
-16585-16600):
+17352-17368):
 
 ```cpp
 IRStripOptions stripOptions;
@@ -517,13 +517,13 @@ Note two differences from the executable-module strip block in
 [04b-pre-link-passes.md](04b-pre-link-passes.md):
 
 - `stripSourceLocs = true`, whereas the executable-module block sets
-  it to `false` (line 15810) because that module needs locs
-  preserved for the obfuscated source map (line 15825). The layout
+  it to `false` (line 16577) because that module needs locs
+  preserved for the obfuscated source map (line 16592). The layout
   module has no separate obfuscated source map of its own, so it
   strips locs outright.
 - `shouldStripNameHints = true` unconditionally inside the gate,
   whereas the executable-module block assigns it
-  `linkage->m_optionSet.shouldObfuscateCode()` (line 15801); here
+  `linkage->m_optionSet.shouldObfuscateCode()` (line 16568); here
   the entire block is already inside the `shouldObfuscateCode()`
   test.
 
@@ -535,7 +535,7 @@ Nothing about this block is separately observable from outside the
 compiler: the layout module is never dumped on its own (see
 [Caveats and gotchas](#caveats-and-gotchas)), and the executable
 module's strip block takes its `shouldStripNameHints` value from the
-same `shouldObfuscateCode()` option (line 15801), so with `-obfuscate`
+same `shouldObfuscateCode()` option (line 16568), so with `-obfuscate`
 both modules lose their name hints together.
 
 ## What this module is not
@@ -550,8 +550,8 @@ both modules lose their name hints together.
   per-module IR; `linkIR` does, however, pull an existing layout
   module into its symbol set so its `IRLayoutDecoration`s are visible
   during linking
-  ([slang-ir-link.cpp](../../../../source/slang/slang-ir-link.cpp)
-  lines 2265-2267).
+  ([slang-ir-link.cpp](../../../../source/slang/ir-passes/slang-ir-link.cpp)
+  lines 2284-2286).
 - **No function bodies for user-defined functions.** The entry-point
   `IRFunc` instances are stubs; their only purpose is to anchor an
   `IRLayoutDecoration`, an optional `IRShader64BitIndexingDecoration`,
@@ -592,12 +592,12 @@ failed).
   mode if the per-module IR cache feeding the layout walk is
   corrupted or out of sync.
 - **`m_layout` must be set.** The `SLANG_ASSERT(m_layout)` at
-  line 16440 is followed by a redundant `if (!programLayout) return
-  nullptr;` at lines 16442-16443, so in a release build a missing
+  line 17207 is followed by a redundant `if (!programLayout) return
+  nullptr;` at lines 17210-17211, so in a release build a missing
   layout returns `nullptr` rather than crashing; in a debug build
   the assert fires first.
 - **Only SPIR-V-version and Metal-version atoms are forwarded.** The
-  atom filter at lines 16571-16572
+  atom filter at lines 17338-17339
   (`atom >= _spirv_1_0 && atom <= latestSpirvAtom`,
   `atom >= metallib_2_3 && atom <= latestMetalAtom`) filters atom
   values only. The loop iterates every atom set in the entry point's
@@ -613,12 +613,25 @@ failed).
   executable module's.
 - **`buildMangledNameToGlobalInstMap` runs unconditionally.** Even
   in the no-obfuscation path, the function ends with
-  `irModule->buildMangledNameToGlobalInstMap()` (line 16602) so
+  `irModule->buildMangledNameToGlobalInstMap()` (line 17369) so
   consumers always get a usable mangled-name index.
+- **Structural ray-tracing entry points have no native parameter
+  layout yet.** For an experimental structural entry point (an
+  `invoke` that implements a stage interface, flagged by
+  `EntryPoint::isStructuralRayTracingEntryPoint`), the logical
+  `Input<Context>` parameter is not a native parameter, so the layout
+  carries no parameters for it and the linker skips
+  `maybeCopyLayoutInformationToParameters`
+  ([slang-ir-link.cpp](../../../../source/slang/ir-passes/slang-ir-link.cpp)
+  line 1296). Semantic checking likewise bypasses the native
+  entry-point parameter rules (and the `UnhandledModOnEntryPointParameter`
+  warnings above) for it, at line 2063 of
+  [slang-check-shader.cpp](../../../../source/slang/semantic-checking/slang-check-shader.cpp).
+  The layout-module construction above is unchanged.
 - **The entry-point loop asserts on non-`FuncDecl` entry points.**
   After the two `continue` guards the loop reads
   `entryPointLayout->inferredCapabilityRequirements` behind a
-  `SLANG_RELEASE_ASSERT` (line 16563), so an entry-point layout
+  `SLANG_RELEASE_ASSERT` (line 17330), so an entry-point layout
   without recorded requirements fails in release builds too.
 
 ## Option gates
@@ -629,12 +642,12 @@ declared in
 
 | Gate | CLI spelling | Accessor | Effect |
 |---|---|---|---|
-| `CompilerOptionName::Obfuscate` | `-obfuscate` | `shouldObfuscateCode()` (line 384) | Enables the strip + DCE block at the end of `createIRModuleForLayout`, and is also passed to the `SharedIRGenContext` constructor there (line 16456). |
-| `CompilerOptionName::BindlessSpaceIndex` | `-bindless-space-index <index>` | `getIntOption(...)` at [slang-parameter-binding.cpp](../../../../source/slang/slang-parameter-binding.cpp) line 4818 | Requests a specific descriptor space for the bindless descriptor heap; parameter binding honors it only if that space is not already in `usedSpaces`. |
+| `CompilerOptionName::Obfuscate` | `-obfuscate` | `shouldObfuscateCode()` (line 384) | Enables the strip + DCE block at the end of `createIRModuleForLayout`, and is also passed to the `SharedIRGenContext` constructor there (line 17223). |
+| `CompilerOptionName::BindlessSpaceIndex` | `-bindless-space-index <index>` | `getIntOption(...)` at [slang-parameter-binding.cpp](../../../../source/slang/layout-and-binding/slang-parameter-binding.cpp) line 4821 | Requests a specific descriptor space for the bindless descriptor heap; parameter binding honors it only if that space is not already in `usedSpaces`. |
 
 The CLI spellings come from the option table in
 [slang-options.cpp](../../../../source/slang/slang-options.cpp)
-(lines 889-890 and 972-974), not from the option header.
+(lines 912-915 and 996-999), not from the option header.
 
 Other options in that header — including the
 `shouldIncludeSourceInDebugInfo()` accessor at line 403, which
@@ -651,14 +664,14 @@ The page's manifest `watched_paths` are `slang-lower-to-ir.cpp`,
 `slang-ir.cpp`, `slang-options.cpp`, and `slang-type-layout.cpp`. The
 files this page cites and that the manifest watches are:
 
-- [slang-type-layout.cpp](../../../../source/slang/slang-type-layout.cpp)
+- [slang-type-layout.cpp](../../../../source/slang/layout-and-binding/slang-type-layout.cpp)
   computes the `TypeLayout` objects parameter binding assembles, owns
   `createTypeLayoutWith`, and owns the
   `doesTargetSupportVkBindingOnEntryPointParameters` target gate.
 - [slang-diagnostics.lua](../../../../source/slang/slang-diagnostics.lua)
   is where the binding diagnostics (including error `39032`) are
   declared.
-- [slang-check-shader.cpp](../../../../source/slang/slang-check-shader.cpp)
+- [slang-check-shader.cpp](../../../../source/slang/semantic-checking/slang-check-shader.cpp)
   owns the "attribute ignored" warnings for annotations that binding
   cannot honor.
 - [slang-options.cpp](../../../../source/slang/slang-options.cpp)
@@ -670,9 +683,9 @@ files this page cites and that the manifest watches are:
 them beyond the `Shader64BitIndexingDecoration` opcode that
 `slang-ir-insts.lua` defines. Two cited paths are not watched:
 
-- [slang-ir-link.cpp](../../../../source/slang/slang-ir-link.cpp)
+- [slang-ir-link.cpp](../../../../source/slang/ir-passes/slang-ir-link.cpp)
   is the consumer that pulls the layout module into linking.
-- [slang-parameter-binding.h](../../../../source/slang/slang-parameter-binding.h)
+- [slang-parameter-binding.h](../../../../source/slang/layout-and-binding/slang-parameter-binding.h)
   declares the `generateParameterBindings(Program*, TargetRequest*,
   DiagnosticSink*)` overload (line 27); the `TargetProgram*` overload
   this page describes is defined in `slang-parameter-binding.cpp`.

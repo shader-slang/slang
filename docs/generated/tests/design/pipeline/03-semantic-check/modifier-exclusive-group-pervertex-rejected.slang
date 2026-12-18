@@ -14,7 +14,7 @@
 // `nointerpolation` does. CHECK pins E31202 and the message naming `linear`
 // against `pervertex`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct V
 {

@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E15208.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #language cobol_xx
 void main() {}
 

@@ -17,7 +17,7 @@
 // the evidence that the report comes from the literal expression rather than
 // from token scanning.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 static const float badSignificand = 1e;
 //CHECK:                            ^^ error E39999

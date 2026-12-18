@@ -1,9 +1,8 @@
-//TEST_CATEGORY(wave, compute)
-//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-vk -compute -shaderobj -emit-spirv-directly -render-feature subgroup-partitioned-ext
-//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-vk -compute -shaderobj -emit-spirv-via-glsl
-//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-cuda -compute -shaderobj -xslang -DCUDA
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature subgroup-partitioned-ext
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):
 
-//TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-vk -compute -shaderobj -emit-spirv-directly -xslang -DUSE_GLSL_SYNTAX -render-feature subgroup-partitioned-ext
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-xslang -DUSE_GLSL_SYNTAX -render-feature subgroup-partitioned-ext
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<uint> outputBuffer;
@@ -77,7 +76,7 @@ bool testBitwise(uint4 mask)
         // & testVBitwise<bool, 3>(mask)
         // & testVBitwise<bool, 4>(mask)
 
-#if !defined(CUDA)
+#if !defined(TARGETS_CUDA)
         & test1Bitwise<int8_t>(mask)
         & testVBitwise<int8_t, 2>(mask)
         & testVBitwise<int8_t, 3>(mask)

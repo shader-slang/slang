@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
 // Using non-exhaustive because this triggers many cascading errors (E30027 at line 0) from IDifferentiable synthesis.
 
 interface IFoo : IDifferentiable

@@ -11,7 +11,7 @@
 //META: catalog_name=base-of-struct-must-be-interface
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 enum E { A }
 struct S : E {}

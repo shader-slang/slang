@@ -61,6 +61,32 @@ static const char* kInvalidSpirvSource = R"(
     }
 )";
 
+// Slang emits LLVM IR itself, and the LLVM verifier in `slang-llvm` is its validator. The inline
+// LLVM IR of `brokenValue` parses, but it is not valid: `%x` is defined in only one of the two
+// blocks that branch to `join`, so it does not dominate its use in `join`.
+static const char* kInvalidLLVMSource = R"(
+    RWStructuredBuffer<int> outputBuffer;
+
+    int brokenValue()
+    {
+        __intrinsic_asm R"IR(
+            br i1 true, label %then, label %join
+        then:
+            %x = add i32 0, 1
+            br label %join
+        join:
+            ret i32 %x
+        )IR";
+    }
+
+    [shader("compute")]
+    [numthreads(1, 1, 1)]
+    void computeMain(uint3 tid : SV_DispatchThreadID)
+    {
+        outputBuffer[tid.x] = brokenValue();
+    }
+)";
+
 static String makeInvalidSource(const char* intrinsicTarget)
 {
     StringBuilder sb;
@@ -191,7 +217,10 @@ static bool checkCompile(
 
 } // namespace
 
-SLANG_UNIT_TEST(ValidateWithDownstreamCompiler)
+// The test checks NVRTC when the machine has it, and checks the other compilers on every machine.
+// Only the jobs that have a GPU have NVRTC, and the jobs that have none cover more platforms, so
+// the test declares all APIs and runs in every job.
+SLANG_UNIT_TEST(ValidateWithDownstreamCompiler, AllOf)
 {
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -277,6 +306,21 @@ SLANG_UNIT_TEST(ValidateWithDownstreamCompiler)
     else
     {
         fprintf(stderr, "skipped spirv: the SPIR-V validator is not available\n");
+    }
+
+    // LLVM IR comes from Slang, and the LLVM verifier in `slang-llvm` validates it. The verifier
+    // runs only with the new option. Without it, the builder prints the message of the verifier and
+    // goes on, so the test does not compile the invalid module without the option.
+    if (SLANG_SUCCEEDED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM)))
+    {
+        const SlangCompileTarget target = SLANG_SHADER_LLVM_IR;
+        SLANG_CHECK(checkCompile("llvm", true, globalSession, target, kValidSource, false));
+        SLANG_CHECK(checkCompile("llvm", true, globalSession, target, kValidSource, true));
+        SLANG_CHECK(checkCompile("llvm", false, globalSession, target, kInvalidLLVMSource, true));
+    }
+    else
+    {
+        fprintf(stderr, "skipped llvm: slang-llvm is not available\n");
     }
 
     // A target without a downstream tool is an error, and not a silent success.

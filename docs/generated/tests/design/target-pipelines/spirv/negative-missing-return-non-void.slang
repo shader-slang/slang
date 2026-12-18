@@ -14,7 +14,7 @@
 // non-void function with a missing-return path is rejected before
 // SPIR-V emit.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
 
 int compute(int x)
 /*CHECK:

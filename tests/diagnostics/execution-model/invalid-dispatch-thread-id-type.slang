@@ -2,8 +2,8 @@
 // Case 1: wrong element type (float3 — correct dimension, wrong type)
 // Case 2: wrong dimension (uint4 — correct type, too many components)
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain1
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK2):-target hlsl -stage compute -entry computeMain2
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain1
+//TEST:SIMPLE(diag=CHECK2):-target hlsl -stage compute -entry computeMain2
 
 [numthreads(4, 1, 1)]
 void computeMain1(float3 tid : SV_DispatchThreadID)

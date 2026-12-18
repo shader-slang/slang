@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target spirv -skip-spirv-validation
+//TEST:SIMPLE(diag=diag): -target spirv
 
 // Companion to mesh-output-on-vertex.slang, exercising the same rule
 // applied via the entry-point return type rather than a parameter

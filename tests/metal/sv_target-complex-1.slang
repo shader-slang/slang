@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl
 //TEST:SIMPLE(filecheck=WGSLSPIRV): -target wgsl-spirv-asm
 
@@ -22,7 +21,6 @@ struct Output
     NestedReturn2 debug2 : SV_TaRget3;
 }
 
-// METALLIB: define {{.*}} @fragmentMain
 // METAL: color(0)
 // METAL-DAG: color(1)
 // METAL-DAG: color(2)

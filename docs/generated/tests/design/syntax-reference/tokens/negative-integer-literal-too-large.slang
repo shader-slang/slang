@@ -13,7 +13,7 @@
 // integer type. The lexer accepts the token shape but the checker
 // reports the documented diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

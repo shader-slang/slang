@@ -2,7 +2,7 @@
 // parameter has `RefReadWrite`, so a method whose parameter uses one mode does not
 // satisfy a requirement whose parameter uses the other (shader-slang/slang#13339).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
 interface IReadOnly
 {

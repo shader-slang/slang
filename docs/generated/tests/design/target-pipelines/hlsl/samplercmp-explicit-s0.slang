@@ -13,7 +13,8 @@
 // SamplerComparisonState. HLSL emit carries the explicit
 // register annotation through verbatim.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4532: cannot map expression to cs_5_1 instruction set
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
 
 Texture2D<float> tex;
 SamplerComparisonState sampCmp : register(s0);

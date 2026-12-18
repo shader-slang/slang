@@ -9,11 +9,11 @@
 // its own issue with one of these shapes, that is its responsibility to
 // diagnose.
 
-//TEST:SIMPLE(filecheck=COMPUTE,exit-code=-1): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=COMPUTE,exit-code=2): -target spirv -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=MISS): -target spirv -entry missMain -stage miss
 // The task payload has a vector with 5 components, which SPIR-V validation rejects. That limit belongs
 // to the backend, so validation is skipped to keep the result independent of SLANG_RUN_SPIRV_VALIDATION.
-//TEST:SIMPLE(filecheck=TASK): -target spirv -entry taskMain -stage amplification -skip-spirv-validation
+//TEST:SIMPLE(filecheck=TASK,no-downstream-validation): -target spirv -entry taskMain -stage amplification
 
 // --- Compute: any banned varying shape is fine as an internal variable,
 // and an `Atomic<int>` parameter is auto-classified uniform (no error).

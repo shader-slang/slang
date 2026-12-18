@@ -13,7 +13,7 @@
 // struct fires E38100. FailsStatic supplies no `width`; CHECK pins the
 // caret-aligned "missing interface member" message on the struct declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 interface IHasStatic
 {

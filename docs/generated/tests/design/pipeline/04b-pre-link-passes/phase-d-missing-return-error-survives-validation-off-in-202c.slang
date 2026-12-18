@@ -16,8 +16,9 @@
 // (E40025). The paired run at language version 2025 keeps the documented
 // behaviour of the toggle: no diagnostic at all and HLSL still emitted.
 
-//TEST:SIMPLE(filecheck=NEW,exit-code=-1):-target hlsl -stage compute -entry main -disable-non-essential-validations -lang slang -std 202c
-//TEST:SIMPLE(filecheck=OLD):-target hlsl -stage compute -entry main -disable-non-essential-validations -lang slang -std 2025
+//TEST:SIMPLE(filecheck=NEW,exit-code=2):-target hlsl -stage compute -entry main -disable-non-essential-validations -lang slang -std 202c
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3507: 'helper_0': Not all control paths return a value
+//TEST:SIMPLE(filecheck=OLD,no-downstream-validation):-target hlsl -stage compute -entry main -disable-non-essential-validations -lang slang -std 2025
 
 uniform int a;
 uniform RWStructuredBuffer<int> buf;

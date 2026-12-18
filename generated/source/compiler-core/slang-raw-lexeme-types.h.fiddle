@@ -1,0 +1,448 @@
+// GENERATED CODE; DO NOT EDIT
+//
+// input file: compiler-core/slang-raw-lexeme-types.h
+
+// BEGIN FIDDLE TEMPLATE OUTPUT:
+#ifdef FIDDLE_GENERATED_OUTPUT_ID
+
+#if FIDDLE_GENERATED_OUTPUT_ID == 0
+struct Trivia : Lexeme
+{
+    static constexpr LexemeType type = LexemeTypes::Trivia;
+};
+
+struct CommentTrivia : Trivia
+{
+    static constexpr LexemeType type = LexemeTypes::Comment;
+};
+
+struct LineCommentTrivia : CommentTrivia
+{
+    static constexpr LexemeType type = LexemeTypes::LineComment;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::LineComment;
+};
+
+struct BlockCommentTrivia : CommentTrivia
+{
+    static constexpr LexemeType type = LexemeTypes::BlockComment;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::BlockComment;
+};
+
+struct WhiteSpaceTrivia : Trivia
+{
+    static constexpr LexemeType type = LexemeTypes::WhiteSpace;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::WhiteSpace;
+};
+
+struct NewLineTrivia : Trivia
+{
+    static constexpr LexemeType type = LexemeTypes::NewLine;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::NewLine;
+};
+
+struct RawToken : Lexeme
+{
+    static constexpr LexemeType type = LexemeTypes::Token;
+};
+
+struct RawLiteral : RawToken
+{
+    static constexpr LexemeType type = LexemeTypes::Literal;
+};
+
+struct RawNumericLiteral : RawLiteral
+{
+    static constexpr LexemeType type = LexemeTypes::NumericLiteral;
+};
+
+struct RawIntegerLiteral : RawNumericLiteral
+{
+    static constexpr LexemeType type = LexemeTypes::IntegerLiteral;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::IntegerLiteral;
+};
+
+struct RawFloatingPointLiteral : RawNumericLiteral
+{
+    static constexpr LexemeType type = LexemeTypes::FloatingPointLiteral;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::FloatingPointLiteral;
+};
+
+struct RawStringLiteral : RawLiteral
+{
+    static constexpr LexemeType type = LexemeTypes::StringLiteral;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::StringLiteral;
+};
+
+struct RawCharLiteral : RawLiteral
+{
+    static constexpr LexemeType type = LexemeTypes::CharLiteral;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::CharLiteral;
+};
+
+struct RawPunctuation : RawToken
+{
+    static constexpr LexemeType type = LexemeTypes::Punctuation;
+};
+
+struct RawSemicolon : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::Semicolon;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Semicolon;
+};
+
+struct RawComma : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::Comma;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Comma;
+};
+
+struct RawDot : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::Dot;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Dot;
+};
+
+struct RawDotDot : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::DotDot;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::DotDot;
+};
+
+struct RawEllipsis : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::Ellipsis;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Ellipsis;
+};
+
+struct RawLBrace : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::LBrace;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::LBrace;
+};
+
+struct RawRBrace : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::RBrace;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::RBrace;
+};
+
+struct RawLBracket : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::LBracket;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::LBracket;
+};
+
+struct RawRBracket : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::RBracket;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::RBracket;
+};
+
+struct RawLParent : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::LParent;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::LParent;
+};
+
+struct RawRParent : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::RParent;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::RParent;
+};
+
+struct RawOpAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAssign;
+};
+
+struct RawOpAdd : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpAdd;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAdd;
+};
+
+struct RawOpSub : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpSub;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpSub;
+};
+
+struct RawOpMul : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpMul;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpMul;
+};
+
+struct RawOpDiv : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpDiv;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpDiv;
+};
+
+struct RawOpMod : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpMod;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpMod;
+};
+
+struct RawOpNot : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpNot;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpNot;
+};
+
+struct RawOpBitNot : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpBitNot;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpBitNot;
+};
+
+struct RawOpLsh : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpLsh;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpLsh;
+};
+
+struct RawOpRsh : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpRsh;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpRsh;
+};
+
+struct RawOpEql : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpEql;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpEql;
+};
+
+struct RawOpNeq : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpNeq;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpNeq;
+};
+
+struct RawOpGreater : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpGreater;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpGreater;
+};
+
+struct RawOpLess : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpLess;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpLess;
+};
+
+struct RawOpGeq : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpGeq;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpGeq;
+};
+
+struct RawOpLeq : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpLeq;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpLeq;
+};
+
+struct RawOpAnd : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpAnd;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAnd;
+};
+
+struct RawOpOr : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpOr;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpOr;
+};
+
+struct RawOpBitAnd : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpBitAnd;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpBitAnd;
+};
+
+struct RawOpBitOr : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpBitOr;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpBitOr;
+};
+
+struct RawOpBitXor : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpBitXor;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpBitXor;
+};
+
+struct RawOpInc : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpInc;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpInc;
+};
+
+struct RawOpDec : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpDec;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpDec;
+};
+
+struct RawOpAddAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpAddAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAddAssign;
+};
+
+struct RawOpSubAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpSubAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpSubAssign;
+};
+
+struct RawOpMulAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpMulAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpMulAssign;
+};
+
+struct RawOpDivAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpDivAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpDivAssign;
+};
+
+struct RawOpModAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpModAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpModAssign;
+};
+
+struct RawOpShlAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpShlAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpShlAssign;
+};
+
+struct RawOpShrAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpShrAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpShrAssign;
+};
+
+struct RawOpAndAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpAndAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAndAssign;
+};
+
+struct RawOpOrAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpOrAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpOrAssign;
+};
+
+struct RawOpXorAssign : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::OpXorAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpXorAssign;
+};
+
+struct RawQuestionMark : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::QuestionMark;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::QuestionMark;
+};
+
+struct RawColon : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::Colon;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Colon;
+};
+
+struct RawRightArrow : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::RightArrow;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::RightArrow;
+};
+
+struct RawDoubleRightArrow : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::DoubleRightArrow;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::DoubleRightArrow;
+};
+
+struct RawAt : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::At;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::At;
+};
+
+struct RawDollar : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::Dollar;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Dollar;
+};
+
+struct RawDollarDollar : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::DollarDollar;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::DollarDollar;
+};
+
+struct RawPound : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::Pound;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Pound;
+};
+
+struct RawPoundPound : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::PoundPound;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::PoundPound;
+};
+
+struct RawScope : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::Scope;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Scope;
+};
+
+struct RawCompletionRequest : RawPunctuation
+{
+    static constexpr LexemeType type = LexemeTypes::CompletionRequest;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::CompletionRequest;
+};
+
+struct RawEndOfFile : RawToken
+{
+    static constexpr LexemeType type = LexemeTypes::EndOfFile;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::EndOfFile;
+};
+
+struct RawEndOfDirective : RawToken
+{
+    static constexpr LexemeType type = LexemeTypes::EndOfDirective;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::EndOfDirective;
+};
+
+struct RawInvalid : RawToken
+{
+    static constexpr LexemeType type = LexemeTypes::Invalid;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Invalid;
+};
+
+struct RawIdentifier : RawToken
+{
+    static constexpr LexemeType type = LexemeTypes::Identifier;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Identifier;
+};
+
+
+#endif
+
+#undef FIDDLE_GENERATED_OUTPUT_ID
+#endif
+// END FIDDLE TEMPLATE OUTPUT
+
+// END OF FIDDLE-GENERATED FILE

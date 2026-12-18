@@ -14,7 +14,8 @@
 // conforming types (ConcreteInt32 and ConcreteInt16) are used inside the same
 // entry point; CHECK asserts both type names appear in the HLSL output.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'int16_t'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=EMITGLSL):-target glsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=EMITMETAL):-target metal -entry main -stage compute
 //TEST:SIMPLE(filecheck=EMITSPV):-target spirv-asm -entry main -stage compute

@@ -7,11 +7,11 @@
 //   #9449 CoopMat<...>
 //   #9452 vector<bool> (SPIR-V)
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry atomicReturn -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIFFPAIR,non-exhaustive):-target spirv -entry diffPairReturn -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=COOPVEC,non-exhaustive):-target spirv -entry coopVecReturn -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=COOPMAT,non-exhaustive):-target spirv -entry coopMatReturn -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=VECBOOL,non-exhaustive):-target spirv -entry vecBoolReturn -stage vertex
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry atomicReturn -stage vertex
+//TEST:SIMPLE(diag=DIFFPAIR,non-exhaustive):-target spirv -entry diffPairReturn -stage vertex
+//TEST:SIMPLE(diag=COOPVEC,non-exhaustive):-target spirv -entry coopVecReturn -stage vertex
+//TEST:SIMPLE(diag=COOPMAT,non-exhaustive):-target spirv -entry coopMatReturn -stage vertex
+//TEST:SIMPLE(diag=VECBOOL,non-exhaustive):-target spirv -entry vecBoolReturn -stage vertex
 
 import linalg;
 

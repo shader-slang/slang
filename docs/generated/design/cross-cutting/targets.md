@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-02T20:06:48Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 524db519639c68c87df847957eafdee39c8abdb2e708167900770ba6290809b5
+generated_at: 2026-12-14T23:07:03Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: a8690e57d8f011ee06080de9963d0b8d6790be081086ed803301528e3a8095b7
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -29,19 +29,19 @@ are dispatched by `CodeGenTarget` further down the pipeline.
 
 | Target group | Public `SlangCompileTarget` values | Output | Emit file(s) |
 | --- | --- | --- | --- |
-| HLSL | `SLANG_HLSL`, `SLANG_DXBC`, `SLANG_DXBC_ASM`, `SLANG_DXIL`, `SLANG_DXIL_ASM` | HLSL text plus downstream DXBC/DXIL produced via FXC / DXC | [slang-emit-hlsl.cpp](../../../../source/slang/slang-emit-hlsl.cpp) (DXBC/DXIL are downstream-compiled) |
-| GLSL | `SLANG_GLSL`, plus the retained-but-removed `SLANG_GLSL_VULKAN_DEPRECATED` and `SLANG_GLSL_VULKAN_ONE_DESC_DEPRECATED` enumerators | GLSL text (typically forwarded to glslang for SPIR-V) | [slang-emit-glsl.cpp](../../../../source/slang/slang-emit-glsl.cpp) |
-| SPIR-V (direct) | `SLANG_SPIRV`, `SLANG_SPIRV_ASM` | SPIR-V binary or assembly | [slang-emit-spirv.cpp](../../../../source/slang/slang-emit-spirv.cpp) |
-| Metal Shading Language | `SLANG_METAL`, `SLANG_METAL_LIB`, `SLANG_METAL_LIB_ASM` | MSL text, Metal library, Metal library assembly | [slang-emit-metal.cpp](../../../../source/slang/slang-emit-metal.cpp) (`*_LIB`/`*_LIB_ASM` go through Metal's downstream tools) |
-| WGSL | `SLANG_WGSL`, `SLANG_WGSL_SPIRV`, `SLANG_WGSL_SPIRV_ASM` | WGSL text, plus SPIR-V binary/assembly produced via WGSL | [slang-emit-wgsl.cpp](../../../../source/slang/slang-emit-wgsl.cpp) |
-| C++ shader | `SLANG_CPP_SOURCE`, `SLANG_CPP_HEADER` | C++ text linked against `slang-rt`; header variant emits a declarations-only file | [slang-emit-cpp.cpp](../../../../source/slang/slang-emit-cpp.cpp) |
+| HLSL | `SLANG_HLSL`, `SLANG_DXBC`, `SLANG_DXBC_ASM`, `SLANG_DXIL`, `SLANG_DXIL_ASM` | HLSL text plus downstream DXBC/DXIL produced via FXC / DXC | [slang-emit-hlsl.cpp](../../../../source/slang/emission/slang-emit-hlsl.cpp) (DXBC/DXIL are downstream-compiled) |
+| GLSL | `SLANG_GLSL`, plus the retained-but-removed `SLANG_GLSL_VULKAN_DEPRECATED` and `SLANG_GLSL_VULKAN_ONE_DESC_DEPRECATED` enumerators | GLSL text (typically forwarded to glslang for SPIR-V) | [slang-emit-glsl.cpp](../../../../source/slang/emission/slang-emit-glsl.cpp) |
+| SPIR-V (direct) | `SLANG_SPIRV`, `SLANG_SPIRV_ASM` | SPIR-V binary or assembly | [slang-emit-spirv.cpp](../../../../source/slang/emission/slang-emit-spirv.cpp) |
+| Metal Shading Language | `SLANG_METAL`, `SLANG_METAL_LIB`, `SLANG_METAL_LIB_ASM` | MSL text, Metal library, Metal library assembly | [slang-emit-metal.cpp](../../../../source/slang/emission/slang-emit-metal.cpp) (`*_LIB`/`*_LIB_ASM` go through Metal's downstream tools) |
+| WGSL | `SLANG_WGSL`, `SLANG_WGSL_SPIRV`, `SLANG_WGSL_SPIRV_ASM` | WGSL text, plus SPIR-V binary/assembly produced via WGSL | [slang-emit-wgsl.cpp](../../../../source/slang/emission/slang-emit-wgsl.cpp) |
+| C++ shader | `SLANG_CPP_SOURCE`, `SLANG_CPP_HEADER` | C++ text linked against `slang-rt`; header variant emits a declarations-only file; capability atom `cpu_kernel_cpp` | [slang-emit-cpp.cpp](../../../../source/slang/emission/slang-emit-cpp.cpp) |
 | C source (declared only) | `SLANG_C_SOURCE` | No working emitter: `CodeGenTarget::CSource` maps to `SourceLanguage::C` in `slang-emit-c-like.cpp`, and the dispatcher in `emitEntryPointsSourceFromIR` has no `C` case, so it diagnoses `UnableToGenerateCodeForTarget` | none |
-| C++ host | `SLANG_HOST_CPP_SOURCE` | Host-side C++ source | [slang-emit-cpp.cpp](../../../../source/slang/slang-emit-cpp.cpp) |
-| CUDA | `SLANG_CUDA_SOURCE`, `SLANG_PTX`, `SLANG_CUDA_OBJECT_CODE`, `SLANG_CUDA_HEADER` | CUDA text, PTX, object code, header | [slang-emit-cuda.cpp](../../../../source/slang/slang-emit-cuda.cpp) (PTX and object code via NVRTC / nvcc) |
-| Torch glue | `SLANG_CPP_PYTORCH_BINDING` | C++ PyTorch binding | [slang-emit-torch.cpp](../../../../source/slang/slang-emit-torch.cpp) |
-| CPU binaries / host-callable | `SLANG_HOST_HOST_CALLABLE`, `SLANG_SHADER_HOST_CALLABLE`, `SLANG_HOST_OBJECT_CODE`, `SLANG_OBJECT_CODE`, `SLANG_HOST_SHARED_LIBRARY`, `SLANG_SHADER_SHARED_LIBRARY`, `SLANG_HOST_EXECUTABLE`, `SLANG_HOST_LLVM_IR`, `SLANG_SHADER_LLVM_IR` | LLVM-IR, object code, JIT-callable code, shared libraries, executables | [slang-emit-llvm.cpp](../../../../source/slang/slang-emit-llvm.cpp) when `isCPUTargetViaLLVM`: `emitLLVMForEntryPoints` in [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) calls `emitLLVMObjectFromIR`, `emitLLVMAssemblyFromIR` or `emitLLVMJITFromIR` by target; otherwise routed to a downstream C++ compiler from [slang-code-gen.cpp](../../../../source/slang/slang-code-gen.cpp) |
-| VM | `SLANG_HOST_VM` | Slang interpreter bytecode | [slang-emit-vm.cpp](../../../../source/slang/slang-emit-vm.cpp) |
-| Slang round-trip | (no public target and no `CodeGenTarget` value) | Unimplemented stub: `emitSlangDeclarationsForEntryPoints` ignores its inputs and writes no source; its only caller is `emitHostVMCode` in [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) | [slang-emit-slang.cpp](../../../../source/slang/slang-emit-slang.cpp) |
+| C++ host | `SLANG_HOST_CPP_SOURCE` | Host-side C++ source; capability atom `cpu_host_cpp`. It is the only C++ flavour with the object model of [slang-cpp-host-prelude.h](../../../../prelude/slang-cpp-host-prelude.h), so it is the one that supports class instances: the emitter turns `retain`, `release`, `allocObj` and `freeObject` into calls of the prelude's `slang_retainObject`, `slang_releaseObject`, `slang_allocObject` and `slang_freeObject` (see `doesTargetSupportClassInstances` in [slang-target.h](../../../../source/slang/slang-target.h)) | [slang-emit-cpp.cpp](../../../../source/slang/emission/slang-emit-cpp.cpp) |
+| CUDA | `SLANG_CUDA_SOURCE`, `SLANG_PTX`, `SLANG_CUDA_OBJECT_CODE`, `SLANG_CUDA_HEADER` | CUDA text, PTX, object code, header | [slang-emit-cuda.cpp](../../../../source/slang/emission/slang-emit-cuda.cpp) (PTX and object code via NVRTC / nvcc) |
+| Torch glue | `SLANG_CPP_PYTORCH_BINDING` | C++ PyTorch binding | [slang-emit-torch.cpp](../../../../source/slang/emission/slang-emit-torch.cpp) |
+| CPU binaries / host-callable | `SLANG_HOST_HOST_CALLABLE`, `SLANG_SHADER_HOST_CALLABLE`, `SLANG_HOST_OBJECT_CODE`, `SLANG_OBJECT_CODE`, `SLANG_HOST_SHARED_LIBRARY`, `SLANG_SHADER_SHARED_LIBRARY`, `SLANG_HOST_EXECUTABLE`, `SLANG_HOST_LLVM_IR`, `SLANG_SHADER_LLVM_IR` | LLVM-IR, object code, JIT-callable code, shared libraries, executables | [slang-emit-llvm.cpp](../../../../source/slang/emission/slang-emit-llvm.cpp) when `isCPUTargetViaLLVM`: `emitLLVMForEntryPoints` in [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) calls `emitLLVMObjectFromIR`, `emitLLVMAssemblyFromIR` or `emitLLVMJITFromIR` by target; otherwise routed to a downstream C++ compiler from [slang-code-gen.cpp](../../../../source/slang/slang-code-gen.cpp) |
+| VM | `SLANG_HOST_VM` | Slang interpreter bytecode | [slang-emit-vm.cpp](../../../../source/slang/emission/slang-emit-vm.cpp) |
+| Slang round-trip | (no public target and no `CodeGenTarget` value) | Unimplemented stub: `emitSlangDeclarationsForEntryPoints` ignores its inputs and writes no source; its only caller is `emitHostVMCode` in [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) | [slang-emit-slang.cpp](../../../../source/slang/emission/slang-emit-slang.cpp) |
 
 `SLANG_TARGET_UNKNOWN` and `SLANG_TARGET_NONE` are sentinel values
 that do not select an emit backend. `SLANG_TARGET_COUNT_OF` is the
@@ -108,6 +108,15 @@ From the comments at the top of
   [slang-capability.cpp](../../../../source/slang/slang-capability.cpp)
   is just a leading-underscore test. Most public atoms are a
   non-underscored `alias` over one or more internal `def`s.
+
+The two C++ code-generation targets are separate atoms,
+`cpu_kernel_cpp` (C++ for a shader kernel: `-target cpp`,
+`-target shader-sharedlib`) and `cpu_host_cpp` (host C++: `-target
+host-cpp`, `exe`, `sharedlib`). `alias cpp = cpu_kernel_cpp |
+cpu_host_cpp` keeps the old name working, so a `case cpp:` arm of a
+`__target_switch` applies to both. A requirement that only host C++ can
+meet, such as a class, names `cpu_host_cpp` alone. The `llvm` atom
+replaces both when a CPU target is compiled through LLVM.
 
 ### Definition forms
 
@@ -200,7 +209,13 @@ builtin.
 support for the NV sphere / linear-swept-spheres ray-query accessors
 and gate the matching `RayQuery` methods.
 The restriction of `subgroup_workgroup_index` to compute-class stages
-on GLSL / SPIR-V is likewise a compound alias.
+on GLSL / SPIR-V is likewise a compound alias. The portable ray-tracing
+API gates its operations the same way: `portable_raytracing_trace` and
+`portable_raytracing_call_shader` list the stages that may trace a ray or
+call a callable shader per target, and the stage aliases `raygen`,
+`intersection`, `anyhit`, `closesthit`, `callable` and `miss` also
+accept the Metal target, where they name logical roles rather than
+pipeline stages.
 
 ## Profiles
 
@@ -232,8 +247,9 @@ A `Profile` carries:
 Profiles map onto capability sets at the input to the back-end, but
 the target keyhole is chosen first. `TargetRequest::getTargetCaps` in
 [slang-target.cpp](../../../../source/slang/slang-target.cpp) adds the
-target's own atom (`llvm` when `isCPUTargetViaLLVM` holds, `cpp`
-otherwise), then filters the profile's set: on the direct SPIR-V path
+target's own atom (`llvm` when `isCPUTargetViaLLVM` holds; otherwise
+`cpu_kernel_cpp` for the shader-kernel C++ targets and `cpu_host_cpp`
+for the host C++ targets), then filters the profile's set: on the direct SPIR-V path
 it copies only the SPIR-V version and extension atoms and falls back
 to `spirv_1_5` when the profile supplies none; on the SPIR-V-via-GLSL
 path it selects `glsl` and re-expresses the SPIR-V version as a GLSL
@@ -328,14 +344,14 @@ shows through:
    With no matching arm and no `default:`, the entry point that
    reaches the function is rejected, not the switch.
 2. **Target-specific lowering passes** named by target acronym:
-   - HLSL: [slang-ir-hlsl-legalize.cpp](../../../../source/slang/slang-ir-hlsl-legalize.cpp)
-   - GLSL: [slang-ir-glsl-legalize.cpp](../../../../source/slang/slang-ir-glsl-legalize.cpp), [slang-ir-glsl-liveness.cpp](../../../../source/slang/slang-ir-glsl-liveness.cpp)
-   - SPIR-V: [slang-ir-spirv-legalize.cpp](../../../../source/slang/slang-ir-spirv-legalize.cpp), [slang-ir-spirv-snippet.cpp](../../../../source/slang/slang-ir-spirv-snippet.cpp)
-   - Metal: [slang-ir-metal-legalize.cpp](../../../../source/slang/slang-ir-metal-legalize.cpp)
-   - WGSL: [slang-ir-wgsl-legalize.cpp](../../../../source/slang/slang-ir-wgsl-legalize.cpp)
-   - CUDA: [slang-ir-cuda-immutable-load.cpp](../../../../source/slang/slang-ir-cuda-immutable-load.cpp), [slang-ir-lower-cuda-builtin-types.cpp](../../../../source/slang/slang-ir-lower-cuda-builtin-types.cpp)
-   - Vulkan: [slang-ir-vk-invert-y.cpp](../../../../source/slang/slang-ir-vk-invert-y.cpp)
-   - Torch: [slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/slang-ir-pytorch-cpp-binding.cpp)
+   - HLSL: [slang-ir-hlsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-hlsl-legalize.cpp)
+   - GLSL: [slang-ir-glsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-glsl-legalize.cpp), [slang-ir-glsl-liveness.cpp](../../../../source/slang/ir-passes/slang-ir-glsl-liveness.cpp)
+   - SPIR-V: [slang-ir-spirv-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-spirv-legalize.cpp), [slang-ir-spirv-snippet.cpp](../../../../source/slang/emission/slang-ir-spirv-snippet.cpp)
+   - Metal: [slang-ir-metal-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-metal-legalize.cpp)
+   - WGSL: [slang-ir-wgsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-wgsl-legalize.cpp)
+   - CUDA: [slang-ir-cuda-immutable-load.cpp](../../../../source/slang/ir-passes/slang-ir-cuda-immutable-load.cpp), [slang-ir-lower-cuda-builtin-types.cpp](../../../../source/slang/ir-passes/slang-ir-lower-cuda-builtin-types.cpp)
+   - Vulkan: [slang-ir-vk-invert-y.cpp](../../../../source/slang/ir-passes/slang-ir-vk-invert-y.cpp)
+   - Torch: [slang-ir-pytorch-cpp-binding.cpp](../../../../source/slang/ir-passes/slang-ir-pytorch-cpp-binding.cpp)
 
 Some passes are conditional within a backend by inspecting the
 profile (e.g. an HLSL Shader Model gate). The orchestrator that
@@ -381,9 +397,9 @@ backend-registration steps):
    value before the terminal count sentinel and assign it an
    explicit integer.
 2. **Emit backend.** Add `slang-emit-<target>.{h,cpp}` under
-   [source/slang/](../../../../source/slang). For a textual target,
+   [source/slang/emission/](../../../../source/slang/emission). For a textual target,
    subclass `CLikeSourceEmitter` from
-   [slang-emit-c-like.h](../../../../source/slang/slang-emit-c-like.h).
+   [slang-emit-c-like.h](../../../../source/slang/emission/slang-emit-c-like.h).
 3. **Dispatchers.** Add the internal `CodeGenTarget` value in
    [slang-target.h](../../../../source/slang/slang-target.h), mapping
    it to a `SourceLanguage` in `slang-emit-c-like.cpp` where needed.
