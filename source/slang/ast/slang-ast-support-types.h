@@ -250,7 +250,8 @@ FIDDLE() namespace Slang
         RayTracingProgramHitGroups,
         RayTracingProgramMissShaders,
         RayTracingProgramCallableShaders = 24,
-        INativeMarshal = 25,
+        IEnumerable = 25,
+        INativeMarshal = 26,
         COUNT
     };
 

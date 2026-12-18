@@ -1090,6 +1090,83 @@ interface IRWArray<T> : IArray<T>
     }
 }
 
+/// Represents types whose elements a loop of the form `for (x in sequence)` can visit.
+/// @param T The type of the elements.
+/// @remarks This interface is implemented by `Array`.
+///
+/// A sequence hands out its elements through a *cursor*, a value that records how far a
+/// traversal of the sequence has come. The sequence keeps the elements and a cursor keeps only
+/// a position, so a traversal does not copy the sequence.
+///
+/// The loop `for (x in sequence) body`, which is part of Slang 202c, requires that the type of
+/// `sequence` conforms to this interface for one type `T`. The loop evaluates `sequence` once,
+/// calls `makeCursor()` once, and then calls `readAndMoveNext` before each iteration. The loop
+/// runs `body` with the returned element as `x`, which `body` cannot assign to, and ends when
+/// `readAndMoveNext` returns `none`.
+///
+/// A cursor is valid for the value of the sequence that `makeCursor()` was called on, and for
+/// the copies of that value. A write to a sequence leaves a value that the cursor is not valid
+/// for, be it an assignment to the sequence or to one of its elements, or an operation that
+/// adds an element or removes one. `readAndMoveNext` has the precondition that its cursor is
+/// valid for the sequence that the method is called on.
+///
+/// A loop reads its sequence until the loop ends, and nothing may write to the sequence
+/// meanwhile: the behavior of a program is undefined when the body of a loop assigns to the
+/// sequence that the loop visits or to one of its elements, or adds an element to it or
+/// removes one.
+/// @example The following example shows how to define a generic function that computes the sum
+/// of the elements of a sequence, and a type that such a function accepts.
+/// ```csharp
+/// int sum<S : IEnumerable<int>>(S sequence)
+/// {
+///     int result = 0;
+///     for (x in sequence)
+///         result += x;
+///     return result;
+/// }
+///
+/// // The integers from `first` up to, but not including, `end`.
+/// struct IntRange : IEnumerable<int>
+/// {
+///     int first;
+///     int end;
+///
+///     // A cursor is the next integer that the range hands out.
+///     typealias Cursor = int;
+///
+///     Cursor makeCursor() { return first; }
+///
+///     Optional<int> readAndMoveNext(inout Cursor cursor)
+///     {
+///         if (cursor >= end)
+///             return none;
+///         cursor++;
+///         return cursor - 1;
+///     }
+/// }
+///
+/// int sumOfExamples()
+/// {
+///     int values[3] = { 1, 2, 3 };
+///     return sum(values) + sum(IntRange(0, 4)); // 6 + 6
+/// }
+/// ```
+[KnownBuiltin($((int)KnownBuiltinDeclName::IEnumerable))]
+interface IEnumerable<T>
+{
+    /// The type of a cursor of the sequence.
+    associatedtype Cursor;
+
+    /// Return a cursor at the first element of the sequence.
+    Cursor makeCursor();
+
+    /// Return the element at `cursor` and move `cursor` to the element after it, or return
+    /// `none` when `cursor` is past the last element.
+    ///
+    /// Precondition: `cursor` is valid for this sequence.
+    Optional<T> readAndMoveNext(inout Cursor cursor);
+}
+
 // The "comma operator" is effectively just a generic function that returns its second
 // argument. The left-to-right evaluation order guaranteed by Slang then ensures that
 // `left` is evaluated before `right`.
@@ -2352,10 +2429,34 @@ extension int16_t : IRangedValue
 
 __generic<T, let N:int>
 __magic_type(ArrayExpressionType)
-struct Array : IRWArray<T>
+struct Array : IRWArray<T>, IEnumerable<T>
 {
     __intrinsic_op($(kIROp_GetArrayLength))
     int getCount();
+
+    /// The cursor of an array is the index of the element that `readAndMoveNext` returns, or
+    /// `N` when no element is left.
+    typealias Cursor = int;
+
+    [ForceInline]
+    Cursor makeCursor() { return 0; }
+
+    /// Return the element at the index `cursor` and add one to `cursor`, or return `none` when
+    /// `cursor` is `N`.
+    [ForceInline]
+    Optional<T> readAndMoveNext(inout Cursor cursor)
+    {
+        // We inline the two methods, so that a loop over an array reads each element where
+        // the array is stored: a call would pass the whole array by value. The method has one
+        // `return`, because inlining a function with several wraps its body in a loop.
+        Optional<T> element = none;
+        if (cursor < N)
+        {
+            element = this[cursor];
+            cursor++;
+        }
+        return element;
+    }
 }
 
 /// @category math_types Math types
