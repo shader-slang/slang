@@ -528,9 +528,7 @@ struct SCCPContext
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto irConstant = as<IRConstant>(v0.value);
         // A `Constant` lattice value can also be a composite constant (a make tree), which
-        // has no scalar value to cast; the scalar gate in `interpretOverLattice` keeps such
-        // operands from reaching here until composite folding arrives (the follow-up steps
-        // of shader-slang/slang#14468), so today this guard is staging.
+        // has no scalar value to cast; treat it as `Any`.
         if (!irConstant)
             return LatticeVal::getAny();
 
@@ -956,11 +954,9 @@ struct SCCPContext
     /// @tparam    TIntMathFunc  Integer function type (MathIntOps)
     /// @tparam    TFloatFunc    Floating-point function type
     /// @param[in] inst          The IR instruction being evaluated. Used for diagnostics.
-    /// @param[in] resultType    The result type to fold to. Every current call site passes
-    ///                          `inst->getDataType()`; the composite evaluator that passes an
-    ///                          element type here (so a vector or matrix operation folds one
-    ///                          element at a time with the same scalar machinery) arrives in
-    ///                          the follow-up steps of shader-slang/slang#14468.
+    /// @param[in] resultType    The result type to fold to: `inst->getDataType()` for a
+    ///                          scalar operation, or the element type when the composite
+    ///                          evaluator folds one element at a time.
     /// @param[in] intMathFunc   MathIntOps evaluation function. See below.
     /// @param[in] floatFunc     Floating-point function. See below.
     /// @param[in] opName        Operation name string. For example: `"+"` for addition.
@@ -1000,9 +996,7 @@ struct SCCPContext
         auto ctuple = std::make_tuple(toIrConstant(vparams)...);
 
         // A `Constant` lattice value can also be a composite constant (a make tree), which
-        // has no scalar value this evaluator can consume; the scalar gate keeps such
-        // operands from reaching here until the follow-up steps of
-        // shader-slang/slang#14468, so today this guard is staging.
+        // has no scalar value this evaluator can consume; treat it as `Any`.
         const bool everyOperandIsScalarConstant =
             std::apply([](auto... x) { return (x && ...); }, ctuple);
         if (!everyOperandIsScalarConstant)
@@ -1129,10 +1123,8 @@ struct SCCPContext
         auto c0 = as<IRConstant>(v0.value);
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v1)
         auto c1 = as<IRConstant>(v1.value);
-        // A composite constant (a make tree) is not a scalar the comparison can read; the
-        // scalar gate in `interpretOverLattice` keeps such operands from reaching here
-        // until the follow-up steps of shader-slang/slang#14468, so today this guard is
-        // staging.
+        // A composite constant (a make tree) is not a scalar the comparison can read; treat
+        // it as `Any`.
         if (!c0 || !c1)
             return LatticeVal::getAny();
         IRInst* resultVal = nullptr;
@@ -1418,9 +1410,7 @@ struct SCCPContext
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto c0 = as<IRConstant>(v0.value);
         // A composite constant (a make tree) is not a condition the select can decide on;
-        // the scalar gate in `interpretOverLattice` keeps composite-typed selects from
-        // reaching here until the follow-up steps of shader-slang/slang#14468, so today
-        // this guard is staging.
+        // treat it as `Any`.
         if (!c0)
             return LatticeVal::getAny();
         return c0->value.intVal != 0 ? v1 : v2;
