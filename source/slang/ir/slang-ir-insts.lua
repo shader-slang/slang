@@ -1307,9 +1307,14 @@ local insts = {
 			-- `IRBuilder::emitSpecializeInst` asserts: a `makeValuePack` in its place would be a
 			-- distinct instruction, and so a distinct type, at each mention.
 			--
-			-- The operands are compile-time values as well, so the pack sits at module scope or in
-			-- the block of a generic, and never in the body of a function. Passes over function
-			-- bodies, such as the autodiff passes, therefore handle only `makeValuePack`.
+			-- The pack is placed by its operands, as every hoistable instruction is. The operands
+			-- are compile-time values, which are constants, generic parameters and hoistable
+			-- instructions, so the pack sits at module scope or in the block of a generic. The one
+			-- exception is `countOf`, which is an ordinary instruction: in a generic function, the
+			-- pack of `Dims<countof(E), 2>` sits in the body of the function, after the `countOf`.
+			-- Specialization folds the `countOf` to a constant and the pack moves to module scope,
+			-- so a specialized function has no compile-time pack in its body. The autodiff passes
+			-- therefore handle only `makeValuePack`.
 			{ constexprMakeValuePack = { hoistable = true } },
 		},
 	},
