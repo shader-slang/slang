@@ -15,14 +15,11 @@
 RWStructuredBuffer<float> outFloat;
 RWStructuredBuffer<int>   outInt;
 
-//TEST_INPUT:ubuffer(data=[-3.0 3.0 0.0], stride=4):name=outFloat
-//TEST_INPUT:ubuffer(data=[-3 3 0 0 0 0 0 0], stride=4):name=outInt
-
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    float f = outFloat[0]; // -3.0
-    int   i = outInt[0];   // -3
+    float f = outFloat[0];
+    int   i = outInt[0];
 
     // -----------------------------------------------------------------------
     // 1. sign(float) -> int

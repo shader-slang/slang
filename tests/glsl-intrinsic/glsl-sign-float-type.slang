@@ -17,18 +17,25 @@
 //TEST:SIMPLE_EX(filecheck=WGSL): -lang glsl tests/glsl-intrinsic/glsl-sign-float-type.slang -stage compute -entry computeMain -target wgsl
 //TEST:SIMPLE_EX(filecheck=WGSL_NO_INT_CAST): -lang glsl tests/glsl-intrinsic/glsl-sign-float-type.slang -stage compute -entry computeMain -target wgsl
 
-// --- Runtime check (Vulkan) ---
+// --- Runtime check ---
 
+// Vulkan checks slots 0..4 only (BUF): SPIR-V FSign leaves the NaN result
+// unspecified. CPU and CUDA use the generic fallback in glsl.meta.slang and
+// also check the edge inputs in slots 5..14 (FALLBACK). The output is printed
+// as hex bit patterns on every row, so -0.0 and NaN are checked exactly.
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=FALLBACK):-entry computeMain -source-language glsl
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=FALLBACK):-entry computeMain -source-language glsl
 
 #version 450
 layout(local_size_x = 1) in;
 
-// Input: -3.0, 3.0, -1.0 stored as float bit patterns.
-//TEST_INPUT:ubuffer(data=[-3.0 3.0 -1.0], stride=4):name=inputBuffer
+// Input: -3.0, 3.0, -1.0, then the edge inputs -0.0, +0.0, +inf, -inf, NaN,
+// all as float bit patterns.
+//TEST_INPUT:ubuffer(data=[0xC0400000 0x40400000 0xBF800000 0x80000000 0x00000000 0x7F800000 0xFF800000 0x7FC00000], stride=4):name=inputBuffer
 layout(binding = 0) buffer InputBlock { float data[]; } inputBuffer;
 
-//TEST_INPUT:ubuffer(data=[0.0 0.0 0.0 0.0 0.0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 layout(binding = 1) buffer OutputBlock { float data[]; } outputBuffer;
 
 void computeMain()
@@ -80,6 +87,39 @@ void computeMain()
     // BUF-NEXT: BF000000
     // BUF-NEXT: 3F000000
     // BUF-NEXT: BF000000
+
+    // FALLBACK: BF000000
+    // FALLBACK-NEXT: 3F000000
+    // FALLBACK-NEXT: BF000000
+    // FALLBACK-NEXT: 3F000000
+    // FALLBACK-NEXT: BF000000
+
+    // --- edge inputs: -0.0, +0.0, +inf, -inf, NaN ---
+    float e[5];
+    for (int i = 0; i < 5; i++)
+        e[i] = inputBuffer.data[3 + i];
+
+    // Scalar float.
+    for (int i = 0; i < 5; i++)
+        outputBuffer.data[5 + i] = sign(e[i]);
+    // FALLBACK-NEXT: 80000000
+    // FALLBACK-NEXT: {{^0$}}
+    // FALLBACK-NEXT: 3F800000
+    // FALLBACK-NEXT: BF800000
+    // FALLBACK-NEXT: 7FC00000
+
+    // vec4, then a NaN lane in a vec2.
+    vec4 ev = sign(vec4(e[0], e[1], e[2], e[3]));
+    outputBuffer.data[10] = ev.x;
+    outputBuffer.data[11] = ev.y;
+    outputBuffer.data[12] = ev.z;
+    outputBuffer.data[13] = ev.w;
+    outputBuffer.data[14] = sign(vec2(e[4], e[4])).x;
+    // FALLBACK-NEXT: 80000000
+    // FALLBACK-NEXT: {{^0$}}
+    // FALLBACK-NEXT: 3F800000
+    // FALLBACK-NEXT: BF800000
+    // FALLBACK-NEXT: 7FC00000
 }
 
 // Global absence check: after the fix no float→int conversion should appear
