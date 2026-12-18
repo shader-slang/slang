@@ -20,8 +20,8 @@ the operations of a container, and ends with an error message when one is false.
 without debug information checks no precondition. No program checks the preconditions of
 `RuntimeArrayObject<T>`: a container checks before it reaches its array, and a program that
 uses an array object itself gets no check. No program checks the precondition of
-`readAndMoveNext` of a container either, because a container keeps no record of whether an
-element was added or removed since a cursor was made. The behavior of a program is undefined
+`readAndMoveNext` of a container either, because a container keeps no record of whether it
+was written to since a cursor was made. The behavior of a program is undefined
 when a precondition that is not checked is false. An operation whose comment states no
 precondition has none.
 */
@@ -137,7 +137,8 @@ public bool __isUniquelyReferenced(__ref T reference);
 /// An *index* of a list is at least zero and less than `count`.
 ///
 /// A loop of the form `for (x in list)` visits the elements in the order of their indices. The
-/// body of such a loop must not add an element to `list` or remove one from it.
+/// body of such a loop must not write to `list`: it must not assign to `list` or to one of its
+/// elements, and it must not add an element or remove one.
 ///
 /// @remarks A list is not safe to use from more than one thread, and neither are a list and a
 /// copy of it, because the two can share one array.
@@ -371,8 +372,8 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
     /// Return the element at the index `cursor` and add one to `cursor`, or return `none` when
     /// `cursor` is not an index.
     ///
-    /// Precondition: `cursor` comes from `makeCursor()` of this list or from an earlier call of
-    /// this method, and no element was added to the list or removed from it since.
+    /// Precondition: `cursor` comes from `makeCursor()` of this list or of a copy of it, and
+    /// the list has not been written to since.
     public Optional<T> readAndMoveNext(inout Cursor cursor)
     {
         if (cursor >= _count)
@@ -821,8 +822,9 @@ internal HashCode _getStoredHash(HashCode hash)
 /// The entries are in the order in which they were added: a new entry is the last one, and
 /// removing an entry leaves the order of the others as it is. A loop of the form
 /// `for (entry in dictionary)` visits the entries in that order, and `entry.key` and
-/// `entry.value` are the key and the value of an entry. The body of such a loop must not add
-/// an entry to `dictionary` or remove one from it.
+/// `entry.value` are the key and the value of an entry. The body of such a loop must not write
+/// to `dictionary`: it must not assign to `dictionary` or to the value of an entry, and it must
+/// not add an entry or remove one.
 ///
 /// @remarks The conformance of `K` has to meet the requirements that `IHashable` states. A
 /// dictionary is not safe to use from more than one thread, and neither are a dictionary and a
@@ -969,8 +971,8 @@ public struct Dictionary<K : IHashable, V> : IEnumerable<KeyValuePair<K, V>>
     /// Return the entry at `cursor` and move `cursor` to the entry after it, or return `none`
     /// when `cursor` is past the last entry.
     ///
-    /// Precondition: `cursor` comes from `makeCursor()` of this dictionary or from an earlier
-    /// call of this method, and no entry was added to the dictionary or removed from it since.
+    /// Precondition: `cursor` comes from `makeCursor()` of this dictionary or of a copy of it,
+    /// and the dictionary has not been written to since.
     public Optional<KeyValuePair<K, V>> readAndMoveNext(inout Cursor cursor)
     {
         let entryCount = _entries.count;

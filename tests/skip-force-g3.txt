@@ -90,7 +90,7 @@ tests/bugs/uav-write-index.hlsl
 tests/bugs/vec-init-list.hlsl
 tests/bugs/vk-structured-buffer-load.hlsl
 
-# tests/collections/: The test builds and runs a host executable, which fails at -g3 like the host executables of tests/cpu-program/ below; or it checks that a program without debug information has no code for the precondition checks of the containers, which the option turns on.
+# tests/collections/: The test builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked. tests/collections/debug-checks.slang.1 is listed for another reason: it checks that a program without debug information has no code for the precondition checks of the containers, which the option turns on.
 tests/collections/array-list-for-in.slang (cpu)
 tests/collections/array-list-pointer-append.slang (cpu)
 tests/collections/array-list-pointer-assign.slang (cpu)
@@ -117,7 +117,7 @@ tests/compute/nonuniformres-nested-rwstructuredbuf.slang.2
 tests/compute/nonuniformres-nested-rwstructuredbuf.slang.4
 tests/compute/unbounded-array-of-array-syntax.slang.2
 
-# tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
+# tests/cpu-program/: An entry with (cpu) builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked. The other entries check the exact instructions of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/cpu-program/class-com.slang (cpu)
 tests/cpu-program/class-construction.slang (cpu)
 tests/cpu-program/class-field-heap-access.slang (cpu)

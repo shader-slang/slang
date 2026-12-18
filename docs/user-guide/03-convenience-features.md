@@ -601,8 +601,8 @@ int sum(int values[4])
 }
 ```
 
-The loop can also be written `for (let x in values)`, which means the same. It cannot be written with `var`:
-an assignment to the loop variable would not change the element in the sequence.
+The loop takes the name of its variable alone, so it cannot be written with `let` or `var` in front of the name.
+The variable is immutable, and an assignment to it would not change the element in the sequence.
 
 `break` and `continue` work as in any other loop. The sequence can be an array, or a value of any type that
 conforms to the `IEnumerable<T>` interface, where `T` is the type of the elements. A sequence hands out its
@@ -641,8 +641,13 @@ int sumOfRange()
 }
 ```
 
+The loop requires the conformance. A type that has methods named `makeCursor` and `readAndMoveNext` and does not
+conform to `IEnumerable<T>` cannot be used as the sequence of a loop, and neither can a type that conforms to
+`IEnumerable<T>` for more than one type `T`, because the loop would have no single element type.
+
 The loop `for (x in sequence) body` is shorthand for the following code, in which `cursor` stands for a variable
-that the program cannot name, except that the loop evaluates `sequence` only once, before the first iteration:
+that the program cannot name and the two calls go to the methods that satisfy the requirements of
+`IEnumerable<T>`, except that the loop evaluates `sequence` only once, before the first iteration:
 
 ```slang
 for (var cursor = sequence.makeCursor();;)
@@ -654,10 +659,10 @@ for (var cursor = sequence.makeCursor();;)
 }
 ```
 
-The sequence keeps the elements, so a loop over an array does not copy the array. In return, the body of the loop
-must not add an element to the sequence that the loop visits or remove one from it: the behavior of a loop that
-does is undefined. When the body assigns to an element that the loop has not visited yet, it is unspecified whether
-the loop visits the old value or the new one.
+The sequence keeps the elements, so a loop over an array does not copy the array. In return, a loop reads its
+sequence until the loop ends, and nothing may write to the sequence meanwhile: the body must not assign to the
+sequence or to one of its elements, and it must not add an element or remove one. The behavior of a loop whose
+sequence is written to is undefined.
 
 A generic function can accept any sequence by using `IEnumerable<T>` as a constraint:
 

@@ -9,6 +9,7 @@
 //
 
 #include "core/slang-blob-builder.h"
+#include "core/slang-chunked-list.h"
 #include "core/slang-internally-linked-list.h"
 #include "core/slang-io.h"
 #include "core/slang-memory-arena.h"
@@ -749,18 +750,20 @@ private:
     // `SerialReader` itself.
     //
 
-    enum class ObjectState
+    struct ObjectInfo
     {
-        Unread,
-        ReadingInProgress,
-        ReadingComplete,
-    };
-    struct ObjectInfo : public RefObject
-    {
-        ObjectState state = ObjectState::Unread;
-
+        // An unread object has no entry in the dictionary. On the first
+        // reference, handleSharedPtr() adds an entry with isReading set to
+        // true before invoking the callback. Once the callback returns, we
+        // set isReading to false and keep the entry for later references.
+        //
+        // Thus an entry only needs to distinguish a read in progress from
+        // a completed read. Completion here means that we have the callback's
+        // result, which may be null. Reading the object's fields may still
+        // be deferred.
+        //
         void* resurrectedObjectPtr = nullptr;
-        Fossil::AnyValPtr fossilizedObjectPtr;
+        bool isReading = true;
     };
 
     //
@@ -841,10 +844,20 @@ public:
         }
         ReadContext() = default;
 
+        // The dictionary points into this context's own storage.
+        ReadContext(ReadContext const&) = delete;
+        ReadContext& operator=(ReadContext const&) = delete;
+
     private:
         friend struct SerialReader;
 
-        Dictionary<void*, RefPtr<ObjectInfo>> mapFossilizedObjectPtrToObjectInfo;
+        // A callback can read another object and grow the dictionary while it
+        // still holds a pointer to the first object's slot. We store the slots
+        // separately in a ChunkedList so their addresses remain stable for the
+        // lifetime of this deserialization context.
+        //
+        ChunkedList<ObjectInfo> objects;
+        Dictionary<void*, ObjectInfo*> mapFossilizedObjectPtrToObjectInfo;
         List<DeferredAction> _deferredActions;
 
         Count _readerCount = 0;

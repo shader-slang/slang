@@ -690,11 +690,10 @@ void printRest(Dictionary<int, int> dictionary, inout Dictionary<int, int>.Curso
     }
 }
 
-// The cursors of a dictionary are independent of each other, step over the entries that were
-// removed before they were made, and read the dictionary as it is at each call, so a cursor
-// reads a value that was replaced after the cursor was made. A loop over a dictionary visits
-// each entry once and can replace the value of the entry that it visits, and it holds no
-// entry after it has ended.
+// The cursors of a dictionary are independent of each other and step over the entries that
+// were removed before they were made. A loop over a dictionary visits each entry once, its
+// body can write to a copy of the dictionary, which leaves the dictionary as it is, and the
+// loop holds no entry after it has ended.
 [noinline]
 void testIteration()
 {
@@ -713,19 +712,22 @@ void testIteration()
     printRest(squares, second);
     printf(", then a value: %d", int(squares.readAndMoveNext(second).hasValue));
 
-    // Replacing a value adds no entry and removes none, so the first cursor is still valid.
-    squares[3] = 900;
     printf(", the first goes on:");
     printRest(squares, first);
     printf("\n");
 
+    // The body of a loop must not write to the dictionary that the loop visits. A copy is
+    // another dictionary, and the first write to it gives it entries of its own.
     int visited = 0;
+    var sums = squares;
     for (entry in squares)
     {
         visited++;
-        squares[entry.key] = entry.value + entry.key;
+        sums[entry.key] = entry.value + entry.key;
     }
-    printf("  visited: %d, after the loop:", visited);
+    printf("  visited: %d, the copy after the loop:", visited);
+    printEntries(sums);
+    printf(", the dictionary:");
     printEntries(squares);
     printf("\n");
 
@@ -954,8 +956,8 @@ export __extern_cpp int main()
     printf("iteration:\n");
     // CHECK-NEXT: iteration:
     testIteration();
-    // CHECK-NEXT:   the first cursor reads: 2, the second: 2:4 3:9 5:25, then a value: 0, the first goes on: 3:900 5:25
-    // CHECK-NEXT:   visited: 3, after the loop: { 2:6 3:903 5:30 }
+    // CHECK-NEXT:   the first cursor reads: 2, the second: 2:4 3:9 5:25, then a value: 0, the first goes on: 3:9 5:25
+    // CHECK-NEXT:   visited: 3, the copy after the loop: { 2:6 3:12 5:30 }, the dictionary: { 2:4 3:9 5:25 }
     // CHECK-NEXT:   visited after a loop over an empty dictionary: 3
     // CHECK-NEXT:   create 60
     // CHECK-NEXT:   create 61

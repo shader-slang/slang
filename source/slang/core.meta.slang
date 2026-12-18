@@ -1107,15 +1107,22 @@ interface IRWArray<T> : IArray<T>
 /// traversal of the sequence has come. The sequence keeps the elements and a cursor keeps only
 /// a position, so a traversal does not copy the sequence.
 ///
-/// The loop `for (x in sequence) body`, which is part of Slang 202c, evaluates `sequence`
-/// once, calls `makeCursor()` once, and then calls `readAndMoveNext` before each iteration.
-/// The loop runs `body` with the returned element as `x`, which `body` cannot assign to, and
-/// ends when `readAndMoveNext` returns `none`.
+/// The loop `for (x in sequence) body`, which is part of Slang 202c, requires that the type of
+/// `sequence` conforms to this interface for one type `T`. The loop evaluates `sequence` once,
+/// calls `makeCursor()` once, and then calls `readAndMoveNext` before each iteration. The loop
+/// runs `body` with the returned element as `x`, which `body` cannot assign to, and ends when
+/// `readAndMoveNext` returns `none`.
 ///
-/// A cursor is valid for the sequence that made it, until an element is added to that sequence
-/// or removed from it. The behavior of `readAndMoveNext` with a cursor that is not valid is
-/// undefined, so the body of a loop must not add an element to the sequence that the loop
-/// visits or remove one from it.
+/// A cursor is valid for the value of the sequence that `makeCursor()` was called on, and for
+/// the copies of that value. A write to a sequence leaves a value that the cursor is not valid
+/// for, be it an assignment to the sequence or to one of its elements, or an operation that
+/// adds an element or removes one. `readAndMoveNext` has the precondition that its cursor is
+/// valid for the sequence that the method is called on.
+///
+/// A loop reads its sequence until the loop ends, and nothing may write to the sequence
+/// meanwhile: the behavior of a program is undefined when the body of a loop assigns to the
+/// sequence that the loop visits or to one of its elements, or adds an element to it or
+/// removes one.
 /// @example The following example shows how to define a generic function that computes the sum
 /// of the elements of a sequence, and a type that such a function accepts.
 /// ```csharp
@@ -1153,6 +1160,7 @@ interface IRWArray<T> : IArray<T>
 ///     return sum(values) + sum(IntRange(0, 4)); // 6 + 6
 /// }
 /// ```
+[KnownBuiltin($((int)KnownBuiltinDeclName::IEnumerable))]
 interface IEnumerable<T>
 {
     /// The type of a cursor of the sequence.
@@ -1163,6 +1171,8 @@ interface IEnumerable<T>
 
     /// Return the element at `cursor` and move `cursor` to the element after it, or return
     /// `none` when `cursor` is past the last element.
+    ///
+    /// Precondition: `cursor` is valid for this sequence.
     Optional<T> readAndMoveNext(inout Cursor cursor);
 }
 
