@@ -188,8 +188,8 @@ struct Token
     explicit operator bool() const { return m_object != nullptr; }
     /// Returns the shared record for the raw token and its attached trivia.
     ///
-    /// For an empty token, the result is `nullptr`. The EOF from an empty `TokenReader`
-    /// has a static record and belongs to no pool.
+    /// For an empty token, the result is `nullptr`. A `TokenReader` with
+    /// no token array returns a static EOF record with no owning pool.
     const TokenObj* tryGetPooledObject() const { return m_object; }
     SourceLoc getLoc() const { return m_loc; }
     TokenFlags getFlags() const { return m_flags; }
@@ -352,8 +352,8 @@ public:
         ConstArrayView<const LexemeObj*> trailing = {});
 
     // Callers can inspect the kind, spelling, location, and flags on `Token`.
-    // They use its `TokenPool` when they need a separate raw lexeme or a list
-    // of the trivia attached to the token.
+    // To get a separate raw lexeme or a list of trivia, they call the owning
+    // `TokenPool`. Any pool can serve a token that has no owner.
 
     /// Returns the raw lexeme with the location and flags from `token`.
     ///
@@ -363,9 +363,9 @@ public:
 
     /// Returns the trivia attached before the raw lexeme of `token`.
     ///
-    /// A token with an owner must belong to this pool. The result is valid
-    /// for the lifetime of the pool. An empty token or an EOF without a
-    /// pool has no trivia.
+    /// A token with an owner must belong to this pool. The result is a view
+    /// into storage that remains valid for the life of the pool. An empty
+    /// token or an EOF without a pool has no trivia.
     TriviaList materializeLeadingTrivia(Token token);
 
     /// Returns the trivia attached after the raw lexeme of `token`.
