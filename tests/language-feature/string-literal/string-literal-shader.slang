@@ -54,8 +54,24 @@ int report(int slot, int hash, int expected)
     return slot * 10 + (hash == expected ? 1 : 0);
 }
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;
+
+// The two functions below have one `return` statement, which follows a loop and a branch that
+// write to the last element of the buffer.
+StringLiteral pickAfterLoop(StringLiteral name, int count)
+{
+    for (int i = 0; i < count; i++)
+        outputBuffer[14] += 1;
+    return name;
+}
+
+String legacyPickAfterBranch(String name, bool count)
+{
+    if (count)
+        outputBuffer[14] += 10;
+    return name;
+}
 
 [numthreads(1, 1, 1)]
 void computeMain()
@@ -92,4 +108,13 @@ void computeMain()
     outputBuffer[10] = report(11, tag("shadow"), getStringHash("lighting"));
     // CHECK-NEXT: {{^}}121{{$}}
     outputBuffer[11] = report(12, getStringHash(local), getStringHash("albedo"));
+
+    // The result of a function has the text that its one `return` statement returns, also
+    // when the function runs a loop or a branch before it.
+    // CHECK-NEXT: {{^}}131{{$}}
+    outputBuffer[12] = report(13, tag(pickAfterLoop("looped", 3)), getStringHash("looped"));
+    // CHECK-NEXT: {{^}}141{{$}}
+    outputBuffer[13] =
+        report(14, getStringHash(legacyPickAfterBranch("branched", true)), getStringHash("branched"));
+    // CHECK-NEXT: {{^}}13{{$}}
 }

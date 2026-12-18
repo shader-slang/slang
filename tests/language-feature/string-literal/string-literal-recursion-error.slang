@@ -1,10 +1,15 @@
 //TEST:SIMPLE(diag=DIRECT):-target host-cpp -entry main -stage compute -std 202c -DDIRECT
 //TEST:SIMPLE(diag=INDIRECT):-target host-cpp -entry main -stage compute -std 202c
+//TEST:SIMPLE(diag=GENERIC):-target host-cpp -entry main -stage compute -std 202c -DGENERIC -disable-specialization
 
 // A function that reads the text of a `StringLiteral` parameter is compiled into each of its
 // callers, so that the read sees the literal of the call. A function that calls itself, directly
 // or through another function, has no such form: the compiler leaves its calls alone and reports
 // the read (E41023).
+//
+// The third run does not specialize generics, so the call of the generic function to itself is
+// a call of a specialization of the generic and of no function. It is a function that calls
+// itself all the same.
 
 RWStructuredBuffer<uint> outputBuffer;
 
@@ -33,6 +38,15 @@ int evenTag(StringLiteral name, int depth)
     return oddTag(name, depth - 1);
 }
 
+int genericDepthTag<T>(StringLiteral name, T value, int depth)
+{
+    if (depth == 0)
+        return getStringHash(name);
+//GENERIC:                  ^ getStringHash requires string literal
+//GENERIC:                  ^ getStringHash can only be called when argument is statically resolvable to a string literal
+    return genericDepthTag<T>(name, value, depth - 1);
+}
+
 // A function that does not call itself is compiled into its caller as usual, so its own read of
 // the parameter is fine even though it also passes the parameter to a function that calls itself.
 int tagAndDepth(StringLiteral name)
@@ -43,8 +57,10 @@ int tagAndDepth(StringLiteral name)
 [numthreads(1, 1, 1)]
 void main()
 {
-#ifdef DIRECT
+#if defined(DIRECT)
     outputBuffer[0] = depthTag("deep", 3);
+#elif defined(GENERIC)
+    outputBuffer[0] = genericDepthTag<int>("deep", 1, 3);
 #else
     outputBuffer[0] = tagAndDepth("both");
 #endif

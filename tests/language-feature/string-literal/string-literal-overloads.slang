@@ -23,6 +23,11 @@ extension StringLiteral : IPrintable
     int getTag() { return 2; }
 }
 
+extension NativeString : IPrintable
+{
+    int getTag() { return 3; }
+}
+
 int tagOf<T : IPrintable>(T value)
 {
     return value.getTag();
@@ -51,9 +56,9 @@ int onlyString(String s)
     return 50;
 }
 
-bool same<T>(T a, T b)
+int commonTag<T : IPrintable>(T a, T b)
 {
-    return true;
+    return a.getTag() == b.getTag() ? a.getTag() : 0;
 }
 
 String readName()
@@ -88,11 +93,11 @@ export __extern_cpp int main()
     // SLANG202C-NEXT: onlyString 50
     printf("onlyString %d\n", onlyString("x"));
 
-    // A `String` and a literal infer `String` for one generic parameter.
+    // A `String` and a literal infer `String` for one generic parameter, in either order.
     String name = readName();
-    // LEGACY-NEXT: same 1 1
-    // SLANG202C-NEXT: same 1 1
-    printf("same %d %d\n", same(name, "sky") ? 1 : 0, same("sky", name) ? 1 : 0);
+    // LEGACY-NEXT: commonTag 1 1
+    // SLANG202C-NEXT: commonTag 1 1
+    printf("commonTag %d %d\n", commonTag(name, "sky"), commonTag("sky", name));
 
     // A value of the type `String` selects the `String` overload.
     // LEGACY-NEXT: pickOverload 10

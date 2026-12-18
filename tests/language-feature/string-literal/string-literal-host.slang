@@ -31,6 +31,23 @@ StringLiteral pick(StringLiteral name)
     return name;
 }
 
+static int gCount = 0;
+
+// The two functions below have one `return` statement, which follows a loop and a branch.
+StringLiteral pickAfterLoop(StringLiteral name, int count)
+{
+    for (int i = 0; i < count; i++)
+        gCount++;
+    return name;
+}
+
+StringLiteral pickAfterBranch(StringLiteral name, bool count)
+{
+    if (count)
+        gCount += 10;
+    return name;
+}
+
 // Return `slot` followed by the digit 1 when `hash` is the hash of the expected text, and by
 // the digit 0 otherwise.
 int report(int slot, int hash, int expected)
@@ -70,5 +87,14 @@ export __extern_cpp int main()
     String picked = pick(pick("picked"));
     // CHECK-NEXT: picked
     printf("%s\n", picked);
+
+    // The result of a function has the text that its one `return` statement returns, also
+    // when the function runs a loop or a branch before it.
+    String looped = pickAfterLoop("looped", 3);
+    String branched = pickAfterBranch("branched", true);
+    // CHECK-NEXT: looped branched 13
+    printf("%s %s %d\n", looped, branched, gCount);
+    // CHECK-NEXT: 41
+    printf("%d\n", report(4, tag(pickAfterLoop("hashed", 1)), getStringHash("hashed")));
     return 0;
 }

@@ -5929,7 +5929,7 @@ err(
     "string-literal-text-not-known",
     41050,
     "text of a string constant is not known",
-    span { loc = "location", message = "this conversion reads the text of a 'StringLiteral' that the compiler cannot trace back to a string literal; the text is known for a literal, a 'static const' variable, a local variable that is assigned once, a parameter and the result of a function" }
+    span { loc = "location", message = "this conversion reads the text of a 'StringLiteral' that the compiler cannot trace back to a string literal; the text is known for a literal, a 'static const' variable, a local variable that is assigned once, a parameter and the result of a function with a single 'return' statement" }
 )
 
 err(

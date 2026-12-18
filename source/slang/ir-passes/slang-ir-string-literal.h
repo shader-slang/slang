@@ -30,6 +30,10 @@ void replaceGetNativeStrWithCastStringLiteral(IRModule* module);
 /// Replace every `castStringLiteral` of `module` whose result is known: a cast of a string
 /// literal becomes a literal of the type of the cast, and a cast to the type that its operand
 /// already has becomes the operand.
+///
+/// A block parameter of the type `StringLiteral` that every branch to its block gives one
+/// value is replaced by that value as well, which is the form that the result of an inlined
+/// call has when the callee has one `return` behind a loop or a branch.
 void foldStringLiteralCasts(IRModule* module);
 
 /// Report every `castStringLiteral` that `foldStringLiteralCasts` left in `module`, which reads

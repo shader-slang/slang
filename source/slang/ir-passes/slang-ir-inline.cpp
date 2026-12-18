@@ -1286,7 +1286,12 @@ struct StringLiteralInliningPass : InliningPassBase
                 auto call = as<IRCall>(inst);
                 if (!call)
                     continue;
-                auto callee = as<IRFunc>(call->getCallee());
+
+                // The callee of a call that the pass inlines is a function, or a `specialize`
+                // of the generic that holds one when the generics have not been specialized,
+                // so we look through a `specialize` as `canInline` does.
+                auto callee =
+                    as<IRFunc>(getResolvedInstForDecorations(resolveLookups(call->getCallee())));
                 if (!callee)
                     continue;
                 if (callee == target || hasCallPathTo(callee, target, visited))

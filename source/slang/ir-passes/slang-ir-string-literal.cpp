@@ -1,6 +1,14 @@
 // slang-ir-string-literal.cpp
+//
+// The passes in this file give a `StringLiteral` its meaning in the IR, which is a text that is
+// known when the program is compiled. A target that has no strings when the program runs first
+// gives every `String` value the type `StringLiteral`. A conversion of such a text to another
+// string type is a `castStringLiteral`. Inlining makes its operand the literal of the calling
+// code, `foldStringLiteralCasts` replaces the cast by a literal, and `checkStringLiteralCasts`
+// reports each cast that is left, whose operand leads back to no literal.
 #include "slang-ir-string-literal.h"
 
+#include "slang-ir-simplify-cfg.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -104,18 +112,64 @@ static void collectStringLiteralCasts(IRInst* inst, List<IRInst*>& outCasts)
     }
 }
 
+/// Replace each block parameter of the type `StringLiteral` that every branch to its block
+/// gives one value by that value. Returns true if changed.
+static bool removeTrivialStringLiteralParams(IRModule* module)
+{
+    IRBuilder builder(module);
+    auto stringLiteralType = builder.getStringLiteralType();
+
+    // The uses of the type lead to the parameters. We collect their blocks before replacing
+    // any parameter, because a replacement changes the list of uses. The parameters of the
+    // first block of a function are those of the function, and a block that no branch leads
+    // to gives its parameters no value, so neither is a block to look at.
+    List<IRBlock*> blocks;
+    for (auto use = stringLiteralType->firstUse; use; use = use->nextUse)
+    {
+        auto param = as<IRParam>(use->getUser());
+        if (!param || use != &param->typeUse)
+            continue;
+        auto block = as<IRBlock>(param->getParent());
+        if (!block || !block->getPrevBlock() || block->getPredecessors().isEmpty())
+            continue;
+        if (!blocks.contains(block))
+            blocks.add(block);
+    }
+
+    bool changed = false;
+    for (auto block : blocks)
+        changed |= removeTrivialPhiParams(block);
+    return changed;
+}
+
 void foldStringLiteralCasts(IRModule* module)
 {
     IRBuilder builder(module);
 
-    // The operand of a cast can be a cast itself, as in the conversion of a `String` constant
-    // to `StringLiteral` and on to `NativeString`, so we fold until nothing changes.
+    // Inlining a call of a function with more than one block makes the result of the call a
+    // parameter of the block that follows it, and each `return` a branch that passes its
+    // value. Consider:
+    //
+    //     StringLiteral note(StringLiteral text, bool count)
+    //     {
+    //         if (count)
+    //             gCount++;
+    //         return text;
+    //     }
+    //     ... String s = note("noted", true); ...
+    //
+    // The cast of the result reads the parameter, and the one `return` gives it the literal,
+    // so we replace such a parameter by its value before we fold. The value of a parameter can
+    // be a cast, and the operand of a cast can be a parameter or a cast, as in the conversion
+    // of a `String` constant to `StringLiteral` and on to `NativeString`, so we do both until
+    // nothing changes.
     for (;;)
     {
+        bool changed = removeTrivialStringLiteralParams(module);
+
         List<IRInst*> casts;
         collectStringLiteralCasts(module->getModuleInst(), casts);
 
-        bool changed = false;
         for (auto cast : casts)
         {
             auto operand = cast->getOperand(0);

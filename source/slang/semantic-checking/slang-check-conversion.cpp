@@ -1812,7 +1812,7 @@ static bool isMatrixLayoutConversion(Type* toType, Type* fromType)
 }
 
 /// Returns the cost of using a string literal whose own type is `literalType` as a constant of
-/// another string type `toType`.
+/// another string type `toType`, which is the cost of converting a value of `literalType`.
 static ConversionCost getStringLiteralExprConversionCost(Type* literalType, Type* toType)
 {
     // A literal of the type `String`, which is the type of a literal before Slang 202c, is a
@@ -1987,8 +1987,14 @@ bool SemanticsVisitor::_coerce(
     // A string literal is a constant of whichever string type its context asks for: `"text"`
     // passed for a `NativeString` parameter is a `NativeString` literal, a pointer to constant
     // bytes, and no `String` that would have to be converted.
+    //
+    // A literal that a cast has made a `NativeString`, as in `(NativeString)"text"`, is such a
+    // pointer from then on, and it converts as every other `NativeString` does, which has no
+    // conversion to `StringLiteral`. Every literal that is left has a type whose values
+    // convert to `toType` as well, at the cost that the literal has, so the conversion costs
+    // that `canCoerce` caches for a pair of types hold for a literal and for a value alike.
     if (auto stringLiteral = as<StringLiteralExpr>(fromExpr);
-        stringLiteral && as<StringTypeBase>(toType))
+        stringLiteral && as<StringTypeBase>(toType) && !as<NativeStringType>(fromType))
     {
         if (outToExpr)
         {
