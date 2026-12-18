@@ -177,6 +177,33 @@ void makeStation(out IStation station)
     station = new Station();
 }
 
+// A COM interface that has a subscript and no method, so the getter of the subscript is the
+// only signature of the interface that has a `Celsius`.
+[COM("E6A1D4F8-3C57-4B92-A80E-6F2B9D71C345")]
+interface IArchive
+{
+    // The number of readings above `threshold`.
+    __subscript(Celsius threshold) -> int { get; }
+}
+
+class Archive : IArchive
+{
+    __subscript(Celsius threshold) -> int
+    {
+        get
+        {
+            printf("above %.2f\n", threshold.degrees);
+            return threshold.degrees < 0.0f ? 2 : 1;
+        }
+    }
+}
+
+// Makes an `Archive` that its caller knows only as the interface.
+void makeArchive(out IArchive archive)
+{
+    archive = new Archive();
+}
+
 // An import converts its argument with `getNativeOwner` and `getNativeValue`, and an export
 // makes its parameter with `fromNativeValue`: 37 tenths are 3.7 degrees, where the initializer
 // that takes an `int` would make 37 degrees of them. A `Celsius` in a field or in an array
@@ -211,13 +238,18 @@ void testExport()
 }
 
 // A call of a COM method passes the native values, and the method makes its own parameters of
-// them, so the station and both texts are alive while the method runs.
+// them, so the station and both texts are alive while the method runs. The getter of a
+// subscript is such a method: it gets the 12 tenths that 1.27 degrees cross as.
 void testCom()
 {
     IStation station;
     makeStation(station);
     int count = station.report(Celsius(-4.5f), makeText());
     printf("%d\n", count);
+
+    IArchive archive;
+    makeArchive(archive);
+    printf("%d\n", archive[Celsius(1.27f)]);
 }
 
 export __extern_cpp int main()
@@ -246,6 +278,8 @@ export __extern_cpp int main()
 
     // CHECK-NEXT: -4.5 at made (live 3)
     // CHECK-NEXT: 4
+    // CHECK-NEXT: above 1.20
+    // CHECK-NEXT: 1
     // CHECK-NEXT: live 0
     testCom();
     printf("live %d\n", int(liveObjectCount()));

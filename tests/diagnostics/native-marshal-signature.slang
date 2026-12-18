@@ -79,6 +79,24 @@ class Thermometer : IThermometer
     }
 }
 
+// The getter of a property is a method of the interface, whose result is the property. The
+// interface has no other method, so the getter is what makes it name the conformance.
+[COM("2F7B0C5D-8E41-4A96-B3D8-C9E5F1A07B24")]
+interface IRecorder
+{
+    property Celsius lowest { get; }
+}
+
+class Recorder : IRecorder
+{
+    property Celsius lowest
+    {
+        // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+2]]:
+        // CHECK-DAG: 'Recorder.lowest.get' cannot use 'Celsius' as a result;
+        get { return Celsius.fromNativeValue(-400); }
+    }
+}
+
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'exportCelsius' cannot use 'Celsius' as a result;
 [DllExport]
@@ -110,6 +128,9 @@ void importMarshalled(IMarshalled value);
 [DllImport("native", "importThermometer")]
 void importThermometer(IThermometer thermometer);
 
+[DllImport("native", "importRecorder")]
+void importRecorder(IRecorder recorder);
+
 export __extern_cpp int main()
 {
     Celsius temperature = importCelsius();
@@ -118,5 +139,6 @@ export __extern_cpp int main()
     Kelvin kelvin = Kelvin.fromNativeValue(3);
     importMarshalled(kelvin);
     importThermometer(new Thermometer());
+    importRecorder(new Recorder());
     return 0;
 }

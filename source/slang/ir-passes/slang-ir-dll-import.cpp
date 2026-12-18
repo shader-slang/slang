@@ -78,15 +78,17 @@ struct DllImportContext
         return loadFuncPtrFunc;
     }
 
-    uint32_t getStdCallArgumentSize(IRFunc* func)
+    /// Returns the size in bytes of the arguments of a function of type `nativeFuncType`, which
+    /// is part of the name that a 32-bit DLL exports a `stdcall` function under.
+    uint32_t getStdCallArgumentSize(IRFuncType* nativeFuncType)
     {
         uint32_t result = 0;
-        for (auto param : func->getParams())
+        for (UInt i = 0; i < nativeFuncType->getParamCount(); ++i)
         {
             IRSizeAndAlignment sizeAndAlignment;
             getNaturalSizeAndAlignment(
                 targetProgram->getTargetReq(),
-                param->getDataType(),
+                nativeFuncType->getParamType(i),
                 &sizeAndAlignment);
             result += (uint32_t)align(sizeAndAlignment.size, 4);
         }
@@ -155,8 +157,10 @@ struct DllImportContext
                 getLoadDllFunc(),
                 builder.getNativeStringValue(dllImportDecoration->getLibraryName()));
         }
+        // Native code declares the function with the native types, so those are what the
+        // arguments are measured in: a `String` parameter is a pointer there.
         auto argumentSize =
-            builder.getIntValue(builder.getUIntType(), getStdCallArgumentSize(func));
+            builder.getIntValue(builder.getUIntType(), getStdCallArgumentSize(nativeType));
         IRInst* loadDllFuncArgs[] = {
             modulePtr,
             builder.getNativeStringValue(dllImportDecoration->getFunctionName()),

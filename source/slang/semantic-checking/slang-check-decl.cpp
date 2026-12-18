@@ -14394,12 +14394,18 @@ SemanticsContext SemanticsDeclBodyVisitor::registerDifferentiableTypesForFunc(
 }
 
 /// Returns whether native code sees the signature of `decl`, which is then a `[DllImport]`
-/// function, a `[DllExport]` function or a method of a `[COM]` interface.
+/// function, a `[DllExport]` function, or a method or an accessor of a `[COM]` interface.
 static bool hasNativeSignature(FunctionDeclBase* decl)
 {
     if (decl->hasModifier<DllImportAttribute>() || decl->hasModifier<DllExportAttribute>())
         return true;
-    auto interfaceDecl = as<InterfaceDecl>(getParentDecl(decl));
+
+    // An accessor is a method of the interface that declares its property or subscript: the
+    // interface `[COM] interface IThermometer { property Celsius current { get; } }` has one
+    // method, which returns a `Celsius`. A generic method is not in the table of methods that
+    // native code calls, so only a direct member of the interface has a native signature.
+    Decl* memberDecl = as<AccessorDecl>(decl) ? decl->parentDecl : decl;
+    auto interfaceDecl = as<InterfaceDecl>(memberDecl->parentDecl);
     return interfaceDecl && interfaceDecl->hasModifier<ComInterfaceAttribute>();
 }
 
@@ -14433,8 +14439,14 @@ void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesForFunc(FunctionDec
             addModifier(decl, modifier);
         }
     };
-    for (auto paramDecl : decl->getParameters())
-        registerType(paramDecl->getType());
+    // The signature of an accessor of a subscript starts with the parameters of the subscript,
+    // and the type of the property or subscript is the result of a getter and the parameter of
+    // a setter.
+    for (auto paramDeclRef :
+         getParametersForCallableSignature(m_astBuilder, makeDeclRef(decl).as<CallableDecl>()))
+    {
+        registerType(paramDeclRef.getDecl()->getType());
+    }
     registerType(decl->returnType.type);
 }
 

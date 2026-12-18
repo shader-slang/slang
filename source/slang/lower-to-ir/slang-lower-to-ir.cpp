@@ -1467,14 +1467,15 @@ IRInst* lowerSimpleVal(IRGenContext* context, Val* val)
 }
 
 /// Add to `irSignatureDecl` a decoration for each `__INativeMarshal` conformance that semantic
-/// checking recorded on `funcDecl`. `irSignatureDecl` is what declares the signature of
-/// `funcDecl` in the IR: its function, or the `[COM]` interface that it is a method of.
+/// checking recorded on `decl`, which it does for a function with a native signature.
+/// `irSignatureDecl` is what declares that signature in the IR: the function, or the `[COM]`
+/// interface that it is a method or an accessor of.
 static void addNativeMarshalWitnessDecorations(
     IRGenContext* context,
     IRInst* irSignatureDecl,
-    Decl* funcDecl)
+    Decl* decl)
 {
-    for (auto modifier : funcDecl->getModifiersOfType<NativeMarshalWitnessModifier>())
+    for (auto modifier : decl->getModifiersOfType<NativeMarshalWitnessModifier>())
     {
         // Several parameters of a function and several methods of an interface can have the
         // same type, which `irSignatureDecl` names once.
@@ -13051,6 +13052,16 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             }
             irInterface->setOperand(entryIndex, entry);
             entryIndex++;
+
+            // A method or an accessor of a `[COM]` interface is a requirement key and a function
+            // type in the IR, so the interface names the conformances that its signature uses.
+            // A call through the interface and a class that implements it both start from the
+            // interface.
+            addNativeMarshalWitnessDecorations(
+                subContext,
+                irInterface,
+                requirementDeclRef.getDecl());
+
             // Add lowered requirement entry to current decl mapping to prevent
             // the function requirements from being lowered again when we get to
             // `ensureAllDeclsRec`.
@@ -13123,13 +13134,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             subBuilder->addComInterfaceDecoration(
                 irInterface,
                 comInterfaceAttr->guid.getUnownedSlice());
-
-            // A method of the interface is a requirement key and a function type in the IR,
-            // so the interface names the conformances that the signatures of its methods use.
-            // A call through the interface and a class that implements it both start from the
-            // interface.
-            for (auto methodDecl : decl->getDirectMemberDeclsOfType<FuncDecl>())
-                addNativeMarshalWitnessDecorations(subContext, irInterface, methodDecl);
         }
         if (const auto builtinAttr = decl->findModifier<BuiltinAttribute>(); builtinAttr)
         {

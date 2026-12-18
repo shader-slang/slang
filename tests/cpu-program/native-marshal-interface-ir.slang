@@ -48,8 +48,9 @@ struct Celsius : __INativeMarshal
 // IR-DAG: witness_table_entry({{.*}},%Celsius{{.*}}getNativeOwner)
 // IR-DAG: witness_table_entry({{.*}},%Celsius{{.*}}getNativeValue)
 // IR-DAG: witness_table_entry({{.*}},%Celsius{{.*}}fromNativeValue)
+// IR: [COMInterface("C4D7A2E15B384F908E6C2A1D9F3B7054")]
 // IR: [NativeMarshalWitnessDecoration(%Celsius, [[WITNESS]])]
-// IR-NEXT: [COMInterface(
+// IR-NEXT: %IThermometer{{.*}}= interface(
 //
 // CPP-DAG: virtual SLANG_NO_THROW void SLANG_MCALL show(int32_t {{[_a-zA-Z0-9]+}}) = 0;
 [COM("C4D7A2E1-5B38-4F90-8E6C-2A1D9F3B7054")]
@@ -112,15 +113,18 @@ void showThrough(IThermometer thermometer, Celsius temperature)
 }
 
 // An interface that inherits the methods of `IThermometer` and declares none that takes a
-// `Celsius`, so only `IThermometer` names the witness table of the conformance.
+// `Celsius`, so only `IThermometer` names the witness table of the conformance. A generic
+// method is not in the table of methods that native code calls, so the constraint of
+// `calibrate` names no conformance on the interface either.
 //
 // IR: interface_req_entry(%IGauge{{.*}}reading,
 // IR-NOT: NativeMarshalWitnessDecoration
-// IR: [COMInterface("7D1E5A932C484B6F9E0741A8C3D2F586")]
+// IR: %IGauge{{.*}}= interface(
 [COM("7D1E5A93-2C48-4B6F-9E07-41A8C3D2F586")]
 interface IGauge : IThermometer
 {
     int reading();
+    void calibrate<T : __INativeMarshal>(T reference);
 }
 
 // Native code makes the gauge.
@@ -141,6 +145,54 @@ void makeGauge(out IGauge gauge);
 void showThroughGauge(IGauge gauge, Celsius temperature)
 {
     gauge.show(temperature);
+}
+
+// The body of an import loads the native function with the size of its arguments, which is
+// part of the name that a 32-bit DLL exports a `stdcall` function under. The size is that of
+// the native arguments, a pointer and an `int`, and not that of the `String` and the `Celsius`.
+//
+// CPP-DAG: _slang_rt_load_dll_func({{.*}}"showLabeled"{{.*}}12U
+[DllImport("platform", "showLabeled")]
+void showLabeled(String label, Celsius temperature);
+
+// An accessor is a method of the interface that declares its property or subscript, so the
+// interface names the conformance for the result of the getter and for the parameter of the
+// subscript, which are both the native type.
+//
+// IR: interface_req_entry(%IProbe{{.*}}current{{.*}}get, Func(Int, {{[^,]*}}))
+// IR: interface_req_entry(%IProbe{{.*}}get, Func(Int, {{[^,]*}}, Int))
+// IR: [NativeMarshalWitnessDecoration(%Celsius, [[WITNESS]])]
+// IR-NEXT: %IProbe{{.*}}= interface(
+//
+// CPP-DAG: virtual SLANG_NO_THROW int32_t SLANG_MCALL {{[_a-zA-Z0-9]*}}current{{[_a-zA-Z0-9]*}}() = 0;
+// CPP-DAG: virtual SLANG_NO_THROW int32_t SLANG_MCALL {{[_a-zA-Z0-9]*}}operator{{[_a-zA-Z0-9]*}}(int32_t {{[_a-zA-Z0-9]+}}) = 0;
+[COM("5A0C9E47-B1D3-4F28-86E5-D3F7A21C9B60")]
+interface IProbe
+{
+    property Celsius current { get; }
+    __subscript(Celsius threshold) -> int { get; }
+}
+
+// Native code makes the probe.
+[DllImport("platform", "makeProbe")]
+void makeProbe(out IProbe probe);
+
+// A read of the property makes its value of what the native getter returns, and a use of the
+// subscript converts its argument.
+//
+// IR-LABEL: nameHint("readThroughProbe")
+// IR: [[GETTER:%[0-9a-zA-Z_]+]]{{.*}}: Func(Int, ComPtr(%IProbe)){{.*}}= lookupWitness(
+// IR: [[SUBSCRIPT:%[0-9a-zA-Z_]+]]{{.*}}: Func(Int, ComPtr(%IProbe), Int){{.*}}= lookupWitness(
+// IR: [[CURRENT:%[0-9a-zA-Z_]+]]{{.*}}: Int{{.*}}= call [[GETTER]](
+// IR: [[MADE:%[0-9a-zA-Z_]+]]{{.*}}= call %Celsius{{.*}}fromNativeValue([[CURRENT]])
+// IR: [[OWNER:%[0-9a-zA-Z_]+]]{{.*}}: %Celsius{{.*}}= call %Celsius{{.*}}getNativeOwner([[MADE]])
+// IR: [[NATIVE:%[0-9a-zA-Z_]+]]{{.*}}: Int{{.*}}= call %Celsius{{.*}}getNativeValue([[OWNER]])
+// IR: call [[SUBSCRIPT]]({{.*}}, [[NATIVE]])
+// IR-NEXT: keepPinnedUntilHere([[OWNER]])
+[noinline]
+int readThroughProbe(IProbe probe)
+{
+    return probe[probe.current];
 }
 
 // The function that native code calls takes the native type, and makes the parameter of the
@@ -171,5 +223,9 @@ void computeMain()
     IGauge gauge;
     makeGauge(gauge);
     showThroughGauge(gauge, temperature);
+    showLabeled("outside", temperature);
+    IProbe probe;
+    makeProbe(probe);
+    outputBuffer[3] = readThroughProbe(probe);
     outputBuffer[0] = int(degreesOf(temperature));
 }
