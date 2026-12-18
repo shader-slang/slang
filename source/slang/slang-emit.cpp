@@ -1846,7 +1846,11 @@ Result linkAndOptimizeIR(
     // `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
     // variable, so the lowering sits between them.
     if (doesTargetSupportClassInstances(targetRequest))
-        SLANG_PASS(lowerStringType);
+    {
+        SLANG_PASS(lowerStringType, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
 
     // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a
     // generic parameter of the calling code. The types are concrete now, and `Optional` and COM
