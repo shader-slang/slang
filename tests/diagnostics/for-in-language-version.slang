@@ -1,8 +1,8 @@
 //TEST:SIMPLE(diag=CHECK):-target cpp
 //TEST:SIMPLE(diag=CHECK):-target cpp -std 2026
 
-// Checks that the loop `for (x in sequence)` is an error before Slang 202c, with and without
-// `let`, and that the loop reports nothing else then.
+// Checks that the loop `for (x in sequence)` is an error before Slang 202c, and that the loop
+// reports nothing else then.
 
 int sum(int values[2])
 {
@@ -10,10 +10,6 @@ int sum(int values[2])
     for (x in values)
 //CHECK:   ^^ a 'for'-'in' loop requires Slang 202c or later
 //CHECK:   ^^ a loop of the form 'for (x in sequence)' requires Slang 202c or later; select the language version with '-std 202c' or '#language slang 202c'
-        result += x;
-    for (let x in values)
-//CHECK:       ^^ a 'for'-'in' loop requires Slang 202c or later
-//CHECK:       ^^ a loop of the form 'for (x in sequence)' requires Slang 202c or later; select the language version with '-std 202c' or '#language slang 202c'
         result += x;
     return result;
 }

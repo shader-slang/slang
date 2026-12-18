@@ -1122,10 +1122,10 @@ err(
 )
 
 err(
-    "for-in-loop-variable-cannot-be-var",
+    "for-in-loop-variable-cannot-have-keyword",
     20028,
-    "the variable of a 'for'-'in' loop cannot be declared with 'var'",
-    span { loc = "location", message = "the variable of a 'for'-'in' loop is immutable and holds a copy of the element; declare it with 'let' or without a keyword" }
+    "the variable of a 'for'-'in' loop cannot be declared with '~keyword'",
+    span { loc = "location", message = "a 'for'-'in' loop takes the name of its variable alone, as in 'for (x in sequence)'; the variable is immutable and holds a copy of the element" }
 )
 
 err(
@@ -2529,6 +2529,22 @@ err(
     30133,
     "reference access keyword requires '-experimental-feature'",
     span { loc = "modifier:Modifier", message = "'~modifier' is intended for the core module, so it is rejected in user code unless '-experimental-feature' is enabled." }
+)
+
+-- 'for'-'in' loop diagnostics
+
+err(
+    "for-in-sequence-is-not-enumerable",
+    30134,
+    "the sequence of a 'for'-'in' loop does not conform to 'IEnumerable<T>'",
+    span { loc = "location", message = "a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>', and type '~type:Type' does not" }
+)
+
+err(
+    "for-in-sequence-has-ambiguous-element-type",
+    30135,
+    "the element type of a 'for'-'in' loop is ambiguous",
+    span { loc = "location", message = "type '~type:Type' conforms to '~first:Type' and to '~second:Type'; a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>' for one type 'T'" }
 )
 
 -- type pack diagnostics
