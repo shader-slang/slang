@@ -410,6 +410,10 @@ struct SCCPContext
     //
     Dictionary<IRInst*, LatticeVal> mapInstToLatticeVal;
 
+    // The scope `applyOnScope` is sweeping, so `reportCompositeDivideByZero` can walk its
+    // instructions after convergence. Null while a function (`code`) is being processed.
+    IRInst* scopeInstForDiagnostics = nullptr;
+
     // Updating the lattice value for an instruction is easy, but we'll
     // use a simple function to make our intention clear.
     //
@@ -707,14 +711,26 @@ struct SCCPContext
                as<IRMatrixType>(inst->getDataType()) != nullptr;
     }
 
-    /// Return true if the target-defined result of `inst` has already been reported. A hoisted
-    /// constexpr op may be shared by several uses, so it is not decorated. Instead, this pass
-    /// replaces it with its target-defined variant, which is never evaluated again. Other
-    /// instructions are not shared, and carry `IRConstantFoldFailureDiagnosed` once reported.
+    /// Return true if `inst` takes the target-defined *variant* path: it is a constexpr op
+    /// with a variant whose operands the variant mechanism can express. The replacement
+    /// assumes scalar `IRConstant` operands, so a composite-result constexpr op is
+    /// excluded and carries the fold-failure decoration instead.
+    static bool usesTargetDefinedVariant(IRInst* inst)
+    {
+        return getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid &&
+               !hasCompositeResultType(inst);
+    }
+
+    /// Return true if the target-defined result of `inst` has already been reported. A
+    /// hoisted constexpr op on the variant path may be shared by several uses, so it is not
+    /// decorated; instead this pass replaces it with its target-defined variant, which is
+    /// never evaluated again. Every other instruction -- including composite constexpr
+    /// ops, which the scalar-only variant cannot express -- carries
+    /// `IRConstantFoldFailureDiagnosed` once reported, which is what keeps the
+    /// "expected a compile-time constant" error pointing at the right source.
     bool isTargetDefinedFoldReported(IRInst* inst)
     {
-        if (getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid &&
-            !hasCompositeResultType(inst))
+        if (usesTargetDefinedVariant(inst))
             return targetDefinedConstexprInsts.contains(inst);
 
         return inst->findDecoration<IRConstantFoldFailureDiagnosed>() != nullptr;
@@ -723,8 +739,7 @@ struct SCCPContext
     /// Record that the target-defined result of `inst` has been reported.
     void markTargetDefinedFoldReported(IRInst* inst)
     {
-        if (getTargetDefinedConstexprOp(inst->getOp()) != kIROp_Invalid &&
-            !hasCompositeResultType(inst))
+        if (usesTargetDefinedVariant(inst))
             targetDefinedConstexprInsts.add(inst);
         else
             getBuilder()->addDecoration(inst, kIROp_ConstantFoldFailureDiagnosed);
@@ -801,6 +816,59 @@ struct SCCPContext
         SLANG_UNEXPECTED("unknown pending fold report kind");
     }
 
+    /// Report E30002 for `inst` if it is a vector- or matrix-typed division or remainder
+    /// whose divisor is a constant composite with a zero element. The check runs after the
+    /// propagation has converged (see `reportCompositeDivideByZero`), decoupled from
+    /// foldability: an operation with a non-constant dividend never folds, but its constant
+    /// divisor is still a division by zero, exactly like the scalar path reports
+    /// `runtimeValue / 0`.
+    void reportCompositeDivideByZeroForInst(IRInst* inst)
+    {
+        if (!shared->sink)
+            return;
+        switch (inst->getOp())
+        {
+        case kIROp_Div:
+        case kIROp_ConstexprDiv:
+        case kIROp_IRem:
+        case kIROp_FRem:
+        case kIROp_ConstexprIRem:
+            break;
+        default:
+            return;
+        }
+        if (!hasCompositeResultType(inst))
+            return;
+        if (constantCompositeHasIntegerZero(getLatticeVal(inst->getOperand(1))))
+            shared->sink->diagnose(Diagnostics::DivideByZero{.location = inst->sourceLoc});
+    }
+
+    /// Report E30002 for every composite division or remainder with a zero element in its
+    /// converged constant divisor. Checking the converged values (rather than reporting
+    /// during interpretation) also covers a divisor that only becomes constant late in the
+    /// propagation: an instruction the interpreter already valued `Any` is not re-evaluated
+    /// when its divisor refines, but the converged map holds the divisor's final value.
+    /// A loop-carried divisor that only looks zero on the first iteration is still safe:
+    /// at convergence its lattice value is not a constant, so nothing is reported.
+    void reportCompositeDivideByZero()
+    {
+        if (!shared->sink)
+            return;
+        if (code)
+        {
+            for (auto block : code->getBlocks())
+            {
+                for (auto inst : block->getChildren())
+                    reportCompositeDivideByZeroForInst(inst);
+            }
+        }
+        else
+        {
+            for (auto inst : scopeInstForDiagnostics->getChildren())
+                reportCompositeDivideByZeroForInst(inst);
+        }
+    }
+
     /// Report the diagnostics in `pendingFoldReports` that hold for the converged lattice values.
     /// A reported target-defined result is also marked, so that later SCCP runs do not report it
     /// again.
@@ -829,8 +897,7 @@ struct SCCPContext
         pendingFoldReports.clear();
     }
 
-    /// Return true if `divisor` is the integer constant 0. SCCP leaves a division or remainder
-    /// by such a divisor unfolded and reports it as E30002 once the propagation has converged.
+    /// Return true if `c` is the integer constant 0.
     static bool isIntegerZeroConstant(IRInst* c)
     {
         auto irConstant = as<IRConstant>(c);
@@ -1370,23 +1437,42 @@ struct SCCPContext
     {
         if (as<IRConstant>(v.value))
             return v;
+        if (v.value->getOp() == kIROp_MakeVectorFromScalar ||
+            v.value->getOp() == kIROp_MakeMatrixFromScalar)
+            return getLatticeVal(v.value->getOperand(0));
         if (v.value->getOp() == kIROp_MakeVector || v.value->getOp() == kIROp_MakeMatrix)
             return getLatticeVal(v.value->getOperand(index));
         return LatticeVal::getAny();
     }
 
-    /// Return true if any element of the divisor lattice value `divisorVal` -- a composite
-    /// make tree, or a scalar broadcast to every element -- is the integer constant zero.
-    /// A division or remainder with such a divisor is left unfolded and reported, like the
-    /// scalar case; a floating-point zero divisor folds to inf/nan, also like the scalar
-    /// case.
-    bool compositeDivisorHasIntegerZero(const LatticeVal& divisorVal, UInt elementCount)
+    /// Return true if the constant-composite lattice value `v` has the integer constant zero
+    /// among its elements: a scalar constant is itself the (broadcast) element, a
+    /// `makeVectorFromScalar`/`makeMatrixFromScalar` splat contributes its scalar to every
+    /// element, and make trees are walked through their operands' lattice values -- so an
+    /// element operation that already folded contributes its folded constant. A matrix
+    /// built row-wise (one vector operand per row) is flattened through those rows. Any
+    /// non-constant element simply has no zero to find.
+    bool constantCompositeHasIntegerZero(const LatticeVal& v)
     {
-        for (UInt i = 0; i < elementCount; i++)
+        if (v.flavor != LatticeVal::Flavor::Constant)
+            return false;
+        IRInst* value = v.value;
+        if (as<IRConstant>(value))
+            return isIntegerZeroConstant(value);
+        switch (value->getOp())
         {
-            auto divisorElement = getCompositeOperandElement(divisorVal, i);
-            if (divisorElement.flavor == LatticeVal::Flavor::Constant &&
-                isIntegerZeroConstant(divisorElement.value))
+        case kIROp_MakeVectorFromScalar:
+        case kIROp_MakeMatrixFromScalar:
+            return isIntegerZeroConstant(value->getOperand(0));
+        case kIROp_MakeVector:
+        case kIROp_MakeMatrix:
+            break;
+        default:
+            return false;
+        }
+        for (UInt i = 0; i < value->getOperandCount(); i++)
+        {
+            if (constantCompositeHasIntegerZero(getLatticeVal(value->getOperand(i))))
                 return true;
         }
         return false;
@@ -1471,9 +1557,10 @@ struct SCCPContext
     /// trees of element constants; a scalar operand broadcasts to every element.
     ///
     /// Only operations whose element-wise semantics are the composite semantics are folded:
-    /// arithmetic, bit operations, shifts, logical operations, comparisons, and `select`.
-    /// A cast or bit-cast of a composite has a separate cause and stays unfolded, and the
-    /// matrix-product `mul()` intrinsic lowers to a call, so it never appears here.
+    /// arithmetic (including division and remainder), bit operations, shifts, logical
+    /// operations, comparisons, and `select`. A cast or bit-cast of a composite has a
+    /// separate cause (shader-slang/slang#13444) and stays unfolded, and the matrix-product
+    /// `mul()` intrinsic lowers to a call, so it never appears here.
     LatticeVal evalCompositeOverLattice(IRInst* inst)
     {
         ShortList<LatticeVal, 3> operandVals;
@@ -1506,12 +1593,18 @@ struct SCCPContext
         if (!elementType || elementCount == 0)
             return LatticeVal::getAny();
 
-        // A composite operand must provide exactly one constant per element.
+        // A composite operand must provide exactly one constant per element: a flat make
+        // tree has one operand per element, a splat broadcasts one operand to all of them,
+        // and a row-form `makeMatrix` (one vector operand per row) is left unfolded rather
+        // than committed to a flat-index layout this fold would have to invent for it.
         for (UInt i = 0; i < operandVals.getCount(); i++)
         {
             auto operandVal = operandVals[i];
-            if (!as<IRConstant>(operandVal.value) &&
-                operandVal.value->getOperandCount() != elementCount)
+            auto operandOp = operandVal.value->getOp();
+            if (as<IRConstant>(operandVal.value) || operandOp == kIROp_MakeVectorFromScalar ||
+                operandOp == kIROp_MakeMatrixFromScalar)
+                continue;
+            if (operandVal.value->getOperandCount() != elementCount)
                 return LatticeVal::getAny();
         }
 
@@ -1623,30 +1716,22 @@ struct SCCPContext
         case kIROp_Div:
         case kIROp_ConstexprDiv:
             {
-                // A division by zero is reported once the propagation has converged, because
-                // the divisor may still turn out not to be a constant.
-                if (compositeDivisorHasIntegerZero(operandVals[1], elementCount))
-                {
-                    if (shared->sink)
-                        pendingFoldReports[inst] =
-                            PendingFoldReport{.kind = PendingFoldReport::Kind::DivideByZero};
+                // A zero element in the divisor leaves the whole operation unfolded, like
+                // the scalar case; `reportCompositeDivideByZero` reports it after the
+                // propagation has converged.
+                if (constantCompositeHasIntegerZero(operandVals[1]))
                     return LatticeVal::getAny();
-                }
                 return evalBinary(&SCCPContext::evalDiv);
             }
         case kIROp_IRem:
         case kIROp_FRem:
         case kIROp_ConstexprIRem:
             {
-                // A division by zero is reported once the propagation has converged, because
-                // the divisor may still turn out not to be a constant.
-                if (compositeDivisorHasIntegerZero(operandVals[1], elementCount))
-                {
-                    if (shared->sink)
-                        pendingFoldReports[inst] =
-                            PendingFoldReport{.kind = PendingFoldReport::Kind::DivideByZero};
+                // A zero element in the divisor leaves the whole operation unfolded, like
+                // the scalar case; `reportCompositeDivideByZero` reports it after the
+                // propagation has converged.
+                if (constantCompositeHasIntegerZero(operandVals[1]))
                     return LatticeVal::getAny();
-                }
                 return evalBinary(&SCCPContext::evalRem);
             }
         default:
@@ -2239,8 +2324,12 @@ struct SCCPContext
         }
 
         // The lattice values have converged, so we report the pending diagnostics whose operands
-        // are still constants.
+        // are still constants, and the composite divisions with a zero element in their
+        // converged constant divisors.
+        scopeInstForDiagnostics = scopeInst;
         reportPendingFoldDiagnostics();
+        reportCompositeDivideByZero();
+        scopeInstForDiagnostics = nullptr;
 
         bool changed = false;
         // Replace the insts with their values.
@@ -2402,8 +2491,10 @@ struct SCCPContext
         // to modify the code.
 
         // The lattice values have converged, so we report the pending diagnostics whose operands
-        // are still constants.
+        // are still constants, and the composite divisions with a zero element in their
+        // converged constant divisors.
         reportPendingFoldDiagnostics();
+        reportCompositeDivideByZero();
 
         // First, we will walk through all the code and replace instructions
         // with constants where it is possible.

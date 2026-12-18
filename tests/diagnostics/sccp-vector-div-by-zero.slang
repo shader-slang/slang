@@ -25,4 +25,32 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
 //CHECK:                                          ^^ target-defined value
 //CHECK:                                          ^^ the value of expression 1 << 40 is target-defined.
     outputBuffer[2] = kShiftOverflow.x;
+
+    // A splat divisor (`int2(0)`, built by the single-scalar constructor) is the same zero
+    // vector as `int2(0, 0)`.
+    static const int2 kSplatZero = int2(7, 9) / int2(0);
+//CHECK:                                      ^ divide by zero
+    outputBuffer[3] = kSplatZero.x;
+
+    // A scalar operand broadcasts to every element, so the whole divisor is zero.
+    static const int2 kBroadcastZero = int2(7, 9) / 0;
+//CHECK:                                          ^ divide by zero
+    outputBuffer[4] = kBroadcastZero.x;
+
+    // A row-wise matrix divisor (one vector operand per row) carries the same zero element
+    // as the flat constructor spelling.
+    static const int2x2 kRowZero = int2x2(1, 2, 3, 4) / int2x2(int2(2, 0), int2(3, 4));
+//CHECK:                                              ^ divide by zero
+    outputBuffer[5] = kRowZero[0][0];
+
+    // A floating-point zero divisor folds to inf/nan without a diagnostic, like the scalar
+    // case; this test's diagnostic check is exhaustive, so a spurious diagnostic here fails it.
+    static const float2 kFloatZero = float2(1, 0) / float2(0, 0);
+    outputBuffer[6] = int(kFloatZero.x);
+
+    // A runtime dividend never folds, but its constant zero divisor is still a division by
+    // zero, reported like the scalar path reports a runtime dividend over scalar zero.
+    int2 runtimeDividend = int2(outputBuffer[0], outputBuffer[1]);
+    outputBuffer[7] = (runtimeDividend / int2(3, 0)).x;
+//CHECK:                               ^ divide by zero
 }
