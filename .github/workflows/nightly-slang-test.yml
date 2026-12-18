@@ -19,9 +19,11 @@ on:
   # docs/generated/tests/_meta/regenerate.md § CI integration.
   workflow_call:
 
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   agentic-tests:
