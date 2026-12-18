@@ -935,8 +935,8 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
     case kIROp_NativeStringType:
         sb << "NativeString";
         break;
-    case kIROp_StringLiteralType:
-        sb << "StringLiteral";
+    case kIROp_StaticStringType:
+        sb << "StaticString";
         break;
     case kIROp_ArrayType:
         sb << "array<";

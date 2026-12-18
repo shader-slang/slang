@@ -1,42 +1,42 @@
-// On a host target a `StringLiteral` is a pointer to the bytes of a string literal, so the
+// On a host target a `StaticString` is a pointer to the bytes of a string literal, so the
 // program can select one when it runs. The test selects texts with `argc`, which the compiler
 // cannot know, keeps them in local variables, in a field, in an array and in a global variable,
 // passes them through functions that call themselves, and converts and hashes what it selected.
 // `getStringHash` of such a text is computed when the program runs, and it has to be the number
 // that the compiler computes for the literal.
 //
-// Every literal below is used where a `StringLiteral` is asked for, so the output is the same
-// for a module of Slang 202c, in which a literal is a `StringLiteral` by itself.
+// Every literal below is used where a `StaticString` is asked for, so the output is the same
+// for a module of Slang 202c, in which a literal is a `StaticString` by itself.
 
 //TEST:EXECUTABLE(filecheck=CHECK):
 //TEST:EXECUTABLE(filecheck=CHECK):-std 202c
 
 struct Label
 {
-    StringLiteral name;
+    StaticString name;
     int id;
 }
 
 // The last text has a byte above 0x7F, and the hash of the first one does not fit in a
 // positive `int`.
-static const StringLiteral kNames[3] = { "ground", "sky", "h\u00e9llo" };
+static const StaticString kNames[3] = { "ground", "sky", "h\u00e9llo" };
 
-static StringLiteral gCurrent = "initial";
+static StaticString gCurrent = "initial";
 
-StringLiteral choose(bool flag)
+StaticString choose(bool flag)
 {
     if (flag)
         return "yes";
     return "no";
 }
 
-int hashOf(StringLiteral name)
+int hashOf(StaticString name)
 {
     return getStringHash(name);
 }
 
 // A function that calls itself, so its parameter is the text of no single call.
-int hashAfter(StringLiteral name, int depth)
+int hashAfter(StaticString name, int depth)
 {
     if (depth == 0)
         return getStringHash(name);
@@ -44,14 +44,14 @@ int hashAfter(StringLiteral name, int depth)
 }
 
 // Two functions that call each other.
-int hashAfterOdd(StringLiteral name, int depth)
+int hashAfterOdd(StaticString name, int depth)
 {
     if (depth == 0)
         return 0;
     return hashAfterEven(name, depth - 1);
 }
 
-int hashAfterEven(StringLiteral name, int depth)
+int hashAfterEven(StaticString name, int depth)
 {
     if (depth == 0)
         return getStringHash(name);
@@ -59,7 +59,7 @@ int hashAfterEven(StringLiteral name, int depth)
 }
 
 // A function that calls itself and returns the text that it was given.
-StringLiteral passDown(StringLiteral name, int depth)
+StaticString passDown(StaticString name, int depth)
 {
     if (depth == 0)
         return name;
@@ -78,9 +78,9 @@ export __extern_cpp int main(int argc, NativeString* argv)
     // The test runs with no arguments, so `argc` is 1.
     bool flag = argc > 0;
 
-    StringLiteral many = "many";
-    StringLiteral one = "one";
-    StringLiteral selected = flag ? many : one;
+    StaticString many = "many";
+    StaticString one = "one";
+    StaticString selected = flag ? many : one;
 
     // The conversion to `String` copies the bytes into a string of the program, which has a
     // length, and the conversion to `NativeString` is the pointer itself.

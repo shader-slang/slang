@@ -1,5 +1,5 @@
 // A string literal whose context asks for no string type is a `String` in a module of a
-// language version before Slang 202c, and a `StringLiteral` from Slang 202c on. The test
+// language version before Slang 202c, and a `StaticString` from Slang 202c on. The test
 // checks what follows from this for overload resolution and for the inference of generic
 // arguments, and it checks what the two language versions share: a literal converts to the
 // string type of the one parameter that it is passed to, and a literal and a `String` that
@@ -18,7 +18,7 @@ extension String : IPrintable
     int getTag() { return 1; }
 }
 
-extension StringLiteral : IPrintable
+extension StaticString : IPrintable
 {
     int getTag() { return 2; }
 }
@@ -37,7 +37,7 @@ int pickOverload(String s)
 {
     return 10;
 }
-int pickOverload(StringLiteral s)
+int pickOverload(StaticString s)
 {
     return 20;
 }

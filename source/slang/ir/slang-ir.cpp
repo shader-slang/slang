@@ -9805,7 +9805,7 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_MakeString:
     case kIROp_GetNativeStr:
     case kIROp_GetStringLength:
-    case kIROp_CastStringLiteral:
+    case kIROp_CastStaticString:
     case kIROp_MakeResultError:
     case kIROp_MakeResultValue:
     case kIROp_GetResultError:

@@ -106,11 +106,11 @@ FIDDLE() namespace Slang
         kConversionCost_GetRef = 5,
         kConversionCost_ImplicitDereference = 10,
         kConversionCost_InRangeIntLitConversion = 23,
-        // Conversion between `StringLiteral` and another string type. A string literal that is
+        // Conversion between `StaticString` and another string type. A string literal that is
         // used as a string type other than its own has this cost as well, which is the cost of
         // an integer literal that is used as another integer type: a generic parameter takes
         // the literal as it is before a parameter of another type converts it.
-        kConversionCost_StringLiteralConversion = 23,
+        kConversionCost_StaticStringConversion = 23,
         kConversionCost_InRangeIntLitSignedToUnsignedConversion = 32,
         kConversionCost_InRangeIntLitUnsignedToSignedConversion = 81,
 

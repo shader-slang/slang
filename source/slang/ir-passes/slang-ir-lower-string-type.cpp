@@ -24,7 +24,7 @@
 #include "slang-ir-lower-string-type.h"
 
 #include "slang-ir-legalize-global-values.h"
-#include "slang-ir-string-literal.h"
+#include "slang-ir-static-string.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"

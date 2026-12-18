@@ -188,7 +188,7 @@ docs/generated/tests/design/target-pipelines/hlsl/stress-many-case-switch.slang
 docs/generated/tests/design/ast-reference/types/stringtype-literal-emitted.slang
 
 # https://github.com/shader-slang/slang/pull/15304 — in code for a target that has
-# no strings when the program runs, a `String` is a `StringLiteral`, which a CPU
+# no strings when the program runs, a `String` is a `StaticString`, which a CPU
 # target represents as a `NativeString`. The two torch bundles expect the type
 # name `string` in the diagnostic, which now names `NativeString`. The catalog
 # bundle expects E41401 for a `static_assert` whose message is the result of a

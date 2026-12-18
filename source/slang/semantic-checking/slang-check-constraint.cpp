@@ -383,12 +383,12 @@ Type* SemanticsVisitor::TryJoinTypes(
     }
 
     // The text of a string literal converts to each of the other string types, and a string
-    // that the program computes is no such text, so `StringLiteral` joins with another string
+    // that the program computes is no such text, so `StaticString` joins with another string
     // type as that type. In `name == "sky"`, where `name` is a `String`, the operator thus
     // compares two values of the type `String`.
-    if (as<StringLiteralType>(left) && as<StringTypeBase>(right))
+    if (as<StaticStringType>(left) && as<StringTypeBase>(right))
         return right;
-    if (as<StringLiteralType>(right) && as<StringTypeBase>(left))
+    if (as<StaticStringType>(right) && as<StringTypeBase>(left))
         return left;
 
     // For common-type inference (see `allowEnumScalarJoin`), an enum joins with a

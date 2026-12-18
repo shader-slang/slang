@@ -1,8 +1,8 @@
 // On a host target a `static const` variable cannot hold a `String`, which is an object that is
-// made when the program runs (E41052), and it can hold a `StringLiteral`, which is a pointer to
+// made when the program runs (E41052), and it can hold a `StaticString`, which is a pointer to
 // the bytes of a string literal. The test declares such constants: one of the type
-// `StringLiteral`, a `static let` whose type is inferred from a literal, which is
-// `StringLiteral` in Slang 202c, an array, and a struct that holds one.
+// `StaticString`, a `static let` whose type is inferred from a literal, which is
+// `StaticString` in Slang 202c, an array, and a struct that holds one.
 //
 // tests/diagnostics/static-const-string-host.slang covers the error for a `String` constant.
 
@@ -10,13 +10,13 @@
 
 struct Label
 {
-    StringLiteral name;
+    StaticString name;
     int id;
 }
 
-static const StringLiteral kTitle = "viewer";
+static const StaticString kTitle = "viewer";
 static let kInferred = "inferred";
-static const StringLiteral kNames[2] = { "first", "second" };
+static const StaticString kNames[2] = { "first", "second" };
 static const Label kLabel = { "label", 7 };
 
 export __extern_cpp int main(int argc, NativeString* argv)

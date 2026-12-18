@@ -4,7 +4,7 @@
 //TEST:SIMPLE(filecheck=KERNEL):-target cpp -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=KERNEL):-target cuda -entry computeMain -stage compute
 
-// A `String` field of a struct in shader code is a `StringLiteral`. The program below selects
+// A `String` field of a struct in shader code is a `StaticString`. The program below selects
 // one of two structs when it runs and never uses the text, so the field stays in the struct
 // that the target declares. A shader target declares it as an `int`, as it declared a `String`
 // field before the type existed, and kernel C++ and CUDA declare it as a pointer to constant

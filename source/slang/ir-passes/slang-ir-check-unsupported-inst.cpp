@@ -452,7 +452,7 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
     const bool shouldUseKhronosOrWGSLOpaqueDiagnostic =
         isKhronosTarget(target) || isWGPUTarget(target);
     // A `String` in kernel C++/CUDA code is the text of a string literal, and
-    // `replaceStringTypeWithStringLiteralType` has given it the type `StringLiteral`. An
+    // `replaceStringTypeWithStaticStringType` has given it the type `StaticString`. An
     // operation of a string that the program computes, as in
     // `let s : String = "1"; s.getLength();`, would be emitted as code that does not compile.
     const bool rejectStringAtRunTime = isKernelCPPOrCUDASourceTarget(target);

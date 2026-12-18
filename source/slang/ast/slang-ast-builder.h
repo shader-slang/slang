@@ -31,8 +31,8 @@ public:
     /// Get the native string type
     Type* getNativeStringType();
 
-    /// Get the `StringLiteral` type
-    Type* getStringLiteralType();
+    /// Get the `StaticString` type
+    Type* getStaticStringType();
 
     /// Get the enum type type
     Type* getEnumTypeType();
@@ -113,7 +113,7 @@ protected:
     //
     Type* m_stringType = nullptr;
     Type* m_nativeStringType = nullptr;
-    Type* m_stringLiteralType = nullptr;
+    Type* m_staticStringType = nullptr;
     Type* m_enumTypeType = nullptr;
     Type* m_dynamicType = nullptr;
     Type* m_nullPtrType = nullptr;
@@ -651,7 +651,7 @@ public:
     Type* getErrorType() { return m_sharedASTBuilder->getErrorType(); }
     Type* getBottomType() { return m_sharedASTBuilder->getBottomType(); }
     Type* getStringType() { return m_sharedASTBuilder->getStringType(); }
-    Type* getStringLiteralType() { return m_sharedASTBuilder->getStringLiteralType(); }
+    Type* getStaticStringType() { return m_sharedASTBuilder->getStaticStringType(); }
     Type* getNullPtrType() { return m_sharedASTBuilder->getNullPtrType(); }
     Type* getNoneType() { return m_sharedASTBuilder->getNoneType(); }
     Type* getEnumTypeType() { return m_sharedASTBuilder->getEnumTypeType(); }

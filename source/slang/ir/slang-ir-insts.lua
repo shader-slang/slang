@@ -46,8 +46,8 @@ local insts = {
 					{ String = { struct_name = "StringType" } },
 					{ NativeString = { struct_name = "NativeStringType" } },
 					-- The type of the text of a string literal, which a target that has pointers
-					-- lowers to `NativeString` (see `lowerStringLiteralType`).
-					{ StringLiteral = { struct_name = "StringLiteralType" } },
+					-- lowers to `NativeString` (see `lowerStaticStringType`).
+					{ StaticString = { struct_name = "StaticStringType" } },
 				},
 			},
 			-- Additional restricted (storage-only) floating point type.
@@ -1534,11 +1534,11 @@ local insts = {
 	{ makeString = { operands = { { "nativeStringValue" } } } },
 	-- Get the number of bytes of a String, as a value of the integer type of the instruction.
 	{ getStringLength = { operands = { { "stringValue" } } } },
-	-- `castStringLiteral(value)` is the text of `value` as a value of the string type of the
-	-- instruction. It converts a `StringLiteral` to `String` or `NativeString`, and a `String`
-	-- to `StringLiteral` in code for a target on which a `String` is a `StringLiteral`. Each
+	-- `castStaticString(value)` is the text of `value` as a value of the string type of the
+	-- instruction. It converts a `StaticString` to `String` or `NativeString`, and a `String`
+	-- to `StaticString` in code for a target on which a `String` is a `StaticString`. Each
 	-- one is folded into a `StringLit` or lowered before code is generated.
-	{ castStringLiteral = { operands = { { "value" } } } },
+	{ castStaticString = { operands = { { "value" } } } },
 	-- "Subscript" an image at a pixel coordinate to get pointer
 	{ imageSubscript = { operands = { { "image" }, { "coord" }, { "sampleCoord", optional = true } } } },
 	-- Load from an Image.

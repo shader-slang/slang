@@ -1,15 +1,15 @@
-// slang-ir-string-literal.cpp
+// slang-ir-static-string.cpp
 //
-// The passes in this file give a `StringLiteral` its form in the program that a target runs. The
-// value of a `StringLiteral` is always the text of a string literal of the program. A target that
+// The passes in this file give a `StaticString` its form in the program that a target runs. The
+// value of a `StaticString` is always the text of a string literal of the program. A target that
 // has pointers represents it as a pointer to the bytes of that text, which is what a
-// `NativeString` is, so `lowerStringLiteralType` replaces the type by `NativeString`. A target
+// `NativeString` is, so `lowerStaticStringType` replaces the type by `NativeString`. A target
 // without such pointers has no form for the value, so each conversion of one, which is a
-// `castStringLiteral`, has to lead back to a literal: inlining makes its operand the literal of
-// the calling code, `foldStringLiteralCasts` replaces the cast by a literal, and
-// `checkStringLiteralCasts` reports each cast that is left. A target that has no strings when
-// the program runs first gives every `String` value the type `StringLiteral`.
-#include "slang-ir-string-literal.h"
+// `castStaticString`, has to lead back to a literal: inlining makes its operand the literal of
+// the calling code, `foldStaticStringCasts` replaces the cast by a literal, and
+// `checkStaticStringCasts` reports each cast that is left. A target that has no strings when
+// the program runs first gives every `String` value the type `StaticString`.
+#include "slang-ir-static-string.h"
 
 #include "slang-ir-dominators.h"
 #include "slang-ir-simplify-cfg.h"
@@ -70,16 +70,16 @@ static void replaceStringLiteralsUsedAsValues(IRModule* module, IRType* oldType,
     }
 }
 
-void replaceStringTypeWithStringLiteralType(IRModule* module)
+void replaceStringTypeWithStaticStringType(IRModule* module)
 {
     IRBuilder builder(module);
     auto stringType = builder.getStringType();
-    auto stringLiteralType = builder.getStringLiteralType();
-    replaceStringLiteralsUsedAsValues(module, stringType, stringLiteralType);
-    replaceStringTypeOfValues(module, stringType, stringLiteralType);
+    auto staticStringType = builder.getStaticStringType();
+    replaceStringLiteralsUsedAsValues(module, stringType, staticStringType);
+    replaceStringTypeOfValues(module, stringType, staticStringType);
 }
 
-void replaceGetNativeStrWithCastStringLiteral(IRModule* module)
+void replaceGetNativeStrWithCastStaticString(IRModule* module)
 {
     IRBuilder builder(module);
     auto nativeStringType = builder.getNativeStringType();
@@ -99,38 +99,38 @@ void replaceGetNativeStrWithCastStringLiteral(IRModule* module)
         auto operand = conversion->getOperand(0);
         builder.setInsertBefore(conversion);
         auto cast =
-            builder.emitIntrinsicInst(nativeStringType, kIROp_CastStringLiteral, 1, &operand);
+            builder.emitIntrinsicInst(nativeStringType, kIROp_CastStaticString, 1, &operand);
         cast->sourceLoc = conversion->sourceLoc;
         conversion->replaceUsesWith(cast);
         conversion->removeAndDeallocate();
     }
 }
 
-/// Add every `castStringLiteral` at or under `inst` to `outCasts`. A cast is in a function
+/// Add every `castStaticString` at or under `inst` to `outCasts`. A cast is in a function
 /// body, or in the module itself when it is the initial value of a constant.
-static void collectStringLiteralCasts(IRInst* inst, List<IRInst*>& outCasts)
+static void collectStaticStringCasts(IRInst* inst, List<IRInst*>& outCasts)
 {
     for (auto child : inst->getDecorationsAndChildren())
     {
-        if (child->getOp() == kIROp_CastStringLiteral)
+        if (child->getOp() == kIROp_CastStaticString)
             outCasts.add(child);
-        collectStringLiteralCasts(child, outCasts);
+        collectStaticStringCasts(child, outCasts);
     }
 }
 
-/// Replace each block parameter of the type `StringLiteral` that every branch to its block
+/// Replace each block parameter of the type `StaticString` that every branch to its block
 /// gives one value by that value. Returns true if changed.
-static bool removeTrivialStringLiteralParams(IRModule* module)
+static bool removeTrivialStaticStringParams(IRModule* module)
 {
     IRBuilder builder(module);
-    auto stringLiteralType = builder.getStringLiteralType();
+    auto staticStringType = builder.getStaticStringType();
 
     // The uses of the type lead to the parameters, and those to their blocks and functions.
     // We collect them before replacing any parameter, because a replacement changes the list
     // of uses.
     HashSet<IRBlock*> blocksWithParam;
     List<IRGlobalValueWithCode*> funcs;
-    for (auto use = stringLiteralType->firstUse; use; use = use->nextUse)
+    for (auto use = staticStringType->firstUse; use; use = use->nextUse)
     {
         auto param = as<IRParam>(use->getUser());
         if (!param || use != &param->typeUse)
@@ -157,7 +157,7 @@ static bool removeTrivialStringLiteralParams(IRModule* module)
     return changed;
 }
 
-void foldStringLiteralCasts(IRModule* module)
+void foldStaticStringCasts(IRModule* module)
 {
     IRBuilder builder(module);
 
@@ -165,7 +165,7 @@ void foldStringLiteralCasts(IRModule* module)
     // parameter of the block that follows it, and each `return` a branch that passes its
     // value. Consider:
     //
-    //     StringLiteral note(StringLiteral text, bool count)
+    //     StaticString note(StaticString text, bool count)
     //     {
     //         if (count)
     //             gCount++;
@@ -176,14 +176,14 @@ void foldStringLiteralCasts(IRModule* module)
     // The cast of the result reads the parameter, and the one `return` gives it the literal,
     // so we replace such a parameter by its value before we fold. The value of a parameter can
     // be a cast, and the operand of a cast can be a parameter or a cast, as in the conversion
-    // of a `String` constant to `StringLiteral` and on to `NativeString`, so we do both until
+    // of a `String` constant to `StaticString` and on to `NativeString`, so we do both until
     // nothing changes.
     for (;;)
     {
-        bool changed = removeTrivialStringLiteralParams(module);
+        bool changed = removeTrivialStaticStringParams(module);
 
         List<IRInst*> casts;
-        collectStringLiteralCasts(module->getModuleInst(), casts);
+        collectStaticStringCasts(module->getModuleInst(), casts);
 
         for (auto cast : casts)
         {
@@ -205,36 +205,36 @@ void foldStringLiteralCasts(IRModule* module)
     }
 }
 
-void lowerStringLiteralType(IRModule* module)
+void lowerStaticStringType(IRModule* module)
 {
     IRBuilder builder(module);
-    auto stringLiteralType = builder.getStringLiteralType();
+    auto staticStringType = builder.getStaticStringType();
     auto nativeStringType = builder.getNativeStringType();
 
     // A conversion of a literal is a literal of the other type, which costs nothing when the
     // program runs, so those are folded first.
-    foldStringLiteralCasts(module);
+    foldStaticStringCasts(module);
 
     // Consider host code that selects a text when the program runs:
     //
     //     String describe(bool flag)
     //     {
-    //         StringLiteral name = flag ? "yes" : "no";
+    //         StaticString name = flag ? "yes" : "no";
     //         return name;
     //     }
     //
     // `name` is a pointer to the bytes of one of the two literals. The conversion to
     // `NativeString` is that pointer, and the conversion to `String`, which only a host target
     // has, is a `makeString` of it, which copies the bytes into a new string as it does for
-    // every other `NativeString`. A cast whose operand is no `StringLiteral` converts a
+    // every other `NativeString`. A cast whose operand is no `StaticString` converts a
     // `String` that the program computes, which has no literal to point to; it stays, and
-    // `checkStringLiteralCasts` reports it.
+    // `checkStaticStringCasts` reports it.
     List<IRInst*> casts;
-    collectStringLiteralCasts(module->getModuleInst(), casts);
+    collectStaticStringCasts(module->getModuleInst(), casts);
     for (auto cast : casts)
     {
         auto operand = cast->getOperand(0);
-        if (operand->getDataType() != stringLiteralType)
+        if (operand->getDataType() != staticStringType)
             continue;
         IRInst* pointer = operand;
         if (cast->getDataType() != nativeStringType)
@@ -248,30 +248,30 @@ void lowerStringLiteralType(IRModule* module)
         cast->removeAndDeallocate();
     }
 
-    replaceStringLiteralsUsedAsValues(module, stringLiteralType, nativeStringType);
-    replaceStringTypeOfValues(module, stringLiteralType, nativeStringType);
+    replaceStringLiteralsUsedAsValues(module, staticStringType, nativeStringType);
+    replaceStringTypeOfValues(module, staticStringType, nativeStringType);
 }
 
-Result checkStringLiteralCasts(IRModule* module, DiagnosticSink* sink)
+Result checkStaticStringCasts(IRModule* module, DiagnosticSink* sink)
 {
     List<IRInst*> casts;
-    collectStringLiteralCasts(module->getModuleInst(), casts);
+    collectStaticStringCasts(module->getModuleInst(), casts);
 
     for (auto cast : casts)
     {
-        // A cast of a `StringLiteral` is left on a target that has no form for the value, where
+        // A cast of a `StaticString` is left on a target that has no form for the value, where
         // its operand leads back to no literal. A target that has one lowers every such cast
-        // (see `lowerStringLiteralType`), so a cast of anything else is the conversion of a
+        // (see `lowerStaticStringType`), so a cast of anything else is the conversion of a
         // `String` that a host program computes.
-        if (cast->getOperand(0)->getDataType()->getOp() == kIROp_StringLiteralType)
+        if (cast->getOperand(0)->getDataType()->getOp() == kIROp_StaticStringType)
         {
-            sink->diagnose(Diagnostics::StringLiteralTextNotKnown{
+            sink->diagnose(Diagnostics::StaticStringTextNotKnown{
                 .location = cast->sourceLoc,
             });
         }
         else
         {
-            sink->diagnose(Diagnostics::StringToStringLiteralConversionOfComputedString{
+            sink->diagnose(Diagnostics::StringToStaticStringConversionOfComputedString{
                 .location = cast->sourceLoc,
             });
         }

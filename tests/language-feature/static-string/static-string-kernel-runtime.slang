@@ -1,5 +1,5 @@
 // Kernel code for a CPU target has no strings that the program computes, so a `String` in it is
-// a `StringLiteral`, and a CPU target represents a `StringLiteral` as a pointer to the bytes of
+// a `StaticString`, and a CPU target represents a `StaticString` as a pointer to the bytes of
 // a string literal. The program can therefore select a text when it runs. The test selects
 // texts with a number that it reads from a buffer, keeps them in local variables, in a field
 // and in an array, passes one through a function that calls itself, and hashes what it
@@ -21,7 +21,7 @@
 
 struct Label
 {
-    StringLiteral name;
+    StaticString name;
     int id;
 }
 
@@ -29,15 +29,15 @@ struct Label
 
 // The last text has a byte above 0x7F, and the hash of the first one does not fit in a
 // positive `int`.
-static const StringLiteral kNames[3] = { "ground", "sky", "h\u00e9llo" };
+static const StaticString kNames[3] = { "ground", "sky", "h\u00e9llo" };
 
-int hashOf(StringLiteral name)
+int hashOf(StaticString name)
 {
     return getStringHash(name);
 }
 
 // A function that calls itself, so its parameter is the text of no single call.
-int hashAfter(StringLiteral name, int depth)
+int hashAfter(StaticString name, int depth)
 {
     if (depth == 0)
         return getStringHash(name);
@@ -63,9 +63,9 @@ void computeMain()
     int index = inputBuffer[0];
     bool flag = index > 0;
 
-    StringLiteral many = "many";
-    StringLiteral one = "one";
-    StringLiteral selected = flag ? many : one;
+    StaticString many = "many";
+    StaticString one = "one";
+    StaticString selected = flag ? many : one;
     // CPP: _getStringHash_{{[0-9]+}}(
     // CHECK: {{^}}11{{$}}
     outputBuffer[0] = report(1, getStringHash(selected), getStringHash("many"));

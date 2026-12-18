@@ -1,8 +1,8 @@
-// A CPU target represents a `StringLiteral` as a pointer to the bytes of a string literal, so
+// A CPU target represents a `StaticString` as a pointer to the bytes of a string literal, so
 // a struct that holds one is packed for dynamic dispatch like a struct that holds any other
 // pointer. The test returns structs of two types through an interface, with a number that it
 // reads from a buffer, and hashes the text that the selected method returns. A `String` in
-// kernel code is a `StringLiteral`, so the `String` field of `Ground` is such a pointer as well.
+// kernel code is a `StaticString`, so the `String` field of `Ground` is such a pointer as well.
 //
 // tests/language-feature/dynamic-dispatch/diagnose-string-in-impl.slang covers the targets
 // that cannot pack the field.
@@ -12,20 +12,20 @@
 
 interface INamed
 {
-    StringLiteral getName();
+    StaticString getName();
 }
 
 struct Sky : INamed
 {
-    StringLiteral name;
-    StringLiteral getName() { return name; }
+    StaticString name;
+    StaticString getName() { return name; }
 }
 
 struct Ground : INamed
 {
     String name;
     int height;
-    StringLiteral getName() { return name; }
+    StaticString getName() { return name; }
 }
 
 INamed make(int index)

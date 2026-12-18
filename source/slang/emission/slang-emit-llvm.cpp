@@ -2227,7 +2227,7 @@ struct LLVMEmitter
             break;
 
         case kIROp_MakeString:
-            // `lowerStringLiteralType` has made every `String` of the LLVM target a
+            // `lowerStaticStringType` has made every `String` of the LLVM target a
             // `NativeString`, so the string that is made from a `NativeString` is that pointer.
             llvmInst = findValue(inst->getOperand(0));
             break;

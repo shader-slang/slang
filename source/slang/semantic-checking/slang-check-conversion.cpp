@@ -1816,10 +1816,10 @@ static bool isMatrixLayoutConversion(Type* toType, Type* fromType)
 static ConversionCost getStringLiteralExprConversionCost(Type* literalType, Type* toType)
 {
     // A literal of the type `String`, which is the type of a literal before Slang 202c, is a
-    // `NativeString` at no cost, as it was before `StringLiteral` existed.
+    // `NativeString` at no cost, as it was before `StaticString` existed.
     if (as<StringType>(literalType) && as<NativeStringType>(toType))
         return kConversionCost_None;
-    return kConversionCost_StringLiteralConversion;
+    return kConversionCost_StaticStringConversion;
 }
 
 bool SemanticsVisitor::_coerce(
@@ -1990,7 +1990,7 @@ bool SemanticsVisitor::_coerce(
     //
     // A literal that a cast has made a `NativeString`, as in `(NativeString)"text"`, is such a
     // pointer from then on, and it converts as every other `NativeString` does, which has no
-    // conversion to `StringLiteral`. Every literal that is left has a type whose values
+    // conversion to `StaticString`. Every literal that is left has a type whose values
     // convert to `toType` as well, at the cost that the literal has, so the conversion costs
     // that `canCoerce` caches for a pair of types hold for a literal and for a value alike.
     if (auto stringLiteral = as<StringLiteralExpr>(fromExpr);

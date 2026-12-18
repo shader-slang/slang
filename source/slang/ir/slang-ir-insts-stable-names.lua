@@ -929,6 +929,6 @@ return {
 	["pinInTempScope"] = 957,
 	["getStringLength"] = 958,
 	["Decoration.NativeMarshalWitnessDecoration"] = 959,
-	["Type.StringTypeBase.StringLiteral"] = 960,
-	["castStringLiteral"] = 961
+	["Type.StringTypeBase.StaticString"] = 960,
+	["castStaticString"] = 961
 }

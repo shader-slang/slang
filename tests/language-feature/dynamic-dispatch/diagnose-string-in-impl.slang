@@ -3,7 +3,7 @@
 //
 // A `String` in code for a CPU target that is not a host target is the text of a string literal,
 // which such a target represents as a pointer to its bytes and packs like every other pointer:
-// tests/language-feature/string-literal/string-literal-dynamic-dispatch.slang covers that.
+// tests/language-feature/static-string/static-string-dynamic-dispatch.slang covers that.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 //TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"

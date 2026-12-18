@@ -131,8 +131,8 @@
 #include "slang/ir-passes/slang-ir-specialize.h"
 #include "slang/ir-passes/slang-ir-ssa-simplification.h"
 #include "slang/ir-passes/slang-ir-ssa.h"
+#include "slang/ir-passes/slang-ir-static-string.h"
 #include "slang/ir-passes/slang-ir-string-hash.h"
-#include "slang/ir-passes/slang-ir-string-literal.h"
 #include "slang/ir-passes/slang-ir-strip-debug-info.h"
 #include "slang/ir-passes/slang-ir-strip-default-construct.h"
 #include "slang/ir-passes/slang-ir-strip-legalization-insts.h"
@@ -1853,20 +1853,20 @@ Result linkAndOptimizeIR(
 
     // Only a host target has strings that the program computes. In code for every other target
     // the only `String` values are the texts of string literals, which is what a
-    // `StringLiteral` is, so we replace the type by `StringLiteral`, and the conversion to
+    // `StaticString` is, so we replace the type by `StaticString`, and the conversion to
     // `NativeString` becomes the conversion of that type.
     const bool hasStringsAtRunTime = doesTargetSupportClassInstances(targetRequest);
     if (!hasStringsAtRunTime)
     {
-        SLANG_PASS(replaceStringTypeWithStringLiteralType);
-        SLANG_PASS(replaceGetNativeStrWithCastStringLiteral);
+        SLANG_PASS(replaceStringTypeWithStaticStringType);
+        SLANG_PASS(replaceGetNativeStrWithCastStaticString);
     }
 
-    // The value of a `StringLiteral` is the text of a string literal. Consider:
+    // The value of a `StaticString` is the text of a string literal. Consider:
     //
     //     String describe(bool flag)
     //     {
-    //         StringLiteral name = flag ? "yes" : "no";
+    //         StaticString name = flag ? "yes" : "no";
     //         return name;
     //     }
     //
@@ -1876,9 +1876,9 @@ Result linkAndOptimizeIR(
     // no form for the value, so each conversion has to lead back to a literal; those targets
     // inline and fold further down, where they have always inlined the calls that pass a
     // `String`.
-    const bool hasStringLiteralPointers = ArtifactDescUtil::isCpuLikeTarget(artifactDesc);
-    if (hasStringLiteralPointers)
-        SLANG_PASS(lowerStringLiteralType);
+    const bool hasStaticStringPointers = ArtifactDescUtil::isCpuLikeTarget(artifactDesc);
+    if (hasStaticStringPointers)
+        SLANG_PASS(lowerStaticStringType);
 
     // A target that counts references represents a `String` as a reference to an array object
     // of bytes, so that strings are counted like every other reference. The passes above give
@@ -2032,11 +2032,11 @@ Result linkAndOptimizeIR(
         // We could fail because
         // 1) It's not inlinable for some reason (for example if it's recursive)
         SLANG_RETURN_ON_FAIL(SLANG_PASS(performTypeInlining, targetProgram, sink));
-        SLANG_PASS(foldStringLiteralCasts);
+        SLANG_PASS(foldStaticStringCasts);
     }
     else
     {
-        // A CPU target has the bytes of a `StringLiteral` when the program runs, so the hash
+        // A CPU target has the bytes of a `StaticString` when the program runs, so the hash
         // of one that is no literal by now is computed by the program.
         SLANG_PASS(lowerGetStringHashOfRunTimeValues);
     }
@@ -2050,11 +2050,11 @@ Result linkAndOptimizeIR(
     // strength of a function that is about to be deleted here.
     eliminateDeadCode(irModule, fastIRSimplificationOptions.deadCodeElimOptions);
 
-    // A `castStringLiteral` that is still here is a conversion that the target cannot perform
-    // (see `checkStringLiteralCasts`). No target has code for it, so the check runs for every
+    // A `castStaticString` that is still here is a conversion that the target cannot perform
+    // (see `checkStaticStringCasts`). No target has code for it, so the check runs for every
     // target. It comes before the check of `getStringHash`, whose operand can be such a
     // conversion: the conversion is then the cause, and it is the error that we report.
-    SLANG_RETURN_ON_FAIL(SLANG_PASS(checkStringLiteralCasts, sink));
+    SLANG_RETURN_ON_FAIL(SLANG_PASS(checkStaticStringCasts, sink));
 
     if (!ArtifactDescUtil::isCpuLikeTarget(artifactDesc) &&
         targetProgram->getOptionSet().shouldRunNonEssentialValidation())

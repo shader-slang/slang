@@ -6,8 +6,8 @@
 // no storage: no code retains or releases what it holds, and its value is repeated at each use.
 // A `static const` variable whose type holds a `String` is therefore an error, also when its
 // value is a literal. A variable that is `static` without `const` is storage, and accepted, and
-// so is a `static const` variable of the type `StringLiteral`, which is a pointer to the bytes
-// of a literal: string-literal-host-static-const.slang covers those.
+// so is a `static const` variable of the type `StaticString`, which is a pointer to the bytes
+// of a literal: static-string-host-static-const.slang covers those.
 //
 // A constant whose type holds no `String` can still be computed from one, and the type of a
 // constant in a generic can be a type parameter. The compiler reports those once the code is
@@ -15,7 +15,7 @@
 // errors end the compilation before that.
 //
 // The third run compiles the module as Slang 202c, in which a string literal is a
-// `StringLiteral`. A `String` constant is then computed by a conversion of the literal, and it
+// `StaticString`. A `String` constant is then computed by a conversion of the literal, and it
 // is the same error.
 
 RWStructuredBuffer<int> outputBuffer;
@@ -48,30 +48,30 @@ static String gNames[2] = { "first", "second" };
 
 static const String kName = "name";
 //CHECK:            ^^^^^ a static const variable cannot hold a String or be computed from one
-//CHECK:            ^^^^^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//CHECK:            ^^^^^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
 static const String kNames[2] = { "first", "second" };
 //CHECK:            ^^^^^^ a static const variable cannot hold a String or be computed from one
-//CHECK:            ^^^^^^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//CHECK:            ^^^^^^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
 static const Label kLabel = { "constant", 7 };
 //CHECK:           ^^^^^^ a static const variable cannot hold a String or be computed from one
-//CHECK:           ^^^^^^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//CHECK:           ^^^^^^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
 static const Optional<String> kMissing = none;
 //CHECK:                      ^^^^^^^^ a static const variable cannot hold a String or be computed from one
-//CHECK:                      ^^^^^^^^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//CHECK:                      ^^^^^^^^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
 
 // A constant of a generic type is a constant of each specialization.
 struct Table<T>
 {
     static const String kTitle = "table";
 //CHECK:                ^^^^^^ a static const variable cannot hold a String or be computed from one
-//CHECK:                ^^^^^^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//CHECK:                ^^^^^^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
 }
 
 int readTextLength()
 {
     static const String kText = makeText();
 //CHECK:                ^^^^^ a static const variable cannot hold a String or be computed from one
-//CHECK:                ^^^^^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//CHECK:                ^^^^^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
     return kText.length;
 }
 
@@ -79,7 +79,7 @@ int readNativeTextLength()
 {
     static const String kNative = nativeText();
 //CHECK:                ^^^^^^^ a static const variable cannot hold a String or be computed from one
-//CHECK:                ^^^^^^^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//CHECK:                ^^^^^^^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
     return kNative.length;
 }
 
@@ -111,14 +111,14 @@ struct Registry<T : IMake>
 {
     static const T first = T.make();
 //COMPUTED:                      ^ a static const variable cannot hold a String or be computed from one
-//COMPUTED:                      ^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//COMPUTED:                      ^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
 }
 
 int readLength()
 {
     static const int kLength = measure("name");
 //COMPUTED:                           ^ a static const variable cannot hold a String or be computed from one
-//COMPUTED:                           ^ Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const'
+//COMPUTED:                           ^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
     return kLength;
 }
 

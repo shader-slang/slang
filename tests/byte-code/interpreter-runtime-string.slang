@@ -1,6 +1,6 @@
 //TEST:INTERPRET(filecheck=CHECK):
 
-// The interpreter is not a host target, so a `String` in its code is a `StringLiteral`,
+// The interpreter is not a host target, so a `String` in its code is a `StaticString`,
 // which the interpreter represents as a pointer to the bytes of the literal. A text that
 // is selected when the program runs is therefore an ordinary value: it can be the result
 // of a ternary, be returned from a function, and sit in an array or in a field. Issue

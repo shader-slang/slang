@@ -218,7 +218,7 @@ void lowerGetStringHashOfRunTimeValues(IRModule* module)
     List<IRGetStringHash*> insts;
     findGetStringHashInsts(module, insts);
 
-    // Consider code for a target on which a `StringLiteral` is a pointer to the bytes of a
+    // Consider code for a target on which a `StaticString` is a pointer to the bytes of a
     // string literal:
     //
     //     int tagOf(bool flag) { return getStringHash(flag ? "yes" : "no"); }

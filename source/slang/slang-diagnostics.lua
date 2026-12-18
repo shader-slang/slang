@@ -5832,7 +5832,7 @@ err(
     "constant-uses-string",
     41052,
     "a static const variable cannot hold a String or be computed from one",
-    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const' if its value is computed when the program runs" }
+    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const' if its value is computed when the program runs" }
 )
 
 err(
@@ -5926,17 +5926,17 @@ err(
 )
 
 err(
-    "string-literal-text-not-known",
+    "static-string-text-not-known",
     41050,
-    "'StringLiteral' does not lead back to a string literal",
-    span { loc = "location", message = "this target has no form for a 'StringLiteral' that is selected when the program runs, so this conversion has to read the text of one string literal, and the compiler cannot trace the value back to one; a value leads back to a literal through a 'static const' variable, a local variable that is assigned once, a parameter and the result of a function with a single 'return' statement" }
+    "'StaticString' does not lead back to a string literal",
+    span { loc = "location", message = "this target has no form for a 'StaticString' that is selected when the program runs, so this conversion has to read the text of one string literal, and the compiler cannot trace the value back to one; a value leads back to a literal through a 'static const' variable, a local variable that is assigned once, a parameter and the result of a function with a single 'return' statement" }
 )
 
 err(
-    "string-to-string-literal-conversion-of-computed-string",
+    "string-to-static-string-conversion-of-computed-string",
     41051,
-    "cannot convert 'String' to 'StringLiteral'",
-    span { loc = "location", message = "a 'String' that the program computes cannot be converted to 'StringLiteral', whose value is always the text of a string literal" }
+    "cannot convert 'String' to 'StaticString'",
+    span { loc = "location", message = "a 'String' that the program computes cannot be converted to 'StaticString', whose value is always the text of a string literal" }
 )
 
 warning(

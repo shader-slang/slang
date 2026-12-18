@@ -88,15 +88,15 @@ Type* SharedASTBuilder::getNativeStringType()
     return m_nativeStringType;
 }
 
-Type* SharedASTBuilder::getStringLiteralType()
+Type* SharedASTBuilder::getStaticStringType()
 {
-    if (!m_stringLiteralType)
+    if (!m_staticStringType)
     {
-        auto stringLiteralTypeDecl = findMagicDecl("StringLiteralType");
-        m_stringLiteralType =
-            DeclRefType::create(m_astBuilder, makeDeclRef<Decl>(stringLiteralTypeDecl));
+        auto staticStringTypeDecl = findMagicDecl("StaticStringType");
+        m_staticStringType =
+            DeclRefType::create(m_astBuilder, makeDeclRef<Decl>(staticStringTypeDecl));
     }
-    return m_stringLiteralType;
+    return m_staticStringType;
 }
 
 Type* SharedASTBuilder::getEnumTypeType()

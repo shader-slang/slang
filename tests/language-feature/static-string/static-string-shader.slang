@@ -1,4 +1,4 @@
-// The value of a `StringLiteral` is the text of a string literal, and in code for a target
+// The value of a `StaticString` is the text of a string literal, and in code for a target
 // that has no strings at run time a `String` is such a text as well. A shader target has no
 // form for the value, so each use has to lead back to one literal. The test passes both types
 // through a `static const` variable, a local variable, a parameter, a default argument and the
@@ -6,7 +6,7 @@
 // each of them leads back to.
 //
 // The test runs for every target, and once more as a module of Slang 202c, in which
-// `let local = "albedo";` declares a `StringLiteral` and not a `String`.
+// `let local = "albedo";` declares a `StaticString` and not a `String`.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type -xslang -DSLANG202C=1
@@ -15,20 +15,20 @@
 #language 202c
 #endif
 
-static const StringLiteral kStage = "lighting";
+static const StaticString kStage = "lighting";
 static const String kLegacyStage = "legacy";
 
-int tag(StringLiteral name)
+int tag(StaticString name)
 {
     return getStringHash(name);
 }
 
-int tagOrDefault(StringLiteral name = "default")
+int tagOrDefault(StaticString name = "default")
 {
     return getStringHash(name);
 }
 
-StringLiteral pick(StringLiteral name)
+StaticString pick(StaticString name)
 {
     return name;
 }
@@ -43,7 +43,7 @@ String legacyPick(String name)
     return name;
 }
 
-int nested(StringLiteral name)
+int nested(StaticString name)
 {
     return tag(pick(name));
 }
@@ -60,7 +60,7 @@ RWStructuredBuffer<int> outputBuffer;
 
 // The two functions below have one `return` statement, which follows a loop and a branch that
 // write to the last element of the buffer.
-StringLiteral pickAfterLoop(StringLiteral name, int count)
+StaticString pickAfterLoop(StaticString name, int count)
 {
     for (int i = 0; i < count; i++)
         outputBuffer[14] += 1;
@@ -91,7 +91,7 @@ void computeMain()
     outputBuffer[4] = report(5, nested("normal"), getStringHash("normal"));
 
     // A `String` parameter, result and constant is a string constant in this code, and it
-    // converts to `StringLiteral` and back.
+    // converts to `StaticString` and back.
     // CHECK-NEXT: {{^}}61{{$}}
     outputBuffer[5] = report(6, legacyTag("depth"), getStringHash("depth"));
     // CHECK-NEXT: {{^}}71{{$}}

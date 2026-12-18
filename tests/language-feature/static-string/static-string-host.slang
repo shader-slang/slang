@@ -1,32 +1,32 @@
-// In host code a `String` is a string of the running program, and a `StringLiteral` is the text
+// In host code a `String` is a string of the running program, and a `StaticString` is the text
 // of a string literal. The test converts such texts to `String` and to `NativeString` and
 // hashes them, where the text is a `static const` variable, a local variable, a parameter, a
 // default argument or the result of a function.
 //
 // The output is the same for a module of Slang 202c, in which `let constant = "constant";`
-// declares a `StringLiteral` and not a `String`.
+// declares a `StaticString` and not a `String`.
 
 //TEST:EXECUTABLE(filecheck=CHECK):
 //TEST:EXECUTABLE(filecheck=CHECK):-std 202c
 
-static const StringLiteral kTitle = "viewer";
+static const StaticString kTitle = "viewer";
 
-int tag(StringLiteral name)
+int tag(StaticString name)
 {
     return getStringHash(name);
 }
 
-String describe(StringLiteral name = "unnamed")
+String describe(StaticString name = "unnamed")
 {
     return name;
 }
 
-NativeString toNative(StringLiteral name)
+NativeString toNative(StaticString name)
 {
     return name;
 }
 
-StringLiteral pick(StringLiteral name)
+StaticString pick(StaticString name)
 {
     return name;
 }
@@ -34,14 +34,14 @@ StringLiteral pick(StringLiteral name)
 static int gCount = 0;
 
 // The two functions below have one `return` statement, which follows a loop and a branch.
-StringLiteral pickAfterLoop(StringLiteral name, int count)
+StaticString pickAfterLoop(StaticString name, int count)
 {
     for (int i = 0; i < count; i++)
         gCount++;
     return name;
 }
 
-StringLiteral pickAfterBranch(StringLiteral name, bool count)
+StaticString pickAfterBranch(StaticString name, bool count)
 {
     if (count)
         gCount += 10;
