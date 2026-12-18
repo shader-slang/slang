@@ -14,7 +14,9 @@
 //
 // The fourth run does not specialize generics either. Its generic function calls a requirement
 // of its type parameter, which names no function until the generic is specialized, and the
-// implementation of the requirement calls the generic function again.
+// implementation of the requirement calls the generic function again. A second generic function
+// of that run calls a requirement that no implementation leads back from, so it does not call
+// itself and its read is fine.
 
 RWStructuredBuffer<uint> outputBuffer;
 
@@ -52,6 +54,7 @@ int genericDepthTag<T>(StringLiteral name, T value, int depth)
     return genericDepthTag<T>(name, value, depth - 1);
 }
 
+// The requirement through which `requirementTag` and `Tagged.tag` call each other.
 interface ITagged
 {
     static int tag(StringLiteral name, int depth);
@@ -62,6 +65,7 @@ int requirementTag<T : ITagged>(StringLiteral name, int depth)
     return T.tag(name, depth);
 }
 
+// The implementation of `ITagged` that calls `requirementTag` again, which closes the path.
 struct Tagged : ITagged
 {
     static int tag(StringLiteral name, int depth)
@@ -72,6 +76,25 @@ struct Tagged : ITagged
 //REQUIREMENT:                  ^ getStringHash can only be called when argument is statically resolvable to a string literal
         return requirementTag<Tagged>(name, depth - 1);
     }
+}
+
+// A requirement whose only implementation calls no function.
+interface IScaled
+{
+    static int scale(int value);
+}
+
+// The requirement that `scaledTag` calls leads back to no function, so `scaledTag` is compiled
+// into its caller and its read of the parameter is fine.
+int scaledTag<T : IScaled>(StringLiteral name)
+{
+    return T.scale(getStringHash(name));
+}
+
+// The implementation of `IScaled`.
+struct Doubled : IScaled
+{
+    static int scale(int value) { return value * 2; }
 }
 
 // A function that does not call itself is compiled into its caller as usual, so its own read of
@@ -89,7 +112,7 @@ void main()
 #elif defined(GENERIC)
     outputBuffer[0] = genericDepthTag<int>("deep", 1, 3);
 #elif defined(REQUIREMENT)
-    outputBuffer[0] = requirementTag<Tagged>("deep", 3);
+    outputBuffer[0] = requirementTag<Tagged>("deep", 3) + scaledTag<Doubled>("scaled");
 #else
     outputBuffer[0] = tagAndDepth("both");
 #endif
