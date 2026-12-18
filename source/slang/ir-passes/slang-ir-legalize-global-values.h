@@ -5,6 +5,7 @@
 namespace Slang
 {
 struct IRBuilder;
+struct IRCall;
 struct IRCloneEnv;
 struct IRInst;
 struct IRModule;
@@ -59,6 +60,10 @@ struct GlobalInstInliningContextGeneric
 // CUDA, a vector or matrix value computed by an operator (anything but `makeVector` or
 // `makeMatrix`) is inlined, because the CUDA prelude implements the operators as functions.
 void inlineGlobalConstantsForLegalization(IRModule* module, CodeGenTarget target);
+
+// Return a `makeStruct`, emitted before `call`, that is equal to `call`, or nullptr if `call`
+// is not a call to a member-wise synthesized constructor. The caller replaces the call.
+IRInst* tryBuildMakeStructFromSynthesizedConstructorCall(IRCall* call);
 
 
 } // namespace Slang

@@ -18,9 +18,10 @@ struct IRModule;
 /// work with `String`, and before `materializeTempScopes`, which needs to see the reference that
 /// a `pinInTempScope` keeps alive.
 ///
-/// A string is an object that code creates and releases, so a value at module scope cannot hold
-/// one or be computed from one. The pass reports each such value to `sink` (E41052), and leaves
-/// the module as it is if it reports any.
+/// A string is an object that code creates and releases, so the pass copies a value at module
+/// scope that holds one, or that is computed from one, into the code that uses it. A call or a
+/// read of a variable runs once and cannot be copied, so the pass reports each such value to
+/// `sink` (E41052), and leaves the module as it is if it reports any.
 void lowerStringType(IRModule* module, DiagnosticSink* sink);
 
 } // namespace Slang
