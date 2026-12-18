@@ -303,6 +303,10 @@ Slang supports a `String` type when using the [host style](#compile-style). For 
 
 A `String` parameter of a [COM interface](#com-interface) method, or of a function with `[DllImport]` or `[DllExport]`, is passed as `const char*`. Converting a `String` to a `NativeString` gives a pointer to the bytes of the string. The pointer is valid until the full expression that contains the conversion has been evaluated, so it can be passed to a function, and must not be kept afterwards.
 
+A call from Slang code to native code, which is a call of a `[DllImport]` function or of a method of a COM interface, also converts what the native function gives back. A `String` result is a copy of the bytes that the returned `const char*` points to. A by-reference parameter such as `inout String` is passed as `const char**`: the call passes the address of a temporary `const char*`, and when the native function has returned, the argument becomes a copy of the bytes that the temporary then points to. The temporary starts with the pointer to the bytes of the argument, or with a null pointer for an `out` parameter, and a null pointer gives the empty string. Nothing is written back to the argument of a `__constref` parameter. The native code keeps the ownership of the memory that it gives back.
+
+Code that native code calls, which is a function with `[DllExport]` or a method of a COM interface that a Slang `class` implements, cannot have a `String` result or a by-reference `String` parameter, because the `const char*` would point into a string that is released when the function returns. Such code can hand out what it allocates as a COM interface.
+
 Some limited String-like support is available via `NativeString` type which for C/C++ CPU targets is equivalent to `const char*`. For GPU targets this will use the same hash mechanism as normally available. 
 
 `NativeString` is supported by all [shader compilation styles](#compile-style) including [slang-llvm](#slang-llvm).
