@@ -128,7 +128,7 @@ int readNativeLength()
 {
     static const int64_t kNativeLength = String(nativeText()).getLength();
 //COMPUTED:                                    ^ a static const variable cannot hold a String or be computed from one
-//COMPUTED:                                    ^ Declare the variable 'static' without 'const'
+//COMPUTED:                                    ^ Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const'
     return int(kNativeLength);
 }
 
