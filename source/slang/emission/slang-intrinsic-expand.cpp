@@ -328,7 +328,8 @@ CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrit
         // lack a conversion, so the write returns before the read's checks. An element the
         // prelude does not instantiate — a `half4` texel on `r16f`, say — still passes here:
         // the prelude declares the converting writes generically, so such a write compiles in
-        // Slang and fails later in the CUDA toolchain, with no diagnostic of its own.
+        // Slang and fails later in the CUDA toolchain — a known gap; Slang emits no diagnostic
+        // of its own for it.
         info.xScale = 1;
         return info;
     }
@@ -348,11 +349,12 @@ CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrit
             // `rgba16f`. The prelude instantiates those reads only for `float` elements, so
             // every other element base type is rejected too, along with layered surfaces,
             // which have no converting read at all. `getIRVectorElementSize` and
-            // `getIRVectorBaseType` read the raw opcode without unwrapping, so a
-            // norm-attributed element type is measured by the value type it wraps; the
-            // element count is a literal here because emission runs after the specialization
-            // passes that resolve generic value parameters, so the helpers' plain
-            // dereference cannot fail.
+            // `getIRVectorBaseType` read the raw opcode without unwrapping, so the
+            // `dropNormAttributes` call below unwraps first and a norm-attributed element
+            // type is measured by the type it wraps; the element count is a literal whenever
+            // this function runs — both the image-subscript legalization pass and emission
+            // run after the specialization passes that resolve generic value parameters —
+            // so the helpers' plain dereference cannot fail.
             auto elementType = dropNormAttributes(textureType->getElementType());
             const UInt elementCount = UInt(getIRVectorElementSize(elementType));
             BaseType elementBaseType = BaseType::Void;

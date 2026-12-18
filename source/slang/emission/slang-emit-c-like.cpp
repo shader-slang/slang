@@ -1937,8 +1937,9 @@ bool CLikeSourceEmitter::shouldFoldInstIntoUseSites(IRInst* inst)
 
     // A swizzle assignment spelled one component at a time repeats its source's text once
     // per component, and a `swizzledStore` its destination's as well, so those operands must
-    // stay a temp: no operand is worth folding into a use site that repeats it — even a
-    // trivial one would add repeated text for nothing. `_isSwizzleAssignmentSpelledPerElement`
+    // stay a temp: a non-trivial expression folded into the spelling would repeat its whole
+    // text once per component, and the spelling is rare enough that a trivial-operand
+    // exception would buy nothing. `_isSwizzleAssignmentSpelledPerElement`
     // holds true only for `swizzledStore` and `swizzleSet`, so a user that is not a
     // `swizzledStore` is a `swizzleSet`.
     if (_isSwizzleAssignmentSpelledPerElement(user) &&

@@ -34,7 +34,9 @@ struct CUDASurfaceAccessInfo
     /// converting read for array textures. Converting writes exist for every element the
     /// prelude instantiates — `float`, `uint` and `int` of width 1, 2 or 4 — because
     /// `sust.p` converts in hardware and keeps the channels the format stores, so such a
-    /// write never lacks a conversion. Always true when `isFormatConversion` is false.
+    /// write never lacks a conversion; a converting write of another element also passes
+    /// here and fails later in the CUDA toolchain, with no Slang diagnostic. Always true
+    /// when `isFormatConversion` is false.
     bool isConversionAvailable = true;
 
     /// The emitted call uses the CUDA `half` type, so the caller must enable it. Only converting
