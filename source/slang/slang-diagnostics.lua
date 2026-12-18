@@ -6451,8 +6451,8 @@ err(
 err(
     "string-at-run-time-not-supported-on-kernel-target",
     55213,
-    "operation needs a string when the program runs",
-    span { loc = "location", message = "this operation needs the bytes of a 'String' when the program runs, and a 'String' in kernel code for this target is a text that is fixed when the program is compiled; use 'NativeString' for a null-terminated string, or compile for a host target" }
+    "operation needs a string that the program computes",
+    span { loc = "location", message = "this operation works on a 'String' that the program computes, and a 'String' in kernel code for this target is the text of a string literal; use 'NativeString' for a null-terminated string, or compile for a host target" }
 )
 
 err(

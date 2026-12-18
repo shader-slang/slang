@@ -359,8 +359,9 @@ static bool doesTargetSupportFuncTypedValue(TargetRequest* target)
     }
 }
 
-// Return whether `inst` needs the bytes of a string when the program runs: it makes a `String`
-// from a `NativeString`, or it reads the length of a `String`, as `String.getLength` does.
+// Return whether `inst` is an operation of a string that the program computes: it makes a
+// `String` from a `NativeString`, or it reads the length of a `String`, as `String.getLength`
+// does.
 static bool needsStringAtRunTime(IRInst* inst)
 {
     return inst->getOp() == kIROp_MakeString || inst->getOp() == kIROp_GetStringLength;

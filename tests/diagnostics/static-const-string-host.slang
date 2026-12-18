@@ -14,9 +14,9 @@
 // specialized, which the run with `COMPUTED` checks: it leaves out the constants above, whose
 // errors end the compilation before that.
 //
-// The third run compiles the module as Slang 202c, in which a string literal is a
-// `StaticString`. A `String` constant is then computed by a conversion of the literal, and it
-// is the same error.
+// The third run compiles the module as Slang 202c, in which a string literal without context
+// is a `StaticString`. The declared type `String` is the context of each literal below, so the
+// constants hold `String`s as before, and they are the same errors.
 
 RWStructuredBuffer<int> outputBuffer;
 

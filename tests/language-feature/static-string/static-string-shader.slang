@@ -90,7 +90,7 @@ void computeMain()
     // CHECK-NEXT: {{^}}51{{$}}
     outputBuffer[4] = report(5, nested("normal"), getStringHash("normal"));
 
-    // A `String` parameter, result and constant is a string constant in this code, and it
+    // A `String` parameter, result and constant is a `StaticString` in this code, and it
     // converts to `StaticString` and back.
     // CHECK-NEXT: {{^}}61{{$}}
     outputBuffer[5] = report(6, legacyTag("depth"), getStringHash("depth"));
