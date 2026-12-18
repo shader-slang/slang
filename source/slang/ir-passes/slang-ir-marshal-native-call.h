@@ -26,6 +26,9 @@ enum class NativeCallDirection
     NativeToSlang,
 };
 
+/// Decides which types the signature of a call across a native boundary can use, and converts
+/// the arguments and the result of such a call. The passes for `[DllImport]`, `[DllExport]` and
+/// `[COM]` interfaces share it, so that a type crosses every native boundary in one form.
 class NativeCallMarshallingContext
 {
 public:

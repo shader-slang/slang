@@ -2342,11 +2342,12 @@ extension<Access access> Ptr<void, access>
 /// @remarks The conformance is stated in the declaration of a struct that is not generic. A
 /// parameter that is passed by value is converted in every native signature. A call of native
 /// code also converts its result and its `out`, `inout` and `__constref` parameters: native
-/// code gets the address of a native value, and the call stores what `fromNativeValue` makes
-/// of that value when the native function has returned. In the signature of code that native
-/// code calls, a result and such a parameter are errors. A `ref` parameter is the variable of
-/// the caller itself, which a conversion cannot give native code, so it is an error in every
-/// native signature, and so is a field of such a struct type.
+/// code gets the address of a native value, and for an `out` or `inout` parameter the call
+/// stores what `fromNativeValue` makes of that value when the native function has returned.
+/// In the signature of code that native code calls, a result and such a parameter are errors.
+/// A `ref` parameter is the variable of the caller itself, which a conversion cannot give
+/// native code, so it is an error in every native signature, and so is a field of such a
+/// struct type.
 [KnownBuiltin($((int)KnownBuiltinDeclName::INativeMarshal))]
 interface __INativeMarshal
 {

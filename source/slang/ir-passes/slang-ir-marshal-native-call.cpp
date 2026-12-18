@@ -1,4 +1,27 @@
-// slang-ir-marshal-native-call.h
+// slang-ir-marshal-native-call.cpp
+//
+// A call crosses a native boundary in a `[DllImport]` function, in a `[DllExport]` function and
+// in a method of a `[COM]` interface. `NativeCallMarshallingContext` gives the passes for the
+// three one answer to the two questions that such a call raises.
+//
+// The first question is which types the signature can use. A plain-old-data type and a `[COM]`
+// interface cross as they are. A converted type, which is `String` or a struct that conforms to
+// `__INativeMarshal`, crosses as its native type in the positions where a call can convert it,
+// and those depend on the direction of the call (`NativeCallDirection`).
+//
+// The second question is what the call does. For Slang code that calls native code,
+// `marshalNativeCall` emits, in this order:
+//
+// 1. the native value of each argument, where a by-reference parameter of a converted type gets
+//    the address of a variable that holds the native value;
+// 2. the call of the native function;
+// 3. the conversion of the result and of each such variable that native code can have written;
+// 4. the markers that keep the converted arguments alive, which follow step 3 because what
+//    native code gives back can point into the memory of an argument;
+// 5. the stores of the values of step 3 to the by-reference arguments.
+//
+// For native code that calls Slang code, `generateDLLExportWrapperFunc` converts the parameters
+// that native code passes by value, and the result crosses as it is.
 #include "slang-ir-marshal-native-call.h"
 
 #include "slang/ir/slang-ir-insts.h"
