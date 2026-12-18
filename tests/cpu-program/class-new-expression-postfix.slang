@@ -72,13 +72,13 @@ class Empty
     int value = 31;
 }
 
-// A class with a method named `new`, whose other method starts a statement with a `new`
-// expression.
+// A class with a method that returns a `new` expression, and a method that starts a statement
+// with one.
 class Factory
 {
     int first;
     __init(int f) { first = f; }
-    static Factory new(int f) { return new Factory(f); }
+    static Factory make(int f) { return new Factory(f); }
     void run() { new Guard(first).hello(); }
 }
 
@@ -99,6 +99,7 @@ export __extern_cpp int main()
     new Outer.Inner(6).hello();
     new shapes::Circle(7).hello();
     new Empty();
+    new Empty;
 
     if (true)
         new Guard(8).hello();
@@ -107,9 +108,9 @@ export __extern_cpp int main()
     {
     }
 
-    // A method named `new` in scope, or a body that the parser reads before names can be
-    // looked up, does not change such a statement.
-    Factory.new(26).run();
+    // The body of a method, or a body that the parser reads together with the declaration that
+    // contains it, does not change such a statement.
+    Factory.make(26).run();
     printf("lambda=%d\n", greet(27));
 
     // The postfix operators after the argument list apply to the new object.
