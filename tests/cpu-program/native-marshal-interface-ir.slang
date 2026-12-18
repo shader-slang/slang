@@ -111,6 +111,38 @@ void showThrough(IThermometer thermometer, Celsius temperature)
     thermometer.show(temperature);
 }
 
+// An interface that inherits the methods of `IThermometer` and declares none that takes a
+// `Celsius`, so only `IThermometer` names the witness table of the conformance.
+//
+// IR: interface_req_entry(%IGauge{{.*}}reading,
+// IR-NOT: NativeMarshalWitnessDecoration
+// IR: [COMInterface("7D1E5A932C484B6F9E0741A8C3D2F586")]
+[COM("7D1E5A93-2C48-4B6F-9E07-41A8C3D2F586")]
+interface IGauge : IThermometer
+{
+    int reading();
+}
+
+// Native code makes the gauge.
+[DllImport("platform", "makeGauge")]
+void makeGauge(out IGauge gauge);
+
+// A call through `IGauge` of a method that `IThermometer` declares converts its argument by
+// the conformance that `IThermometer` names.
+//
+// IR-LABEL: nameHint("showThroughGauge")
+// IR: param [[TEMPERATURE:%[0-9a-zA-Z_]+]]{{.*}}: %Celsius
+// IR: [[METHOD:%[0-9a-zA-Z_]+]]{{.*}}: Func(Void, ComPtr(%IGauge), Int){{.*}}= lookupWitness({{.*}}, %IThermometer{{.*}}show)
+// IR: [[OWNER:%[0-9a-zA-Z_]+]]{{.*}}: %Celsius{{.*}}= call %Celsius{{.*}}getNativeOwner([[TEMPERATURE]])
+// IR: [[NATIVE:%[0-9a-zA-Z_]+]]{{.*}}: Int{{.*}}= call %Celsius{{.*}}getNativeValue([[OWNER]])
+// IR: call [[METHOD]]({{.*}}, [[NATIVE]])
+// IR-NEXT: keepPinnedUntilHere([[OWNER]])
+[noinline]
+void showThroughGauge(IGauge gauge, Celsius temperature)
+{
+    gauge.show(temperature);
+}
+
 // The function that native code calls takes the native type, and makes the parameter of the
 // function that the program declares, which names the witness table for its signature.
 //
@@ -136,5 +168,8 @@ void computeMain()
     Celsius temperature = Celsius.fromNativeValue(215);
     showCelsius(temperature);
     showThrough(thermometer, temperature);
+    IGauge gauge;
+    makeGauge(gauge);
+    showThroughGauge(gauge, temperature);
     outputBuffer[0] = int(degreesOf(temperature));
 }

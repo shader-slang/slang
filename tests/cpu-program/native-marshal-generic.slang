@@ -179,18 +179,20 @@ interface IMeter
     int centimetersOf(Meters length);
 }
 
-// A COM interface that inherits a method, and whose own method takes a list and a generic
-// struct.
+class Ruler : IMeter
+{
+    int centimetersOf(Meters length) { return int(length.value * 100.0f); }
+}
+
+// A COM interface whose method takes a list and a generic struct.
 [COM("B7A3D915-4E6C-4F28-8D51-3A9C0E7B2F64")]
-interface ISurveyor : IMeter
+interface ISurveyor
 {
     float total(ArrayList<float> lengths, Tagged<int> scale);
 }
 
 class Surveyor : ISurveyor
 {
-    int centimetersOf(Meters length) { return int(length.value * 100.0f); }
-
     float total(ArrayList<float> lengths, Tagged<int> scale)
     {
         float sum = 0.0f;
@@ -201,8 +203,14 @@ class Surveyor : ISurveyor
     }
 }
 
-// Makes a `Surveyor`. The caller cannot tell which class implements the interface, so its
-// calls go through the methods of the interface.
+// Makes a `Ruler`. The caller cannot tell which class implements the interface, so its calls
+// go through the methods of the interface.
+void makeMeter(out IMeter meter)
+{
+    meter = new Ruler();
+}
+
+// Makes a `Surveyor`, for the same reason.
 void makeSurveyor(out ISurveyor surveyor)
 {
     surveyor = new Surveyor();
@@ -254,18 +262,25 @@ void testGenericExtension()
     numbers.unpin();
 }
 
-// A call through `ISurveyor` of a method that `IMeter` declares finds the conformance of
-// `Meters` on `IMeter`. Three objects are alive while the method `total` runs: the surveyor,
-// the owner of the caller's list, and the array of the list that the method makes of the
-// pointer and the count. The caller's list is a temporary whose last use is the call that
-// gets its owner, so its array is freed before the method runs.
-void testCom()
+// A method of a COM interface takes a struct that conforms by an extension.
+void testComExtension()
+{
+    IMeter meter;
+    makeMeter(meter);
+    Meters length;
+    length.value = 0.75f;
+    printf("%d\n", meter.centimetersOf(length));
+}
+
+// A method of a COM interface takes a list and a generic struct. Three objects are alive while
+// the method `total` runs: the surveyor, the owner of the caller's list, and the array of the
+// list that the method makes of the pointer and the count. The caller's list is a temporary
+// whose last use is the call that gets its owner, so its array is freed before the method
+// runs.
+void testComGeneric()
 {
     ISurveyor surveyor;
     makeSurveyor(surveyor);
-    Meters length;
-    length.value = 0.75f;
-    printf("%d\n", surveyor.centimetersOf(length));
     printf("%.1f\n", surveyor.total(makeLengths(), Tagged<int>(2, 0)));
 }
 
@@ -289,10 +304,12 @@ export __extern_cpp int main()
     printf("live %d\n", int(liveObjectCount()));
 
     // CHECK-NEXT: 75
+    testComExtension();
+
     // CHECK-NEXT: totalling (live 3)
     // CHECK-NEXT: 15.0
     // CHECK-NEXT: live 0
-    testCom();
+    testComGeneric();
     printf("live %d\n", int(liveObjectCount()));
     return 0;
 }
