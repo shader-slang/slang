@@ -4,8 +4,8 @@
 //
 // A precision test that a scalar-only field read through the pointer parameter stays
 // legal is deliberately absent: that shape trips a pre-existing debug-only
-// address-space assertion in the SPIR-V emitter (slang-emit-spirv.cpp) that already
-// exists on master and is outside the scope of the diagnostic change.
+// address-space assertion in the SPIR-V emitter that already exists on master, tracked
+// in shader-slang/slang#15301; restoring this companion test belongs with that fix.
 
 //TEST:SIMPLE(filecheck=CHECK): -target spirv -entry main -stage compute
 

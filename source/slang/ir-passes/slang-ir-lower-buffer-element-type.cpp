@@ -1188,7 +1188,7 @@ struct LoweredElementTypeContext
     // whose type requires layout conversion. A single address expression can reach the
     // check through several cast-push-through steps, and one error per source location
     // keeps the diagnostic readable.
-    HashSet<SourceLoc::RawValue> diagnosedAddressOfConvertedBufferElementLocs;
+    HashSet<SourceLoc::RawValue> diagnosedAddressOfBufferElementRequiringLayoutConversionLocs;
 
     // Determine whether re-emitting `fieldAddress` against `basePtr` can succeed: the type
     // that `basePtr` points to must define a field for `fieldKey`. Every legal use of this
@@ -1238,17 +1238,25 @@ struct LoweredElementTypeContext
     // its own struct with its own field key, so pushing the call-site cast into the
     // specialized callee re-emits a field address whose key the std430 storage struct does
     // not define. We report that as a user error and replace the address with a poison
-    // value. The name says both effects: after this call `inst` is gone from the IR and the
-    // callers' early returns from the use traversal are only correct because of that.
+    // value.
+    //
+    // The caller must not reference `inst` after this call: it has been removed from the
+    // IR (with all its uses replaced by the poison), and both call sites return immediately
+    // from the use traversal on that account — nothing else in the traversal may observe
+    // the unlowerable address.
     //
     // The poison must survive the IR passes that still run after this one; it never reaches
     // a target emitter, because compilation stops with the reported error before emission.
-    void diagnoseAndNeutralizeUnsupportedAddressOfConvertedBufferElement(
+    void diagnoseAndNeutralizeAddressOfBufferElementRequiringLayoutConversion(
         IRBuilder& builder,
         IRInst* inst)
     {
         auto loc = getDiagnosticSourceLoc(inst);
-        if (diagnosedAddressOfConvertedBufferElementLocs.add(loc.getRaw()))
+        // An invalid location is never deduplicated: every locationless failure shares
+        // the same raw value, so collapsing them would report one error for what may be
+        // many distinct unsupported sites.
+        if (!loc.isValid() ||
+            diagnosedAddressOfBufferElementRequiringLayoutConversionLocs.add(loc.getRaw()))
         {
             sink->diagnose(
                 Diagnostics::AddressOfBufferElementRequiringLayoutConversion{.location = loc});
@@ -1258,6 +1266,14 @@ struct LoweredElementTypeContext
         inst->removeAndDeallocate();
     }
 
+    // Push each `CastStorageToLogical` toward the instructions that consume the logical
+    // value, so packing and unpacking happen only at the fields actually used. Call
+    // instructions are processed after the other users, once every cast has been pushed
+    // into the call argument lists. Addressing that crosses a mixed-config chain cannot be
+    // lowered (see `canResolveFieldAddressAgainstStorageBase`); this function reports it
+    // through `sink` and replaces the offending instruction with poison, after which the
+    // use-traversal callback must return at once: the neutralized instruction no longer
+    // exists.
     void deferStorageToLogicalCasts(
         IRModule* module,
         List<IRCastStorageToLogicalBase*> castInstWorkList)
@@ -1327,23 +1343,23 @@ struct LoweredElementTypeContext
                                             getLoweredTypeInfo(originalBaseValueType, config);
                                         if (arrayLowerInfo.loweredInnerArrayType)
                                         {
-                                            // The wrapper field access synthesized here names
-                                            // the key of `config`, the cast's config, so a
-                                            // storage base lowered under a different config
-                                            // would not define it. No known input reaches
-                                            // this failure: the callee's own rewriting round
-                                            // decomposes array addressing into wrapper field
-                                            // addresses first, so `deferStorageToLogicalCasts`
-                                            // reports those through the FieldAddress guard
-                                            // below. The check is kept as defense-in-depth
-                                            // for a future caller that synthesizes a
-                                            // config-keyed wrapper access against a foreign
-                                            // storage base.
+                                            // This check is defense-in-depth: it guards a
+                                            // wrapper access keyed by the cast's `config`
+                                            // against a storage base that config did not
+                                            // lower, which no known input produces today —
+                                            // the callee's own rewriting round decomposes
+                                            // array addressing into wrapper field addresses
+                                            // first, so mixed-config failures reach the
+                                            // FieldAddress key check in the push-through
+                                            // switch instead. A future caller that
+                                            // synthesizes a config-keyed wrapper access
+                                            // against a foreign storage base is caught
+                                            // here rather than by a builder assertion.
                                             if (!canResolveFieldAddressAgainstStorageBase(
                                                     ptrVal,
                                                     arrayLowerInfo.loweredInnerStructKey))
                                             {
-                                                diagnoseAndNeutralizeUnsupportedAddressOfConvertedBufferElement(
+                                                diagnoseAndNeutralizeAddressOfBufferElementRequiringLayoutConversion(
                                                     builder,
                                                     user);
                                                 return;
@@ -1358,18 +1374,18 @@ struct LoweredElementTypeContext
                                                     ptrType),
                                                 ptrVal,
                                                 arrayLowerInfo.loweredInnerStructKey);
-                                            // The synthesized chain replaces `user`, and a later
-                                            // cast-push-through round re-emits against it in
-                                            // turn. Keep the user's location on it so a
-                                            // diagnostic raised against the chain still points
+                                            // The synthesized chain replaces `user`, and a
+                                            // later cast-push-through round re-emits against
+                                            // it in turn. The chain carries `user`'s location,
+                                            // so a diagnostic raised against it still points
                                             // at user code.
                                             storageBaseAddr->sourceLoc = user->sourceLoc;
                                         }
                                     }
                                     if (as<IRMatrixType>(originalBaseValueType))
                                     {
-                                        // We are tring to get a pointer to a lowered matrix
-                                        // element. We process this insts at a later phase.
+                                        // We are trying to get a pointer to a lowered matrix
+                                        // element. We process these insts at a later phase.
                                         // Matrix addressing that crosses a mixed-config chain
                                         // does not dispatch here: the callee's own rewriting
                                         // round has already decomposed it into wrapper field
@@ -1397,15 +1413,14 @@ struct LoweredElementTypeContext
                                         // callee body was already rewritten into wrapper
                                         // field addresses (array and matrix members alike),
                                         // so the key belongs to a config the storage base was
-                                        // not lowered under. Every repro of this bug reports
-                                        // through this guard.
+                                        // not lowered under.
                                         if (user->getOp() == kIROp_FieldAddress &&
                                             !canResolveFieldAddressAgainstStorageBase(
                                                 storageBaseAddr,
                                                 as<IRStructKey>(
                                                     ((IRFieldAddress*)user)->getField())))
                                         {
-                                            diagnoseAndNeutralizeUnsupportedAddressOfConvertedBufferElement(
+                                            diagnoseAndNeutralizeAddressOfBufferElementRequiringLayoutConversion(
                                                 builder,
                                                 user);
                                             return;
@@ -1447,8 +1462,8 @@ struct LoweredElementTypeContext
                                 }
                                 // The re-emitted addressing chain replaces `user`, and a
                                 // later cast-push-through round re-emits against these insts
-                                // in turn. Keep the user's location on them so a diagnostic
-                                // raised against the chain still points at user code.
+                                // in turn. The chain carries `user`'s location, so a
+                                // diagnostic raised against it still points at user code.
                                 storageGEP->sourceLoc = user->sourceLoc;
                                 auto castOfGEP = builder.emitCastStorageToLogical(
                                     logicalType,
@@ -1760,13 +1775,15 @@ struct LoweredElementTypeContext
         IRFuncType* specializedFuncType,
         List<IRCastStorageToLogicalBase*>& outNewCasts)
     {
-        // This is where a mixed TypeLoweringConfig chain is born: the cloned callee's body
-        // was already rewritten against the config of its (pointer) parameters, while the
-        // storage-typed argument comes from the config of the buffer it was taken from. Any
-        // re-emission of addressing inside the clone must therefore pre-check that the
-        // storage struct defines the field key it names — see
-        // `canResolveFieldAddressAgainstStorageBase` and its call sites in
-        // `deferStorageToLogicalCasts` — instead of emitting against the foreign key.
+        // Specializing the callee at a call site is where a mixed TypeLoweringConfig chain
+        // is born: the cloned callee's body was already rewritten against the config of its
+        // (pointer) parameters, while the storage-typed argument comes from the config of
+        // the buffer it was taken from. Any re-emission of addressing inside the clone must
+        // therefore pre-check that the storage struct defines the field key it names — the
+        // canonical definition of the mixed-config shape is on
+        // `canResolveFieldAddressAgainstStorageBase`, and its call sites in
+        // `deferStorageToLogicalCasts` do the check — instead of emitting against the
+        // foreign key.
         IRBuilder builder(call);
         builder.setInsertBefore(call->getCallee());
 
@@ -2450,6 +2467,11 @@ struct LoweredElementTypeContext
                                 matrixTypeInfo->loweredInnerArrayType),
                             storageBase,
                             matrixTypeInfo->loweredInnerStructKey);
+                        // The wrapper field address synthesized here carries the user
+                        // matrix access's location, so a diagnostic raised against this
+                        // chain (for example after the callee is cloned for a call site
+                        // under a different config) still points at user code.
+                        dataPtr->sourceLoc = majorAddr->sourceLoc;
                         if (getIntVal(matrixType->getLayout()) == SLANG_MATRIX_LAYOUT_COLUMN_MAJOR)
                         {
                             List<IRInst*> args;
@@ -2503,6 +2525,11 @@ struct LoweredElementTypeContext
                                 matrixTypeInfo->loweredInnerArrayType),
                             storageBase,
                             matrixTypeInfo->loweredInnerStructKey);
+                        // The wrapper field address synthesized here carries the user
+                        // matrix access's location, so a diagnostic raised against this
+                        // chain (for example after the callee is cloned for a call site
+                        // under a different config) still points at user code.
+                        dataPtr->sourceLoc = majorAddr->sourceLoc;
                         if (getIntVal(matrixType->getLayout()) == SLANG_MATRIX_LAYOUT_COLUMN_MAJOR)
                         {
                             for (IRIntegerValue i = 0; i < colCount; i++)
@@ -2552,6 +2579,11 @@ struct LoweredElementTypeContext
                                 matrixTypeInfo->loweredInnerArrayType),
                             storageBase,
                             matrixTypeInfo->loweredInnerStructKey);
+                        // The wrapper field address synthesized here carries the user
+                        // matrix access's location, so a diagnostic raised against this
+                        // chain (for example after the callee is cloned for a call site
+                        // under a different config) still points at user code.
+                        dataPtr->sourceLoc = majorAddr->sourceLoc;
                         auto vectorAddr = builder.emitElementAddress(dataPtr, rowIndex);
                         auto elementAddr = builder.emitElementAddress(vectorAddr, colIndex);
                         if (storageElementType == logicalElementType)
