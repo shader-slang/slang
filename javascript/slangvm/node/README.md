@@ -11,17 +11,17 @@ const { createVM } = require("./slangvm.node");
 const vm = createVM();
 
 try {
-    const scene = vm.load("./widget.slang");
-    const material = scene.Material(0.25);
-    const metallic = scene.Material.metallic(material);
+  const scene = vm.load("./widget.slang");
+  const material = scene.Material(0.25);
+  const metallic = scene.Material.metallic(material);
 
-    material.metallic = 0.75;
-    console.log(metallic.value);            // 0.75
-    console.log(scene.shade(material, 2));  // 1.5 from Vulkan
-    scene.fade(material);
-    console.log(metallic.value);            // 0.375
+  material.metallic = 0.75;
+  console.log(metallic.value); // 0.75
+  console.log(scene.shade(material, 2)); // 1.5 from Vulkan
+  scene.fade(material);
+  console.log(metallic.value); // 0.375
 } finally {
-    vm.close();
+  vm.close();
 }
 ```
 
@@ -95,20 +95,20 @@ any field edits made there. This example uses the
 ```js
 const vm = createVM(console.log);
 try {
-    const graph = vm.load("./window.slang");
-    const mixer = graph.Mixer();
-    const gain = graph.Mixer.gain(mixer);
-    const window = vm.createWindow(640, 480, {
-        onEvents() {
-            if (mixer.frames === 2) return false;
-            gain.value = mixer.frames === 0 ? 2 : 5;
-            return true;
-        },
-        onPresent() {},
-    });
-    console.log(graph.main(window, mixer)); // 7 from two iterations of one call
+  const graph = vm.load("./window.slang");
+  const mixer = graph.Mixer();
+  const gain = graph.Mixer.gain(mixer);
+  const window = vm.createWindow(640, 480, {
+    onEvents() {
+      if (mixer.frames === 2) return false;
+      gain.value = mixer.frames === 0 ? 2 : 5;
+      return true;
+    },
+    onPresent() {},
+  });
+  console.log(graph.main(window, mixer)); // 7 from two iterations of one call
 } finally {
-    vm.close();
+  vm.close();
 }
 ```
 
@@ -148,11 +148,11 @@ and zero-based resize index. Use `-1` to keep the initial dimensions.
 ```js
 const program = vm.load("./present.slang", [], "main");
 const window = vm.createWindow(640, 480, {
-    onEvents: () => true,
-    onPresent(frame) {
-        const pixels = frame.readPixels();
-        console.log(frame.sequence, pixels.length, pixels.subarray(0, 4));
-    },
+  onEvents: () => true,
+  onPresent(frame) {
+    const pixels = frame.readPixels();
+    console.log(frame.sequence, pixels.length, pixels.subarray(0, 4));
+  },
 });
 program.main(window, 6, -1);
 ```
@@ -164,27 +164,27 @@ leaves no outstanding reads.
 
 ```js
 const window = vm.createWindow(640, 480, {
-    shared: true,
-    onEvents: () => true,
-    onPresent(frame) {
-        if (frame.handle && viewer.importTexture(frame)) return true;
-        viewer.showPixels(frame.width, frame.height, frame.readPixels());
-        return false;
-    },
-    waitForRelease(generation, sequence) {
-        return viewer.waitForRelease(generation, sequence);
-    },
+  shared: true,
+  onEvents: () => true,
+  onPresent(frame) {
+    if (frame.handle && viewer.importTexture(frame)) return true;
+    viewer.showPixels(frame.width, frame.height, frame.readPixels());
+    return false;
+  },
+  waitForRelease(generation, sequence) {
+    return viewer.waitForRelease(generation, sequence);
+  },
 });
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `width`, `height` | Image dimensions in pixels, between 1 and 4096 per side. |
-| `format`, `colorSpace` | `"rgba8"` and either `"srgb"` or `"unspecified"`, matching the Slang surface. |
-| `generation` | Identifier within this VM. Creating or resizing a surface starts a new generation. |
-| `sequence` | Frame number within the generation, starting at 1. |
-| `vendor`, `device` | DXGI adapter vendor and device IDs, only for shared frames. |
-| `handles`, `handle` | For shared frames, three borrowed NT handles and the current handle, `handles[(sequence - 1) % 3]`. |
+| Field                  | Meaning                                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------- |
+| `width`, `height`      | Image dimensions in pixels, between 1 and 4096 per side.                                            |
+| `format`, `colorSpace` | `"rgba8"` and either `"srgb"` or `"unspecified"`, matching the Slang surface.                       |
+| `generation`           | Identifier within this VM. Creating or resizing a surface starts a new generation.                  |
+| `sequence`             | Frame number within the generation, starting at 1.                                                  |
+| `vendor`, `device`     | DXGI adapter vendor and device IDs, only for shared frames.                                         |
+| `handles`, `handle`    | For shared frames, three borrowed NT handles and the current handle, `handles[(sequence - 1) % 3]`. |
 
 On Windows, builds with the Vulkan SDK can present through a virtual swapchain.
 The addon imports three D3D11 allocations into Vulkan on the same adapter.

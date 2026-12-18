@@ -13671,8 +13671,8 @@ bool BoundFunction::acceptsValue(Index parameter, const Value& value) const
     const auto& fn = *static_cast<NativeFunctionState*>(m_state.Ptr());
     const auto& state = *static_cast<NativeValueState*>(value.m_state.Ptr());
     return parameter >= 0 && parameter < fn.parameterTypes.getCount() &&
-        state.lifetime == fn.lifetime &&
-        state.typeAddress.value == fn.parameterTypes[parameter].value;
+           state.lifetime == fn.lifetime &&
+           state.typeAddress.value == fn.parameterTypes[parameter].value;
 }
 
 bool BoundFunction::isValid() const
@@ -14165,7 +14165,12 @@ SlangResult InterpreterCore::invoke(
         else
         {
             SLANG_RETURN_ON_FAIL(NativeArgumentAccess::getBytes(
-                argument, expected, bound->parameterTypes[i], m_impl->lifetime, bytes, outError));
+                argument,
+                expected,
+                bound->parameterTypes[i],
+                m_impl->lifetime,
+                bytes,
+                outError));
         }
         transfers.add({0, bytes, expected.byteSize});
     }

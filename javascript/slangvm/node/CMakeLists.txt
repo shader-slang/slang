@@ -34,16 +34,24 @@ slang_add_target(
     EXTRA_COMPILE_DEFINITIONS_PRIVATE BUILDING_NODE_EXTENSION
 )
 # Reuse the CLI's per-interpreter interval collector, without its terminal UI.
-target_sources(slangvm-node PRIVATE "${slang_SOURCE_DIR}/tools/slangi/hgvm-stats.cpp")
-target_include_directories(slangvm-node PRIVATE "${slang_SOURCE_DIR}/tools/slangi")
+target_sources(
+    slangvm-node
+    PRIVATE "${slang_SOURCE_DIR}/tools/slangi/hgvm-stats.cpp"
+)
+target_include_directories(
+    slangvm-node
+    PRIVATE "${slang_SOURCE_DIR}/tools/slangi"
+)
 set_target_properties(slangvm-node PROPERTIES PREFIX "" SUFFIX ".node")
 add_dependencies(slangvm-node slang-host-modules)
 add_custom_command(
-    TARGET slangvm-node POST_BUILD
+    TARGET slangvm-node
+    POST_BUILD
     COMMAND
         "${CMAKE_COMMAND}" "-DSOURCE_DIR=${slang_SOURCE_DIR}"
-        "-DVERSION=${SLANG_VERSION_FULL}" "-DOUTPUT=$<TARGET_FILE:slangvm-node>.json"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/write-build-info.cmake"
+        "-DVERSION=${SLANG_VERSION_FULL}"
+        "-DOUTPUT=$<TARGET_FILE:slangvm-node>.json" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/write-build-info.cmake"
     VERBATIM
 )
 
@@ -67,7 +75,8 @@ if(WIN32)
         BYPRODUCTS "${import_dir}/node-api.exp"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${import_dir}"
         COMMAND
-            "${CMAKE_AR}" /nologo "/machine:${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}"
+            "${CMAKE_AR}" /nologo
+            "/machine:${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}"
             "/def:${node_api_def}" "/out:${node_api_lib}"
         DEPENDS "${node_api_def}"
         VERBATIM
@@ -82,8 +91,14 @@ if(WIN32)
         find_package(Vulkan QUIET)
         if(Vulkan_FOUND)
             target_sources(slangvm-node PRIVATE slangvm-node-textures.cpp)
-            target_compile_definitions(slangvm-node PRIVATE SLANG_NODE_SHARED_TEXTURES=1)
-            target_link_libraries(slangvm-node PRIVATE Vulkan::Vulkan d3d11 dxgi)
+            target_compile_definitions(
+                slangvm-node
+                PRIVATE SLANG_NODE_SHARED_TEXTURES=1
+            )
+            target_link_libraries(
+                slangvm-node
+                PRIVATE Vulkan::Vulkan d3d11 dxgi
+            )
             # Keep other backends usable on hosts without a Vulkan runtime.
             target_link_options(slangvm-node PRIVATE /DELAYLOAD:vulkan-1.dll)
         endif()
@@ -95,7 +110,10 @@ else()
     get_target_property(link_options slangvm-node LINK_OPTIONS)
     if(link_options)
         list(REMOVE_ITEM link_options "-Wl,--no-undefined")
-        set_property(TARGET slangvm-node PROPERTY LINK_OPTIONS "${link_options}")
+        set_property(
+            TARGET slangvm-node
+            PROPERTY LINK_OPTIONS "${link_options}"
+        )
     endif()
 endif()
 

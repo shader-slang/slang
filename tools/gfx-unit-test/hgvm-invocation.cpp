@@ -1402,19 +1402,19 @@ SLANG_UNIT_TEST(hgvmNumericFieldValues, NoRenderApi)
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(samples.read(snapshot, error)));
     SLANG_CHECK(snapshot.getType().arrayLength == 2 && snapshot.getType().vectorWidth == 3);
     float data[6] = {};
-    SLANG_CHECK(SLANG_FAILED(
-        plot.getNumericData(plot.getType().scalarType, data, sizeof(data), error)));
-    SLANG_CHECK(SLANG_FAILED(
-        snapshot.getNumericData(ScalarType::Int32, data, sizeof(data), error)));
-    SLANG_CHECK(SLANG_FAILED(
-        snapshot.getNumericData(ScalarType::Float32, data, sizeof(float), error)));
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
-        snapshot.getNumericData(ScalarType::Float32, data, sizeof(data), error)));
+    SLANG_CHECK(
+        SLANG_FAILED(plot.getNumericData(plot.getType().scalarType, data, sizeof(data), error)));
+    SLANG_CHECK(
+        SLANG_FAILED(snapshot.getNumericData(ScalarType::Int32, data, sizeof(data), error)));
+    SLANG_CHECK(
+        SLANG_FAILED(snapshot.getNumericData(ScalarType::Float32, data, sizeof(float), error)));
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(snapshot.getNumericData(ScalarType::Float32, data, sizeof(data), error)));
     SLANG_CHECK(data[0] == 1 && data[1] == 2 && data[2] == 3);
     SLANG_CHECK(data[3] == 3 && data[4] == 2 && data[5] == 1);
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(vm.close(error)));
-    SLANG_CHECK(SLANG_FAILED(
-        snapshot.getNumericData(ScalarType::Float32, data, sizeof(data), error)));
+    SLANG_CHECK(
+        SLANG_FAILED(snapshot.getNumericData(ScalarType::Float32, data, sizeof(data), error)));
 }
 
 SLANG_UNIT_TEST(hgvmOwnedValueInvocation, NoRenderApi)

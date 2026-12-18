@@ -10,15 +10,21 @@ if(EXISTS "${SOURCE_DIR}/.git")
         execute_process(
             COMMAND "${git}" rev-parse --verify HEAD
             WORKING_DIRECTORY "${SOURCE_DIR}"
-            OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET
+            OUTPUT_VARIABLE commit
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
             RESULT_VARIABLE status
         )
         if(status EQUAL 0 AND commit MATCHES "^[0-9a-f]+$")
             string(JSON metadata SET "${metadata}" commit "\"${commit}\"")
             execute_process(
-                COMMAND "${git}" --no-optional-locks status --porcelain --untracked-files=normal
+                COMMAND
+                    "${git}" --no-optional-locks status --porcelain
+                    --untracked-files=normal
                 WORKING_DIRECTORY "${SOURCE_DIR}"
-                OUTPUT_VARIABLE changes ERROR_QUIET RESULT_VARIABLE status
+                OUTPUT_VARIABLE changes
+                ERROR_QUIET
+                RESULT_VARIABLE status
             )
             if(status EQUAL 0)
                 if(changes)
