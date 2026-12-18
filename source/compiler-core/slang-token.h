@@ -548,7 +548,7 @@ private:
     /// Requires the next unwritten `slot` of a block allocated by this pool.
     /// `loc` and `physical.begin()` identify the same byte of the input view.
     /// The physical spelling lies between the slot's first split and
-    /// `clusterEnd`, the byte just after the trailing trivia. That offset
+    /// `trailingEnd`, the byte just after the trailing trivia. That offset
     /// is also the next slot's first split when the block has room.
     ///
     /// Matching start pointers for `physical` and `logical` indicate that the
@@ -564,7 +564,7 @@ private:
         UnownedStringSlice physical,
         UnownedStringSlice logical,
         Name* name,
-        const char* clusterEnd);
+        const char* trailingEnd);
 
     /// Allocates a record for a pool-owned logical spelling and an optional name.
     const IndexedScrubbedSpelling* createIndexedScrubbedSpelling(
@@ -587,7 +587,7 @@ SLANG_FORCE_INLINE Token TokenPool::createIndexedSourceToken(
     UnownedStringSlice physical,
     UnownedStringSlice logical,
     Name* name,
-    const char* clusterEnd)
+    const char* trailingEnd)
 {
     // We set the first split when we allocated the block or recorded the
     // preceding token. We set the closing split before returning the new
@@ -596,8 +596,8 @@ SLANG_FORCE_INLINE Token TokenPool::createIndexedSourceToken(
     SLANG_ASSERT(slot < SourceTokenBlock::kCapacity);
     SLANG_ASSERT(physical.begin() == block.begin + (loc.getRaw() - block.startLoc.getRaw()));
     SLANG_ASSERT(block.begin + block.splits[slot] <= physical.begin());
-    SLANG_ASSERT(physical.end() <= clusterEnd);
-    block.splits[slot + 1] = uint32_t(clusterEnd - block.begin);
+    SLANG_ASSERT(physical.end() <= trailingEnd);
+    block.splits[slot + 1] = uint32_t(trailingEnd - block.begin);
     block.spellingLengths[slot] = uint32_t(physical.getLength());
 
     Token token;

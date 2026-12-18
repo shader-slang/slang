@@ -99,11 +99,11 @@ TokenReader::TokenReader(
         // of its own excluded token.
         SLANG_RELEASE_ASSERT(excludedToken);
         SLANG_RELEASE_ASSERT(sharedEndOfFile);
+        const auto pool = sharedEndOfFile.getPool();
         // We can move the pooled EOF to the location of the excluded token
         // because its spelling does not use the location to address input bytes.
-        SLANG_ASSERT(!sharedEndOfFile.hasSourceRanges());
-        const auto pool = sharedEndOfFile.getPool();
-        SLANG_ASSERT(pool && pool == excludedToken.getPool());
+        SLANG_RELEASE_ASSERT(
+            !sharedEndOfFile.hasSourceRanges() && pool && pool == excludedToken.getPool());
         SLANG_ASSERT(!sharedEndOfFile.getNameOrNull());
         SLANG_ASSERT(sharedEndOfFile.getPhysicalSpellingLength() == 0);
         SLANG_ASSERT(sharedEndOfFile.getLogicalSpellingLength() == 0);
