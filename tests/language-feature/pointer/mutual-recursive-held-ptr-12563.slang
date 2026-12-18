@@ -1,7 +1,7 @@
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -stage compute -entry computeMain -disable-non-essential-validations -skip-spirv-validation
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -stage compute -entry computeMainPtrArg -disable-non-essential-validations -skip-spirv-validation
-//TEST:SIMPLE(filecheck=CHECK):-target spirv -stage compute -entry computeMainDirect -disable-non-essential-validations -skip-spirv-validation
-//TEST:SIMPLE(filecheck=CONFLICT,exit-code=2):-target spirv -stage compute -entry computeMainConflict -disable-non-essential-validations -skip-spirv-validation
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv -stage compute -entry computeMain -disable-non-essential-validations
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv -stage compute -entry computeMainPtrArg -disable-non-essential-validations
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv -stage compute -entry computeMainDirect -disable-non-essential-validations
+//TEST:SIMPLE(filecheck=CONFLICT,exit-code=2,no-downstream-validation):-target spirv -stage compute -entry computeMainConflict -disable-non-essential-validations
 
 // Regression test for shader-slang/slang#12563. With the recursion check (E55201) disabled, a
 // recursive call's result is provisional until the cycle settles, and it must not read as a second
@@ -10,8 +10,8 @@
 // yield only Workgroup pointers, so none may report E58005. A settled call to the same recursive function outside the cycle still
 // feeds conflict detection: `computeMainConflict` merges it with a StorageBuffer pointer (E58003).
 // Once the cycle settles, every call's result type matches its callee's Workgroup return type,
-// including the back-edge call. A recursive call graph is invalid SPIR-V regardless, so SPIR-V
-// validation is skipped.
+// including the back-edge call. A recursive call graph is invalid SPIR-V regardless, so the test
+// opts out with `no-downstream-validation` and lets slang-test add `-skip-spirv-validation`.
 
 groupshared int gShared;
 RWStructuredBuffer<int> outBuf;
