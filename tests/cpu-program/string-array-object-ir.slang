@@ -157,17 +157,19 @@ int lengthOf(String text)
     return text.length;
 }
 
-static const String kName = "constant";
+static const String kNames[2] = { "first", "second" };
 
-// A constant whose value is a literal is no storage, so the code that uses it makes a string of
-// the literal.
+// A constant that holds strings is no storage, so its value is copied into the code that uses
+// it, where a string is made of each literal.
 //
-// IR-LABEL: nameHint("constantName")
-// IR: call %{{.*}}makeStringFromBytes("constant", 8 : Int64)
+// IR-LABEL: nameHint("pickName")
+// IR: [[FIRST:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromBytes("first", 5 : Int64)
+// IR: [[SECOND:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromBytes("second", 6 : Int64)
+// IR: makeArray([[FIRST]], [[SECOND]])
 [noinline]
-String constantName()
+String pickName(int index)
 {
-    return kName;
+    return kNames[index];
 }
 
 // The compiler reads the text of the literal of a `getStringHash` when it generates the code,
@@ -208,7 +210,7 @@ void computeMain()
     writeTemporary(log);
     printText(label.text);
     showText(label.text);
-    outputBuffer[0] = lengthOf(label.text) + label.id + constantName().length;
+    outputBuffer[0] = lengthOf(label.text) + label.id + pickName(1).length;
     outputBuffer[2] = hashOfLiteral() + addPrelude();
 }
 
