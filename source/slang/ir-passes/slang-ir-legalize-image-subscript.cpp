@@ -125,7 +125,7 @@ static void diagnoseUnavailableCUDASurfaceAccess(
     }
 
     // Only the read of a read-modify-write can lack a conversion — converting writes exist
-    // for every format whose element the prelude instantiates — so there is no write-side
+    // for every element the prelude instantiates — so there is no write-side
     // check to make.
     if (readsTexel && !getCUDASurfaceAccessInfo(image, /*isWrite=*/false).isConversionAvailable)
     {
