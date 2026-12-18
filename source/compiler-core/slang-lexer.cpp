@@ -2703,11 +2703,10 @@ Token Lexer::readTokenWithNewlines()
 
     if (auto start = m_pendingTrailingNewline)
     {
-        // The preceding call stopped after this newline. The cursor and
-        // `m_hasLineSplice` still describe the bytes it consumed, so we can form
-        // the delimiter before consuming any more input.
         m_pendingTrailingNewline = nullptr;
-        return _makeSourceDirectiveEnd(start, m_pendingTrailingNewlineFlags);
+        return m_tokenPool->createDirectiveEnd(
+            _getSourceLoc(*this, start),
+            m_pendingTrailingNewlineFlags);
     }
 
     // In `x\n\ny`, the first newline trails `x` and the second leads `y`.
@@ -2724,7 +2723,7 @@ Token Lexer::readTokenWithNewlines()
             if (kind == TokenType::Unknown)
                 break;
             if (kind == TokenType::NewLine)
-                return _makeSourceDirectiveEnd(start, flags);
+                return m_tokenPool->createDirectiveEnd(_getSourceLoc(*this, start), flags);
         }
     }
 
@@ -2801,15 +2800,6 @@ SLANG_FORCE_INLINE TokenType Lexer::_scanSourceTrivia()
     if (kind != TokenType::Unknown)
         _updateTriviaFlags(kind);
     return kind;
-}
-
-Token Lexer::_makeSourceDirectiveEnd(const char* start, TokenFlags flags)
-{
-    const UnownedStringSlice physical(start, m_cursor);
-    const auto loc = _getSourceLoc(*this, start);
-
-    const auto logical = m_hasLineSplice ? _getLogicalSpelling(physical) : physical;
-    return m_tokenPool->createDirectiveEnd(physical, logical, loc, flags);
 }
 
 List<const LexemeObj*> Lexer::readTriviaRange(
