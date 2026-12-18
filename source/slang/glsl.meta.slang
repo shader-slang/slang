@@ -444,7 +444,7 @@ public T sign(T x)
             OpExtInst $$T result glsl450 FSign $x;
         };
     default:
-        return x > T(0) ? T(1) : (x < T(0) ? T(-1) : x);
+        return x > T(0) ? T(1) : (x < T(0) ? T(-1) : (x == T(0) ? x : T(0)));
     }
 }
 

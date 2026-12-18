@@ -106,7 +106,7 @@ void computeMain()
     // FALLBACK-NEXT: {{^0$}}
     // FALLBACK-NEXT: 3F800000
     // FALLBACK-NEXT: BF800000
-    // FALLBACK-NEXT: 7FC00000
+    // FALLBACK-NEXT: {{^0$}}
 
     // vec4, then a NaN lane in a vec2.
     vec4 ev = sign(vec4(e[0], e[1], e[2], e[3]));
@@ -119,7 +119,7 @@ void computeMain()
     // FALLBACK-NEXT: {{^0$}}
     // FALLBACK-NEXT: 3F800000
     // FALLBACK-NEXT: BF800000
-    // FALLBACK-NEXT: 7FC00000
+    // FALLBACK-NEXT: {{^0$}}
 }
 
 // Global absence check: after the fix no float→int conversion should appear
