@@ -18,10 +18,14 @@
 // CUDA: = 4.0f;
 // CPP: = 4.0f;
 
-// The runtime case keeps the emission-time splat: a loaded value cannot fold, so the scalar
+// The runtime cases keep the emission-time splat: a loaded value cannot fold, so the scalar
 // operand is splatted to the type of the other operand, exactly as the initializers used to be.
 // CUDA: make_float3 (2.0f)
+// CUDA: make_float3 (3.0f)
+// CUDA: * makeMatrix<float, 2, 2> (
 // CPP: (Vector<float, 3> )2.0f
+// CPP: (Vector<float, 3> )3.0f
+// CPP: Matrix<float, 2, 2> (loaded_0, loaded_0, loaded_0, loaded_0)
 
 // NVRTC accepts the emitted CUDA source.
 // PTX: .entry computeMain
@@ -54,8 +58,11 @@ void computeMain()
     outputBuffer[6] = kCompare.y ? 1.0 : 0.0;
     outputBuffer[7] = float(kShift.y);
 
-    // A loaded value cannot fold, so this multiplication keeps the emission-time splat.
+    // Loaded values cannot fold, so these keep the emission-time splat of a scalar operand,
+    // in the operand orders the module declares the operators in.
     outputBuffer[8] = (float3(loaded) * 2.0).x;
+    outputBuffer[8] = (3.0 * float3(loaded)).x;
+    outputBuffer[8] = (float2x2(1.0, 2.0, 3.0, 4.0) * loaded)[0][0];
 }
 
 // CHECK: 4.0
