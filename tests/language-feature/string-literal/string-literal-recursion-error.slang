@@ -2,6 +2,7 @@
 //TEST:SIMPLE(diag=INDIRECT):-target host-cpp -entry main -stage compute -std 202c
 //TEST:SIMPLE(diag=GENERIC):-target host-cpp -entry main -stage compute -std 202c -DGENERIC -disable-specialization
 //TEST:SIMPLE(diag=REQUIREMENT):-target host-cpp -entry main -stage compute -std 202c -DREQUIREMENT -disable-specialization
+//TEST:SIMPLE(filecheck=NO_CYCLE):-target host-cpp -entry main -stage compute -std 202c -DNO_CYCLE -disable-specialization
 
 // A function that reads the text of a `StringLiteral` parameter is compiled into each of its
 // callers, so that the read sees the literal of the call. A function that calls itself, directly
@@ -14,9 +15,12 @@
 //
 // The fourth run does not specialize generics either. Its generic function calls a requirement
 // of its type parameter, which names no function until the generic is specialized, and the
-// implementation of the requirement calls the generic function again. A second generic function
-// of that run calls a requirement that no implementation leads back from, so it does not call
-// itself and its read is fine.
+// implementation of the requirement calls the generic function again.
+//
+// The fifth run compiles. Its generic function calls a requirement that no implementation leads
+// back from, so the function does not call itself, and the hash of its parameter is a constant
+// in the generated code. The compiler reports only the first read that it cannot resolve, so a
+// run that expects an error cannot show that another read is fine.
 
 RWStructuredBuffer<uint> outputBuffer;
 
@@ -85,7 +89,7 @@ interface IScaled
 }
 
 // The requirement that `scaledTag` calls leads back to no function, so `scaledTag` is compiled
-// into its caller and its read of the parameter is fine.
+// into its caller, where the hash of the literal is a constant.
 int scaledTag<T : IScaled>(StringLiteral name)
 {
     return T.scale(getStringHash(name));
@@ -112,7 +116,10 @@ void main()
 #elif defined(GENERIC)
     outputBuffer[0] = genericDepthTag<int>("deep", 1, 3);
 #elif defined(REQUIREMENT)
-    outputBuffer[0] = requirementTag<Tagged>("deep", 3) + scaledTag<Doubled>("scaled");
+    outputBuffer[0] = requirementTag<Tagged>("deep", 3);
+#elif defined(NO_CYCLE)
+    // NO_CYCLE: Doubled_scale_{{[0-9]+}}({{-?[0-9]+}})
+    outputBuffer[0] = scaledTag<Doubled>("scaled");
 #else
     outputBuffer[0] = tagAndDepth("both");
 #endif
