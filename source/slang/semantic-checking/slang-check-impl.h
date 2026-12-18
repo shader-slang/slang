@@ -2922,7 +2922,8 @@ public:
     bool trySynthesizeHashableMethodRequirementWitness(
         ConformanceCheckingContext* context,
         DeclRef<FuncDecl> requirementDeclRef,
-        RefPtr<WitnessTable> witnessTable);
+        RefPtr<WitnessTable> witnessTable,
+        BuiltinRequirementKind requirementKind);
 
     /// Attempt to synthesize `fwd_diff`, `bwd_diff`, `apply`, `get_val` and
     /// other auto-diff related requirements.

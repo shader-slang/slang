@@ -2,7 +2,8 @@
 
 // Checks the errors for a conformance to `IHashable` that the compiler cannot provide the
 // methods of, and for a class that declares a conformance: `IHashable` is marked
-// `[ValueTypeOnly]`, because every class has a conformance already.
+// `[ValueTypeOnly]`, because every class has a conformance already. `IHashable` is an alias of
+// `__IHashable` in the core module, which is the name that a diagnostic gives the interface.
 
 import slang.collections;
 
@@ -16,20 +17,20 @@ struct Holder : IHashable
 {
     int id;
     Plain plain;
-//CHECK:  ^^^^^ cannot provide 'isIdenticalTo' for 'Holder' because the type of a field does not conform to 'IHashable'
-//CHECK:  ^^^^^ the type 'Plain' of field 'plain' does not conform to 'IHashable'; make it conform, or declare 'isIdenticalTo' in 'Holder'
-//CHECK:  ^^^^^ cannot provide 'getHashCode' for 'Holder' because the type of a field does not conform to 'IHashable'
-//CHECK:  ^^^^^ the type 'Plain' of field 'plain' does not conform to 'IHashable'; make it conform, or declare 'getHashCode' in 'Holder'
+//CHECK:  ^^^^^ cannot provide 'isIdenticalTo' for 'Holder' because the type of a field does not conform to '__IHashable'
+//CHECK:  ^^^^^ the type 'Plain' of field 'plain' does not conform to '__IHashable'; make it conform, or declare 'isIdenticalTo' in 'Holder'
+//CHECK:  ^^^^^ cannot provide 'getHashCode' for 'Holder' because the type of a field does not conform to '__IHashable'
+//CHECK:  ^^^^^ the type 'Plain' of field 'plain' does not conform to '__IHashable'; make it conform, or declare 'getHashCode' in 'Holder'
 }
 
 // The same holds when an extension declares the conformance.
 struct Wrapper
 {
     Plain plain;
-//CHECK:  ^^^^^ cannot provide 'isIdenticalTo' for 'Wrapper' because the type of a field does not conform to 'IHashable'
-//CHECK:  ^^^^^ the type 'Plain' of field 'plain' does not conform to 'IHashable'; make it conform, or declare 'isIdenticalTo' in 'Wrapper'
-//CHECK:  ^^^^^ cannot provide 'getHashCode' for 'Wrapper' because the type of a field does not conform to 'IHashable'
-//CHECK:  ^^^^^ the type 'Plain' of field 'plain' does not conform to 'IHashable'; make it conform, or declare 'getHashCode' in 'Wrapper'
+//CHECK:  ^^^^^ cannot provide 'isIdenticalTo' for 'Wrapper' because the type of a field does not conform to '__IHashable'
+//CHECK:  ^^^^^ the type 'Plain' of field 'plain' does not conform to '__IHashable'; make it conform, or declare 'isIdenticalTo' in 'Wrapper'
+//CHECK:  ^^^^^ cannot provide 'getHashCode' for 'Wrapper' because the type of a field does not conform to '__IHashable'
+//CHECK:  ^^^^^ the type 'Plain' of field 'plain' does not conform to '__IHashable'; make it conform, or declare 'getHashCode' in 'Wrapper'
 }
 
 extension Wrapper : IHashable
@@ -74,8 +75,8 @@ extension SamplerState : IHashable
 }
 
 class Thing : IHashable
-//CHECK:      ^^^^^^^^^ a class type cannot declare a conformance to 'IHashable'
-//CHECK:      ^^^^^^^^^ 'IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
+//CHECK:      ^^^^^^^^^ a class type cannot declare a conformance to '__IHashable'
+//CHECK:      ^^^^^^^^^ '__IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
 {
     int value;
 }
@@ -86,8 +87,8 @@ class Other
 }
 
 extension Other : IHashable
-//CHECK:          ^^^^^^^^^ a class type cannot declare a conformance to 'IHashable'
-//CHECK:          ^^^^^^^^^ 'IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
+//CHECK:          ^^^^^^^^^ a class type cannot declare a conformance to '__IHashable'
+//CHECK:          ^^^^^^^^^ '__IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
 {
 }
 
@@ -97,8 +98,8 @@ interface IKey : IHashable
 }
 
 class Indirect : IKey
-//CHECK:         ^^^^ a class type cannot declare a conformance to 'IHashable'
-//CHECK:         ^^^^ 'IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
+//CHECK:         ^^^^ a class type cannot declare a conformance to '__IHashable'
+//CHECK:         ^^^^ '__IHashable' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it
 {
     int value;
     HashCode getHashCode() { return HashCode(value); }

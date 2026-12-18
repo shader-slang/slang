@@ -251,12 +251,6 @@ FIDDLE() namespace Slang
         RayTracingProgramMissShaders,
         RayTracingProgramCallableShaders = 24,
         IEnumerable = 25,
-        IHashable,
-        IHashableIsIdenticalTo,
-        IHashableGetHashCode,
-        CombineHash = 29,
-        IsIdenticalByConformance,
-        HashCodeByConformance,
         COUNT
     };
 
@@ -2111,6 +2105,9 @@ FIDDLE() namespace Slang
         BwdCallableContextWitness, ///< The `IBackwardDifferentiable.BwdCallable : IBwdCallable`
                                    ///< conformance (witness that the backward-callable context type
                                    ///< conforms to `IBwdCallable`)
+
+        HashableIsIdenticalTo, ///< The `__IHashable.isIdenticalTo` method
+        HashableGetHashCode,   ///< The `__IHashable.getHashCode` method
     };
 
     enum class FunctionDifferentiableLevel

@@ -436,6 +436,11 @@ public typealias HashCode = uint;
 /// A type whose values can be the keys of a `Dictionary` and can be searched for in an
 /// `ArrayList`.
 ///
+/// A conforming type has two methods. `bool isIdenticalTo(This other)` returns whether `this`
+/// and `other` are identical. `HashCode getHashCode()` returns a hash code that is the same for
+/// any two identical values. Which hash code it is, is unspecified: it can differ between
+/// targets and between versions of this module.
+///
 /// Two values are *identical* when `isIdenticalTo` returns `true` for them. Being identical is
 /// not the equality of numbers that `==` tests: `0.0` and `-0.0` are equal and not identical,
 /// and a `NaN` is identical to itself and equal to no value.
@@ -452,76 +457,31 @@ public typealias HashCode = uint;
 /// the behavior of a dictionary whose key type does not meet them is undefined:
 /// `isIdenticalTo` is an equivalence relation, two identical values have the same hash code,
 /// and neither result changes for a value while it is a key of a dictionary.
-[KnownBuiltin("IHashable")]
-[ValueTypeOnly]
-public interface IHashable
-{
-    /// Return whether `this` and `other` are identical.
-    [KnownBuiltin("IHashableIsIdenticalTo")]
-    bool isIdenticalTo(This other);
-
-    /// Return a hash code that is the same for any two identical values. Which hash code it
-    /// is, is unspecified: it can differ between targets and between versions of this
-    /// module.
-    [KnownBuiltin("IHashableGetHashCode")]
-    HashCode getHashCode();
-}
-
-/// Return a hash code for the bits of `value`.
-internal HashCode _hashBits(uint64_t value)
-{
-    // The table of a dictionary uses the low bits of a hash code, so values that differ only
-    // in their high bits, or only by a multiple of the table size, need hash codes that differ
-    // in the low bits. We mix the bits with the finalizer of MurmurHash3.
-    uint64_t bits = value;
-    bits ^= bits >> 33;
-    bits *= 0xff51afd7ed558ccdULL;
-    bits ^= bits >> 33;
-    bits *= 0xc4ceb9fe1a85ec53ULL;
-    bits ^= bits >> 33;
-    return HashCode(bits);
-}
+///
+/// @remarks The interface is declared in the core module under the name `__IHashable`, because
+/// the compiler provides its methods, and a diagnostic names it `__IHashable`.
+public typealias IHashable = __IHashable;
 
 /// Return a hash code that is computed from two hash codes and that depends on their order.
 /// The `getHashCode` that the compiler provides for a struct combines the hash codes of the
-/// fields with this function, and a struct that declares `getHashCode` itself can do the same.
-[KnownBuiltin("CombineHash")]
+/// fields in the same way, and a struct that declares `getHashCode` itself can do the same.
 public HashCode combineHash(HashCode first, HashCode second)
 {
-    return _hashBits((uint64_t(first) << 32) | uint64_t(second));
-}
-
-/// Return whether `first` and `second` are identical by the conformance of `T` to `IHashable`.
-/// The `isIdenticalTo` that the compiler provides for a struct compares each field with this
-/// function, so that a method of the same name that the type of a field declares apart from
-/// its conformance is not called. The function is public because that method is a part of the
-/// module that declares the struct.
-[KnownBuiltin("IsIdenticalByConformance")]
-public bool __isIdenticalByConformance<T : IHashable>(T first, T second)
-{
-    return first.isIdenticalTo(second);
-}
-
-/// Return the hash code of `value` by the conformance of `T` to `IHashable`. The `getHashCode`
-/// that the compiler provides for a struct hashes each field with this function.
-[KnownBuiltin("HashCodeByConformance")]
-public HashCode __hashCodeByConformance<T : IHashable>(T value)
-{
-    return value.getHashCode();
+    return __combineHash(first, second);
 }
 
 /// Two integers are identical when they are equal.
 public extension<T : __BuiltinIntegerType> T : IHashable
 {
     public bool isIdenticalTo(T other) { return this == other; }
-    public HashCode getHashCode() { return _hashBits(this.toUInt64()); }
+    public HashCode getHashCode() { return __hashBits(this.toUInt64()); }
 }
 
 /// Two `bool` values are identical when they are equal.
 public extension bool : IHashable
 {
     public bool isIdenticalTo(bool other) { return this == other; }
-    public HashCode getHashCode() { return _hashBits(this ? 1 : 0); }
+    public HashCode getHashCode() { return __hashBits(this ? 1 : 0); }
 }
 
 /// Two floating-point values are identical when they have the same bits: `0.0` and `-0.0` are
@@ -530,7 +490,7 @@ public extension bool : IHashable
 public extension float : IHashable
 {
     public bool isIdenticalTo(float other) { return bit_cast<uint>(this) == bit_cast<uint>(other); }
-    public HashCode getHashCode() { return _hashBits(bit_cast<uint>(this)); }
+    public HashCode getHashCode() { return __hashBits(bit_cast<uint>(this)); }
 }
 
 /// Two `double` values are identical when they have the same bits, as two `float` values are.
@@ -540,7 +500,7 @@ public extension double : IHashable
     {
         return bit_cast<uint64_t>(this) == bit_cast<uint64_t>(other);
     }
-    public HashCode getHashCode() { return _hashBits(bit_cast<uint64_t>(this)); }
+    public HashCode getHashCode() { return __hashBits(bit_cast<uint64_t>(this)); }
 }
 
 /// Two `half` values are identical when they have the same bits, as two `float` values are.
@@ -550,14 +510,14 @@ public extension half : IHashable
     {
         return bit_cast<uint16_t>(this) == bit_cast<uint16_t>(other);
     }
-    public HashCode getHashCode() { return _hashBits(bit_cast<uint16_t>(this)); }
+    public HashCode getHashCode() { return __hashBits(bit_cast<uint16_t>(this)); }
 }
 
 /// Two values of an enum type are identical when their underlying integer values are equal.
 public extension<T : __EnumType> T : IHashable
 {
     public bool isIdenticalTo(T other) { return uint64_t(this) == uint64_t(other); }
-    public HashCode getHashCode() { return _hashBits(uint64_t(this)); }
+    public HashCode getHashCode() { return __hashBits(uint64_t(this)); }
 }
 
 /// Two vectors are identical when their elements at each index are identical.
@@ -689,7 +649,7 @@ public extension<T, let access : Access, let addrSpace : AddressSpace, L : IBuff
     Ptr<T, access, addrSpace, L> : IHashable
 {
     public bool isIdenticalTo(Ptr<T, access, addrSpace, L> other) { return this == other; }
-    public HashCode getHashCode() { return _hashBits(uint64_t(this)); }
+    public HashCode getHashCode() { return __hashBits(uint64_t(this)); }
 }
 
 /// Two strings are identical when they hold the same bytes.
@@ -739,7 +699,7 @@ public extension<T : __ClassType> T : IHashable
     {
         return _getObjectAddress(this) == _getObjectAddress(other);
     }
-    public HashCode getHashCode() { return _hashBits(_getObjectAddress(this)); }
+    public HashCode getHashCode() { return __hashBits(_getObjectAddress(this)); }
 }
 
 /// Two lists are identical when they have the same number of elements and their elements at

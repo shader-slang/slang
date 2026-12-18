@@ -4834,14 +4834,6 @@ bool isKnownBuiltinDecl(Decl* decl, KnownBuiltinDeclName name)
     return constantName && constantName->getValue() == (IntegerLiteralValue)name;
 }
 
-/// Return whether `requirementDecl` is a method of `IHashable`. The compiler provides these
-/// methods for a struct that declares no member of that name.
-static bool isHashableMethodRequirement(Decl* requirementDecl)
-{
-    return as<FuncDecl>(requirementDecl) &&
-           isKnownBuiltinDecl(requirementDecl->parentDecl, KnownBuiltinDeclName::IHashable);
-}
-
 bool SemanticsDeclHeaderVisitor::validateGenericConstraintSubType(
     GenericTypeConstraintDecl* decl,
     TypeExp type,
@@ -9651,16 +9643,6 @@ bool SemanticsVisitor::trySynthesizeRequirementWitness(
                 outFailureDetails))
             return true;
 
-        // We provide a method of `IHashable` only when the type has no member of that name,
-        // so a struct that declares one of the two methods keeps its own.
-        if (!lookupResult.isValid() && isHashableMethodRequirement(requiredFuncDeclRef.getDecl()))
-        {
-            return trySynthesizeHashableMethodRequirementWitness(
-                context,
-                requiredFuncDeclRef,
-                witnessTable);
-        }
-
         if (auto builtinAttr =
                 requiredFuncDeclRef.getDecl()->findModifier<BuiltinRequirementModifier>())
         {
@@ -9723,6 +9705,16 @@ bool SemanticsVisitor::trySynthesizeRequirementWitness(
                     requiredFuncDeclRef,
                     witnessTable,
                     builtinAttr->kind);
+            case BuiltinRequirementKind::HashableIsIdenticalTo:
+            case BuiltinRequirementKind::HashableGetHashCode:
+                // A struct that declares a member of the name keeps its own method.
+                if (!lookupResult.isValid())
+                    return trySynthesizeHashableMethodRequirementWitness(
+                        context,
+                        requiredFuncDeclRef,
+                        witnessTable,
+                        builtinAttr->kind);
+                break;
             }
         }
         return false;
@@ -10875,17 +10867,16 @@ bool SemanticsVisitor::installSynthesizedMethodWitness(
     return true;
 }
 
-/// Return the function that `[KnownBuiltin(name)]` marks next to the interface
+/// Return the function named `name` that the core module declares next to the interface
 /// `hashableInterfaceDecl`, or the generic that declares it. The synthesized methods of a
 /// struct call these functions.
-static Decl* findHashableHelperDecl(InterfaceDecl* hashableInterfaceDecl, KnownBuiltinDeclName name)
+static Decl* findHashableHelperDecl(InterfaceDecl* hashableInterfaceDecl, Name* name)
 {
-    for (auto memberDecl : hashableInterfaceDecl->parentDecl->getDirectMemberDecls())
-    {
-        if (isKnownBuiltinDecl(maybeGetInner(memberDecl), name))
-            return memberDecl;
-    }
-    return nullptr;
+    // The core module loads its declarations on demand, and a lookup by name loads the one
+    // declaration where a walk of the members would load them all.
+    auto helperDecl = hashableInterfaceDecl->parentDecl->findLastDirectMemberDeclOfName(name);
+    SLANG_RELEASE_ASSERT(helperDecl);
+    return helperDecl;
 }
 
 /// Return the non-static fields of the struct `structDeclRef`, in the order of their
@@ -10930,27 +10921,29 @@ static Type* getTypeOfMemberThatHoldsValue(ASTBuilder* astBuilder, DeclRef<Decl>
 bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
     ConformanceCheckingContext* context,
     DeclRef<FuncDecl> requirementDeclRef,
-    RefPtr<WitnessTable> witnessTable)
+    RefPtr<WitnessTable> witnessTable,
+    BuiltinRequirementKind requirementKind)
 {
     // Consider this example:
     //
     //     struct Cell : IHashable { int column; String name; }
     //
-    // `Cell` declares neither method of `IHashable`, so we give it these two:
+    // `IHashable` of `slang.collections` is an alias of `__IHashable` in the core module.
+    // `Cell` declares neither method of the interface, so we give it these two:
     //
     //     bool isIdenticalTo(Cell other)
     //     {
     //         return identical(this.column, other.column) && identical(this.name, other.name);
     //     }
-    //     HashCode getHashCode()
+    //     uint getHashCode()
     //     {
-    //         return combineHash(hashCodeOf(this.column), hashCodeOf(this.name));
+    //         return __combineHash(hashCodeOf(this.column), hashCodeOf(this.name));
     //     }
     //
     // `identical` and `hashCodeOf` stand for `__isIdenticalByConformance` and
-    // `__hashCodeByConformance`, generic functions next to `IHashable` that call the method of
-    // the interface on a value of a conforming type. A direct `this.name.getHashCode()` would
-    // be looked up by name in the type of the field, and a class that declares a method
+    // `__hashCodeByConformance`, generic functions next to `__IHashable` that call the method
+    // of the interface on a value of a conforming type. A direct `this.name.getHashCode()`
+    // would be looked up by name in the type of the field, and a class that declares a method
     // `getHashCode` of its own would have that method called in place of its conformance.
     //
     // The bodies are unchecked syntax, and the checking of the members of `Cell` infers the
@@ -10966,14 +10959,10 @@ bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
         structDecl->hasModifier<IntrinsicTypeModifier>())
         return false;
 
-    auto requirementDecl = requirementDeclRef.getDecl();
-    bool isHashCode =
-        isKnownBuiltinDecl(requirementDecl, KnownBuiltinDeclName::IHashableGetHashCode);
-    SLANG_ASSERT(
-        isHashCode ||
-        isKnownBuiltinDecl(requirementDecl, KnownBuiltinDeclName::IHashableIsIdenticalTo));
+    bool isHashCode = requirementKind == BuiltinRequirementKind::HashableGetHashCode;
+    SLANG_ASSERT(isHashCode || requirementKind == BuiltinRequirementKind::HashableIsIdenticalTo);
 
-    auto interfaceDecl = as<InterfaceDecl>(requirementDecl->parentDecl);
+    auto interfaceDecl = as<InterfaceDecl>(requirementDeclRef.getDecl()->parentDecl);
     SLANG_RELEASE_ASSERT(interfaceDecl);
     auto interfaceType = DeclRefType::create(m_astBuilder, makeDeclRef(interfaceDecl));
     auto methodName = requirementDeclRef.getName();
@@ -11007,16 +10996,11 @@ bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
 
     auto fieldHelperDecl = findHashableHelperDecl(
         interfaceDecl,
-        isHashCode ? KnownBuiltinDeclName::HashCodeByConformance
-                   : KnownBuiltinDeclName::IsIdenticalByConformance);
-    SLANG_RELEASE_ASSERT(fieldHelperDecl);
+        getName(isHashCode ? "__hashCodeByConformance" : "__isIdenticalByConformance"));
 
     Decl* combineHashDecl = nullptr;
     if (isHashCode)
-    {
-        combineHashDecl = findHashableHelperDecl(interfaceDecl, KnownBuiltinDeclName::CombineHash);
-        SLANG_RELEASE_ASSERT(combineHashDecl);
-    }
+        combineHashDecl = findHashableHelperDecl(interfaceDecl, getName("__combineHash"));
 
     Expr* resultExpr = nullptr;
     for (auto fieldDeclRef : getMembersThatHoldValue(m_astBuilder, structDeclRef))
@@ -11680,9 +11664,6 @@ bool SemanticsVisitor::findWitnessForInterfaceRequirement(
         {
         }
         else if (hasDefaultImpl(requiredMemberDeclRef))
-        {
-        }
-        else if (isHashableMethodRequirement(requiredMemberDeclRef.getDecl()))
         {
         }
         else
