@@ -29,6 +29,8 @@ interface ILog
     void write(String text);
 }
 
+// The implementation of `ILog` that `computeMain` passes to `writeTemporary`. `write` stores
+// the length of the string that it receives in `outputBuffer[1]`.
 class Log : ILog
 {
     void write(String text)
@@ -155,19 +157,17 @@ int lengthOf(String text)
     return text.length;
 }
 
-static const String kNames[2] = { "first", "second" };
+static const String kName = "constant";
 
-// A constant that holds strings is no storage, so its value is copied into the code that uses
-// it, where a string is made of each literal.
+// A constant whose value is a literal is no storage, so the code that uses it makes a string of
+// the literal.
 //
-// IR-LABEL: nameHint("pickName")
-// IR: [[FIRST:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromBytes("first", 5 : Int64)
-// IR: [[SECOND:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromBytes("second", 6 : Int64)
-// IR: makeArray([[FIRST]], [[SECOND]])
+// IR-LABEL: nameHint("constantName")
+// IR: call %{{.*}}makeStringFromBytes("constant", 8 : Int64)
 [noinline]
-String pickName(int index)
+String constantName()
 {
-    return kNames[index];
+    return kName;
 }
 
 // The compiler reads the text of the literal of a `getStringHash` when it generates the code,
@@ -208,7 +208,7 @@ void computeMain()
     writeTemporary(log);
     printText(label.text);
     showText(label.text);
-    outputBuffer[0] = lengthOf(label.text) + label.id + pickName(1).length;
+    outputBuffer[0] = lengthOf(label.text) + label.id + constantName().length;
     outputBuffer[2] = hashOfLiteral() + addPrelude();
 }
 
