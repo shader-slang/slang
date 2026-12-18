@@ -3,11 +3,14 @@
 // An optional constraint does not take part in overload ranking, so two candidates that differ
 // only in their optional constraints are equally good, and a call that both accept is ambiguous.
 
+// `IThing` is the interface that the optional constraints below name.
 interface IThing
 {
     int get();
 }
 
+// `IDerivedThing` inherits from `IThing`, so a type that conforms to it conforms to `IThing`
+// through one inheritance step.
 interface IDerivedThing : IThing
 {
 }
@@ -61,6 +64,8 @@ int bothSatisfied<T>(T x) where optional T : IDerivedThing { return 2; }
     ^^^^^^^^^^^^^ candidate: func bothSatisfied<Derived>(Derived) -> int
 */
 
+// Both candidates of each overload set accept the call that `test` makes to it, so every call
+// below is diagnosed as ambiguous.
 void test(Direct direct, Derived derived, Plain plain)
 {
     satisfied(direct);

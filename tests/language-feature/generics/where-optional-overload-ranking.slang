@@ -3,15 +3,19 @@
 // An optional constraint does not take part in overload ranking. A candidate is ranked as if its
 // optional constraints were not written, whether or not they are satisfied.
 
+// `IThing` is the interface that the optional constraints below name.
 interface IThing
 {
     int get();
 }
 
+// `IDerivedThing` inherits from `IThing`, so a type that conforms to it conforms to `IThing`
+// through one inheritance step.
 interface IDerivedThing : IThing
 {
 }
 
+// `IOther` is the interface that the required constraint of `requiredOrOptional` names.
 interface IOther
 {
     int other();
@@ -56,6 +60,7 @@ int requiredOrOptional<T>(T x) where T : IOther { return 2; }
 int baseOrOptionalDerived<T>(T x) where T : IThing { return 1; }
 int baseOrOptionalDerived<T>(T x) where optional T : IDerivedThing { return 2; }
 
+// `main` prints, for each call, the number that the selected overload returns.
 void main()
 {
     Both both;
