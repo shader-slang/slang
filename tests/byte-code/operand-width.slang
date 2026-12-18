@@ -7,6 +7,8 @@
 //
 // The helpers keep the values out of reach of constant folding.
 
+// An element index that is narrower than the 32 bits the VM reads, in a struct that keeps
+// the bytes after it from being 0.
 struct Narrow
 {
     uint8_t index;
@@ -15,6 +17,7 @@ struct Narrow
     uint16_t pad1;
 }
 
+// Returns a `Narrow` with index 2 and all bits set in the bytes that follow it.
 Narrow getNarrow()
 {
     Narrow n;
@@ -37,6 +40,7 @@ uint8_t id8(uint8_t x)
     return x;
 }
 
+// Indexes, stores and shifts with operands that are wider or narrower than the VM reads.
 void main()
 {
     int values[4] = { id32(10), id32(20), id32(30), id32(40) };

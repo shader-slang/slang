@@ -223,6 +223,9 @@ struct ValNodeOperand
         }
     }
 
+    /// Makes a constant operand from a value of a trivial type that is no larger
+    /// than `intOperand`, such as an integer or an enum. `getIntConstant()` returns
+    /// the value zero-extended to 64 bits.
     template<typename EnumType>
     explicit ValNodeOperand(EnumType intVal)
     {

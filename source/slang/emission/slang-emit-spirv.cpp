@@ -352,6 +352,9 @@ struct SpvLiteralBits
     {
         return SpvLiteralBits{{SpvWord(value), SpvWord(value >> 32)}};
     }
+    /// Returns `text` as the words of a SPIR-V literal string: the octets packed
+    /// four to a word, the first one in the lowest-order 8 bits, followed by a
+    /// terminating 0 and padded with 0s to a whole number of words.
     static SpvLiteralBits fromUnownedStringSlice(UnownedStringSlice text)
     {
         SpvLiteralBits result;
