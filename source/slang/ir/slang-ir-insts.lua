@@ -2995,8 +2995,9 @@ local insts = {
 					-- witness table once the program has been specialized. The decoration is the
 					-- only reference to the witness in a program that does not use the type as a
 					-- generic argument, so the linker clones the witness table because of it.
-					-- `removeNativeMarshalDecorations` removes the decoration once no pass needs it,
-					-- so that the witness table does not reach a back end.
+					-- A target that does not run those passes removes the decoration right after
+					-- linking (`removeNativeMarshalDecorations`), because the conversions in the
+					-- witness table can be code that the target cannot represent.
 					operands = { { "convertedType", "IRType" }, { "witness" } },
 				},
 			},

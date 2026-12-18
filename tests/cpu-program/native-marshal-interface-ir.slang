@@ -1,11 +1,10 @@
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after generateDllExportFuncs
-//TEST:SIMPLE(filecheck=LATE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeNativeMarshalDecorations
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain -line-directive-mode none
 //TEST:SIMPLE(filecheck=ABSENT):-target host-cpp -stage compute -entry computeMain -line-directive-mode none
 
 // Checks the instructions and the C++ that the compiler generates for a parameter whose type
 // conforms to `__INativeMarshal`. What declares a signature that native code sees names the
-// witness table of the conformance until the passes that marshal native calls have run: the
+// witness table of the conformance for the passes that marshal native calls: the
 // function of a `[DllImport]` or a `[DllExport]`, and a `[COM]` interface for its methods. A
 // native signature has the `NativeType` of the struct instead of the struct. A call of native
 // code gets the owner of its argument with `getNativeOwner`, passes the native value that
@@ -40,8 +39,7 @@ struct Celsius : __INativeMarshal
 
 // A method of a COM interface takes the native type. The signatures of both methods have a
 // `Celsius`, so the interface names the witness table of the conformance once. The table has
-// an entry for each of the five requirements. Nothing names the table once the passes have
-// run.
+// an entry for each of the five requirements.
 //
 // IR: interface_req_entry(%IThermometer{{.*}}show, Func(Void, {{.*}}, Int))
 // IR: witness_table [[WITNESS:%[0-9a-zA-Z_]+]]{{.*}}: witness_table_t(%{{.*}}INativeMarshal)(%Celsius)
@@ -52,9 +50,6 @@ struct Celsius : __INativeMarshal
 // IR-DAG: witness_table_entry({{.*}},%Celsius{{.*}}fromNativeValue)
 // IR: [NativeMarshalWitnessDecoration(%Celsius, [[WITNESS]])]
 // IR-NEXT: [COMInterface(
-//
-// LATE: AFTER removeNativeMarshalDecorations
-// LATE-NOT: NativeMarshalWitnessDecoration
 //
 // CPP-DAG: virtual SLANG_NO_THROW void SLANG_MCALL show(int32_t {{[_a-zA-Z0-9]+}}) = 0;
 [COM("C4D7A2E1-5B38-4F90-8E6C-2A1D9F3B7054")]

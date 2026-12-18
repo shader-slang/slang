@@ -125,8 +125,8 @@ private:
 };
 
 /// Remove from every function and `[COM]` interface of `module` the decorations that name the
-/// witness tables of the `__INativeMarshal` conformances in its signature. A target runs the
-/// pass once nothing marshals a native call any more, so that a witness table that only such a
-/// decoration refers to is removed as dead code.
+/// witness tables of the `__INativeMarshal` conformances in its signature. A target that
+/// marshals no native call runs the pass right after linking, so that a witness table that only
+/// such a decoration refers to is removed as dead code.
 void removeNativeMarshalDecorations(IRModule* module);
 } // namespace Slang

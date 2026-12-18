@@ -1845,10 +1845,6 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
         SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
         SLANG_PASS(generateDllExportFuncs, sink);
-
-        // The three passes above are the ones that read the `__INativeMarshal` conformances of
-        // a native signature, so the witness tables are not needed from here on.
-        SLANG_PASS(removeNativeMarshalDecorations);
     }
 
     // A target that counts references represents a `String` as a reference to an array object
