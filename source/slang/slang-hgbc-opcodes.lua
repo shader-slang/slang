@@ -63,6 +63,9 @@ M.enums = {
             { name = "SlangTypeName", value = 4 },
             { name = "DebugFunction", value = 5 },
             { name = "TypeMangledName", value = 6 },
+            -- Field access decorates the aggregate type, with its field name as the value.
+            { name = "ReadOnlyField", value = 7 },
+            { name = "WritableField", value = 8 },
         },
     },
     {

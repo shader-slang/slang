@@ -91,6 +91,15 @@ public:
     InterpreterCore(const InterpreterCore&) = delete;
     InterpreterCore& operator=(const InterpreterCore&) = delete;
 
+    /// Binds one public stored field of an exported class or struct. The binding can be
+    /// reused for every instance of the same canonical type in this interpreter.
+    SlangResult bindField(
+        Program* program,
+        HGBCId ownerType,
+        const char* name,
+        RefPtr<BoundField>& outField,
+        String& outError);
+
     SlangResult bindFunction(
         Program* program,
         HGBCId functionId,

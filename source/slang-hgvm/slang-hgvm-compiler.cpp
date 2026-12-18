@@ -202,11 +202,8 @@ SlangResult HGBCCompiler::compile(
             entries.add(entryPoint);
             components.add(entryPoint);
         }
-        if (entries.getCount() == 0)
-        {
-            outDiagnostics = "The source module has no [host] entry points.\n";
-            return SLANG_FAIL;
-        }
+        // A library can expose constructors without declaring free entry points.
+        // Let the HGBC emitter validate that the module has a callable export.
     }
 
     ComPtr<slang::IComponentType> composite;

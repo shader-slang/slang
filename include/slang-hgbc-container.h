@@ -131,6 +131,9 @@ struct StructFieldDescriptor
 {
     std::string name;
     HGBCId typeId = 0;
+    // Host access is opt-in. Older bytecode contains only layout information.
+    bool isPublic = false;
+    bool isWritable = false;
 };
 
 struct StructTypeDescriptor
@@ -992,7 +995,7 @@ inline bool buildBasicIndex(const Program& program, BasicIndex& outIndex, std::s
     return true;
 }
 
-inline bool buildDecorationIndex(Program& program, std::string* /*outError*/)
+inline bool buildDecorationIndex(Program& program, std::string* outError)
 {
     program.decorationRecordIndices.clear();
 
@@ -1004,6 +1007,14 @@ inline bool buildDecorationIndex(Program& program, std::string* /*outError*/)
 
         uint32_t kind = record.operands[1];
         HGBCId targetId = record.operands[2];
+        if (kind == uint32_t(HGBCDecorationKind::ReadOnlyField) ||
+            kind == uint32_t(HGBCDecorationKind::WritableField))
+        {
+            const auto& index = program.basicIndex;
+            if (record.operands.size() != 4 || (!index.structTypeRecordIndices.count(targetId) &&
+                                                !index.classTypeRecordIndices.count(targetId)))
+                return fail(outError, "HGBC field access must decorate an aggregate type");
+        }
         program.decorationRecordIndices[targetId][kind].add(recordIndex);
     }
 
@@ -1090,6 +1101,39 @@ inline std::string getNameHint(const Program& program, HGBCId targetId, const st
     return fallback;
 }
 
+/// Attach host permissions by owner and field name. Two classes can share the same interned
+/// field name while granting different access, so a name alone never grants access.
+inline bool applyFieldAccess(
+    const Program& program,
+    StructTypeDescriptor& descriptor,
+    std::string* outError)
+{
+    auto target = program.decorationRecordIndices.find(descriptor.typeId);
+    if (target == program.decorationRecordIndices.end())
+        return true;
+    for (auto kind : {HGBCDecorationKind::ReadOnlyField, HGBCDecorationKind::WritableField})
+    {
+        auto decorations = target->second.find(uint32_t(kind));
+        if (decorations == target->second.end())
+            continue;
+        for (size_t index : decorations->second)
+        {
+            auto name = findStringLiteral(program, program.records[index].operands[3]);
+            if (!name)
+                return fail(outError, "HGBC field access requires a field name");
+            auto member = descriptor.fieldIndices.find(*name);
+            if (member == descriptor.fieldIndices.end())
+                return fail(outError, "HGBC field access references an unknown field");
+            auto& field = descriptor.fields[member->second];
+            if (field.isPublic)
+                return fail(outError, "HGBC field access must be specified only once");
+            field.isPublic = true;
+            field.isWritable = kind == HGBCDecorationKind::WritableField;
+        }
+    }
+    return true;
+}
+
 inline bool buildAggregateTypeDescriptors(
     Program& program,
     const std::unordered_map<HGBCId, size_t>& recordIndices,
@@ -1145,6 +1189,8 @@ inline bool buildAggregateTypeDescriptors(
                     std::string("HGBC ") + opcodeName + " defines a field more than once");
             descriptor.fields.add(std::move(field));
         }
+        if (!applyFieldAccess(program, descriptor, outError))
+            return false;
 
         size_t descriptorIndex = descriptors.size();
         if (!descriptorIndices.emplace(typeId, descriptorIndex).second)

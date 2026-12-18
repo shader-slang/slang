@@ -831,6 +831,16 @@ add_subdirectory(source/slang-glsl-module)
 add_subdirectory(source/slang)
 add_subdirectory(source/slang-hgvm)
 add_subdirectory(source/slangvm-wasm)
+option(SLANG_ENABLE_SLANGVM_NODE "Build native Node-API bindings for HGVM" OFF)
+if(SLANG_ENABLE_SLANGVM_NODE)
+    if(NOT SLANG_ENABLE_SLANG_RHI)
+        message(
+            FATAL_ERROR
+            "SLANG_ENABLE_SLANGVM_NODE requires SLANG_ENABLE_SLANG_RHI"
+        )
+    endif()
+    add_subdirectory(javascript/slangvm/node)
+endif()
 option(SLANG_ENABLE_SLANGVM_PYTHON "Build scalar Python bindings for HGVM" OFF)
 if(SLANG_ENABLE_SLANGVM_PYTHON)
     if(NOT SLANG_ENABLE_SLANG_RHI)

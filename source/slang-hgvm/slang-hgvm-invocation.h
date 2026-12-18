@@ -98,6 +98,11 @@ struct HostValueType
     HGVMHostObjectKind hostObjectKind = HGVMHostObjectKind::Window;
     size_t byteSize = 0;
     String name;
+
+    // For packed numeric aggregates, scalarType describes each lane. For example,
+    // float3[8] has vectorWidth 3 and arrayLength 8. An absent dimension is zero.
+    uint32_t vectorWidth = 0;
+    uint32_t arrayLength = 0;
 };
 
 class InterpreterCore;
@@ -113,6 +118,9 @@ public:
     ConstArrayView<HostValueType> getParameterTypes() const;
     const HostValueType& getResultType() const;
     bool isValid() const;
+
+    /// Checks canonical type and VM identity without executing an overload.
+    bool acceptsValue(Index parameter, const Value& value) const;
 
     /// Calls this binding on its owning VM using the same checks as Interpreter::invoke.
     /// The binding does not keep the VM alive; close or destruction makes later calls fail.
@@ -139,18 +147,69 @@ public:
     SlangResult getScalarData(ScalarType type, void* destination, size_t size, String& outError)
         const;
 
+    /// Copies a scalar, vector or fixed array of either to packed, host-endian storage.
+    /// Rejects records, managed values and incorrect scalar types or byte counts.
+    SlangResult getNumericData(ScalarType type, void* destination, size_t size, String& outError)
+        const;
+
 private:
     friend class InterpreterCore;
+    friend class BoundField;
+    friend class BoundFunction;
+    friend class FieldReference;
+    friend struct NativeArgumentAccess;
     RefPtr<RefObject> m_state;
 };
 
-/// A scalar with an explicit native kind, or a retained native value handle. Raw aggregate bytes
+class FieldReference;
+
+/// A typed projection such as Material.metallic. Binding caches layout information,
+/// without compiling a getter or setter or revealing an address to the host.
+class BoundField : public RefObject
+{
+public:
+    const String& getName() const;
+    const HostValueType& getType() const;
+    bool isWritable() const;
+    bool isValid() const;
+
+    /// Retains the receiver and checks its identity before publishing a live reference.
+    SlangResult project(const Value& owner, FieldReference& outRef, String& outError);
+
+private:
+    friend class InterpreterCore;
+    friend class FieldReference;
+    BoundField() = default;
+    RefPtr<RefObject> m_state;
+};
+
+/// A live field on one object. Copies retain the owner and alias the same slot.
+/// Reading a struct copies its value. Reading a class retains the same object.
+/// A failed read leaves its destination intact. Serialize access on the interpreter thread.
+/// During a call, only the host's processWindowEvents callback can access fields. It may
+/// read stored values and write fields whose layout contains no managed references.
+class FieldReference
+{
+public:
+    bool isValid() const { return m_field && m_field->isValid(); }
+    const BoundField* getField() const { return m_field; }
+    SlangResult read(Value& outResult, String& outError) const;
+    SlangResult write(const Argument& argument, String& outError) const;
+
+private:
+    friend class BoundField;
+    RefPtr<BoundField> m_field;
+    Value m_owner;
+};
+
+/// A typed numeric argument or a retained native value handle. Raw aggregate bytes
 /// cannot enter through this API, so callers cannot forge VM references or canonical identities.
 struct Argument
 {
     enum class Kind
     {
         Scalar,
+        FloatVector,
         Value,
         HostObject,
     };
@@ -158,6 +217,7 @@ struct Argument
     Kind kind = Kind::Scalar;
     ScalarType scalarType = ScalarType::Bool;
     uint8_t scalarBytes[sizeof(double)] = {};
+    List<float> vectorStorage;
     Value valueStorage;
     RefPtr<HGVMHostObject> hostObject;
 
@@ -191,6 +251,14 @@ struct Argument
     static Argument scalar(double value)
     {
         return fromScalar(ScalarType::Float64, &value, sizeof(value));
+    }
+    /// Owns a copy of the components. The receiving vector fixes the exact lane count.
+    static Argument fromFloatVector(ConstArrayView<float> components)
+    {
+        Argument result;
+        result.kind = Kind::FloatVector;
+        result.vectorStorage.addRange(components.getBuffer(), components.getCount());
+        return result;
     }
     static Argument fromValue(const Value& value)
     {

@@ -2330,6 +2330,7 @@ struct HGBCEmitter
     template<typename TAggregateType>
     SlangResult lowerAggregateFields(
         TAggregateType* aggregateType,
+        HGBCId aggregateTypeId,
         List<HGBCId>& outFieldNameAndTypeIds)
     {
         for (auto field : aggregateType->getFields())
@@ -2339,7 +2340,14 @@ struct HGBCEmitter
             {
                 return fail(field->getKey(), "reflected aggregate fields without semantic names");
             }
-            HGBCId fieldNameId = getFieldNameId(field->getKey());
+            IRStructKey* key = field->getKey();
+            HGBCId fieldNameId = getFieldNameId(key);
+            if (auto access = key->findDecoration<IRPublicFieldDecoration>())
+            {
+                auto kind = access->getIsWritable()->getValue() ? HGBCDecorationKind::WritableField
+                                                                : HGBCDecorationKind::ReadOnlyField;
+                builder.emitDecorate(kind, aggregateTypeId, fieldNameId);
+            }
 
             HGBCId fieldTypeId = 0;
             SLANG_RETURN_ON_FAIL(lowerType(field->getFieldType(), fieldTypeId));
@@ -2417,7 +2425,7 @@ struct HGBCEmitter
         emitAggregateTypeNames(structType, outTypeId);
 
         List<HGBCId> fieldNameAndTypeIds;
-        SLANG_RETURN_ON_FAIL(lowerAggregateFields(structType, fieldNameAndTypeIds));
+        SLANG_RETURN_ON_FAIL(lowerAggregateFields(structType, outTypeId, fieldNameAndTypeIds));
 
         builder.emitStructType(outTypeId, fieldNameAndTypeIds);
         tryEmitNaturalTypeLayout(structType, outTypeId);
@@ -2439,7 +2447,7 @@ struct HGBCEmitter
         emitAggregateTypeNames(classType, outTypeId);
 
         List<HGBCId> fieldNameAndTypeIds;
-        SLANG_RETURN_ON_FAIL(lowerAggregateFields(classType, fieldNameAndTypeIds));
+        SLANG_RETURN_ON_FAIL(lowerAggregateFields(classType, outTypeId, fieldNameAndTypeIds));
         builder.emitClassType(outTypeId, fieldNameAndTypeIds);
         return SLANG_OK;
     }
@@ -5015,7 +5023,6 @@ struct HGBCEmitter
     {
         SLANG_RETURN_ON_FAIL(emitGlobalDebugInsts(linkedIR));
 
-        Count emittedEntryPointCount = 0;
         for (auto entryPoint : linkedIR.entryPoints)
         {
             if (!isDispatchEntryPoint(entryPoint))
@@ -5023,7 +5030,6 @@ struct HGBCEmitter
 
             SLANG_RETURN_ON_FAIL(emitFunction(entryPoint, true));
             SLANG_RETURN_ON_FAIL(emitPendingFunctions());
-            emittedEntryPointCount++;
         }
 
         SLANG_RETURN_ON_FAIL(emitExportedFunctions(linkedIR));
@@ -5031,9 +5037,11 @@ struct HGBCEmitter
         SLANG_RETURN_ON_FAIL(emitExportedClassTypes(linkedIR));
         SLANG_RETURN_ON_FAIL(emitSerializedModules());
 
-        if (emittedEntryPointCount == 0)
+        // A host library may expose only constructors or methods. They are callable roots
+        // just like free [host] functions and need no synthetic dispatch entry point.
+        if (exportedFunctionSignatures.getCount() == 0)
         {
-            diagnoseRaw(sink, "HGBC target requires at least one graph/dispatch entry point\n");
+            diagnoseRaw(sink, "HGBC target requires at least one callable host export\n");
             return SLANG_FAIL;
         }
 

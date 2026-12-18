@@ -1,5 +1,8 @@
 # slangvm for browsers
 
+For synchronous access to Slang classes, fields, and Vulkan in Node.js or Electron,
+see the [native Node-API addon](node/README.md).
+
 This package combines Slang's compiler and host graph virtual machine in one WebAssembly module.
 The JavaScript layer marshals scalars and opaque native values through the same invocation API used
 by Python, C++, and `slangi`. It requires WebAssembly JSPI; WebGPU is optional for scalar programs.

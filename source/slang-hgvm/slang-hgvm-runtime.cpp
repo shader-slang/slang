@@ -485,6 +485,16 @@ Interpreter::Interpreter(const Desc& desc)
 
 Interpreter::~Interpreter() = default;
 
+SlangResult Interpreter::bindField(
+    Program* program,
+    HGBCId ownerType,
+    const char* name,
+    RefPtr<BoundField>& outField,
+    String& outError)
+{
+    return m_impl->interpreterCore.bindField(program, ownerType, name, outField, outError);
+}
+
 SlangResult Interpreter::bindFunction(
     Program* program,
     HGBCId functionId,

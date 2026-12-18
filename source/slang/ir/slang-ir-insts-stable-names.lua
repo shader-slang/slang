@@ -965,5 +965,6 @@ return {
 	["HGBCAsmOperand.HGBCAsmOperandType"] = 2035,
 	["HGBCAsmOperand.HGBCAsmOperandId"] = 2036,
 	["HGBCAsmOperand.HGBCAsmOperandResult"] = 2037,
-	["HGBCAsmOperand.HGBCAsmOperandValuePack"] = 2038
+	["HGBCAsmOperand.HGBCAsmOperandValuePack"] = 2038,
+	["Decoration.PublicField"] = 2039
 }
