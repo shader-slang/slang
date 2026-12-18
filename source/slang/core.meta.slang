@@ -145,6 +145,61 @@ interface __IMinMax : IComparable
         return this;
     }
 }
+
+// `IHashable` of the module `slang.collections` is an alias of `__IHashable`, and that module
+// states what a conformance has to meet. We declare the interface here because the compiler
+// provides the two methods for a struct that does not declare them, and `__builtin_requirement`,
+// which marks such a method, belongs to the core module. The functions after the interface are
+// what the provided methods call, so a struct can conform wherever the interface is visible.
+[ValueTypeOnly]
+interface __IHashable
+{
+    /// Return whether `this` and `other` are identical.
+    __builtin_requirement($((int)BuiltinRequirementKind::HashableIsIdenticalTo))
+    bool isIdenticalTo(This other);
+
+    /// Return a hash code that is the same for any two identical values. Which hash code it
+    /// is, is unspecified: it can differ between targets and between versions of Slang.
+    __builtin_requirement($((int)BuiltinRequirementKind::HashableGetHashCode))
+    uint getHashCode();
+}
+
+/// Return a hash code for the bits of `value`.
+uint __hashBits(uint64_t value)
+{
+    // The table of a dictionary uses the low bits of a hash code, so values that differ only
+    // in their high bits, or only by a multiple of the table size, need hash codes that differ
+    // in the low bits. We mix the bits with the finalizer of MurmurHash3.
+    uint64_t bits = value;
+    bits ^= bits >> 33;
+    bits *= 0xff51afd7ed558ccdULL;
+    bits ^= bits >> 33;
+    bits *= 0xc4ceb9fe1a85ec53ULL;
+    bits ^= bits >> 33;
+    return uint(bits);
+}
+
+/// Return a hash code that is computed from two hash codes and that depends on their order.
+uint __combineHash(uint first, uint second)
+{
+    return __hashBits((uint64_t(first) << 32) | uint64_t(second));
+}
+
+/// Return whether `first` and `second` are identical by the conformance of `T` to `__IHashable`.
+/// The `isIdenticalTo` that the compiler provides for a struct compares each field with this
+/// function, so that a method of the same name that the type of a field declares apart from
+/// its conformance is not called.
+bool __isIdenticalByConformance<T : __IHashable>(T first, T second)
+{
+    return first.isIdenticalTo(second);
+}
+
+/// Return the hash code of `value` by the conformance of `T` to `__IHashable`. The `getHashCode`
+/// that the compiler provides for a struct hashes each field with this function.
+uint __hashCodeByConformance<T : __IHashable>(T value)
+{
+    return value.getHashCode();
+}
 //@public:
 
 /// Represents types that has a defined range of values.

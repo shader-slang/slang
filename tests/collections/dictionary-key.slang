@@ -25,7 +25,7 @@ int accepted(Dictionary<HashablePoint, int> dictionary, HashablePoint point)
 
 int rejected(Dictionary<Point, int> dictionary, Point point)
 //CHECK:     ^^^^^^^^^^ type argument doesn't conform to interface
-//CHECK:     ^^^^^^^^^^ type argument 'Point' does not conform to the required interface 'IHashable'
+//CHECK:     ^^^^^^^^^^ type argument 'Point' does not conform to the required interface '__IHashable'
 {
     return dictionary[point].value;
 }
