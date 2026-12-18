@@ -104,6 +104,12 @@ In implementation terms:
   workflow run, so a sweep enumerates each team at most once after retries and
   rebuilds the source-internal family in memory per PR. The next workflow run
   starts with a fresh cache and retries previously failed reads.
+- GraphQL calls retry a temporary GitHub error (the generic "Something went
+  wrong" error or an HTTP 5xx) up to four attempts, delayed by 5, 10 and 20
+  seconds. Other errors are thrown at once.
+- In sweep mode, a PR that still fails after the retries is skipped with a
+  warning, and the next sweep reconciles it. Five PRs in a row that fail stop
+  the sweep and fail the run.
 - `computeTarget()` maps observed PR state to Status for event and sweep mode.
 - `Done` is terminal: once the board Status is `Done`, later events leave it
   unchanged.

@@ -119,7 +119,8 @@ public bool __isUniquelyReferenced(__ref T reference);
 /// An *index* of a list is at least zero and less than `count`.
 ///
 /// A loop of the form `for (x in list)` visits the elements in the order of their indices. The
-/// body of such a loop must not add an element to `list` or remove one from it.
+/// body of such a loop must not write to `list`: it must not assign to `list` or to one of its
+/// elements, and it must not add an element or remove one.
 ///
 /// @remarks A list is not safe to use from more than one thread, and neither are a list and a
 /// copy of it, because the two can share one array.
@@ -326,8 +327,8 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
     /// Return the element at the index `cursor` and add one to `cursor`, or return `none` when
     /// `cursor` is not an index.
     ///
-    /// Precondition: `cursor` comes from `makeCursor()` of this list or from an earlier call of
-    /// this method, and no element was added to the list or removed from it since.
+    /// Precondition: `cursor` comes from `makeCursor()` of this list or of a copy of it, and
+    /// the list has not been written to since.
     public Optional<T> readAndMoveNext(inout Cursor cursor)
     {
         if (cursor >= _count)

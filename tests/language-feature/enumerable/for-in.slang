@@ -98,9 +98,9 @@ void computeMain()
     // CHECK: {{^}}8{{$}}
     outputBuffer[0] = skipping;
 
-    // `break` ends the loop. The loop variable can be declared with `let`, which changes nothing.
+    // `break` ends the loop.
     int stopping = 0;
-    for (let x in values)
+    for (x in values)
     {
         if (x == 4)
             break;

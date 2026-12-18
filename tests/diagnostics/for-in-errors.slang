@@ -1,31 +1,63 @@
 //TEST:SIMPLE(diag=CHECK):-target cpp -std 202c
 
-// Checks the errors of the loop `for (x in sequence)`. The loop stands for a call of
-// `makeCursor` and calls of `readAndMoveNext` on the sequence, so a sequence without them is
-// reported as a missing member at the end of the loop header, once for each of the two.
+// Checks the errors of the loop `for (x in sequence)`. The loop requires that the type of the
+// sequence conforms to `IEnumerable<T>` for exactly one `T`, and it reports a sequence of
+// another type once, at the sequence.
 
-// A type that has `makeCursor` and no `readAndMoveNext`.
-struct NoRead
+// A type that has the two methods of `IEnumerable<int>` and does not conform to it.
+struct Lookalike
 {
+    typealias Cursor = int;
     int makeCursor() { return 0; }
+    Optional<int> readAndMoveNext(inout int cursor) { return none; }
+}
+
+// A type that conforms to `IEnumerable<T>` for two types `T`.
+struct IntsAndFloats : IEnumerable<int>, IEnumerable<float>
+{
+    typealias Cursor = int;
+    int makeCursor() { return 0; }
+    Optional<int> readAndMoveNext(inout int cursor) { return none; }
 }
 
 void notEnumerable()
 {
     for (x in 5)
-//CHECK:       ^ member not found
-//CHECK:       ^ 'makeCursor' is not a member of 'int'.
-//CHECK:       ^ member not found
-//CHECK:       ^ 'readAndMoveNext' is not a member of 'int'.
+//CHECK:      ^ the sequence of a 'for'-'in' loop does not conform to 'IEnumerable<T>'
+//CHECK:      ^ a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>', and type 'int' does not
     {
     }
 }
 
-void sequenceWithoutRead()
+// The loop does not go by the names of the methods: a type that has them and does not
+// conform to the interface is no sequence.
+void methodsWithoutConformance(Lookalike sequence)
 {
-    for (x in NoRead())
-//CHECK:              ^ member not found
-//CHECK:              ^ 'readAndMoveNext' is not a member of 'NoRead'.
+    for (x in sequence)
+//CHECK:      ^^^^^^^^ the sequence of a 'for'-'in' loop does not conform to 'IEnumerable<T>'
+//CHECK:      ^^^^^^^^ a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>', and type 'Lookalike' does not
+    {
+    }
+}
+
+// The element type of the loop is the `T` of the conformance, so a type that conforms for two
+// types `T` leaves the loop without one.
+void twoElementTypes(IntsAndFloats sequence)
+{
+    for (x in sequence)
+//CHECK:      ^^^^^^^^ the element type of a 'for'-'in' loop is ambiguous
+//CHECK:      ^^^^^^^^ type 'IntsAndFloats' conforms to 'IEnumerable<int>' and to 'IEnumerable<float>'; a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>' for one type 'T'
+    {
+    }
+}
+
+void twoElementTypesOfGenericParameter<S>(S sequence)
+    where S : IEnumerable<int>
+    where S : IEnumerable<float>
+{
+    for (x in sequence)
+//CHECK:      ^^^^^^^^ the element type of a 'for'-'in' loop is ambiguous
+//CHECK:      ^^^^^^^^ type 'S' conforms to 'IEnumerable<int>' and to 'IEnumerable<float>'; a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>' for one type 'T'
     {
     }
 }
@@ -38,21 +70,22 @@ void assignToLoopVariable(int values[2])
 //CHECK:  ^ left of '=' is not an l-value.
 }
 
-void assignToLetLoopVariable(int values[2])
-{
-    for (let x in values)
-        x = 3;
-//CHECK:  ^ left of '=' is not an l-value
-//CHECK:  ^ left of '=' is not an l-value.
-}
-
-// The loop variable holds a copy of the element, so the loop does not accept `var`: an
-// assignment to the variable would look like one to the element.
+// The loop takes the name of its variable alone. The variable holds a copy of the element, so
+// `var` would make an assignment to it look like one to the element.
 void varLoopVariable(int values[2])
 {
     for (var x in values)
 //CHECK: ^^^ the variable of a 'for'-'in' loop cannot be declared with 'var'
-//CHECK: ^^^ the variable of a 'for'-'in' loop is immutable and holds a copy of the element; declare it with 'let' or without a keyword
+//CHECK: ^^^ a 'for'-'in' loop takes the name of its variable alone, as in 'for (x in sequence)'; the variable is immutable and holds a copy of the element
+    {
+    }
+}
+
+void letLoopVariable(int values[2])
+{
+    for (let x in values)
+//CHECK: ^^^ the variable of a 'for'-'in' loop cannot be declared with 'let'
+//CHECK: ^^^ a 'for'-'in' loop takes the name of its variable alone, as in 'for (x in sequence)'; the variable is immutable and holds a copy of the element
     {
     }
 }
