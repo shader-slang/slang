@@ -316,13 +316,18 @@ foreach(debug_level IN ITEMS 0 1)
                 )
             endif()
         endforeach()
-        if(output MATCHES "name=[^\n]*_slang_Lambda_")
+        if(output MATCHES "name=[^\n]*__lambda_type")
             message(
                 FATAL_ERROR
                 "Known lambda name was not substituted: ${output}"
             )
         endif()
-    elseif(output MATCHES "lambda@" OR NOT output MATCHES "_slang_Lambda_")
+    elseif(
+        output MATCHES "lambda@"
+        OR NOT output
+            MATCHES
+            "name=probe<__lambda_type\\(\"trace-lambdas\", _Sh[0-9A-F]+\\)>"
+    )
         message(FATAL_ERROR "Stripped lambda names changed: ${output}")
     endif()
 endforeach()

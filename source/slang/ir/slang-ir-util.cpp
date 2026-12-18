@@ -111,8 +111,13 @@ struct RuntimeIdentityBuilder
         // cannot acquire a portable identity by inspecting their children or their name hints.
         if (isNominalOp(value->getOp()) || as<IRParam>(value) || as<IRPtrLit>(value))
             return false;
+
+        // For `class Row<each T : IChild> {}`, specializing Row<> supplies both an empty
+        // type pack and an empty witness pack. Encode both before tuple lowering erases
+        // their pack types. Each witness in a non-empty pack still needs its own identity.
         if (!as<IRType>(value) && !as<IRAttr>(value) && !as<IRConstant>(value) &&
-            !as<IRSpecialize>(value) && value->getOp() != kIROp_MakeValuePack)
+            !as<IRSpecialize>(value) && value->getOp() != kIROp_MakeValuePack &&
+            value->getOp() != kIROp_MakeWitnessPack)
             return false;
 
         text << "O" << getOpcodeStableName(value->getOp()) << "[";
