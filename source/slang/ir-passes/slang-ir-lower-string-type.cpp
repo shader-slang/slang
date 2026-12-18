@@ -713,7 +713,7 @@ struct StringTypeLoweringContext
         // decorations and of instructions that read their text when the program is compiled.
         // Every other use of the type is the type of a value, which is now a reference to an
         // array object.
-        replaceStringTypeOfValues(m_module, m_arrayType);
+        replaceStringTypeOfValues(m_module, m_stringType, m_arrayType);
     }
 
     IRModule* m_module;

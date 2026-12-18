@@ -1,7 +1,7 @@
-// In host code a `String` is a string of the running program, and a `StringLiteral` is a text
-// that is known when the program is compiled. The test converts string constants to `String`
-// and to `NativeString` and hashes them, where the constant is a `static const` variable, a
-// local variable, a parameter, a default argument or the result of a function.
+// In host code a `String` is a string of the running program, and a `StringLiteral` is the text
+// of a string literal. The test converts such texts to `String` and to `NativeString` and
+// hashes them, where the text is a `static const` variable, a local variable, a parameter, a
+// default argument or the result of a function.
 //
 // The output is the same for a module of Slang 202c, in which `let constant = "constant";`
 // declares a `StringLiteral` and not a `String`.
@@ -88,8 +88,8 @@ export __extern_cpp int main()
     // CHECK-NEXT: picked
     printf("%s\n", picked);
 
-    // The result of a function has the text that its one `return` statement returns, also
-    // when the function runs a loop or a branch before it.
+    // The result of a function is the text that its `return` statement returns, also when the
+    // function runs a loop or a branch before it.
     String looped = pickAfterLoop("looped", 3);
     String branched = pickAfterBranch("branched", true);
     // CHECK-NEXT: looped branched 13

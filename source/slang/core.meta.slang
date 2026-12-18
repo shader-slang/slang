@@ -2240,19 +2240,23 @@ struct NativeRef
 
 //@public:
 
-/// Represents a text that is known when the program is compiled.
-/// A `StringLiteral` value comes from a string literal, directly or through a `static const`
-/// variable, a local variable that is written once, a parameter or a result of a function.
-/// It can be used on every target: `getStringHash` turns it into an integer, and it converts
-/// to `String` and to `NativeString`.
+/// Represents the text of a string literal.
+/// The value of a `StringLiteral` is always the text of a string literal of the program, and
+/// only a literal makes one. `getStringHash` turns it into an integer, and it converts to
+/// `String` and to `NativeString`.
+/// On a CPU target a `StringLiteral` is a pointer to the bytes of the text, which end with a
+/// zero byte and exist for as long as the program runs, so the program can select one when it
+/// runs, store it and pass it on. A shader target has no such pointers: there each use of a
+/// `StringLiteral` has to lead back to one literal, through `static const` variables, local
+/// variables that are written once, parameters and results of functions.
 /// @category misc_types
 __magic_type(StringLiteralType)
 __intrinsic_type($(kIROp_StringLiteralType))
 struct StringLiteral
 {
     /// Uses a `String` as the text that it is in code for a target that has no strings when
-    /// the program runs. On a host target the text of a `String` is not known when the
-    /// program is compiled, and the conversion is an error.
+    /// the program runs. On a host target a `String` is a string that the program computes,
+    /// which is no text of a literal, and the conversion is an error.
     __implicit_conversion($(kConversionCost_StringLiteralConversion))
     __intrinsic_op($(kIROp_CastStringLiteral))
     __init(String value);
@@ -2261,8 +2265,8 @@ struct StringLiteral
 /// Represents a string.
 /// A `String` value is available on host CPU targets (e.g. `-target host-cpp`),
 /// where it is a reference to a reference-counted array of bytes. In code for every
-/// other target a `String` is a `StringLiteral`: a text that is known when the program
-/// is compiled, which `getStringHash` turns into an integer.
+/// other target a `String` is a `StringLiteral`: the text of a string literal, which
+/// `getStringHash` turns into an integer.
 __magic_type(StringType)
 __intrinsic_type($(kIROp_StringType))
 struct String
@@ -2271,7 +2275,7 @@ struct String
     /// that is declared without an initial value.
     __init() { this = ""; }
 
-    /// Makes a string with the bytes of the text of `value`.
+    /// Makes a string with a copy of the bytes of the text of `value`.
     __implicit_conversion($(kConversionCost_StringLiteralConversion))
     __intrinsic_op($(kIROp_CastStringLiteral))
     __init(StringLiteral value);

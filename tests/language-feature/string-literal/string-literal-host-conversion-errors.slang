@@ -1,13 +1,12 @@
 //TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute -std 202c
 
-// The conversions of a string constant read its text, so the compiler has to know the text
-// where the conversion is. The test compiles for a host target, where a `String` is a string
-// of the running program, and checks the two errors:
+// The value of a `StringLiteral` is always the text of a string literal. On a host target a
+// `String` is a string of the running program, which is no such text, so its conversion to
+// `StringLiteral` is an error (E41051). A `String` parameter is such a string, also when every
+// call passes a literal.
 //
-// * E41051: a `String` that the program computes is no string constant. A `String` parameter
-//   is such a string, also when every call passes a literal.
-// * E41050: a `StringLiteral` that is selected when the program runs leads back to no single
-//   literal, so its conversion to `String` or to `NativeString` has no text to read.
+// string-literal-host-runtime.slang covers the `StringLiteral` that is selected when the program
+// runs, which a host target converts and hashes.
 
 RWStructuredBuffer<uint> outputBuffer;
 uniform int sel;
@@ -30,15 +29,4 @@ void main()
     outputBuffer[0] = getStringHash(constant);
 
     outputBuffer[1] = hashOfString("literal");
-
-    StringLiteral choice = sel > 0 ? "many" : "one";
-    String text = choice;
-//CHECK:          ^^^^^^ text of a string constant is not known
-//CHECK:          ^^^^^^ this conversion reads the text of a 'StringLiteral' that the compiler cannot trace back to a string literal
-    outputBuffer[2] = uint(text.length);
-
-    NativeString nativeText = choice;
-//CHECK:                      ^^^^^^ text of a string constant is not known
-//CHECK:                      ^^^^^^ this conversion reads the text of a 'StringLiteral' that the compiler cannot trace back to a string literal
-    printf("%s\n", nativeText);
 }

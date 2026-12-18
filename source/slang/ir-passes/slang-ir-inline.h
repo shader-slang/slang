@@ -17,10 +17,6 @@ struct IRInst;
 /// strings, references, and HLSL output aggregates containing matrices with non-default layouts.
 Result performTypeInlining(IRModule* module, TargetProgram* targetProgram, DiagnosticSink* sink);
 
-/// Inline every call whose callee has a parameter or a result of the type `StringLiteral`, so
-/// that an instruction of the callee that reads the text gets the literal that the call passes.
-void performStringLiteralInlining(IRModule* module);
-
 /// Inline any call sites to functions marked `[unsafeForceInlineEarly]`
 bool performMandatoryEarlyInlining(IRModule* module, HashSet<IRInst*>* modifiedFuncs = nullptr);
 

@@ -377,7 +377,7 @@ public:
     }
 
     // Report that `type` has no HostVM representation (getNaturalSizeAndAlignment fails
-    // for it, e.g. `String`), located at `diagnosticSource`. De-duplicated per type
+    // for it, e.g. `HitObject`), located at `diagnosticSource`. De-duplicated per type
     // because several layout-query sites can encounter the same unrepresentable type.
     void diagnoseUnrepresentableType(IRInst* diagnosticSource, IRType* type)
     {
@@ -393,7 +393,7 @@ public:
     }
 
     // Return the HostVM size and alignment of `type`, diagnosing types that have none.
-    // `String` and other host-only types have no interpreter layout, so allocating storage
+    // `HitObject` and other opaque types have no interpreter layout, so allocating storage
     // for one would let the interpreter read past a 0-byte slot and crash. On layout failure
     // this reports E52014 against `diagnosticSource` and returns a defined (0,1) placeholder
     // rather than the query's output (which a failing path may have left partially written);
@@ -1299,10 +1299,8 @@ public:
         VMByteCodeFunctionBuilder funcBuilder;
         funcBuilder.name = addStringLiteral(getName(func).getUnownedSlice());
 
-        // Size the function's result-ABI slot by its result type (guarded). Unlike the var and
-        // store guards this one is load-bearing: a function that returns a `String` literal takes
-        // the constant path and never gets a value slot, so this is the *only* site that catches
-        // it -- pinned by tests/byte-code/interpreter-string-result-type.slang.
+        // Size the function's result-ABI slot by its result type (guarded), as the other
+        // storage-defining sites are.
         IRSizeAndAlignment sizeAlignment =
             getRepresentableSizeAndAlignment(func, func->getResultType());
         funcBuilder.resultSize = (uint32_t)sizeAlignment.getStride();

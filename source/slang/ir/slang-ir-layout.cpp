@@ -424,9 +424,6 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
         }
         break;
     case kIROp_StringType:
-    case kIROp_StringLiteralType:
-        // A `StringLiteral` is laid out by a target on which it has replaced `String`, so it
-        // has the layout that the target gives a `String`, which is none on most targets.
         if (targetReq && builtinTypeInfo.stringSize != 0)
         {
             *outSizeAndAlignment =

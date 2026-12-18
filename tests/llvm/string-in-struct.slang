@@ -1,7 +1,6 @@
-// A `String` in code for an LLVM target is a pointer to the bytes of a text that is known when
-// the program is compiled. The test puts one into a struct and passes the struct to a function
-// with `-O0 -g3`, which gives the parameter a stack slot, so the struct needs the layout of a
-// struct that holds a pointer.
+// A `String` in code for an LLVM target is a pointer to the bytes of a string literal. The
+// test puts one into a struct and passes the struct to a function with `-O0 -g3`, which gives
+// the parameter a stack slot, so the struct needs the layout of a struct that holds a pointer.
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -Xslang -O0 -Xslang -g3
 //TEST_INPUT:set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;

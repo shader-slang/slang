@@ -1,8 +1,9 @@
-// A `StringLiteral` is a text that is known when the program is compiled, and in code for a
-// target that has no strings at run time a `String` is such a text as well. The test passes
-// both through a `static const` variable, a local variable, a parameter, a default argument
-// and the result of a function, and checks that `getStringHash` reads the text of the literal
-// that each of them leads back to.
+// The value of a `StringLiteral` is the text of a string literal, and in code for a target
+// that has no strings at run time a `String` is such a text as well. A shader target has no
+// form for the value, so each use has to lead back to one literal. The test passes both types
+// through a `static const` variable, a local variable, a parameter, a default argument and the
+// result of a function, and checks that `getStringHash` reads the text of the literal that
+// each of them leads back to.
 //
 // The test runs for every target, and once more as a module of Slang 202c, in which
 // `let local = "albedo";` declares a `StringLiteral` and not a `String`.

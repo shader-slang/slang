@@ -382,8 +382,8 @@ Type* SemanticsVisitor::TryJoinTypes(
         }
     }
 
-    // A string constant converts to each of the other string types, and a string that the
-    // program computes is no string constant, so `StringLiteral` joins with another string
+    // The text of a string literal converts to each of the other string types, and a string
+    // that the program computes is no such text, so `StringLiteral` joins with another string
     // type as that type. In `name == "sky"`, where `name` is a `String`, the operator thus
     // compares two values of the type `String`.
     if (as<StringLiteralType>(left) && as<StringTypeBase>(right))

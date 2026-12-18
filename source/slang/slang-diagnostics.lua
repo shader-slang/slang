@@ -5832,7 +5832,7 @@ err(
     "constant-uses-string",
     41052,
     "a static const variable cannot hold a String or be computed from one",
-    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Declare the variable 'static' without 'const'" }
+    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Give the variable the type 'StringLiteral' if its text is a string literal, or declare it 'static' without 'const' if its value is computed when the program runs" }
 )
 
 err(
@@ -5928,15 +5928,15 @@ err(
 err(
     "string-literal-text-not-known",
     41050,
-    "text of a string constant is not known",
-    span { loc = "location", message = "this conversion reads the text of a 'StringLiteral' that the compiler cannot trace back to a string literal; the text is known for a literal, a 'static const' variable, a local variable that is assigned once, a parameter and the result of a function with a single 'return' statement" }
+    "'StringLiteral' does not lead back to a string literal",
+    span { loc = "location", message = "this target has no form for a 'StringLiteral' that is selected when the program runs, so this conversion has to read the text of one string literal, and the compiler cannot trace the value back to one; a value leads back to a literal through a 'static const' variable, a local variable that is assigned once, a parameter and the result of a function with a single 'return' statement" }
 )
 
 err(
     "string-to-string-literal-conversion-of-computed-string",
     41051,
     "cannot convert 'String' to 'StringLiteral'",
-    span { loc = "location", message = "a 'String' that the program computes cannot be converted to 'StringLiteral', whose text is known when the program is compiled" }
+    span { loc = "location", message = "a 'String' that the program computes cannot be converted to 'StringLiteral', whose value is always the text of a string literal" }
 )
 
 warning(
@@ -6368,7 +6368,7 @@ err(
 err(
     "type-not-representable-by-interpreter",
     52014,
-    "type has no HostVM layout; use 'NativeString' for a null-terminated string, or compile for a host target",
+    "type has no HostVM layout",
     span { loc = "location", message = "'~type:IRInst' has no HostVM layout and cannot be used at runtime" }
 )
 

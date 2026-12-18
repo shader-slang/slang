@@ -1,11 +1,14 @@
 // slang-ir-string-literal.cpp
 //
-// The passes in this file give a `StringLiteral` its meaning in the IR, which is a text that is
-// known when the program is compiled. A target that has no strings when the program runs first
-// gives every `String` value the type `StringLiteral`. A conversion of such a text to another
-// string type is a `castStringLiteral`. Inlining makes its operand the literal of the calling
-// code, `foldStringLiteralCasts` replaces the cast by a literal, and `checkStringLiteralCasts`
-// reports each cast that is left, whose operand leads back to no literal.
+// The passes in this file give a `StringLiteral` its form in the program that a target runs. The
+// value of a `StringLiteral` is always the text of a string literal of the program. A target that
+// has pointers represents it as a pointer to the bytes of that text, which is what a
+// `NativeString` is, so `lowerStringLiteralType` replaces the type by `NativeString`. A target
+// without such pointers has no form for the value, so each conversion of one, which is a
+// `castStringLiteral`, has to lead back to a literal: inlining makes its operand the literal of
+// the calling code, `foldStringLiteralCasts` replaces the cast by a literal, and
+// `checkStringLiteralCasts` reports each cast that is left. A target that has no strings when
+// the program runs first gives every `String` value the type `StringLiteral`.
 #include "slang-ir-string-literal.h"
 
 #include "slang-ir-dominators.h"
@@ -17,42 +20,36 @@
 namespace Slang
 {
 
-void replaceStringTypeOfValues(IRModule* module, IRType* newType)
+void replaceStringTypeOfValues(IRModule* module, IRType* oldType, IRType* newType)
 {
-    IRBuilder builder(module);
-    auto stringType = builder.getStringType();
-
     // A string literal is a constant that the module shares between the code and the
     // decorations, such as the name hint of a function, and a pass that runs later asks the
-    // builder for the literal of the type `String` again. The literal therefore keeps its
-    // type, and every other use of the type is the type of a value. We collect the uses
-    // before replacing any, because a replacement changes the list of uses.
+    // builder for the literal of a type and a text again. A literal therefore keeps its type,
+    // and every other use of the type is the type of a value. We collect the uses before
+    // replacing any, because a replacement changes the list of uses.
     List<IRUse*> typeUses;
-    for (auto use = stringType->firstUse; use; use = use->nextUse)
+    for (auto use = oldType->firstUse; use; use = use->nextUse)
     {
         auto user = use->getUser();
         if (as<IRStringLit>(user) && use == &user->typeUse)
             continue;
         typeUses.add(use);
     }
+    IRBuilder builder(module);
     builder.setInsertInto(module->getModuleInst());
     for (auto use : typeUses)
         builder.replaceOperand(use, newType);
 }
 
-void replaceStringTypeWithStringLiteralType(IRModule* module)
+/// Replace each use of a string literal of the type `oldType` as a value by the literal of the
+/// type `newType` that has the same text.
+static void replaceStringLiteralsUsedAsValues(IRModule* module, IRType* oldType, IRType* newType)
 {
-    IRBuilder builder(module);
-    auto stringType = builder.getStringType();
-    auto stringLiteralType = builder.getStringLiteralType();
-
-    // A literal of the type `String` that code uses is a value of that type as well. The
-    // literal itself keeps its type (see `replaceStringTypeOfValues`), so each use as a value
-    // gets the literal of the type `StringLiteral` that has the same text. Every use is a
-    // value, except for the operand of a decoration or an attribute, which describes the
-    // program instead of computing anything.
+    // A literal keeps its type (see `replaceStringTypeOfValues`), so a use of it as a value
+    // gets the literal of the new type. Every use is a value, except for the operand of a
+    // decoration or an attribute, which describes the program instead of computing anything.
     List<IRUse*> valueUses;
-    for (auto typeUse = stringType->firstUse; typeUse; typeUse = typeUse->nextUse)
+    for (auto typeUse = oldType->firstUse; typeUse; typeUse = typeUse->nextUse)
     {
         auto literal = as<IRStringLit>(typeUse->getUser());
         if (!literal || typeUse != &literal->typeUse)
@@ -64,14 +61,22 @@ void replaceStringTypeWithStringLiteralType(IRModule* module)
                 valueUses.add(use);
         }
     }
+    IRBuilder builder(module);
     builder.setInsertInto(module->getModuleInst());
     for (auto use : valueUses)
     {
         auto text = cast<IRStringLit>(use->get())->getStringSlice();
-        builder.replaceOperand(use, builder.getStringValue(stringLiteralType, text));
+        builder.replaceOperand(use, builder.getStringValue(newType, text));
     }
+}
 
-    replaceStringTypeOfValues(module, stringLiteralType);
+void replaceStringTypeWithStringLiteralType(IRModule* module)
+{
+    IRBuilder builder(module);
+    auto stringType = builder.getStringType();
+    auto stringLiteralType = builder.getStringLiteralType();
+    replaceStringLiteralsUsedAsValues(module, stringType, stringLiteralType);
+    replaceStringTypeOfValues(module, stringType, stringLiteralType);
 }
 
 void replaceGetNativeStrWithCastStringLiteral(IRModule* module)
@@ -200,6 +205,53 @@ void foldStringLiteralCasts(IRModule* module)
     }
 }
 
+void lowerStringLiteralType(IRModule* module)
+{
+    IRBuilder builder(module);
+    auto stringLiteralType = builder.getStringLiteralType();
+    auto nativeStringType = builder.getNativeStringType();
+
+    // A conversion of a literal is a literal of the other type, which costs nothing when the
+    // program runs, so those are folded first.
+    foldStringLiteralCasts(module);
+
+    // Consider host code that selects a text when the program runs:
+    //
+    //     String describe(bool flag)
+    //     {
+    //         StringLiteral name = flag ? "yes" : "no";
+    //         return name;
+    //     }
+    //
+    // `name` is a pointer to the bytes of one of the two literals. The conversion to
+    // `NativeString` is that pointer, and the conversion to `String`, which only a host target
+    // has, is a `makeString` of it, which copies the bytes into a new string as it does for
+    // every other `NativeString`. A cast whose operand is no `StringLiteral` converts a
+    // `String` that the program computes, which has no literal to point to; it stays, and
+    // `checkStringLiteralCasts` reports it.
+    List<IRInst*> casts;
+    collectStringLiteralCasts(module->getModuleInst(), casts);
+    for (auto cast : casts)
+    {
+        auto operand = cast->getOperand(0);
+        if (operand->getDataType() != stringLiteralType)
+            continue;
+        IRInst* pointer = operand;
+        if (cast->getDataType() != nativeStringType)
+        {
+            SLANG_ASSERT(cast->getDataType()->getOp() == kIROp_StringType);
+            builder.setInsertBefore(cast);
+            pointer = builder.emitMakeString(operand);
+            pointer->sourceLoc = cast->sourceLoc;
+        }
+        cast->replaceUsesWith(pointer);
+        cast->removeAndDeallocate();
+    }
+
+    replaceStringLiteralsUsedAsValues(module, stringLiteralType, nativeStringType);
+    replaceStringTypeOfValues(module, stringLiteralType, nativeStringType);
+}
+
 Result checkStringLiteralCasts(IRModule* module, DiagnosticSink* sink)
 {
     List<IRInst*> casts;
@@ -207,20 +259,19 @@ Result checkStringLiteralCasts(IRModule* module, DiagnosticSink* sink)
 
     for (auto cast : casts)
     {
-        // Folding removes a cast between two values of one type, so a cast whose result is a
-        // `StringLiteral` converts a `String` of a host target, which is a string that the
-        // program computes. We look at the result because `lowerStringType` has replaced the
-        // type of such an operand. Every other cast reads a `StringLiteral` that leads back to
-        // no literal.
-        if (cast->getDataType()->getOp() == kIROp_StringLiteralType)
+        // A cast of a `StringLiteral` is left on a target that has no form for the value, where
+        // its operand leads back to no literal. A target that has one lowers every such cast
+        // (see `lowerStringLiteralType`), so a cast of anything else is the conversion of a
+        // `String` that a host program computes.
+        if (cast->getOperand(0)->getDataType()->getOp() == kIROp_StringLiteralType)
         {
-            sink->diagnose(Diagnostics::StringToStringLiteralConversionOfComputedString{
+            sink->diagnose(Diagnostics::StringLiteralTextNotKnown{
                 .location = cast->sourceLoc,
             });
         }
         else
         {
-            sink->diagnose(Diagnostics::StringLiteralTextNotKnown{
+            sink->diagnose(Diagnostics::StringToStringLiteralConversionOfComputedString{
                 .location = cast->sourceLoc,
             });
         }

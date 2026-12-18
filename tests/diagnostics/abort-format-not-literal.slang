@@ -20,8 +20,8 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     {
         // A data-dependent string never folds to a single literal. The two strings are
         // `NativeString` values: a choice between two `String` values is an error before it
-        // reaches `abort`, because its conversion to `NativeString` reads a text that the
-        // compiler does not know (E41050).
+        // reaches `abort`, because its conversion to `NativeString` leads back to no single
+        // literal (E41050).
         NativeString tooBig = "too big";
         NativeString wayTooBig = "way too big";
         doAbort(tid.x > 200 ? tooBig : wayTooBig);

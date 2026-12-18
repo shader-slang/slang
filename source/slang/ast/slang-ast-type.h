@@ -901,8 +901,7 @@ class NativeStringType : public StringTypeBase
     FIDDLE(...)
 };
 
-// The built-in `StringLiteral` type, whose values are texts that are known when the program is
-// compiled.
+// The built-in `StringLiteral` type, whose values are the texts of string literals.
 FIDDLE()
 class StringLiteralType : public StringTypeBase
 {

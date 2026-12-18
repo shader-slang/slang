@@ -141,11 +141,6 @@ tests/language-feature/generics/type-equality-ancestor-ordering.slang
 tests/language-feature/generics/type-equality-cononical.slang
 tests/language-feature/generics/variadic-pack-query-nonempty-constraint.slang
 
-# tests/language-feature/string-literal/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
-tests/language-feature/string-literal/string-literal-host-hash-error.slang
-tests/language-feature/string-literal/string-literal-recursion-error.slang
-tests/language-feature/string-literal/string-literal-recursion-error.slang.1
-
 # tests/spirv/: The test expects a diagnostic from a validation pass. The option -disable-non-essential-validations turns that pass off, so the diagnostic is missing.
 tests/spirv/resource-selection-uninitialized-param.slang.1
 tests/spirv/resource-selection-uninitialized-param.slang.3

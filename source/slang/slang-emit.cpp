@@ -1851,36 +1851,34 @@ Result linkAndOptimizeIR(
         SLANG_PASS(removeNativeMarshalDecorations);
     }
 
-    // A `StringLiteral` is a text that is known when the program is compiled. Consider:
-    //
-    //     String describe(StringLiteral name) { return name; }
-    //     ... describe("sky") ...
-    //
-    // The conversion in `describe` is a `castStringLiteral` of the parameter. Inlining the call
-    // makes its operand the literal of the call, and folding then replaces the cast by a
-    // literal of the type `String`. A host target does both here, because `lowerStringType`
-    // below is what turns a `String` literal into a string of the program.
-    //
-    // Every other target has no strings when the program runs, so a `String` in its code is
-    // such a text as well, and we replace the type by `StringLiteral`. Those targets inline
-    // and fold further down, where they have always inlined the calls that pass a `String`.
+    // Only a host target has strings that the program computes. In code for every other target
+    // the only `String` values are the texts of string literals, which is what a
+    // `StringLiteral` is, so we replace the type by `StringLiteral`, and the conversion to
+    // `NativeString` becomes the conversion of that type.
     const bool hasStringsAtRunTime = doesTargetSupportClassInstances(targetRequest);
-    if (hasStringsAtRunTime)
-    {
-        SLANG_PASS(performStringLiteralInlining);
-        SLANG_PASS(foldStringLiteralCasts);
-    }
-    else
+    if (!hasStringsAtRunTime)
     {
         SLANG_PASS(replaceStringTypeWithStringLiteralType);
-
-        // An LLVM target passes a string constant as a pointer to its bytes, which is what a
-        // `NativeString` is there, so its emitter has code for `getNativeStr`. No other target
-        // has a form for a string constant in the program that runs, so the conversion to
-        // `NativeString` reads the text of its operand, as a `castStringLiteral` does.
-        if (!isCPUTargetViaLLVM(targetRequest))
-            SLANG_PASS(replaceGetNativeStrWithCastStringLiteral);
+        SLANG_PASS(replaceGetNativeStrWithCastStringLiteral);
     }
+
+    // The value of a `StringLiteral` is the text of a string literal. Consider:
+    //
+    //     String describe(bool flag)
+    //     {
+    //         StringLiteral name = flag ? "yes" : "no";
+    //         return name;
+    //     }
+    //
+    // A CPU target represents `name` as a pointer to the bytes of the literal, so we lower the
+    // type to `NativeString` here: the conversion becomes a `makeString` of the pointer, which
+    // `lowerStringType` below turns into code that copies the bytes. Every other target has
+    // no form for the value, so each conversion has to lead back to a literal; those targets
+    // inline and fold further down, where they have always inlined the calls that pass a
+    // `String`.
+    const bool hasStringLiteralPointers = ArtifactDescUtil::isCpuLikeTarget(artifactDesc);
+    if (hasStringLiteralPointers)
+        SLANG_PASS(lowerStringLiteralType);
 
     // A target that counts references represents a `String` as a reference to an array object
     // of bytes, so that strings are counted like every other reference. The passes above give
@@ -2034,15 +2032,14 @@ Result linkAndOptimizeIR(
         // We could fail because
         // 1) It's not inlinable for some reason (for example if it's recursive)
         SLANG_RETURN_ON_FAIL(SLANG_PASS(performTypeInlining, targetProgram, sink));
-    }
-    else if (!hasStringsAtRunTime)
-    {
-        // A CPU target that is not a host target, such as kernel C++, passes pointers and
-        // references as they are, so only the calls that pass a `StringLiteral` are inlined.
-        SLANG_PASS(performStringLiteralInlining);
-    }
-    if (!hasStringsAtRunTime)
         SLANG_PASS(foldStringLiteralCasts);
+    }
+    else
+    {
+        // A CPU target has the bytes of a `StringLiteral` when the program runs, so the hash
+        // of one that is no literal by now is computed by the program.
+        SLANG_PASS(lowerGetStringHashOfRunTimeValues);
+    }
 
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
@@ -2053,16 +2050,19 @@ Result linkAndOptimizeIR(
     // strength of a function that is about to be deleted here.
     eliminateDeadCode(irModule, fastIRSimplificationOptions.deadCodeElimOptions);
 
-    // A conversion of a `StringLiteral` that is still here reads a text that leads back to no
-    // literal. No target has code for it, so the check runs for every target. It comes before
-    // the check of `getStringHash`, whose operand can be such a conversion: the conversion is
-    // then the cause, and it is the error that we report.
+    // A `castStringLiteral` that is still here is a conversion that the target cannot perform
+    // (see `checkStringLiteralCasts`). No target has code for it, so the check runs for every
+    // target. It comes before the check of `getStringHash`, whose operand can be such a
+    // conversion: the conversion is then the cause, and it is the error that we report.
     SLANG_RETURN_ON_FAIL(SLANG_PASS(checkStringLiteralCasts, sink));
 
-    // Every target has inlined the calls that pass a `StringLiteral` by now, so an operand of
-    // `getStringHash` that is no literal leads back to none, whatever the target is.
-    if (targetProgram->getOptionSet().shouldRunNonEssentialValidation())
+    if (!ArtifactDescUtil::isCpuLikeTarget(artifactDesc) &&
+        targetProgram->getOptionSet().shouldRunNonEssentialValidation())
+    {
+        // We could fail because (perhaps, somehow) end up with getStringHash that the operand
+        // is not a string literal
         SLANG_RETURN_ON_FAIL(SLANG_PASS(checkGetStringHashInsts, sink));
+    }
 
     SLANG_PASS(lowerTuples, sink);
     if (sink->getErrorCount() != 0)
