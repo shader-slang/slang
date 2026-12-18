@@ -91,6 +91,7 @@ tests/bugs/vec-init-list.hlsl
 tests/bugs/vk-structured-buffer-load.hlsl
 
 # tests/collections/: The test builds and runs a host executable, which fails at -g3 like the host executables of tests/cpu-program/ below.
+tests/collections/array-list-for-in.slang (cpu)
 tests/collections/array-list-pointer-append.slang (cpu)
 tests/collections/array-list-pointer-assign.slang (cpu)
 tests/collections/array-list-pointer.slang (cpu)
@@ -241,6 +242,11 @@ tests/language-feature/descriptor-handle/parameter-block-used-bindless-heap.slan
 # tests/language-feature/dynamic-dispatch/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/language-feature/dynamic-dispatch/late-reached-interface-singleton.slang.1
 tests/language-feature/dynamic-dispatch/self-ref-generic-via-interface.slang
+
+# tests/language-feature/enumerable/: The test checks that a loop over an array reads the elements where the array is stored. At -g3, the compiler keeps the load of a whole local array in front of the loop, so the generated code has a copy of the array.
+tests/language-feature/enumerable/for-in-array-no-copy.slang
+tests/language-feature/enumerable/for-in-array-no-copy.slang.1
+tests/language-feature/enumerable/for-in-array-no-copy.slang.2
 
 # tests/language-feature/execution-model/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/language-feature/execution-model/varying-array-input.slang

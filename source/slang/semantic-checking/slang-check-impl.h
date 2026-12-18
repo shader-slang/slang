@@ -52,6 +52,9 @@ bool isEffectivelyStatic(Decl* decl);
 
 bool isGlobalDecl(Decl* decl);
 
+/// Return whether `decl`, or the declaration inside it when it is generic, is the builtin `name`.
+bool isKnownBuiltinDecl(Decl* decl, KnownBuiltinDeclName name);
+
 bool isUnsafeForceInlineFunc(FunctionDeclBase* funcDecl);
 
 bool isUniformParameterType(Type* type);
@@ -4371,6 +4374,8 @@ public:
     {
         Member,
         Subscript,
+        /// The sequence of a `for`-`in` loop, which is never dereferenced.
+        ForInSequence,
     };
     Expr* checkBaseForMemberExpr(
         Expr* baseExpr,
@@ -4802,6 +4807,14 @@ struct SemanticsStmtVisitor : public SemanticsVisitor,
 
     // Try to infer the max number of iterations the loop will run.
     void tryInferLoopMaxIterations(ForStmt* stmt);
+
+    /// Make the calls of `makeCursor` and `readAndMoveNext` of `stmt` refer to the requirements
+    /// of `IEnumerable<T>`, through the conformance of the sequence type to that interface.
+    void resolveForInSequenceCalls(ForInStmt* stmt);
+
+    /// Return the requirements named `name` of `IEnumerable<T>` that member lookup finds in
+    /// `type`: one for each `T` for which `type` conforms to the interface.
+    LookupResult lookUpEnumerableRequirement(Name* name, Type* type);
 
     void checkLoopInDifferentiableFunc(Stmt* stmt);
 

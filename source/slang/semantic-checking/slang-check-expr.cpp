@@ -9065,6 +9065,11 @@ void SemanticsExprVisitor::maybeCheckKnownBuiltinInvocation(Expr* invokeExpr)
 
 Expr* SemanticsVisitor::maybeDereference(Expr* inExpr, CheckBaseContext checkBaseContext)
 {
+    // A `for`-`in` loop requires the conformance of the type of its sequence itself, so a
+    // pointer to a sequence, or a constant buffer that holds one, is no sequence.
+    if (checkBaseContext == CheckBaseContext::ForInSequence)
+        return inExpr;
+
     Expr* expr = inExpr;
     for (;;)
     {
