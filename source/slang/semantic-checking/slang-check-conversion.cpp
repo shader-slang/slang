@@ -1812,12 +1812,11 @@ static bool isMatrixLayoutConversion(Type* toType, Type* fromType)
 }
 
 /// Returns the cost of using a string literal whose own type is `literalType` as a constant of
-/// the string type `toType`. A literal of the type `String`, which is the type of a literal
-/// before Slang 202c, is a `NativeString` at no cost, as it always was.
+/// another string type `toType`.
 static ConversionCost getStringLiteralExprConversionCost(Type* literalType, Type* toType)
 {
-    if (!literalType || literalType->equals(toType))
-        return kConversionCost_None;
+    // A literal of the type `String`, which is the type of a literal before Slang 202c, is a
+    // `NativeString` at no cost, as it was before `StringLiteral` existed.
     if (as<StringType>(literalType) && as<NativeStringType>(toType))
         return kConversionCost_None;
     return kConversionCost_StringLiteralConversion;

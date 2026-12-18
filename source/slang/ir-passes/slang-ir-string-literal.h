@@ -21,6 +21,12 @@ void replaceStringTypeOfValues(IRModule* module, IRType* newType);
 /// `StringLiteral` is.
 void replaceStringTypeWithStringLiteralType(IRModule* module);
 
+/// Replace every `getNativeStr` in `module` by a `castStringLiteral` of the same operand.
+///
+/// A target on which a `String` is a `StringLiteral` and has no form in the program that runs
+/// uses the pass, because the conversion to `NativeString` then reads the text of its operand.
+void replaceGetNativeStrWithCastStringLiteral(IRModule* module);
+
 /// Replace every `castStringLiteral` of `module` whose result is known: a cast of a string
 /// literal becomes a literal of the type of the cast, and a cast to the type that its operand
 /// already has becomes the operand.

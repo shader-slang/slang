@@ -1863,6 +1863,13 @@ Result linkAndOptimizeIR(
     else
     {
         SLANG_PASS(replaceStringTypeWithStringLiteralType);
+
+        // An LLVM target passes a string constant as a pointer to its bytes, which is what a
+        // `NativeString` is there, so its emitter has code for `getNativeStr`. No other target
+        // has a form for a string constant in the program that runs, so the conversion to
+        // `NativeString` reads the text of its operand, as a `castStringLiteral` does.
+        if (!isCPUTargetViaLLVM(targetRequest))
+            SLANG_PASS(replaceGetNativeStrWithCastStringLiteral);
     }
 
     // A target that counts references represents a `String` as a reference to an array object

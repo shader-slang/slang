@@ -4323,8 +4323,7 @@ IRInst* IRBuilder::emitDefaultConstruct(
     case kIROp_VoidType:
         return getVoidValue();
     case kIROp_StringType:
-    case kIROp_StringLiteralType:
-        return getStringValue(type, UnownedStringSlice());
+        return getStringValue(UnownedStringSlice());
     case kIROp_PtrType:
     case kIROp_BorrowInOutParamType:
     case kIROp_OutParamType:
@@ -10435,7 +10434,6 @@ bool isMovableInst(IRInst* inst)
     case kIROp_SwizzleSet:
     case kIROp_MatrixReshape:
     case kIROp_MakeString:
-    case kIROp_CastStringLiteral:
     case kIROp_MakeResultError:
     case kIROp_MakeResultValue:
     case kIROp_GetResultError:

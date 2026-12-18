@@ -65,6 +65,33 @@ void replaceStringTypeWithStringLiteralType(IRModule* module)
     replaceStringTypeOfValues(module, stringLiteralType);
 }
 
+void replaceGetNativeStrWithCastStringLiteral(IRModule* module)
+{
+    IRBuilder builder(module);
+    auto nativeStringType = builder.getNativeStringType();
+
+    // The result of a `getNativeStr` is a `NativeString`, so the uses of that type lead to
+    // every such instruction. We collect them before replacing any, because a replacement
+    // changes the list of uses.
+    List<IRInst*> conversions;
+    for (auto use = nativeStringType->firstUse; use; use = use->nextUse)
+    {
+        auto user = use->getUser();
+        if (user->getOp() == kIROp_GetNativeStr && use == &user->typeUse)
+            conversions.add(user);
+    }
+    for (auto conversion : conversions)
+    {
+        auto operand = conversion->getOperand(0);
+        builder.setInsertBefore(conversion);
+        auto cast =
+            builder.emitIntrinsicInst(nativeStringType, kIROp_CastStringLiteral, 1, &operand);
+        cast->sourceLoc = conversion->sourceLoc;
+        conversion->replaceUsesWith(cast);
+        conversion->removeAndDeallocate();
+    }
+}
+
 /// Add every `castStringLiteral` at or under `inst` to `outCasts`. A cast is in a function
 /// body, or in the module itself when it is the initial value of a constant.
 static void collectStringLiteralCasts(IRInst* inst, List<IRInst*>& outCasts)
