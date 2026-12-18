@@ -101,7 +101,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // `getUnspecializedFunc`), and one lookup is enough.
     //
     // A call can already target a specialization when its caller is processed because:
-    // - a caller is processed again when a callee's result address space changes;
+    // - a caller is processed again when a callee's result address space becomes known;
     // - a function that was processed before it is cloned passes its rewritten calls on to the
     //   clone.
     // Keying such a call on the unspecialized function finds the existing specialization
@@ -164,36 +164,6 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         return specializedFunc;
     }
 
-    AddressSpace getFuncResultAddrSpace(IRFunc* callee)
-    {
-        auto funcType = as<IRFuncType>(callee->getDataType());
-        return getAddressSpaceFromVarType(funcType->getResultType());
-    }
-
-    // Join the address spaces flowing into a phi (a non-entry block parameter) and return the
-    // joined concrete address space, or `Generic` if no predecessor has been resolved yet.
-    // Called both when the phi is first resolved and when it is revisited, so a predecessor
-    // resolved on a later fixpoint iteration can still refine the mapping.
-    //
-    // This does not diagnose a phi that merges two *different* concrete address spaces:
-    // `SPIRVLegalizationContext::processParam` (slang-ir-spirv-legalize.cpp) already reports
-    // that, and it runs while phis still exist — by the time this pass runs on the only
-    // sink-carrying path (SPIR-V) phis have been eliminated, so a phi conflict never reaches
-    // here with a sink. Diagnosing it here would be dead on every path (no other caller passes a
-    // sink) and would double-report with `processParam`. A conflicting phi therefore just joins
-    // to its last concrete arg here; compilation has already failed via `processParam`.
-    AddressSpace resolvePhiAddrSpace(IRInst* param)
-    {
-        AddressSpace joined = AddressSpace::Generic;
-        for (auto arg : getPhiArgs(param))
-        {
-            auto argAddrSpace = getAddrSpace(arg);
-            if (argAddrSpace != AddressSpace::Generic)
-                joined = argAddrSpace;
-        }
-        return joined;
-    }
-
     bool updateAddrSpace(IRInst* inst, AddressSpace space)
     {
         if (space == AddressSpace::Generic || getAddrSpace(inst) == space)
@@ -202,36 +172,55 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         return true;
     }
 
-    // A single pointer result or local slot must have a single concrete space.
-    // Unknown inputs contribute nothing yet. Check them again when a producer resolves.
+    // A function's return paths must agree on the pointer address space for this target.
+    // The same rule applies to block arguments and writes to a local pointer variable.
     struct PointerJoin
     {
         AddressSpace space = AddressSpace::Generic;
         bool conflict = false;
-
-        void add(AddressSpace incoming)
-        {
-            if (incoming == AddressSpace::Generic)
-                return;
-            if (space != AddressSpace::Generic && space != incoming)
-                conflict = true;
-            space = incoming;
-        }
     };
+
+    // Normalize even the first concrete input. For example, a Metal function returning a
+    // user pointer on one path and a buffer element on another must infer Global in either
+    // order, even when one of the two paths is still waiting for a callee to resolve.
+    void addToJoin(PointerJoin& joined, AddressSpace incoming)
+    {
+        if (joined.conflict || incoming == AddressSpace::Generic)
+            return;
+
+        auto space = addrSpaceAssigner->getAddressSpaceForJoin(incoming);
+        if (joined.space == AddressSpace::Generic)
+            joined.space = space;
+        else if (joined.space != space)
+        {
+            joined.space = AddressSpace::Generic;
+            joined.conflict = true;
+        }
+    }
 
     // We need at least one concrete address space to propagate the result.
     // Other inputs may still be unresolved.
     bool canUseJoinedAddressSpace(IRInst* owner, const PointerJoin& joined)
     {
-        // Only the SPIR-V path supplies a sink. A debug slot mirrors a real variable
-        // and must never reject a program or duplicate a diagnostic.
-        if (!sink || !joined.conflict)
+        if (!joined.conflict)
             return joined.space != AddressSpace::Generic;
-        if (owner->getOp() != kIROp_DebugVar && diagnosedAddrSpaceConflicts.add(owner))
+
+        // A diagnostic sink controls reporting only. A debug variable mirrors a real
+        // variable and must never reject a program or duplicate a diagnostic.
+        if (sink && owner->getOp() != kIROp_DebugVar && diagnosedAddrSpaceConflicts.add(owner))
             sink->diagnose(Diagnostics::InconsistentPointerAddressSpace{
                 .inst = owner,
                 .location = owner->sourceLoc});
         return false;
+    }
+
+    // A predecessor may resolve in a later iteration, so recheck all incoming values.
+    AddressSpace resolvePhiAddrSpace(IRInst* param)
+    {
+        PointerJoin joined;
+        for (auto arg : getPhiArgs(param))
+            addToJoin(joined, getAddrSpace(arg));
+        return canUseJoinedAddressSpace(param, joined) ? joined.space : AddressSpace::Generic;
     }
 
     // Only form the key once the pointer arguments have resolved. A genuinely generic
@@ -311,17 +300,20 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                         continue;
                     case kIROp_Var:
                     case kIROp_DebugVar:
-                        if (sink)
-                            changed |= reconcilePointerSlotWithStoredValue(inst);
+                        changed |= reconcilePointerSlotWithStoredValue(inst);
                         break;
                     case kIROp_Load:
-                        if (sink && as<IRPtrTypeBase>(inst->getDataType()) &&
+                        // A pointer loaded from a local slot follows the values stored there.
+                        if (as<IRPtrTypeBase>(inst->getDataType()) &&
                             as<IRVar>(as<IRLoad>(inst)->getPtr()))
                             continue;
                         break;
                     case kIROp_Return:
+                        // A function can have several return paths but only one result type.
+                        // Collect their address spaces here. Defer updating the signature until
+                        // we've processed the whole body and checked for conflicts.
                         if (as<IRPtrTypeBase>(func->getResultType()))
-                            result.add(getAddrSpace(inst->getOperand(0)));
+                            addToJoin(result, getAddrSpace(inst->getOperand(0)));
                         continue;
                     case kIROp_Call:
                         {
@@ -353,17 +345,23 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                 }
             }
         }
-        if (!canUseJoinedAddressSpace(func, result))
-            return false;
-        if (auto previous = resultAddrSpaces.tryGetValue(func))
-            if (*previous == result.space)
-                return false;
 
-        // The first known result must wake callers even if it matches the declaration.
+        // A newly resolved callee may reveal a conflict on a different return path.
+        // Check the previously inferred space along with this visit's returns. If they
+        // agree, callers already have the result and need no further work.
+        auto previous = resultAddrSpaces.tryGetValue(func);
+        if (previous)
+            addToJoin(result, *previous);
+        if (!canUseJoinedAddressSpace(func, result) || previous)
+            return false;
+
+        // Cache the first known result and update the signature if needed. Return true even
+        // if the signature already matches so processModule() requeues callers whose calls
+        // were left unresolved by processCall().
         resultAddrSpaces[func] = result.space;
-        if (result.space != getFuncResultAddrSpace(func))
+        auto ptr = as<IRPtrTypeBase>(func->getResultType());
+        if (!ptr->hasAddressSpace() || ptr->getAddressSpace() != result.space)
         {
-            auto ptr = as<IRPtrTypeBase>(func->getResultType());
             IRBuilder builder(func);
             fixUpFuncType(
                 func,
@@ -414,9 +412,8 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         }
     }
 
-    // Only SPIR-V distinguishes physical Device pointers from logical StorageBuffer
-    // pointers. A slot storing a pointer must follow the values written to it, including
-    // results arriving from callees in later rounds. Keep the outer Function space.
+    // Infer the contained pointer space from the stored values, including results
+    // arriving in later rounds. Preserve the address space of the slot itself.
     bool reconcilePointerSlotWithStoredValue(IRInst* slot)
     {
         auto slotType = as<IRPtrTypeBase>(slot->getDataType());
@@ -436,7 +433,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                 if (store->getPtr() == slot)
                 {
                     hasStore = true;
-                    stored.add(getAddrSpace(store->getVal()));
+                    addToJoin(stored, getAddrSpace(store->getVal()));
                 }
             }
             else if (auto debugValue = as<IRDebugValue>(user))
@@ -444,13 +441,13 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                 if (debugValue->getDebugVar() == slot)
                 {
                     hasStore = true;
-                    stored.add(getAddrSpace(debugValue->getValue()));
+                    addToJoin(stored, getAddrSpace(debugValue->getValue()));
                 }
             }
         }
         // An indirect write (for example, an out parameter) has no local value to join.
         if (!hasStore)
-            stored.add(getAddressSpaceFromVarType(contained));
+            addToJoin(stored, getAddressSpaceFromVarType(contained));
         if (!canUseJoinedAddressSpace(slot, stored))
             return false;
         auto space = stored.space;

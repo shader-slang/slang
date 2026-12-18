@@ -270,6 +270,12 @@ void legalizeIRForWGSL(IRModule* module, TargetProgram* targetProgram, Diagnosti
 
 struct WGSLAddressSpaceAssigner : InitialAddressSpaceAssigner
 {
+    AddressSpace getAddressSpaceForJoin(AddressSpace space) const override
+    {
+        // Both names denote WGSL storage memory. Generic still means unresolved.
+        return space == AddressSpace::StorageBuffer ? AddressSpace::Global : space;
+    }
+
     virtual bool tryAssignAddressSpace(IRInst* inst, AddressSpace& outAddressSpace) override
     {
         switch (inst->getOp())
@@ -349,10 +355,10 @@ struct WGSLAddressSpaceAssigner : InitialAddressSpaceAssigner
     }
 };
 
-void specializeAddressSpaceForWGSL(IRModule* module)
+void specializeAddressSpaceForWGSL(IRModule* module, DiagnosticSink* sink)
 {
     WGSLAddressSpaceAssigner wgslAddressSpaceAssigner;
-    specializeAddressSpace(module, &wgslAddressSpaceAssigner);
+    specializeAddressSpace(module, &wgslAddressSpaceAssigner, sink);
 }
 
 } // namespace Slang

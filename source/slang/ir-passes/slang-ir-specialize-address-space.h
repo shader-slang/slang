@@ -23,6 +23,10 @@ struct InitialAddressSpaceAssigner
     virtual bool tryAssignAddressSpace(IRInst* inst, AddressSpace& outAddressSpace) = 0;
     virtual AddressSpace getAddressSpaceFromVarType(IRInst* type) = 0;
     virtual AddressSpace getLeafInstAddressSpace(IRInst* inst) = 0;
+
+    // Return a stable representative for equivalent pointer spaces on this target.
+    // Apply this to each input, including the first one, before comparing or caching it.
+    virtual AddressSpace getAddressSpaceForJoin(AddressSpace space) const { return space; }
 };
 
 struct NoOpInitialAddressSpaceAssigner : public InitialAddressSpaceAssigner
@@ -36,15 +40,12 @@ struct NoOpInitialAddressSpaceAssigner : public InitialAddressSpaceAssigner
 /// Specialize functions with reference/pointer parameters to use the correct address space
 /// based on the address space of the arguments.
 ///
-/// When `sink` is non-null, additionally runs the local-pointer-slot reconciliation pre-pass and
-/// reports `inconsistent-pointer-address-space` if a single local pointer slot is written pointer
-/// values in two different concrete address spaces. Only the SPIR-V legalizer passes a sink; with
-/// the default `nullptr` the pre-pass and that diagnostic are skipped (the other backends' behavior
-/// is unchanged), so a caller that wants the diagnostic must supply a sink.
+/// Use the target's address-space equivalences when joining return values, block
+/// arguments and local pointer stores. Report incompatible concrete spaces to `sink`.
 void specializeAddressSpace(
     IRModule* module,
     InitialAddressSpaceAssigner* addrSpaceAssigner,
-    DiagnosticSink* sink = nullptr);
+    DiagnosticSink* sink);
 
 /// Traverse the user graph of the initial insts and fix up address spaces to make sure they are
 /// consistent. This is needed after inlining a callee, the address space of the callee's
