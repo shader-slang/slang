@@ -10,7 +10,7 @@
 
 //TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-output-using-type
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 
 RWStructuredBuffer<int> outputBuffer;
 
@@ -47,6 +47,8 @@ static const int2 kSelectElement[2] = { select(kCond, int2(1, 2), int2(3, 4)), i
 static const float2x2 kMatrixScalar = float2x2(1, 2, 3, 4) * 2.0;
 static const float2x2 kMatrixMatrix = float2x2(1, 2, 3, 4) * float2x2(5, 6, 7, 8);
 static const int2x2 kMatrixDiv = int2x2(1, 2, 3, 4) / int2x2(1, 2, 1, 2);
+static const float2x2 kMatrixSplatDiv = float2x2(1, 2, 3, 4) / float2x2(2.0);
+static const float2x2 kRowForm = float2x2(float2(1, 2), float2(3, 4)) * 2.0;
 
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid: SV_DispatchThreadID)
@@ -61,8 +63,8 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     //CHECK: makeMatrix(2 : Float, 4 : Float, 6 : Float, 8 : Float)
     //CHECK: makeVector(1 : Int, 4 : Int)
     //CHECK: makeVector(5 : Int, 6 : Int)
-    //CHECK: makeVector(1 : Float, 1 : Float)
     //CHECK: makeVector(2 : Float, 3 : Float)
+    //CHECK: makeVector(1 : Float, 1 : Float)
     //CHECK: makeVector(true, true)
     //CHECK: makeVector(true, true)
     //CHECK: makeVector(true, false)
@@ -87,8 +89,15 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     //CHECK: makeVector(5 : Int, 3 : Int)
     //CHECK: makeVector(5 : Int, 3 : Int)
     //CHECK: makeVector(2 : Int, 3 : Int)
+    // A single-scalar matrix constructor is a constant splat: its scalar broadcasts.
+    //CHECK: makeMatrix(0.5 : Float, 1 : Float, 1.5 : Float, 2 : Float)
+    // A row-form matrix operand (one vector per row) is deliberately not folded: the
+    // component-wise fold only consumes flat element lists, so the multiply survives.
+    //CHECK: = mul(
 
     uint i = tid.x;
+    outputBuffer[31] = int(kRowForm[0][0]);
+    outputBuffer[32] = int(kMatrixSplatDiv[0][0]);
     outputBuffer[0] = kDiv[i].x;
     //BUF: type: int32_t
     //BUF-NEXT: 2

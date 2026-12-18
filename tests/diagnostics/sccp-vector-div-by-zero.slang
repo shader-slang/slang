@@ -6,6 +6,48 @@
 
 RWStructuredBuffer<int> outputBuffer;
 
+// A vector divisor that a loop carries looks like zero on the first abstract iteration,
+// but the back edge assigns a different value, so the converged divisor is not a constant
+// and no diagnostic fires -- the false-positive guard the scalar path pins in
+// sccp-div-rem-by-zero-loop-carried.slang. Each loop is in its own function because the
+// order in which SCCP visits edges depends on the surrounding code.
+void divVectorLooksZeroFirstIteration(uint3 tid)
+{
+    int2 divisor = int2(0, 0);
+    for (uint i = tid.x; i < tid.y; i++)
+    {
+        if (i != tid.x)
+            outputBuffer[i] = (int2(5, 6) / divisor).x;
+        divisor = int2(1, 1);
+    }
+}
+
+// A loop-carried divisor that is zero on every iteration still does not report: each
+// iteration's `int2(0, 0)` is a distinct make instruction, and the lattice compares
+// composite constants by pointer, so the phi over the two equal-but-distinct trees meets
+// to `Any`. This is the documented conservative precision limit of the composite lattice
+// (scalar constants dedup to one instruction, so the scalar analog does report).
+void divVectorZeroEveryIteration(uint3 tid)
+{
+    int2 divisor = int2(0, 0);
+    for (uint i = 0; i < tid.x; i++)
+    {
+        outputBuffer[i] = (int2(5, 6) / divisor).x;
+        divisor = int2(0, 0);
+    }
+}
+
+// A constant zero divisor used inside a loop is a single make instruction shared by the
+// whole loop body, so the converged divisor is that constant and the division reports.
+void divVectorConstantInsideLoop(uint3 tid)
+{
+    for (uint i = 0; i < tid.x; i++)
+    {
+        outputBuffer[i] = (int2(5, 6) / int2(0, 0)).x;
+//CHECK:                              ^ divide by zero
+    }
+}
+
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid: SV_DispatchThreadID)
 {
@@ -43,6 +85,20 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
 //CHECK:                                              ^ divide by zero
     outputBuffer[5] = kRowZero[0][0];
 
+    // A single-scalar matrix constructor is a constant splat, so a zero scalar is a zero in
+    // every element.
+    static const int2x2 kMatrixSplatZero = int2x2(1, 2, 3, 4) / int2x2(0);
+//CHECK:                                                      ^ divide by zero
+    outputBuffer[12] = kMatrixSplatZero[0][0];
+
+    // When several elements have target-defined results, the whole operation stays unfolded
+    // and one report fires; the element evaluation stops at the first failing element, so
+    // the report names that element's arithmetic.
+    static const int2 kBothBadShift = int2(1, 1) << int2(40, 50);
+//CHECK:                                         ^^ target-defined value
+//CHECK:                                         ^^ the value of expression 1 << 40 is target-defined.
+    outputBuffer[13] = kBothBadShift.x;
+
     // A floating-point zero divisor folds to inf/nan without a diagnostic, like the scalar
     // case; this test's diagnostic check is exhaustive, so a spurious diagnostic here fails it.
     static const float2 kFloatZero = float2(1, 0) / float2(0, 0);
@@ -72,4 +128,8 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
 
     outputBuffer[11] = (runtimeDividend / int2(1 - 1)).x;
 //CHECK:                                ^ divide by zero
+
+    divVectorLooksZeroFirstIteration(tid);
+    divVectorZeroEveryIteration(tid);
+    divVectorConstantInsideLoop(tid);
 }
