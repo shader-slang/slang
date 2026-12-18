@@ -4,10 +4,10 @@
 // rejects managed types, whose lifetime native code cannot honor: a `String` where no call
 // converts it, and any class, resource, ordinary interface, unsized array, or aggregate or
 // pointer that contains a managed type. A `String` is converted as a by-value input parameter,
-// and in a call of native code also as the result and as a by-reference parameter, which
-// `native-marshal-by-reference.slang` covers. A `[COM]` interface is accepted on its own,
-// but not inside an aggregate, where copying its bytes would skip its reference count. Each
-// diagnostic points at the function's declaration line, which follows its attribute.
+// and in a call of native code also as the result and as an `out`, `inout` or `__constref`
+// parameter, which `native-marshal-by-reference.slang` covers. A `[COM]` interface is accepted
+// on its own, but not inside an aggregate, where copying its bytes would skip its reference
+// count. Each diagnostic points at the function's declaration line, which follows its attribute.
 // `dll-import-plain-data-signature.slang` and `dll-export-com-interface-cpp-target.slang` cover
 // the accepted forms.
 
@@ -115,6 +115,14 @@ export void exportInOutString(inout String text)
 [DllImport("native", "importStringPointer")]
 void importStringPointer(String* text);
 
+// A `ref` parameter is the variable of the caller itself, and a conversion gives native code a
+// copy.
+//
+// CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importRefString' cannot use 'string' as a 'ref' parameter;
+[DllImport("native", "importRefString")]
+void importRefString(__ref String text);
+
 // CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'importBuffer' cannot use '{{.*}}StructuredBuffer{{.*}}' as a parameter;
 [DllImport("native", "importBuffer")]
@@ -160,6 +168,7 @@ export __extern_cpp int main()
     importNamedArray(values);
     importClass(new Node());
     importStringPointer(&text);
+    importRefString(text);
     importBuffer(gBuffer);
     importNamedTuple(makeTuple(1, values[0]));
     importUnsized(unsized);

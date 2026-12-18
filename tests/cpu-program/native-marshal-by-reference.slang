@@ -99,9 +99,6 @@ void readCelsius(out Celsius temperature);
 [DllImport("", "nativeWarmTenths")]
 void warmCelsius(inout Celsius temperature);
 
-[DllImport("", "nativeWarmTenths")]
-void warmCelsiusByReference(__ref Celsius temperature);
-
 [DllImport("", "nativeDoubleTenths")]
 int doubledTenths(__constref Celsius temperature);
 
@@ -221,16 +218,14 @@ interface IStation
 IStation makeStation();
 
 // A struct crosses as its native value in each direction: `out` only reads what native code
-// wrote, `inout` and `__ref` pass the value and read it back, `__constref` only passes it, and
-// a result is made of what the native function returns.
+// wrote, `inout` passes the value and reads it back, `__constref` only passes it, and a result
+// is made of what the native function returns.
 void testPlainData()
 {
     Celsius temperature = Celsius(0.0f);
     readCelsius(temperature);
     printf("%.1f\n", temperature.degrees);
     warmCelsius(temperature);
-    printf("%.1f\n", temperature.degrees);
-    warmCelsiusByReference(temperature);
     printf("%.1f\n", temperature.degrees);
 
     // The native value of `precise` is 235 tenths. Native code only reads a `__constref`
@@ -304,7 +299,6 @@ export __extern_cpp int main()
 {
     // CHECK: 21.5
     // CHECK-NEXT: 22.5
-    // CHECK-NEXT: 23.5
     // CHECK-NEXT: 470
     // CHECK-NEXT: 23.57
     // CHECK-NEXT: 100.0

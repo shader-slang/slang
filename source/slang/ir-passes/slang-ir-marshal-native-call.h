@@ -64,6 +64,8 @@ public:
     /// native code, which copies what native code gives back while that is still valid. Native
     /// code that calls Slang code would get a native value that can point into a managed value
     /// that is released when the Slang function returns, so those positions are rejected there.
+    /// A `ref` parameter of such a type is rejected in both directions, because a conversion
+    /// gives native code a copy and not the variable of the caller.
     /// Any other `String` or such struct, and any class, resource, ordinary interface, or
     /// aggregate containing one, is rejected.
     bool isFunctionSignatureValidForNativeCall(IRFunc* func, NativeCallDirection direction);
@@ -76,6 +78,11 @@ public:
     /// `implFunc` takes as its first parameter, is not checked, because native code passes it as
     /// the interface pointer.
     bool isComMethodSignatureValidForNativeCall(IRFunc* implFunc);
+
+    /// Diagnoses at `call` each `ref` parameter of `calleeType` whose value a call converts.
+    /// `calleeType` is the type of the `[COM]` interface method that `call` calls, and `callee`
+    /// names the method in the diagnostic.
+    void diagnoseRefParamsOfConvertedType(IRFuncType* calleeType, IRInst* callee, IRCall* call);
 
     // Insert a call at builder's current position into a native func with original arguments.
     // `originalArgs` will be marshalled to native args before the actual call.

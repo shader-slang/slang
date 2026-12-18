@@ -48,6 +48,10 @@ struct ComMethodLoweringContext : public InstPassBase
         auto calleeType = as<IRFuncType>(callee->getDataType());
         SLANG_ASSERT(calleeType);
 
+        // The method can have no implementation in Slang code, whose signature
+        // `processWitnessTable` checks, so the call is where we report it.
+        marshal.diagnoseRefParamsOfConvertedType(calleeType, callee->getRequirementKey(), comCall);
+
         auto nativeFuncType = marshal.getNativeFuncType(builder, calleeType);
         ShortList<IRInst*> args;
         for (UInt i = 0; i < comCall->getArgCount(); i++)

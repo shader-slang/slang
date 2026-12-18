@@ -191,6 +191,25 @@ static IRType* getValueTypeOfReferenceParam(IRType* paramType)
     return ptrType->getValueType();
 }
 
+/// The name of a `ref` parameter in the diagnostic of a signature.
+static const char* const kRefParamPosition = "'ref' parameter";
+
+/// Returns whether `paramType` is the type of a `ref` parameter whose value a call converts.
+static bool isRefParamOfConvertedType(IRBuilder& builder, IRType* paramType)
+{
+    // A `ref` parameter is the address of its argument, so that the function and its caller
+    // work on one variable. A call that converts gives native code the address of a variable of
+    // the native type, which is a copy. A copy is what `out`, `inout` and `__constref` are
+    // defined to be, and it is not what `ref` asks for. Consider:
+    //
+    //     [DllImport("station")]
+    //     void swapNames(__ref String first, __ref String second);
+    //
+    // In `swapNames(name, name)` native code would get two variables for the one `name`.
+    return paramType->getOp() == kIROp_RefParamType &&
+           findConvertedNativeType(builder, getValueTypeOfReferenceParam(paramType)) != nullptr;
+}
+
 bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     IRFunc* func,
     UInt firstCheckedParamIndex,
@@ -199,6 +218,17 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     bool isSupported = true;
     auto funcType = func->getDataType();
     IRBuilder builder(func->getModule());
+
+    // Reports that `type` cannot be used in `position` of the signature.
+    auto reject = [&](IRType* type, const char* position)
+    {
+        diagnosticSink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
+            .func = func,
+            .type = type,
+            .position = position,
+            .location = func->sourceLoc});
+        isSupported = false;
+    };
 
     // Checks a value of `type` in `position` of the signature. Native code sees the native type
     // of a value that the call converts, so that is the type that has to be valid.
@@ -209,14 +239,8 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
             if (auto convertedNativeType = findConvertedNativeType(builder, type))
                 type = convertedNativeType;
         }
-        if (isValueTypeValidForNativeCall(type))
-            return;
-        diagnosticSink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
-            .func = func,
-            .type = type,
-            .position = position,
-            .location = func->sourceLoc});
-        isSupported = false;
+        if (!isValueTypeValidForNativeCall(type))
+            reject(type, position);
     };
 
     // A call of native code converts what native code gives back while that is still valid.
@@ -227,13 +251,34 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     for (UInt i = firstCheckedParamIndex; i < funcType->getParamCount(); ++i)
     {
         auto paramType = funcType->getParamType(i);
-        if (auto valueType = getValueTypeOfReferenceParam(paramType))
+        if (isRefParamOfConvertedType(builder, paramType))
+            reject(getValueTypeOfReferenceParam(paramType), kRefParamPosition);
+        else if (auto valueType = getValueTypeOfReferenceParam(paramType))
             check(valueType, "by-reference parameter", convertsOutputs);
         else
             check(paramType, "parameter", true);
     }
     check(funcType->getResultType(), "result", convertsOutputs);
     return isSupported;
+}
+
+void NativeCallMarshallingContext::diagnoseRefParamsOfConvertedType(
+    IRFuncType* calleeType,
+    IRInst* callee,
+    IRCall* call)
+{
+    IRBuilder builder(calleeType->getModule());
+    for (UInt i = 0; i < calleeType->getParamCount(); ++i)
+    {
+        auto paramType = calleeType->getParamType(i);
+        if (!isRefParamOfConvertedType(builder, paramType))
+            continue;
+        diagnosticSink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
+            .func = callee,
+            .type = getValueTypeOfReferenceParam(paramType),
+            .position = kRefParamPosition,
+            .location = call->sourceLoc});
+    }
 }
 
 bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(
