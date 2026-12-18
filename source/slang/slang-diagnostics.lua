@@ -6736,8 +6736,8 @@ err(
 err(
     "array-of-resource-type-not-supported-in-wgsl",
     56105,
-    "array of resource types not supported in WGSL",
-    span { loc = "location", message = "arrays of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer') are not supported in WGSL." }
+    "array of resource types not supported in WGSL: '~name'",
+    span { loc = "location", message = "'~name' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support." }
 )
 
 err(
