@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-02T21:19:11Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 25c315302bec8a98147ed08e896ab7b882f1e7ddd78ee373f4e252ec03861394
+generated_at: 2026-12-14T23:10:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 4cecb1d15c31ca6e26679872b2250377ac2e2ae3d726478d3169f4d542cb55b9
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -18,7 +18,8 @@ location encoding, literal-value extraction, or preprocessor directives.
 
 - **Input**: a source buffer (typically loaded from disk by the
   include system) plus the active `Linkage` configuration (predefined
-  macros, include paths). The raw file bytes are turned into source
+  macros, include paths) and a `TokenPool`, which owns the storage
+  for the produced tokens (see "Token data model"). The raw file bytes are turned into source
   text by `SourceFile::decodeContentBlob`
   ([slang-source-loc.h](../../../../source/compiler-core/slang-source-loc.h),
   [slang-source-loc.cpp](../../../../source/compiler-core/slang-source-loc.cpp)),
@@ -30,6 +31,8 @@ location encoding, literal-value extraction, or preprocessor directives.
   [slang-lexer.h](../../../../source/compiler-core/slang-lexer.h)),
   meaning a sequence of `Token` values with all `#include`, macro
   expansion, and conditional preprocessor directives already resolved.
+  The list ends with an `EndOfFile` token. The tokens borrow their
+  spellings from the `TokenPool`, which must outlive them.
 
 The preprocessor does **not** stream tokens to the parser. Phase 1
 runs to completion and produces a flat token list, after which parsing
@@ -46,24 +49,66 @@ The lexer is implemented under
   `TokenList`, `TokenSpan`, and `TokenReader` types.
 - [slang-token.h](../../../../source/compiler-core/slang-token.h) /
   [slang-token.cpp](../../../../source/compiler-core/slang-token.cpp) —
-  the `Token`, `TokenType`, and `TokenFlags` data types.
-- [slang-token-defs.h](../../../../source/compiler-core/slang-token-defs.h)
-  — X-macro list of every `TokenType` value.
+  the `Lexeme`, `Token`, `TokenPool`, and `TriviaList` data types and
+  the `TokenFlag` bits.
+- [lexeme-defs.lua](../../../../source/compiler-core/lexeme-defs.lua)
+  — the schema that declares every lexeme class (`Identifier`,
+  `IntegerLiteral`, `OpAdd`, `WhiteSpace`, ...) and its parent group
+  (`Literal`, `NumericLiteral`, `Punctuation`, `Trivia`, ...). Its
+  header template
+  [slang-lexeme-defs.h](../../../../source/compiler-core/slang-lexeme-defs.h)
+  generates the `LexemeTypeTag` enum (one tag per concrete class), the
+  `LexemeTypes::*` ranges, and the diagnostic description of each tag;
+  [slang-token-types.h](../../../../source/compiler-core/slang-token-types.h)
+  generates the typed wrappers (`IdentifierToken`, `OpRshToken`, ...)
+  of the `Token` family. The generated outputs are produced by FIDDLE
+  at build time. The older `slang-token-defs.h` X-macro header no
+  longer exists.
 
 ### Token data model
 
-Every token carries:
+The data model splits a lexical occurrence into a shared record and a
+small per-occurrence handle, so that equal spellings share storage:
 
-- a `TokenType` (one byte; declared via the X-macro in
-  [slang-token-defs.h](../../../../source/compiler-core/slang-token-defs.h));
-- raw text (`charsCount` plus a union pointing either to raw chars or
-  to an interned `Name*`);
-- a `SourceLoc` (a single 32-bit integer; decoded by
-  [slang-source-loc.h](../../../../source/compiler-core/slang-source-loc.h));
-- a small `TokenFlags` byte — `AtStartOfLine`, `AfterWhitespace`,
-  `ScrubbingNeeded`, and `Name` (which discriminates the union).
+- `LexemeObj` is the pooled record: a `LexemeTypeTag` (alias
+  `TokenType`, one byte), a *physical spelling*, a *logical spelling*,
+  and an optional `Name*`. The physical spelling is the bytes the
+  lexer consumed, including any backslash-newline continuations. The
+  logical spelling is the same text with those continuations removed.
+  `TokenPool::createLexeme` interns records by kind, both spellings,
+  and name pointer.
+- `Lexeme` is one occurrence of a record: a pointer to the
+  `LexemeObj`, a `SourceLoc` (a single 32-bit integer; decoded by
+  [slang-source-loc.h](../../../../source/compiler-core/slang-source-loc.h)),
+  and a `TokenFlags` byte. `TokenFlag` now has two bits,
+  `AtStartOfLine` and `AfterWhitespace`; the former `ScrubbingNeeded`
+  and `Name` flags are gone, because the logical spelling is stored
+  explicitly and the name is stored in the record.
+- `Token` is a raw (non-trivia) lexeme grouped with its ordered
+  leading and trailing trivia, held in a pooled `TokenObj`. `Token`
+  exposes `getTypeTag`, `getLoc`, `getFlags`, `getPhysicalSpelling`,
+  `getLogicalSpelling`, `getNameOrNull`, `getLeadingTrivia`, and
+  `getTrailingTrivia`. Trivia are whitespace, newlines, and comments;
+  `TriviaList` iterates them and derives each one's location from the
+  raw token's location.
+- The generated typed wrappers (`Token`'s subclasses from
+  [slang-token-types.h](../../../../source/compiler-core/slang-token-types.h))
+  let callers test and narrow a token with `token.is<T>()` and
+  `token.as<T>()`. Each class in `lexeme-defs.lua` owns a contiguous
+  range of tags, so a group such as `NumericLiteral` is recognized
+  with one range test (`LexemeType::contains`). A default-constructed
+  `Lexeme` or `Token` is empty and tests as false; an end-of-file
+  occurrence is non-empty.
+- `TokenPool` owns the records, the spelling bytes, and the retained
+  `Name`s. It must outlive every occurrence that uses it. It also
+  builds synthesized tokens (`createToken`, `createEndOfFile`,
+  `createEndOfFileAt`) and splits a `>>` token into the unconsumed
+  second `>` (`splitRightShift`), which the parser uses to close nested
+  generic argument lists.
 
-The token-kind catalog is in
+The concrete tag values are stored in compiled modules, and
+`lexeme-defs.lua` notes that changing them requires a new module
+format version. The token-kind catalog is in
 [../syntax-reference/tokens.md](../syntax-reference/tokens.md).
 
 ### Source-location encoding
@@ -90,17 +135,23 @@ malformed-UTF-8 diagnostic is an exception: it reports through
 
 The lexer handles several C-isms:
 
-- Backslash line continuations (the source location of the resulting
-  token still maps back to the original physical line).
+- Backslash line continuations. When the lexer consumes a
+  continuation inside a lexeme it sets `m_hasLineSplice`, and
+  `Lexer::_getLogicalSpelling` produces the logical spelling by
+  dropping each splice (`_getLineSpliceEnd`). The token's `SourceLoc`
+  still maps back to the original physical line, and the physical
+  spelling keeps the splice.
 - No distinction between identifiers and keywords. Every keyword token
-  arrives at the parser as `TokenType::Identifier` (see the X-macro
-  list in
-  [slang-token-defs.h](../../../../source/compiler-core/slang-token-defs.h));
+  arrives at the parser as `TokenType::Identifier` (the `Identifier`
+  class in
+  [lexeme-defs.lua](../../../../source/compiler-core/lexeme-defs.lua));
   the parser resolves the keyword status via lookup, as described in
-  [02-parse-ast.md](02-parse-ast.md).
+  [02-parse-ast.md](02-parse-ast.md). `Lexer::_readLexeme` attaches an
+  interned `Name*` to `Identifier` and `CompletionRequest` lexemes when
+  the lexer has a `NamePool`.
 - Numeric, string, and character literal text is kept undecoded in the
-  token's raw text (backslash-newline continuations are removed from
-  the content when `ScrubbingNeeded` is set). The lexer scans the literal's extent but does not
+  token's spelling (`getLogicalSpelling` has the backslash-newline
+  continuations removed). The lexer scans the literal's extent but does not
   decode its value; value extraction is deferred to the helpers below.
 - Non-ASCII input is decoded as UTF-8 by the byte-level `_advance`
   helper in
@@ -122,20 +173,21 @@ is deferred. Of those three checks only
 `octalLiteral` is a warning: scanning continues into
 `_lexNumber(lexer, 8)`, so `017` still yields a usable base-8 literal
 token ([slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp)
-line 2097). `invalidDigitForBase` (line 551) and
-`quoteCannotBeDelimiter` (line 1797) are errors.
+lines 2164-2166). `invalidDigitForBase` (line 550) and
+`quoteCannotBeDelimiter` (line 1806) are errors.
 
 Scanning happens in the lex driver. `_lexStringLiteralBody(lexer, char quote)`
 ([slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp)
-line 1731) handles both `"..."` and `'...'`; the closing quote
+line 1730) handles both `"..."` and `'...'`; the closing quote
 character is the parameter, so there is no separate
 character-literal mode. Its only escape handling is stepping over
 `\'`, `\"`, and `\\` so that an escaped quote does not falsely end the
 token — it does not attempt to recognize octal, hex, or Unicode escape
 forms. Accordingly the only diagnostics it raises are the two failures
-that prevent finding an end at all: `endOfFileInLiteral` and
-`newlineInLiteral`. Raw string literals are scanned separately by
-`_lexRawStringLiteralBody` (line 1782), which looks for the matching
+that prevent finding an end at all, `endOfFileInLiteral` and
+`newlineInLiteral`, plus `illegalCharacterHex` for an embedded NUL byte,
+which it skips so the rest of the input is still lexed. Raw string literals are scanned separately by
+`_lexRawStringLiteralBody` (line 1791), which looks for the matching
 `)delimiter"` and performs no escape processing at all.
 
 Decoding into a value is done on demand by the helper routines declared
@@ -152,9 +204,9 @@ in [slang-lexer.h](../../../../source/compiler-core/slang-lexer.h):
   range. The same enum reports the two malformed cases,
   `BadSignificand` and `BadSuffix`, with `outErrorContent` carrying the
   offending text; the parser's `parseFloatingPointLiteralExpr`
-  ([slang-parser.cpp](../../../../source/slang/slang-parser.cpp) line
-  9098) turns them into `InvalidFloatingPointLiteralNumber` and
-  `InvalidFloatingPointLiteralSuffix` (lines 9131-9143), the only
+  ([slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) line
+  9582) turns them into `InvalidFloatingPointLiteralNumber` and
+  `InvalidFloatingPointLiteralSuffix` (lines 9616-9623), the only
   caller in the watched sources. `outIsOutOfRange` means the result is
   `0` (underflow) or `INFINITY` (overflow above the maximum for the
   *literal type*, not for `double`); `outPrecisionLost` is reported
@@ -168,7 +220,7 @@ in [slang-lexer.h](../../../../source/compiler-core/slang-lexer.h):
   short to hold a character (`''`) and again when the decode leaves
   unconsumed input, which is how a multi-character body is caught
   ([slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp)
-  lines 1660-1725).
+  lines 1659-1724).
 
 An empty suffix classifies as `Float`, not `Double`, so the suffix
 alone can decide whether a literal is representable:
@@ -180,12 +232,12 @@ float b = 1e300;    // Float: out of range, decodes to INFINITY
 
 `1e300` is far above the `float` maximum
 ([slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp)
-lines 1273-1284, and line 1331 for the `float` parse).
+lines 1272-1284, and line 1331 for the `float` parse).
 
 Literal-value errors are reported at decode time through the helpers'
 `DiagnosticSink*`. Escape handling is centralized in `_decodeStringEscape`
 ([slang-lexer.cpp](../../../../source/compiler-core/slang-lexer.cpp)
-line 1440), which takes the sink and the token's `SourceLoc` and
+line 1439), which takes the sink and the token's `SourceLoc` and
 diagnoses its own failures (`invalidStringEscape` for an unknown escape
 letter, a digitless or unterminated `\x{...}` / `\u{...}` form, or an
 overflowing value; `invalidUnicodeStringEscape` when `\u` does not have
@@ -205,23 +257,38 @@ and malformed UTF-8 is rejected again. The diagnostics are defined in
 
 - It does not classify keywords (deferred to lookup).
 - It does not evaluate literals during scanning (see above).
-- It does not skip whitespace or comments by default; `lexToken`
-  emits them as their own token types, and the filtering is done by
-  `lexAllSemanticTokens` and by the preprocessor's `ReadAllTokens`, so
-  the parser never sees them.
+- It does not hand whitespace or comments to its caller as tokens. The
+  `Lexer` offers three views of the same input:
+  `readLexeme` / `readAllLexemes` return every raw token and every
+  trivia lexeme (`WhiteSpace`, `NewLine`, `LineComment`,
+  `BlockComment`) as separate `Lexeme`s, and `readAllMarkupLexemes`
+  keeps only raw tokens and comments for documentation extraction;
+  `readToken` / `readAllTokens` fold trivia into the adjacent `Token`
+  as leading and trailing trivia, so a token stream holds only raw
+  tokens plus the final `EndOfFile`; `readTokenWithNewlines` is the
+  variant the preprocessor uses. Trailing trivia stops just after the
+  first unescaped newline outside a comment, and the remaining trivia
+  leads the next token. `readTokenWithNewlines` additionally returns
+  each such newline as an `EndOfDirective` token, which is how the
+  preprocessor finds the end of a directive line. The parser therefore
+  never sees whitespace or comments, and `EndOfDirective` tokens do
+  not survive preprocessing.
 
 ## Preprocessor
 
 Implemented in
-[source/slang/slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp);
+[source/slang/preprocessor/slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp);
 public surface in
-[slang-preprocessor.h](../../../../source/slang/slang-preprocessor.h).
+[slang-preprocessor.h](../../../../source/slang/preprocessor/slang-preprocessor.h).
 
 The `Preprocessor` is configured through `PreprocessorDesc`, which
 takes:
 
 - a `DiagnosticSink*` for messages,
 - a `NamePool*` for interning identifier text,
+- a `TokenPool*`, which owns the tokens the preprocessor creates and
+  must outlive them and any macro-definition tokens that the
+  content-assist info records,
 - an `ISlangFileSystemExt*` and `SourceManager*` for I/O,
 - an optional `IncludeSystem*` for `#include` resolution
   ([slang-include-system.h](../../../../source/compiler-core/slang-include-system.h)),
@@ -237,7 +304,14 @@ The preprocessor maintains a stack of input streams: the original
 source file at the bottom, with `#include`d files and macro expansions
 pushed on top. Each `#include`d file gets its own `InputFile` with its
 own lexer and `Conditional` state, so conditional skipping and
-directive diagnostics are per-file.
+directive diagnostics are per-file. A file stream is a
+`LexerInputStream`, which pre-reads one lookahead token with
+`Lexer::readTokenWithNewlines` and shares the preprocessor's
+`TokenPool`. Because that call returns line ends as `EndOfDirective`
+tokens, a stream carries only raw tokens and line delimiters; the
+helper `skipLineDelimiters` steps over the delimiters where the
+preprocessor does not care about line structure, for example while it
+looks for the `(` that follows a function-like macro name.
 
 ### Macro expansion
 
@@ -247,22 +321,27 @@ parameter reference is compiled to a parameter op (`ExpandedParam`,
 `UnexpandedParam`, or `StringizedParam`) carrying the parameter index.
 At invocation, `MacroInvocation` replays the matching argument's token
 range by index (`_getArgTokens`,
-[slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp)),
+[slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp)),
 wrapping it in an `ExpansionInputStream` for the `ExpandedParam` case so
 argument tokens are themselves macro-expanded — there is no per-invocation
 environment of pseudo-macros.
 
 An invocation whose argument count does not match the parameter list is
 diagnosed with `WrongNumberOfArgumentsToMacro` and skipped, so it
-contributes no tokens (lines 1870 and 1892); a variadic macro requires
+contributes no tokens (lines 1819 and 1841); a variadic macro requires
 only its non-variadic parameters and accepts any number of trailing
 arguments. Expansion is self-suppressing rather than depth-limited:
 every in-flight invocation is on a "busy" list, and
 `_maybeBeginMacroInvocation` leaves the identifier unexpanded when
-`MacroInvocation::isBusy` finds its macro there (lines 1462 and 1728).
+`MacroInvocation::isBusy` finds its macro there (lines 1405 and 1677).
 A macro naming itself in its own body reaches the parser as a plain
 identifier, neither re-expanded nor diagnosed; the same list breaks
-mutual recursion across nested expansions.
+mutual recursion across nested expansions. After a function-like
+invocation's argument list is read, the busy list comes from the stream
+that the closing `)` was read from (`getTopStream`), not from the
+stream of the macro name or the stream the next token comes from;
+those can already be popped or can lack an enclosing macro that is
+still busy.
 
 Inactive `#if` branches still flow through the lexer (so line
 accounting stays correct), but their contents are not expanded; only
@@ -273,7 +352,7 @@ the conditional directives (`#if`, `#ifdef`, `#ifndef`, `#else`,
 
 Directives are looked up by name in a callback table, so adding one is
 a matter of registering a new callback in
-[slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp).
+[slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp).
 The `kDirectives` table holds the C / HLSL-style set (`#if` and friends, `#include`,
 `#define`, `#undef`, `#warning`, `#error`, `#line`, `#pragma`) plus
 the Slang language-selection directives `#language` / `#lang` and the
@@ -281,7 +360,7 @@ GLSL directives `#version` / `#extension`.
 
 Every directive consumes its own line, so none contributes tokens to
 the output list. Of the four non-C entries, `#language` / `#lang`
-(`HandleLanguageDirective`, line 4593) take an optional `slang` name
+(`HandleLanguageDirective`, line 4530) take an optional `slang` name
 followed by a version —
 
 ```
@@ -293,9 +372,9 @@ followed by a version —
 through its `SourceLanguageDirective` out-parameter (language, the
 location of the first directive, and the Slang version) and the
 version through `outLanguageVersion`
-([slang-preprocessor.h](../../../../source/slang/slang-preprocessor.h)).
+([slang-preprocessor.h](../../../../source/slang/preprocessor/slang-preprocessor.h)).
 Only the first selection in a source segment is kept:
-`_tryApplySourceLanguageDirective` (line 4516) diagnoses a later
+`_tryApplySourceLanguageDirective` (line 4453) diagnoses a later
 directive naming a different language
 (`ConflictingSourceLanguageDirectives`) or a different Slang version
 (`ConflictingSlangLanguageVersionDirectives`), returns false, and
@@ -321,27 +400,27 @@ parser can still infer about it, which is why there are three:
 | An unrecognized identifier, with no `slang` name given | `UnknownLanguage` — with the language unspecified, the lone identifier is read as an attempt to name one |
 | An unrecognized integer literal, or an unrecognized identifier *after* an explicit `slang` | `UnknownLanguageVersion` — the language is settled, so the token can only have been a version |
 
-`#version` (line 4558) takes an integer and records GLSL as the
+`#version` (line 4495) takes an integer and records GLSL as the
 source language (through the same first-selection rule) when it names a
-valid GLSL version; `#extension` (line 4496) is accepted and discarded.
+valid GLSL version; `#extension` (line 4433) is accepted and discarded.
 
 `#pragma` dispatches on a second name through `kPragmaDirectives`
-(line 4445), which holds two entries, `once` and `warning`.
+(line 4382), which holds two entries, `once` and `warning`.
 `#pragma once` records the containing file's unique identity in
-`pragmaOnceUniqueIdentities` (line 4272), and `HandleIncludeDirective`
+`pragmaOnceUniqueIdentities` (line 4212), and `HandleIncludeDirective`
 returns early for a later `#include` resolving to that identity (line
-3680). An unrecognized sub-directive is *not* an error:
+3625). An unrecognized sub-directive is *not* an error:
 `findPragmaDirective` falls back to `handleUnknownPragmaDirective`
-(line 4242), which warns with `UnknownPragmaDirectiveIgnored` and skips
+(line 4182), which warns with `UnknownPragmaDirectiveIgnored` and skips
 the line — unlike an unknown `#`-directive, which
-`HandleInvalidDirective` (line 4677) reports as an error.
+`HandleInvalidDirective` (line 4614) reports as an error.
 
 `#if` and `#elif` conditions go through a recursive-descent evaluator
 whose value type is a plain signed `int` (`PreprocessorExpressionValue`,
-line 2984); any non-zero result selects the branch. An identifier
+line 2929); any non-zero result selects the branch. An identifier
 naming no object-like macro evaluates to `0` after the
-`UndefinedIdentifierInPreprocessorExpression` warning (line 3117).
-`EvaluateInfixOp` (line 3194) applies the C++ operator directly; only
+`UndefinedIdentifierInPreprocessorExpression` warning (line 3062).
+`EvaluateInfixOp` (line 3139) applies the C++ operator directly; only
 `/` and `%` check operands (a zero divisor is diagnosed and yields
 `0`), so overflow of `+`, `-`, `*`, or `<<` is not diagnosed.
 
@@ -351,7 +430,7 @@ naming no object-like macro evaluates to `0` after the
 [slang-include-system.cpp](../../../../source/compiler-core/slang-include-system.cpp),
 which consults the `Linkage`'s search paths. For angle-form includes,
 `HandleIncludeDirective`
-([slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp))
+([slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp))
 concatenates the raw tokens between `OpLess` and `OpGreater` into the
 path string and selects `IncludeSystem::Mode::System`; quoted includes
 take the path from a single `StringLiteral` token. Resolution returns a
@@ -362,7 +441,7 @@ that file. The handler's `handleFileDependency` callback records dependencies.
 
 `#pragma warning(push/pop/disable/...)` state is tracked by a
 `WarningStateTracker`
-([slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp)),
+([slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp)),
 which records, per diagnostic id, a timeline keyed on an absolute
 source-location axis. Because each `__include`d file is preprocessed in
 its own `preprocessSource` pass with a fresh `Preprocessor`, the
@@ -383,13 +462,13 @@ source locations are chosen differently:
    definition. Their `SourceLoc` is the location of the corresponding
    token in the macro *definition*, replayed by
    `MacroInvocation::readToken`
-   ([slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp)).
+   ([slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp)).
    No new `SourceView` is created for the invocation, so such a
    diagnostic points into the macro body rather than at the call site.
 2. **Argument tokens** — tokens taken from the call-site argument
    list. `_getArgTokens` replays the recorded token range through a
-   `PretokenizedInputStream` without rewriting anything (lines 2351
-   and 2494), so each keeps the `SourceLoc` it was physically lexed
+   `PretokenizedInputStream` without rewriting anything (the
+   `UnexpandedParam` and `ExpandedParam` cases, lines 2421 and 2439), so each keeps the `SourceLoc` it was physically lexed
    with at the invocation. A parameter used more than once replays the
    *same* location every time: given `#define TWICE(x) ((x) + (x))`, a
    diagnostic about the argument in `TWICE(undeclared)` points at
@@ -397,7 +476,7 @@ source locations are chosen differently:
    where the category-1 rule would put it.
 3. **Constructed tokens** — synthesized fresh, with three different
    source-location rules
-   ([slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp)):
+   ([slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp)):
    - *Builtins* (`__LINE__`, `__FILE__`) are pushed by
      `_pushStreamForSourceLocBuiltin`, which gives the synthesized token
      `m_macroInvocationLoc`, attributing it to the invocation site (the
@@ -452,13 +531,15 @@ long as the view's `PathInfo::Type` is `TokenPaste`, emitting a
   invocation can expand to no tokens, and an unclosed conditional is
   diagnosed once per still-open conditional at end-of-file, as
   `EndOfFileInPreprocessorConditional`
-  ([slang-preprocessor.cpp](../../../../source/slang/slang-preprocessor.cpp)
-  line 4836). The stray closer is a separate diagnostic,
-  `DirectiveWithoutIf` (line 3530); `CyclicInclude` fires
+  ([slang-preprocessor.cpp](../../../../source/slang/preprocessor/slang-preprocessor.cpp)
+  line 4773). The stray closer is a separate diagnostic,
+  `DirectiveWithoutIf` (lines 3356, 3418, and 3475, in the `#else`,
+  `#elif`, and `#endif` handlers); `CyclicInclude` fires
   when a resolved include is already open on the include stack (line
-  3710), and that `#include` is skipped. The single `EndOfFile` token in
+  3655), and that `#include` is skipped. The single `EndOfFile` token in
   the output is appended by `ReadAllTokens` only after the whole input
-  stack has been popped.
+  stack has been popped; that function also drops `EndOfDirective` and
+  `Invalid` tokens, so neither reaches the parser.
 
 See [../cross-cutting/diagnostics.md](../cross-cutting/diagnostics.md)
 for the diagnostic system.

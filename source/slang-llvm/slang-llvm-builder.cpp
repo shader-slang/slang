@@ -169,7 +169,11 @@ public:
     void addFPModeFlags();
 
     void optimize();
-    void finalize();
+
+    // Finishes the module and runs the LLVM verifier on it. If the module is not valid and
+    // `options.verifyModule` is set, returns SLANG_FAIL and sets `outErrorArtifact` to an
+    // artifact with the message of the verifier.
+    SlangResult finalize(IArtifact** outErrorArtifact);
 
     // This function inserts the given LLVM IR in the global scope.
     // Uses std::string due to that being what LLVM emits and ingests.
@@ -698,7 +702,7 @@ void LLVMBuilder::optimize()
     modulePassManager.run(*llvmModule, moduleAnalysisManager);
 }
 
-void LLVMBuilder::finalize()
+SlangResult LLVMBuilder::finalize(IArtifact** outErrorArtifact)
 {
     // Dump the global constructors array
     if (globalCtors.getCount() != 0)
@@ -728,11 +732,33 @@ void LLVMBuilder::finalize()
     if (options.debugLevel != SLANG_DEBUG_INFO_LEVEL_NONE)
         llvmDebugBuilder->finalize();
 
-    llvm::verifyModule(*llvmModule, &llvm::errs());
+    std::string verifierMessage;
+    llvm::raw_string_ostream verifierStream(verifierMessage);
+    const bool isModuleBroken = llvm::verifyModule(*llvmModule, &verifierStream);
+    verifierStream.flush();
+    if (isModuleBroken)
+    {
+        // With `verifyModule`, a broken module is an error. Without it, we keep the old
+        // behavior: print the message and let the later stages work on the module, because
+        // some modules that the verifier rejects still produce usable code.
+        if (options.verifyModule)
+        {
+            std::string text = "LLVM module verification failed:\n" + verifierMessage;
+
+            ArtifactDiagnostic diagnostic;
+            diagnostic.severity = ArtifactDiagnostic::Severity::Error;
+            diagnostic.stage = ArtifactDiagnostic::Stage::Compile;
+            diagnostic.text = TerminatedCharSlice(text.c_str(), text.length());
+            *outErrorArtifact = createErrorArtifact(diagnostic);
+            return SLANG_FAIL;
+        }
+        llvm::errs() << verifierMessage;
+    }
 
     // O0 is separately handled inside `optimize()`; we need to call it in
     // any case to make sure that `ForceInline` functions get inlined.
     optimize();
+    return SLANG_OK;
 }
 
 void LLVMBuilder::emitGlobalLLVMIR(const std::string& textIR)
@@ -2275,7 +2301,7 @@ LLVMInst* LLVMBuilder::emitComputeEntryPointDispatcher(LLVMInst* workGroupFunc, 
 
 SlangResult LLVMBuilder::generateAssembly(IArtifact** outArtifact)
 {
-    finalize();
+    SLANG_RETURN_ON_FAIL(finalize(outArtifact));
 
     std::string out;
     llvm::raw_string_ostream rso(out);
@@ -2290,7 +2316,7 @@ SlangResult LLVMBuilder::generateAssembly(IArtifact** outArtifact)
 
 SlangResult LLVMBuilder::generateObjectCode(IArtifact** outArtifact)
 {
-    finalize();
+    SLANG_RETURN_ON_FAIL(finalize(outArtifact));
 
     List<uint8_t> objectData;
     BinaryLLVMOutputStream output(objectData);
@@ -2321,7 +2347,7 @@ SlangResult LLVMBuilder::generateObjectCode(IArtifact** outArtifact)
 
 SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
 {
-    finalize();
+    SLANG_RETURN_ON_FAIL(finalize(outArtifact));
 
     std::unique_ptr<llvm::orc::LLJIT> jit;
     {

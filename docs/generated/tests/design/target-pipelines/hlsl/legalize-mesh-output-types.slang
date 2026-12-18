@@ -16,7 +16,8 @@
 // emit keeps the mesh output-topology attribute, both output declarations,
 // and the count call, which is the legalized shape DXC accepts.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -stage mesh -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3506: unrecognized compiler target 'ms_5_1'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -stage mesh -entry main
 
 struct MeshVertex
 {

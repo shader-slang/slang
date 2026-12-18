@@ -17,7 +17,9 @@
 // `SPIRVAsmInst` line therefore shows both rules at once, and the CHECK pins
 // the whole operand list so a kind that started naming itself would fail.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir -o - -entry main -stage compute
+// `no-downstream-validation`: the inline asm sets `DerivativeGroupQuadsNV` without the capability that
+// this execution mode requires, so the SPIR-V is not valid. The test only reads the IR dump.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv-asm -dump-ir -o - -entry main -stage compute
 
 uniform RWStructuredBuffer<uint> gOut;
 

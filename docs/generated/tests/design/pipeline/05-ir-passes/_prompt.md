@@ -45,7 +45,7 @@ order." The testable consequences of each row are:
   the IR dump) for the rewrite Y; compile to a target for which the
   pass does NOT run and FileCheck the emit for the original opcode.
 - **"Pass X enforces invariant Z"** — write source that violates Z
-  and FileCheck the diagnostic via `DIAGNOSTIC_TEST` (e.g.
+  and FileCheck the diagnostic via `TEST` (e.g.
   recursion check, missing-return).
 - **"Pass X has a user-observable consequence in emit"** — for many
   passes the cleanest observation is in the target text rather than
@@ -240,7 +240,7 @@ specific surface-observable claim is named.
    items.
 2. 20 to 40 `.slang` test files. Many tests are single-target
    `-dump-ir` observations; some are multi-target SIMPLE emit
-   observations; a small number are `DIAGNOSTIC_TEST` for the
+   observations; a small number are `TEST` for the
    validation passes that emit diagnostics. The `size_cap_files`
    cap is 100; do not exceed it.
 
@@ -314,7 +314,7 @@ Two primary modes, plus diagnostic tests for validation passes.
 3. **Diagnostic tests** for the validation passes:
 
    ```
-   //DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+   //TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
    ```
 
    Use only where the doc names the validation pass and the

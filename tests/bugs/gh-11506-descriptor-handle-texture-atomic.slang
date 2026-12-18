@@ -10,7 +10,7 @@
 // always validated. This test locks in that the heap-lowered texel pointer is
 // accepted and the atomic lowers correctly.
 //
-// Note: `-skip-spirv-validation` is intentional. The emitted image type carries
+// Note: `no-downstream-validation` is intentional. The emitted image type carries
 // format `Unknown` for a bindless handle (no R32ui default is inferred for
 // descriptor-heap textures), so spirv-val rejects the atomic with
 // VUID-...-OpUntypedImageTexelPointerEXT-11416. That missing-format problem is a
@@ -19,7 +19,7 @@
 // to the validator gap fixed here. Once #11130 lands, the format becomes R32ui
 // and validation can be enabled; the opcodes checked below are format-agnostic.
 
-//TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry fragmentMain -stage fragment -emit-spirv-directly -profile spirv_1_6 -capability spvDescriptorHeapEXT -skip-spirv-validation
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target spirv-asm -entry fragmentMain -stage fragment -emit-spirv-directly -profile spirv_1_6 -capability spvDescriptorHeapEXT
 
 [shader("fragment")]
 void fragmentMain(float4 position : SV_Position, DescriptorHandle<RWTexture2D<uint> > tex)

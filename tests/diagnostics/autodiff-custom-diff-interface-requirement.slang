@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Test for errors 31152 (interface requirement cannot have derivative)
 // and 31153 (interface requirement cannot be used as derivative).

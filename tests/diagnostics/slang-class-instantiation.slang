@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -no-codegen
+//TEST:SIMPLE(diag=CHECK): -target spirv -no-codegen
 
 // Regression test for #10305.
 //

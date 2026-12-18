@@ -14,7 +14,7 @@
 // such declaration, so the throw is uncaught; the CHECK pins the
 // E30115 diagnostic on the `throw` token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 enum MyError { Fail }
 

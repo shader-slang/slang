@@ -1,6 +1,6 @@
-//TEST(compute):SIMPLE:
+//TEST:SIMPLE:
 
-// Test for correct recursive macro behavior. In particular: 
+// Test for correct recursive macro behavior. In particular:
 
 // The letter of the spec is that we should macro expand
 // each argument *before* substitution, and then go and
@@ -10,7 +10,7 @@
 //
 //     FOO( 1, FOO(22, 2, 2), 333 );
 
-// Also in the case on NO_EXPAND, it will not be expanded in the substitution. 
+// Also in the case on NO_EXPAND, it will not be expanded in the substitution.
 
 #define ARG_EXPAND(x) ( x )
 
@@ -31,7 +31,7 @@ int objectLikeMacroTest( int REC )
 {
 #define REC REC
 
-	return REC;	
+	return REC;
 }
 
 // We also need to check the case where macros are

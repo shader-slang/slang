@@ -14,7 +14,7 @@
 // first two checks pass and only the equality check fails, which is what isolates
 // this diagnostic from the "uncaught try in non-throwing function" one.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 enum CalleeError : int { CalleeFailed }
 enum CallerError : int { CallerFailed }

@@ -16,7 +16,7 @@
 // columns past the start of the `float` declaration, and the note
 // points at the first declaration's own name column.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int dup;
 /*CHECK:

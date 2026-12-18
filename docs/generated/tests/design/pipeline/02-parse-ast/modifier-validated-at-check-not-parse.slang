@@ -16,7 +16,7 @@
 // once it knows what kind of declaration the modifier landed on. Exhaustive
 // mode makes the absence of a parse-stage diagnostic part of the assertion.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [unroll]
 /*CHECK:

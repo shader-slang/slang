@@ -41,7 +41,7 @@ name: PR Board Sync (reusable)
 # is Snagged for both, since a human assignee always resolves that.
 #
 # This is the event-driven half of the PR maintenance state machine; sweep mode
-# (pr-sweep-nightly.yml) runs the same per-PR engine over every open PR. Full
+# (nightly-pr-sweep.yml) runs the same per-PR engine over every open PR. Full
 # architecture, state machine, assignment rules, and caller map:
 #   .github/workflows/pr-board-sync.md
 #
@@ -1167,10 +1167,37 @@ jobs:
             const SIGNAL_CACHE = makeCache();
             const SIGNAL_SINCE = horizonSince(SIGNAL_HORIZON_DAYS);
 
+            // GitHub sometimes fails a GraphQL call with its generic server error
+            // ("Something went wrong while executing your query") or an HTTP 5xx.
+            // Both are temporary, so `graphql` retries them with exponential backoff
+            // (5, 10 and 20 seconds). Every other error is thrown at once. Every
+            // GraphQL call of this script is idempotent, so a retry is safe.
+            const GRAPHQL_MAX_ATTEMPTS = 4;
+            const GRAPHQL_BACKOFF_MS = 5000;
+            function isTransientGraphqlError(error) {
+              if (error.status >= 500) return true;
+              return (error.errors || []).some(
+                e => /Something went wrong while executing your query/.test(e.message || ""));
+            }
+            async function graphql(query, variables) {
+              for (let attempt = 1; ; ++attempt) {
+                try {
+                  return await github.graphql(query, variables);
+                } catch (error) {
+                  if (attempt >= GRAPHQL_MAX_ATTEMPTS || !isTransientGraphqlError(error)) throw error;
+                  const delayMs = GRAPHQL_BACKOFF_MS * (2 ** (attempt - 1));
+                  core.warning(
+                    `GraphQL call failed (${attempt}/${GRAPHQL_MAX_ATTEMPTS}); ` +
+                    `retrying in ${delayMs}ms`);
+                  await new Promise((resolve) => setTimeout(resolve, delayMs));
+                }
+              }
+            }
+
             // `gh` client the signal modules expect: octokit-shaped graphql plus a
             // commitFiles(repo, sha) -> [{filename, additions, deletions}] helper.
             const ghAdapter = {
-              graphql: (query, variables) => github.graphql(query, variables),
+              graphql,
               commitFiles: async (repo, sha) => {
                 const [o, n] = repo.split("/");
                 const r = await github.rest.repos.getCommit({ owner: o, repo: n, ref: sha });
@@ -1183,7 +1210,7 @@ jobs:
             const fieldCache = {};
             async function field(name) {
               if (fieldCache[name]) return fieldCache[name];
-              const data = await github.graphql(`
+              const data = await graphql(`
                 query($project: ID!, $name: String!) {
                   node(id: $project) {
                     ... on ProjectV2 {
@@ -1204,7 +1231,7 @@ jobs:
             // when the PR is already on the board.
             async function ensureItem(contentId) {
               if (!contentId) return null;
-              const r = await github.graphql(`
+              const r = await graphql(`
                 mutation($project: ID!, $content: ID!) {
                   addProjectV2ItemById(input: {projectId: $project, contentId: $content}) {
                     item { id }
@@ -1221,7 +1248,7 @@ jobs:
                 core.warning(`field ${fieldName} option ${optionName} not found on board`);
                 return;
               }
-              await github.graphql(`
+              await graphql(`
                 mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
                   updateProjectV2ItemFieldValue(input: {
                     projectId: $project, itemId: $item, fieldId: $field,
@@ -1234,7 +1261,7 @@ jobs:
             // Read a single-select field's current value name on a board item
             // (e.g. the PR's Source), or null when unset.
             async function itemSingleSelect(itemId, fieldName) {
-              const data = await github.graphql(`
+              const data = await graphql(`
                 query($item: ID!, $name: String!) {
                   node(id: $item) {
                     ... on ProjectV2Item {
@@ -1273,7 +1300,7 @@ jobs:
             // opinionated review with the commit it was made on (so we can tell
             // whether the feedback is on the *current* head commit).
             async function prInfo(number) {
-              const data = await github.graphql(`
+              const data = await graphql(`
                 query($owner: String!, $name: String!, $n: Int!) {
                   repository(owner: $owner, name: $name) {
                     pullRequest(number: $n) {
@@ -2022,7 +2049,7 @@ jobs:
               const numbers = [];
               let cursor = null;
               for (;;) {
-                const data = await github.graphql(`
+                const data = await graphql(`
                   query($owner: String!, $name: String!, $cursor: String) {
                     repository(owner: $owner, name: $name) {
                       pullRequests(states: OPEN, first: 100, after: $cursor,
@@ -2116,8 +2143,32 @@ jobs:
               // reconcileStatus / reconcileAssignment keep an unchanged PR a no-op.
               const numbers = await listOpenPullRequests();
               console.log(`sweep: reconciling ${numbers.length} open PR(s)`);
+              // A PR that fails after the retries is skipped with a warning, and
+              // the next sweep reconciles it. A run of failures in a row means that
+              // the API is down or the token is wrong, so the sweep stops and fails.
+              const MAX_CONSECUTIVE_SWEEP_FAILURES = 5;
+              const failed = [];
+              let consecutiveFailures = 0;
               for (const number of numbers) {
-                await reconcileStatus(number, null);
+                try {
+                  await reconcileStatus(number, null);
+                  consecutiveFailures = 0;
+                } catch (error) {
+                  failed.push(number);
+                  ++consecutiveFailures;
+                  const reason = String(error.message || error).split("\n")[0];
+                  core.warning(`could not reconcile #${number}: ${reason}`);
+                  if (consecutiveFailures >= MAX_CONSECUTIVE_SWEEP_FAILURES) {
+                    throw new Error(
+                      `sweep stopped: ${consecutiveFailures} PRs in a row failed, ` +
+                      `the last one #${number}: ${reason}`);
+                  }
+                }
+              }
+              if (failed.length) {
+                core.warning(
+                  `sweep: ${failed.length} of ${numbers.length} PR(s) not reconciled: ` +
+                  failed.map(n => `#${n}`).join(", "));
               }
             } else if (ev === "pull_request_target") {
               const pr = context.payload.pull_request;

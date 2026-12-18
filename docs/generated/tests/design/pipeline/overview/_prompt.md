@@ -98,10 +98,10 @@ backend, that target-specific IR-pass branches exist). You may
 
 - `source/slang/slang-compile-request.cpp`, `.h`
 - `source/slang/slang-emit.cpp`
-- `source/slang/slang-lower-to-ir.cpp`
+- `source/slang/lower-to-ir/slang-lower-to-ir.cpp`
 - `source/slang/slang-check.cpp`
-- `source/slang/slang-parser.cpp`
-- `source/slang/slang-preprocessor.cpp`
+- `source/slang/parser/slang-parser.cpp`
+- `source/slang/preprocessor/slang-preprocessor.cpp`
 - `source/compiler-core/slang-lexer.cpp`
 
 If you find yourself thinking "this would cover the branch at
@@ -127,7 +127,7 @@ per-target divergence happens. The default for this bundle is:
   per-target text shape; for an overview bundle, that is rarely
   the right choice.
 - Diagnostic claims belong in stage-specific bundles. This bundle
-  should not use `DIAGNOSTIC_TEST` unless the claim is genuinely
+  should not use `TEST` unless the claim is genuinely
   cross-stage (and even then, prefer recording the gap).
 
 Do not use any GPU-only directive.

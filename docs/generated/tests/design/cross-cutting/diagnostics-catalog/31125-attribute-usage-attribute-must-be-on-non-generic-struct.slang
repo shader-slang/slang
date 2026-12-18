@@ -11,7 +11,7 @@
 //META: catalog_name=attribute-usage-attribute-must-be-on-non-generic-struct
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [__AttributeUsage(1)]
 struct MyAttr<T> {}

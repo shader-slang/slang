@@ -15,7 +15,7 @@
 // opcode actually produces a result-id. `OpReturn` produces none, so binding it
 // to `result:` is rejected and the CHECK pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
 [shader("compute")]
 [numthreads(1,1,1)]
 void main()

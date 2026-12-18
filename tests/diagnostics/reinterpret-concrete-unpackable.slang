@@ -2,7 +2,7 @@
 // that cannot be packed into AnyValue. The unresolved-generic skip in that
 // pass must not hide user-facing errors for live concrete reinterprets.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outBuffer;
 

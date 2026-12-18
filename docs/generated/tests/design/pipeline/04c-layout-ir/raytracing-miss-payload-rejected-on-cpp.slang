@@ -16,7 +16,7 @@
 // null-dereferencing layout construction. The caret pins the diagnostic to
 // the payload parameter and the message names the 'miss' stage.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -entry main -stage miss
+//TEST:SIMPLE(diag=CHECK):-target cpp -entry main -stage miss
 
 struct Payload
 {

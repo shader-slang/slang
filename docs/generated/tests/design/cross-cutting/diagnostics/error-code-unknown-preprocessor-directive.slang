@@ -12,7 +12,7 @@
 // Pin `unknown-preprocessor-directive` (15101) to its rendered
 // code. `~directive` is the interpolated offending directive name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 #thisisbogus
 /*CHECK:
  ^^^^^^^^^^^ E15101

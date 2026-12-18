@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // User code can attach the unscoped-enum alias marker through `syntax`. Such a declaration names
 // no case, so it is not exempt from the conflict with the enum (shader-slang/slang#13876).

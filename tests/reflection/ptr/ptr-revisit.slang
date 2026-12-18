@@ -1,4 +1,4 @@
-//TEST(64-bit):REFLECTION:-stage compute -no-codegen -target host-callable -entry computeMain
+//TEST:REFLECTION:-stage compute -no-codegen -target host-callable -entry computeMain
 
 struct Inner  { int x; }
 struct Middle { Inner a; Inner b; }   // two fields of the SAME struct type

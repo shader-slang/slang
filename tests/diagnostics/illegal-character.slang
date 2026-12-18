@@ -1,5 +1,8 @@
-//DIAGNOSTIC_TEST:SIMPLE:
+//TEST:SIMPLE(diag=diag):
 // illegal character
 
 `
+/*diag:
+^ illegal character '`'
+*/
 

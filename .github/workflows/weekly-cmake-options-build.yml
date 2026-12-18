@@ -1,0 +1,311 @@
+name: CMake Options Build (reusable)
+
+# Reusable workflow: builds Slang with one CMake option set to its non-default
+# value, on every platform that the option applies to. Called once per option
+# from weekly-cmake-options.yml, which runs the options one after another, so
+# that at most one job per platform (9 runners) is busy at a time.
+#
+# Each platform is one job. The job builds the release configuration, cleans the
+# workspace, and then builds the debug configuration on the same machine. This
+# keeps the two configurations from running at the same time, and sets up the
+# machine only once. The steps of one configuration are in the composite action
+# .github/actions/cmake-option-build.
+#
+# The caller has already removed the platforms that the option does not apply to
+# (see .github/cmake-options-plan.jq), so no runner starts just to skip its steps.
+#
+# The container job uses the same GPU CI container as the main CI to keep tooling
+# versions (GCC, CMake, Ninja) consistent. It is Linux x86_64 only, because the
+# image is.
+#
+# The glibc jobs build in the old-glibc images of the release-linux-glibc job of
+# release.yml, so that a failure here predicts a failure of the release. They run
+# the build with `docker run` and not with a job `container:`, because the
+# JavaScript actions (checkout, for one) cannot run on glibc 2.27. For the same
+# reason, they run extras/ci/cmake-option-build.sh directly, and not through the
+# composite action. The images and the setup commands are in
+# .github/cmake-options-platforms.json.
+#
+# The tag of the glibc 2.27 image, gztong/ubuntu18-gcc11:glibc2.28, names glibc 2.28,
+# but the image is Ubuntu 18.04 with glibc 2.27. We do not rely on the tag: each job
+# compares the glibc of its container with the glibc_version of its platform, and
+# fails when they differ.
+
+on:
+  workflow_call:
+    inputs:
+      entry:
+        description: "One entry of .github/cmake-options-matrix.json, as a JSON string."
+        required: true
+        type: string
+      hosted-platforms:
+        description: >
+          The matrix {"include": [...]} of the GitHub-hosted platforms that the
+          option applies to. The platforms are listed in
+          .github/cmake-options-platforms.json.
+        required: true
+        type: string
+      has-hosted:
+        description: "False when hosted-platforms is empty, which a matrix cannot be."
+        required: true
+        type: boolean
+      container:
+        description: "True when the option applies to the Linux x86_64 container job."
+        required: true
+        type: boolean
+      glibc-platforms:
+        description: >
+          The matrix {"include": [...]} of the old-glibc Linux platforms that the
+          option applies to. The platforms are listed in
+          .github/cmake-options-platforms.json.
+        required: true
+        type: string
+      has-glibc:
+        description: "False when glibc-platforms is empty, which a matrix cannot be."
+        required: true
+        type: boolean
+
+jobs:
+  build:
+    if: ${{ inputs.has-hosted }}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runs_on }}
+    # Two builds run in this job, one after the other.
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.hosted-platforms) }}
+
+    steps:
+      - name: Checkout (attempt 1)
+        id: checkout
+        continue-on-error: true
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "recursive"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Wait before retrying checkout
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: sleep 30
+
+      - name: Checkout (attempt 2)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "recursive"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Setup
+        uses: ./.github/actions/common-setup
+        with:
+          os: ${{ matrix.os }}
+          compiler: ${{ matrix.compiler }}
+          platform: ${{ matrix.platform }}
+          config: release
+          build-llvm: false
+
+      - name: Install system Homebrew packages
+        if: fromJSON(inputs.entry).brew_packages != '' && matrix.os == 'macos'
+        env:
+          BREW_PACKAGES: ${{ fromJSON(inputs.entry).brew_packages }}
+        run: |
+          read -r -a packages <<< "$BREW_PACKAGES"
+          brew install "${packages[@]}"
+
+      - name: Build release
+        uses: ./.github/actions/cmake-option-build
+        with:
+          config: release
+          os: ${{ matrix.os }}
+          buildtool: ${{ matrix.buildtool }}
+          entry: ${{ inputs.entry }}
+
+      # Removes the build tree and every other file that the release build left in
+      # the workspace, so that the debug build starts from a clean checkout.
+      # Submodules are kept: git clean does not enter a nested repository without a
+      # second -f. This step and the debug build run even when the release build
+      # failed, so that one failure does not hide the other configuration.
+      - name: Clean the workspace
+        if: ${{ !cancelled() }}
+        run: git clean -fdxq .
+
+      - name: Build debug
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/cmake-option-build
+        with:
+          config: debug
+          os: ${{ matrix.os }}
+          buildtool: ${{ matrix.buildtool }}
+          entry: ${{ inputs.entry }}
+
+  build-container:
+    if: ${{ inputs.container }}
+    name: linux-x86_64-container
+    runs-on: ubuntu-22.04
+    # Two builds run in this job, one after the other.
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      packages: read # CI container images are public, so this is not strictly required; kept for consistency and in case they revert to private
+    container:
+      image: ghcr.io/shader-slang/slang-linux-gpu-ci:v1.7.0
+      # The workspace is mounted by a GitHub-hosted Ubuntu runner, where it is
+      # writable by UID/GID 1001. The published image has no named non-root user.
+      options: --user 1001:1001
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Suppress LeakSanitizer exit-code so build tools (e.g. slang-fiddle)
+      # don't abort the build when ASAN is enabled. No-op for other options.
+      ASAN_OPTIONS: detect_leaks=0
+      CC: gcc
+      CXX: g++
+
+    steps:
+      - name: Checkout (attempt 1)
+        id: checkout
+        continue-on-error: true
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "recursive"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Wait before retrying checkout
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: sleep 30
+
+      - name: Checkout (attempt 2)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "recursive"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Configure Git safe directory
+        run: |
+          # RUNNER_TEMP is GitHub Actions' job-local temporary directory.
+          if [[ -n "${RUNNER_TEMP:-}" && -d "$RUNNER_TEMP" && -w "$RUNNER_TEMP" ]]; then
+            git_config_dir="$RUNNER_TEMP"
+          else
+            git_config_dir="/tmp"
+          fi
+          git_config_global="$git_config_dir/gitconfig"
+          echo "GIT_CONFIG_GLOBAL=$git_config_global" >> "$GITHUB_ENV"
+          GIT_CONFIG_GLOBAL="$git_config_global" git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build release
+        uses: ./.github/actions/cmake-option-build
+        with:
+          config: release
+          os: linux
+          entry: ${{ inputs.entry }}
+
+      # See the same step in the build job above.
+      - name: Clean the workspace
+        if: ${{ !cancelled() }}
+        run: git clean -fdxq .
+
+      - name: Build debug
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/cmake-option-build
+        with:
+          config: debug
+          os: linux
+          entry: ${{ inputs.entry }}
+
+  build-glibc:
+    if: ${{ inputs.has-glibc }}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runs_on }}
+    # Two builds run in this job, one after the other.
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.glibc-platforms) }}
+
+    steps:
+      - name: Checkout (attempt 1)
+        id: checkout
+        continue-on-error: true
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "recursive"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Wait before retrying checkout
+        if: steps.checkout.outcome == 'failure'
+        shell: bash
+        run: sleep 30
+
+      - name: Checkout (attempt 2)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "recursive"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      # Builds release, cleans the workspace, and builds debug, all in one
+      # container. The matrix passes `setup` in through the environment, so the
+      # shell reads it as data and not as workflow text. The debug build runs even
+      # when the release build failed, so that one failure does not hide the other
+      # configuration. The `git clean` removes the build tree and every other file
+      # that the release build left in the workspace. It keeps submodules, because
+      # git clean does not enter a nested repository without a second -f.
+      - name: Build release and debug in the container
+        env:
+          SETUP: ${{ matrix.setup }}
+          DOCKER_IMAGE: ${{ matrix.docker_image }}
+          GLIBC_VERSION: ${{ matrix.glibc_version }}
+          WEEKLY_OS: linux
+          WEEKLY_OPTION: ${{ fromJSON(inputs.entry).option }}
+          WEEKLY_VALUE: ${{ fromJSON(inputs.entry).value }}
+          WEEKLY_VALUE_DEBUG: ${{ fromJSON(inputs.entry).value_debug }}
+          WEEKLY_VALUE_RELEASE: ${{ fromJSON(inputs.entry).value_release }}
+          WEEKLY_EXTRA_CMAKE_FLAGS: ${{ fromJSON(inputs.entry).extra_cmake_flags }}
+          WEEKLY_INSTALL_TEST: ${{ fromJSON(inputs.entry).install_test }}
+        run: |
+          docker run --rm \
+            -e SETUP -e GLIBC_VERSION -e WEEKLY_OS -e WEEKLY_OPTION -e WEEKLY_VALUE \
+            -e WEEKLY_VALUE_DEBUG -e WEEKLY_VALUE_RELEASE -e WEEKLY_EXTRA_CMAKE_FLAGS \
+            -e WEEKLY_INSTALL_TEST \
+            -v "$GITHUB_WORKSPACE":/home/app \
+            -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt \
+            "$DOCKER_IMAGE" \
+            bash -euo pipefail -c '
+              actual=$(ldd --version | sed -n "1s/.* //p")
+              if [[ "$actual" != "$GLIBC_VERSION" ]]; then
+                echo "ERROR: the container has glibc $actual, but the platform is glibc $GLIBC_VERSION"
+                exit 1
+              fi
+              eval "$SETUP"
+              cd /home/app
+              git config --global --add safe.directory /home/app
+              status=0
+              for config in release debug; do
+                WEEKLY_CONFIG=$config bash extras/ci/cmake-option-build.sh || status=1
+                git clean -fdxq .
+              done
+              exit $status
+            '

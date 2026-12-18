@@ -14,7 +14,7 @@
 // -reflection-json without a -target option leaves the layout
 // pipeline with no target to compute against; reflection emit fails.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -reflection-json -
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -reflection-json -
 
 [numthreads(1,1,1)]
 void main() {}

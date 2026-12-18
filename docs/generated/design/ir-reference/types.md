@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T08:36:21Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: fc1be7181a600580a7302abe6daad827bab78a630769ceed21fea8ce8e0b5c0a
+generated_at: 2026-12-14T23:15:49Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: e8d78da7207528d096514165104a37edc8f09dc6d02a08f50c2914b80ebe9f05
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -22,9 +22,9 @@ manipulates types.
 
 The entire `Type` family lives under the top-level `Type` entry that
 opens at lines 19-20 of
-[slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua) and
-whose entry closes at line 881. It holds **170** concrete opcodes
-at `source_commit`, out of 865 in the whole instruction set — by far
+[slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua) and
+whose entry closes at line 948. It holds **178** concrete opcodes
+at `source_commit`, out of 897 in the whole instruction set — by far
 the largest single family. Most leaf type opcodes are hoistable:
 identical types deduplicate to one IR value, which lets an IR
 type-equality check be a pointer comparison. The exceptions are the
@@ -37,70 +37,69 @@ the authoritative state.
 Two spelling conventions matter when reading this page against the
 source. First, the generated `IROp` enumerator is `kIROp_` plus the
 entry's `struct_name`, **not** its Lua key — `instEnums` in
-[slang-ir.h.lua](../../../../source/slang/slang-ir.h.lua) (line 283)
+[slang-ir.h.lua](../../../../source/slang/ir/slang-ir.h.lua) (line 283)
 emits `kIROp_$(value.struct_name)`. So the Lua key `Vec` becomes
 `kIROp_VectorType`, `Array` becomes `kIROp_ArrayType`, and the key
 `TextureShapeCubeDType` becomes `kIROp_TextureShapeCubeType`. The Lua
 key survives as the *mnemonic* printed by `-dump-ir`. Second, the
 C++ wrapper is `IR` plus the same `struct_name`; where `struct_name`
 is omitted, `process` in
-[slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua)
-(line 3494) derives it from the key with `to_pascal_case`.
+[slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua)
+(line 3771) derives it from the key with `to_pascal_case`.
 
-**Every** type opcode has a C++ wrapper. Sixteen leaf wrappers in this
+**Every** type opcode has a C++ wrapper. Eighteen leaf wrappers in this
 family are hand-written — `IRSubpassInputType`,
 `IRGLSLShaderStorageBufferType`, `IRFuncType`,
-`IRTensorAddressingTensorViewType`, `IRStructType`, `IRClassType`,
+`IRTensorAddressingTensorViewType`, `IRStructType`, `IRClassDataType`,
 `IRThisType`, `IRInterfaceType`, `IRConjunctionType`,
-`IRExpandTypeOrVal`, `IRWitnessTableType` and `IRBoundInterfaceType` in
-[slang-ir.h](../../../../source/slang/slang-ir.h), plus `IRSetTagType`,
+`IRExpandTypeOrVal`, `IRWitnessTableType`, `IRBoundInterfaceType`,
+`IRBorrowInParamType` and `IRByValueBorrowInParamType` in
+[slang-ir.h](../../../../source/slang/ir/slang-ir.h), plus `IRSetTagType`,
 `IRTaggedUnionType`, `IRElementOfSetType` and `IRUntaggedUnionType` in
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) (lines
-3092-3125) — together with the abstract intermediates
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) (lines 3131-3164) — together with the abstract intermediates
 (`IRType`, `IRBasicType`, `IRPtrTypeBase`, `IRResourceTypeBase`,
-`IRArrayTypeBase`, `IRBuiltinGenericType`, ...). The remaining 154
+`IRArrayTypeBase`, `IRBuiltinGenericType`, ...). The remaining 160
 leaves are emitted by the FIDDLE template at
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) lines
-3157-3197, which gives each one an `isaImpl`, a `kOp` constant, and one
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) lines 3196-3236, which gives each one an `isaImpl`, a `kOp` constant, and one
 accessor per named Lua operand (`getElementType()`,
 `getElementCount()`, ...). Note that this is why the family's wrappers
 are split across two headers: the intermediates and the historically
 hand-tuned leaves live in `slang-ir.h`, not in `slang-ir-insts.h`.
 
 Builder helpers follow the same pattern. A second FIDDLE template
-(same header, line 3356) generates `IRBuilder::get<StructName>(...)`
+(same header, line 3407) generates `IRBuilder::get<StructName>(...)`
 for every leaf type opcode — `getVectorType`, `getArrayType`,
 `getMetalPackedVectorType`, `getSetTagType`, and so on — driven by
 `getBasicTypesForBuilderMethods` in
-[slang-ir.h.lua](../../../../source/slang/slang-ir.h.lua) (line 320).
-Nine leaves are excluded there (line 326) because they need
+[slang-ir.h.lua](../../../../source/slang/ir/slang-ir.h.lua) (line 320).
+Ten leaves are excluded there (line 326) because they need
 hand-written logic and are declared in
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) /
-defined in [slang-ir.cpp](../../../../source/slang/slang-ir.cpp)
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) /
+defined in [slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp)
 instead: `BindExistentialsType`, `BoundInterfaceType`,
 `BackwardDiffIntermediateContextType`, `AttributedType`,
-`RefParamType`, `BorrowInParamType`, `FuncType`, and the two
-identity-semantics types `StructType` and `ClassType`, which use
-`createStructType` / `createClassType` rather than a deduplicating
-`get*`.
+`RefParamType`, `BorrowInParamType`, `ByValueBorrowInParamType`,
+`FuncType`, and the two identity-semantics types `StructType` and
+`ClassDataType`, which use `createStructType` /
+`createClassDataType` rather than a deduplicating `get*`.
 
 Lowering from AST types is in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp).
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp).
 The type visitor there has a small number of hand-written cases
-(`visitBasicExpressionType` line 2874, `visitVectorExpressionType`
-line 2879, `visitMatrixExpressionType` line 2887,
-`visitArrayExpressionType` line 2896, `visitPtrType` line 2795,
-`visitTupleType` line 2852, `visitValuePackType` line 2846,
-`visitDifferentialPairType` line 2717) and one general mechanism that
-covers most of the rest: `visitDeclRefType` (line 2831) checks for an
+(`visitBasicExpressionType` line 2982, `visitVectorExpressionType`
+line 2987, `visitMatrixExpressionType` line 2995,
+`visitArrayExpressionType` line 3004, `visitPtrType` line 2896,
+`visitTupleType` line 2960, `visitValuePackType` line 2954,
+`visitDifferentialPairType` line 2818) and one general mechanism that
+covers most of the rest: `visitDeclRefType` (line 2932) checks for an
 `IntrinsicTypeModifier` — the `__intrinsic_type(...)` attribute in the
 core-module sources — and routes such a type to
-`lowerSimpleIntrinsicType` (line 2914), which takes the opcode straight
+`lowerSimpleIntrinsicType` (line 3022), which takes the opcode straight
 out of the modifier and turns each generic argument of the `DeclRef`
 into an operand of the IR type, in declaration order.
 `visitResourceType`, `visitSamplerStateType`, `visitBuiltinGenericType`,
 `visitUntypedBufferResourceType`, `visitHLSLPatchType` and
-`visitMeshOutputType` (lines 2950-2966) all just delegate to it. The
+`visitMeshOutputType` (lines 3058-3074) all just delegate to it. The
 AST-side classes these come from are catalogued in
 [../ast-reference/types.md](../ast-reference/types.md).
 
@@ -110,7 +109,7 @@ attributes are in this page's manifest `watched_paths`:
 [workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang)
 (which declares the ten `WorkGraphRecordTypeBase` opcodes) all
 resolve, so a change to any of them marks this page stale. The one
-remaining omission is `source/slang/slang-ir.h.lua`, which owns both
+remaining omission is `source/slang/ir/slang-ir.h.lua`, which owns both
 the `kIROp_*` naming rule cited above (`instEnums`, line 283) and the
 `flagMap` behind this page's Flags column (lines 221-226); the
 manifest should add it.
@@ -149,6 +148,7 @@ flowchart TD
   Type --> TupleTypeBase
   Type --> WitnessTableTypeBase
   PtrTypeBase --> OutParamTypeBase
+  PtrTypeBase --> BorrowInParamBase
   ResourceTypeBase --> ResourceType
   ResourceType --> TextureTypeBase
   UntypedBufferResourceType --> ByteAddressBufferTypeBase
@@ -175,9 +175,8 @@ Two markers appear in the tables below:
 
 One rule governs how every opcode below appears in `-dump-ir`.
 `shouldFoldInstIntoUses`
-([slang-ir.cpp](../../../../source/slang/slang-ir.cpp) lines
-7907-7945) folds *all* types into their use sites, and `dumpInstExpr`
-(line 8249) prints a folded inst as its mnemonic followed by its
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) lines 8041-8079) folds *all* types into their use sites, and `dumpInstExpr`
+(line 8383) prints a folded inst as its mnemonic followed by its
 operand list — so a type reads as `Mnemonic(operand, ...)` at each
 use (`Enum(Int)`, `StructuredBuffer(Float, Std140Layout, ...)`) and a
 nullary type as the bare mnemonic (`Float`, `UntypedResourceHandle`).
@@ -186,7 +185,7 @@ The exceptions are the four *nominal* type opcodes `struct`, `class`,
 folding and instead get their own top-level definition line that use
 sites refer to by `%id`. Of those four only the first three are also
 printed with their children in braces by `dumpIRParentInst` (reached
-from the special-case switch in `dumpInstBody`, line 8383); `interface` takes the ordinary path,
+from the special-case switch in `dumpInstBody`, line 8517); `interface` takes the ordinary path,
 so it prints as `let %I : Type = interface(...)` with its requirement
 entries in the operand list.
 
@@ -199,7 +198,7 @@ to the right opcode, and the generated per-type helpers
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `Void` | `IRVoidType` | — | H | `BasicExpressionType(Void)` (`visitBasicExpressionType`, line 2874, which calls `IRBuilder::getBasicType`) | The `void` type. |
+| `Void` | `IRVoidType` | — | H | `BasicExpressionType(Void)` (`visitBasicExpressionType`, line 2982, which calls `IRBuilder::getBasicType`) | The `void` type. |
 | `Bool` | `IRBoolType` | — | H | `BasicExpressionType(Bool)` | `bool`. |
 | `Int8` | `IRInt8Type` | — | H | `BasicExpressionType(Int8)` | 8-bit signed integer. |
 | `Int16` | `IRInt16Type` | — | H | `BasicExpressionType(Int16)` | 16-bit signed integer. |
@@ -220,8 +219,7 @@ to the right opcode, and the generated per-type helpers
 ### Storage-only floating-point
 
 All three are ordinary public core-module `struct`s
-([core.meta.slang](../../../../source/slang/core.meta.slang) lines
-1760-1805, declared under `//@public:` from line 1696), so the names are usable
+([core.meta.slang](../../../../source/slang/core.meta.slang) lines 1784-1829, declared under `//@public:` from line 1720), so the names are usable
 directly in shader source — a
 `struct S { BFloat16 b; FloatE4M3 e; FloatE5M2 f; }` gives three fields
 of three distinct opcodes rather than three aliases of `Half`. What
@@ -229,13 +227,13 @@ they do *not* get is arithmetic: each conforms only to
 `IFloatingPointCoopElement`, not to `__BuiltinArithmeticType`, so a
 value has to be converted to a built-in floating-point type first
 (`float(s.b)`), through the `extension<T : __BuiltinFloatingPointType>`
-constructors at line 1808. Each also carries `[require(...)]`
+constructors at line 1832. Each also carries `[require(...)]`
 capability gates — `spvFloat8EXT` / `cuda_sm_8_9` for the two 8-bit
 forms, `spvBFloat16KHR` / `cuda_sm_8_0` for `BFloat16`.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `FloatE4M3Type` | `IRFloatE4M3Type` | — | H | core-module `FloatE4M3` (`lowerSimpleIntrinsicType`, line 2914) | 8-bit float (E4M3 layout); storage-only. |
+| `FloatE4M3Type` | `IRFloatE4M3Type` | — | H | core-module `FloatE4M3` (`lowerSimpleIntrinsicType`, line 3022) | 8-bit float (E4M3 layout); storage-only. |
 | `FloatE5M2Type` | `IRFloatE5M2Type` | — | H | core-module `FloatE5M2` | 8-bit float (E5M2 layout); storage-only. |
 | `BFloat16Type` | `IRBFloat16Type` | — | H | core-module `BFloat16` | bfloat16; storage-only on most targets. |
 
@@ -243,37 +241,36 @@ forms, `spvBFloat16KHR` / `cuda_sm_8_0` for `BFloat16`.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `String` | `IRStringType` | — | H | core-module `String` (`lowerSimpleIntrinsicType`, line 2914) | Slang-language string. |
+| `String` | `IRStringType` | — | H | core-module `String` (`lowerSimpleIntrinsicType`, line 3022) | Slang-language string. |
 | `NativeString` | `IRNativeStringType` | — | H | core-module `NativeString` | Unowned raw C-style string. |
-| `DynamicType` | `IRDynamicType` | — | H | core-module struct tagged `__intrinsic_type($(kIROp_DynamicType))` (`core.meta.slang` line 2265), lowered by `lowerSimpleIntrinsicType` | Type of values whose static type cannot be determined; consumed by the existential pass. |
-| `AnyValueType` | `IRAnyValueType` | `size` | H | `IRBuilder::getAnyValueType` (`slang-ir.cpp` line 2973), called by `slang-ir-lower-dynamic-dispatch-insts.cpp` and `slang-ir-lower-reinterpret.cpp` | Type-erased value blob of a given size, used to marshal existential values across boundaries. |
-| `CapabilitySet` | `IRCapabilitySetType` | — | H | `IRBuilder::getCapabilitySetType`, called from `getCapabilityValue` | Type of a capability-set value; produced by `IRBuilder::getCapabilityValue` in [slang-ir.cpp](../../../../source/slang/slang-ir.cpp) (line 2680). |
+| `DynamicType` | `IRDynamicType` | — | H | core-module struct tagged `__intrinsic_type($(kIROp_DynamicType))` (`core.meta.slang` line 2278), lowered by `lowerSimpleIntrinsicType` | Type of values whose static type cannot be determined; consumed by the existential pass. |
+| `AnyValueType` | `IRAnyValueType` | `size` | H | `IRBuilder::getAnyValueType` (`slang-ir.cpp` line 2980), called by `slang-ir-lower-dynamic-dispatch-insts.cpp` and `slang-ir-lower-reinterpret.cpp` | Type-erased value blob of a given size, used to marshal existential values across boundaries. |
+| `CapabilitySet` | `IRCapabilitySetType` | — | H | `IRBuilder::getCapabilitySetType`, called from `getCapabilityValue` | Type of a capability-set value; produced by `IRBuilder::getCapabilityValue` in [slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) (line 2687). |
 
 ### Raw and RTTI pointers
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `RawPointerType` | `IRRawPointerType` | — | H | core-module `NullPtr` (`lowerSimpleIntrinsicType`, line 2914) | Untyped pointer; also the lowered form of `nullptr`'s type, whose core-module declaration carries both `__magic_type(NullPtrType)` and this opcode. |
+| `RawPointerType` | `IRRawPointerType` | — | H | core-module `NullPtr` (`lowerSimpleIntrinsicType`, line 3022) | Untyped pointer; also the lowered form of `nullptr`'s type, whose core-module declaration carries both `__magic_type(NullPtrType)` and this opcode. |
 | `RTTIPointerType` | `IRRTTIPointerType` | `rTTIOperand` | H | no producer at HEAD | Pointer to a runtime type-info object (nothing in `source/` constructs it); see [generics-and-existentials.md](generics-and-existentials.md). |
 | `AfterRawPointerTypeBase` | `IRAfterRawPointerTypeBase` | — | H | — | Sentinel opcode just past the `RawPointerTypeBase` range; never created. |
 
 ### Arrays
 
 Both are built by `IRBuilder::getArrayTypeBase`
-([slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) line
-3585) or by the generated `getArrayType` / `getUnsizedArrayType`.
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line 3639) or by the generated `getArrayType` / `getUnsizedArrayType`.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `Array` | `IRArrayType` | `elementType, elementCount, stride?` | H | `ArrayExpressionType` (with extent) (`visitArrayExpressionType`, line 2896) | Fixed-size array. |
+| `Array` | `IRArrayType` | `elementType, elementCount, stride?` | H | `ArrayExpressionType` (with extent) (`visitArrayExpressionType`, line 3004) | Fixed-size array. |
 | `UnsizedArray` | `IRUnsizedArrayType` | `elementType, stride?` | H | `ArrayExpressionType` (extent unknown) | Runtime-sized array. |
 
 ### Functions and basic blocks
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `Func` | `IRFuncType`‡ | `resultType, paramTypes...`, optional trailing `IRAttr`† | H | `FuncType` AST node (`visitFuncType`, line 2753) | Function type; result type first, then parameter types, then an optional attribute. |
-| `BasicBlock` | `IRBasicBlockType` | — | H | `IRBuilder::createBlock` (`slang-ir.cpp` line 5457) | The type of an `IRBlock` value (i.e. of a branch target). |
+| `Func` | `IRFuncType`‡ | `resultType, paramTypes...`, optional trailing `IRAttr`† | H | `FuncType` AST node (`visitFuncType`, line 2854) | Function type; result type first, then parameter types, then an optional attribute. |
+| `BasicBlock` | `IRBasicBlockType` | — | H | `IRBuilder::createBlock` (`slang-ir.cpp` line 5574) | The type of an `IRBlock` value (i.e. of a branch target). |
 
 ### Vectors, matrices, and composite
 
@@ -281,19 +278,19 @@ Both are built by `IRBuilder::getArrayTypeBase`
 | --- | --- | --- | --- | --- | --- |
 | `Vec` | `IRVectorType` | `elementType, elementCount` | H | `VectorExpressionType` | Fixed-length vector. |
 | `Mat` | `IRMatrixType` | `elementType, rowCount, columnCount, layout` | H | `MatrixExpressionType` | Fixed-shape matrix; `layout` is an int literal selecting row-major / column-major. |
-| `MetalPackedVec` | `IRMetalPackedVectorType` | `elementType, elementCount` | H | buffer-element-type lowering (`slang-ir-lower-buffer-element-type.cpp` line 3299) | Element-aligned, unpadded vector storage type for Metal device buffers; emitted as MSL `packed_T<N>`. |
+| `MetalPackedVec` | `IRMetalPackedVectorType` | `elementType, elementCount` | H | buffer-element-type lowering (`slang-ir-lower-buffer-element-type.cpp` line 3301) | Element-aligned, unpadded vector storage type for Metal device buffers; emitted as MSL `packed_T<N>`. |
 | `Atomic` | `IRAtomicType` | `elementType` | H | core-module `Atomic<T>` | Atomic-typed view of an element type. |
-| `Result` | `IRResultType` | `valueType, errorType` | H | No AST type and no source spelling: a function's `throws E` clause lowers to `Func(T, params..., FuncThrowTypeAttr(E))` (`_lowerInfoFromFuncParameters`, line 4266), and the error-handling pass ([slang-ir-lower-error-handling.cpp](../../../../source/slang/slang-ir-lower-error-handling.cpp) lines 43 and 93) rewrites that into `Func(Result(T, E), params...)` | Sum of a success value type and an error type; `int f(int) throws MyErr` ends up as `Func(Result(Int, Enum(...)), Int)`. |
+| `Result` | `IRResultType` | `valueType, errorType` | H | No AST type and no source spelling: a function's `throws E` clause lowers to `Func(T, params..., FuncThrowTypeAttr(E))` (`_lowerInfoFromFuncParameters`, line 4712), and the error-handling pass ([slang-ir-lower-error-handling.cpp](../../../../source/slang/ir-passes/slang-ir-lower-error-handling.cpp) lines 43 and 93) rewrites that into `Func(Result(T, E), params...)` | Sum of a success value type and an error type; `int f(int) throws MyErr` ends up as `Func(Result(Int, Enum(...)), Int)`. |
 | `Optional` | `IROptionalType` | `valueType` | H | `OptionalType` (`Optional<T>`) | Value-or-none. |
-| `Conditional` | `IRConditionalType` | `valueType, hasValue` | H | core-module `Conditional<T, hasValue>` tagged `__intrinsic_type($(kIROp_ConditionalType))` (`core.meta.slang` line 1940), lowered by `lowerSimpleIntrinsicType` | Static-condition-tagged optional; `hasValue` is an `IRInst`-valued condition. |
-| `Enum` | `IREnumType` | `tagType` | P | `EnumDecl` (`visitEnumDecl`, line 12451) | Enum type; the tag type is its only content — flagged `parent`, but nothing puts the cases inside it. |
-| `Conjunction` | `IRConjunctionType`‡ | `caseTypes...`† | H | `AndType` AST node — the `&` type operator, e.g. the generic constraint `T : IA & IB` (`visitAndType`, line 3037) | Logical AND of types; `getCaseCount()` / `getCaseType(i)` read all operands. Rarely visible: `emitGenericConstraintValue` (line 12877) decomposes a conjunction used as a generic constraint into one `witness_table` parameter per case plus a `MakeTuple` of the witnesses, so the lowered generic's signature holds the separate constraints, not the `Conjunction`. |
+| `Conditional` | `IRConditionalType` | `valueType, hasValue` | H | core-module `Conditional<T, hasValue>` tagged `__intrinsic_type($(kIROp_ConditionalType))` (`core.meta.slang` line 1964), lowered by `lowerSimpleIntrinsicType` | Static-condition-tagged optional; `hasValue` is an `IRInst`-valued condition. |
+| `Enum` | `IREnumType` | `tagType` | P | `EnumDecl` (`visitEnumDecl`, line 13043) | Enum type; the tag type is its only content — flagged `parent`, but nothing puts the cases inside it. |
+| `Conjunction` | `IRConjunctionType`‡ | `caseTypes...`† | H | `AndType` AST node — the `&` type operator, e.g. the generic constraint `T : IA & IB` (`visitAndType`, line 3145) | Logical AND of types; `getCaseCount()` / `getCaseType(i)` read all operands. Rarely visible: `emitGenericConstraintValue` (line 13504) decomposes a conjunction used as a generic constraint into one `witness_table` parameter per case plus a `MakeTuple` of the witnesses, so the lowered generic's signature holds the separate constraints, not the `Conjunction`. |
 | `Attributed` | `IRAttributedType` | `baseType, attrs...`† | H | `unorm` / `snorm` / `Aligned` and other type modifiers | A base type with one or more attached `Attr` opcodes (see [metadata.md](metadata.md)); built by `getAttributedType(baseType, count, attributes)`. |
 
 ### Work-graph record types
 
 The `WorkGraphRecordTypeBase` subgroup
-([slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua)
+([slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua)
 lines 231-280) carries the ten D3D12 work-graph node input/output
 record types. Every one of them is declared in
 [workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang)
@@ -311,7 +308,7 @@ see [decorations.md](decorations.md).
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `DispatchNodeInputRecord` | `IRDispatchNodeInputRecordType` | `elementType` | H | core-module `DispatchNodeInputRecord<T>` (`lowerSimpleIntrinsicType`, line 2914) | Read-only input record shared by a broadcasting node's whole dispatch grid. |
+| `DispatchNodeInputRecord` | `IRDispatchNodeInputRecordType` | `elementType` | H | core-module `DispatchNodeInputRecord<T>` (`lowerSimpleIntrinsicType`, line 3022) | Read-only input record shared by a broadcasting node's whole dispatch grid. |
 | `ThreadNodeInputRecord` | `IRThreadNodeInputRecordType` | `elementType` | H | core-module `ThreadNodeInputRecord<T>` | Per-thread input record of a thread-launch node. |
 | `GroupNodeInputRecords` | `IRGroupNodeInputRecordsType` | `elementType` | H | core-module `GroupNodeInputRecords<T>` | Indexable array of input records for a coalescing node's group. |
 | `EmptyNodeInput` | `IREmptyNodeInputType` | — | H | core-module `EmptyNodeInput` | Input declaration for a node whose records carry no payload. |
@@ -336,16 +333,15 @@ the primal function. Each arm of the checker's
 two structs it synthesizes — `BwdCallable` and `MinimalContext` —
 directly, in `synthesizeDifferentiabilityRequirements` for the first two
 rows
-([slang-check-decl.cpp](../../../../source/slang/slang-check-decl.cpp)
-lines 16325-16335 and 16410-16420) and in
-`translateBwdDerivativeAttributeToAD2` for the third (lines
-21041-21052):
+([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp)
+lines 16930-16940 and 17015-17025) and in
+`translateBwdDerivativeAttributeToAD2` for the third (lines 21748-21759):
 
 | Attribute on the primal function | `BwdCallable` opcode | `MinimalContext` opcode |
 | --- | --- | --- |
 | `[Differentiable]`, `[BackwardDifferentiable]` | `BackwardDiffIntermediateContextType` | `BackwardDiffMinimalContextType` |
 | `[TreatAsDifferentiable]` | `TrivialBackwardDiffIntermediateContextType` | `TrivialBackwardDiffMinimalContextType` |
-| `[BackwardDerivative(fn)]`, `[BackwardDerivativeOf(fn)]` (also a user-written `__func_extension bwd_diff` form, line 17277) | `BackwardContextFromLegacyBwdDiffFunc` | `BackwardMinimalContextFromLegacyBwdDiffFunc` |
+| `[BackwardDerivative(fn)]`, `[BackwardDerivativeOf(fn)]` (also a user-written `__func_extension bwd_diff` form, line 17918) | `BackwardContextFromLegacyBwdDiffFunc` | `BackwardMinimalContextFromLegacyBwdDiffFunc` |
 
 The two columns are *not* alternatives: both structs are synthesized
 for every differentiable function, and the function's
@@ -361,8 +357,7 @@ user-written `[BackwardDerivative(f_bwd)]` replaces them with the
 operand (`BackwardContextFromLegacyBwdDiffFunc(%f, %f_bwd_diff)`). A
 function carrying both `[BackwardDifferentiable]` and
 `[BackwardDerivative]` gets only the `FromLegacy*` pair: the first arm
-is skipped when the decl has a `BackwardDerivativeAttribute` (line
-16297), so that the function type has a single
+is skipped when the decl has a `BackwardDerivativeAttribute` (line 17064), so that the function type has a single
 `IBackwardDifferentiable` conformance.
 
 The pair divides by role, not by state size. `apply_bwd` returns the
@@ -376,29 +371,29 @@ and the propagate function takes the full one.
 | --- | --- | --- | --- | --- | --- |
 | `DiffPair` | `IRDifferentialPairType` | `valueType, witnessTable` | H | `DifferentialPairType` AST node | Type of a `{primal, differential}` pair value; accessors are `getValueType()` / `getWitness()`. |
 | `DiffRefPair` | `IRDifferentialPtrPairType` | `valueType, witnessTable` | H | `DifferentialPtrPairType` AST node | Type of a pair of pointer-typed primal and differential. |
-| `BackwardDiffIntermediateContextType` | `IRBackwardDiffIntermediateContextType` | `func` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (lines 4109, 16325) | Reverse-mode primal-side context channel for `func`. |
-| `TrivialBackwardDiffIntermediateContextType` | `IRTrivialBackwardDiffIntermediateContextType` | `func` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (line 16410) | Trivial-context variant. |
-| `BackwardContextFromLegacyBwdDiffFunc` | `IRBackwardContextFromLegacyBwdDiffFunc` | `func, legacyBwdDiffFunc` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (line 17277) | Bridges a legacy reverse-mode function to the current context channel. |
-| `BackwardDiffMinimalContextType` | `IRBackwardDiffMinimalContextType` | `func` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (lines 4081, 16335) | Minimal context channel used when only adjoints flow back. |
-| `TrivialBackwardDiffMinimalContextType` | `IRTrivialBackwardDiffMinimalContextType` | `func` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (line 16420) | Trivial-minimal-context variant. |
-| `BackwardMinimalContextFromLegacyBwdDiffFunc` | `IRBackwardMinimalContextFromLegacyBwdDiffFunc` | `func, legacyBwdDiffFunc` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (line 17287) | Bridges a legacy function to the minimal-context channel. |
-| `ForwardDiffFuncType` | `IRForwardDiffFuncType` | `baseFuncType`† | H | `FwdDiffFuncType` (`visitFwdDiffFuncType`, line 2550) | Type of a forward-mode derivative function, derived from the base function type. |
-| `BackwardDiffFuncType` | `IRBackwardDiffFuncType` | `baseFuncType`† | H | `BwdDiffFuncType` (`visitBwdDiffFuncType`, line 2557) | Type of a reverse-mode adjoint function. |
-| `ApplyForBwdFuncType` | `IRApplyForBwdFuncType` | `baseFuncType, contextType`† | H | `ApplyForBwdFuncType` (`visitApplyForBwdFuncType`, line 2564) | Type of a closure for reverse-mode application. |
-| `BwdCallableFuncType` | `IRBwdCallableFuncType` | `baseFuncType, contextType`† | H | `BwdCallableFuncType` (`visitBwdCallableFuncType`, line 2575) | Callable-via-reverse-mode function type. |
-| `RematFuncType` | `IRRematFuncType` | `baseFuncType, minimalContextType, fullContextType`† | H | core-module `RematFuncType<FType, MinimalCtxType, FullCtxType>` | Rematerialization function type: the primal function plus the two checkpoint-context types reverse-mode autodiff threads through it. Built directly by the autodiff passes (`slang-ir-autodiff-unzip.cpp` line 914 emits it with three arguments), not by AST lowering. |
+| `BackwardDiffIntermediateContextType` | `IRBackwardDiffIntermediateContextType` | `func` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (lines 4486, 16930) | Reverse-mode primal-side context channel for `func`. |
+| `TrivialBackwardDiffIntermediateContextType` | `IRTrivialBackwardDiffIntermediateContextType` | `func` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (line 17015) | Trivial-context variant. |
+| `BackwardContextFromLegacyBwdDiffFunc` | `IRBackwardContextFromLegacyBwdDiffFunc` | `func, legacyBwdDiffFunc` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (line 17918) | Bridges a legacy reverse-mode function to the current context channel. |
+| `BackwardDiffMinimalContextType` | `IRBackwardDiffMinimalContextType` | `func` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (lines 4458, 16940) | Minimal context channel used when only adjoints flow back. |
+| `TrivialBackwardDiffMinimalContextType` | `IRTrivialBackwardDiffMinimalContextType` | `func` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (line 17025) | Trivial-minimal-context variant. |
+| `BackwardMinimalContextFromLegacyBwdDiffFunc` | `IRBackwardMinimalContextFromLegacyBwdDiffFunc` | `func, legacyBwdDiffFunc` | H | `SynthesizedStructDecl` with `irOp` set in `slang-check-decl.cpp` (line 17928) | Bridges a legacy function to the minimal-context channel. |
+| `ForwardDiffFuncType` | `IRForwardDiffFuncType` | `baseFuncType`† | H | `FwdDiffFuncType` (`visitFwdDiffFuncType`, line 2651) | Type of a forward-mode derivative function, derived from the base function type. |
+| `BackwardDiffFuncType` | `IRBackwardDiffFuncType` | `baseFuncType`† | H | `BwdDiffFuncType` (`visitBwdDiffFuncType`, line 2658) | Type of a reverse-mode adjoint function. |
+| `ApplyForBwdFuncType` | `IRApplyForBwdFuncType` | `baseFuncType, contextType`† | H | `ApplyForBwdFuncType` (`visitApplyForBwdFuncType`, line 2665) | Type of a closure for reverse-mode application. |
+| `BwdCallableFuncType` | `IRBwdCallableFuncType` | `baseFuncType, contextType`† | H | `BwdCallableFuncType` (`visitBwdCallableFuncType`, line 2676) | Callable-via-reverse-mode function type. |
+| `RematFuncType` | `IRRematFuncType` | `baseFuncType, minimalContextType, fullContextType`† | H | core-module `RematFuncType<FType, MinimalCtxType, FullCtxType>` | Rematerialization function type: the primal function plus the two checkpoint-context types reverse-mode autodiff threads through it. Built directly by the autodiff passes (`slang-ir-autodiff-unzip.cpp` line 922 emits it with three arguments), not by AST lowering. |
 
 ### Tensor and torch-tensor types
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `TensorView` | `IRTensorViewType` | `elementType` | H | core-module `TensorView<T>` (`lowerSimpleIntrinsicType`, line 2914) | GPU view of a tensor. |
+| `TensorView` | `IRTensorViewType` | `elementType` | H | core-module `TensorView<T>` (`lowerSimpleIntrinsicType`, line 3022) | GPU view of a tensor. |
 | `TorchTensor` | `IRTorchTensorType` | `elementType`† | H | core-module `TorchTensor<T>` | PyTorch tensor handle; the generic argument becomes operand 0 even though the Lua entry declares no operands. |
 | `ArrayListVector` | `IRArrayListType` | `elementType` | H | — | Declared but inert: nothing in `source/` creates, consumes or names this opcode at `source_commit`. |
-| `TensorAddressingTensorLayoutType` | `IRTensorAddressingTensorLayoutType` | `dimension, clampMode` | H | core-module `TensorLayout` tagged `__intrinsic_type` (`hlsl.meta.slang` line 29748), lowered by `lowerSimpleIntrinsicType` | Tensor-addressing layout descriptor. |
-| `TensorAddressingTensorViewType` | `IRTensorAddressingTensorViewType`‡ | `dimension, hasDimension, permutation...`† | H | core-module tensor view struct tagged `__intrinsic_type` (`hlsl.meta.slang` line 29875), lowered by `lowerSimpleIntrinsicType` | Tensor-addressing view descriptor; `getPermutation(i)` reads operand `2 + i`. |
-| `MakeTensorAddressingTensorLayout` | `IRMakeTensorAddressingTensorLayout` | — | | `TensorLayout.__init` via `__intrinsic_op` (`hlsl.meta.slang` line 29756) | Helper that materializes a tensor layout (not strictly a type, but nested in the type subtree). |
-| `MakeTensorAddressingTensorView` | `IRMakeTensorAddressingTensorView` | — | | tensor view constructor via `__intrinsic_op` (`hlsl.meta.slang` line 29883) | Helper that materializes a tensor view. |
+| `TensorAddressingTensorLayoutType` | `IRTensorAddressingTensorLayoutType` | `dimension, clampMode` | H | core-module `TensorLayout` tagged `__intrinsic_type` (`hlsl.meta.slang` line 30073), lowered by `lowerSimpleIntrinsicType` | Tensor-addressing layout descriptor. |
+| `TensorAddressingTensorViewType` | `IRTensorAddressingTensorViewType`‡ | `dimension, hasDimension, permutation...`† | H | core-module tensor view struct tagged `__intrinsic_type` (`hlsl.meta.slang` line 30200), lowered by `lowerSimpleIntrinsicType` | Tensor-addressing view descriptor; `getPermutation(i)` reads operand `2 + i`. |
+| `MakeTensorAddressingTensorLayout` | `IRMakeTensorAddressingTensorLayout` | — | | `TensorLayout.__init` via `__intrinsic_op` (`hlsl.meta.slang` line 30081) | Helper that materializes a tensor layout (not strictly a type, but nested in the type subtree). |
+| `MakeTensorAddressingTensorView` | `IRMakeTensorAddressingTensorView` | — | | tensor view constructor via `__intrinsic_op` (`hlsl.meta.slang` line 30208) | Helper that materializes a tensor view. |
 
 ### Existentials and interfaces
 
@@ -406,26 +401,26 @@ and the propagate function takes the full one.
 dump. Being nominal it is never folded into its uses, and
 `visitInterfaceDecl` allocates it with one operand per requirement and
 then emits the entries immediately *before* it
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-lines 12188-12194), so the entries print as their own top-level
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lines 12780-12786), so the entries print as their own top-level
 `interface_req_entry(<requirement key>, <requirement type>)` lines and
 the `interface` line lists them by `%id`. An interface owned by another
 module may instead be lowered as an operand-less declaration that is
 paired with the owning module's interface at prelink time
 (`tryBorrowInterfaceFromOwningModule`, which calls `createInterfaceType(0,
-nullptr)` at line 12110). For `interface IShape { float
+nullptr)` at line 12702). For `interface IShape { float
 area(); }` the entry for `area` is
 `interface_req_entry(%key, Func(Float, this_type(%IShape)))`.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `BindExistentials` | `IRBindExistentialsType` | `baseType, (type, witness) pairs...`† | H | `IRBuilder::getBindExistentialsType` (`slang-ir.cpp` line 3195), called from `slang-ir-bind-existentials.cpp` and `slang-ir-specialize.cpp` | `BindExistentials<B, T0, w0, ...>`; binds each of `B`'s existential parameters. |
-| `BoundInterface` | `IRBoundInterfaceType`‡ | `interfaceType, concreteType, witnessTable`† (`min_operands = 3`) | H | `IRBuilder::getBoundInterfaceType` (`slang-ir.cpp` line 3245), called from `getBindExistentialsType` and `slang-ir-specialize.cpp` | Specialization of `BindExistentials` where the base is known to be an interface. |
-| `interface` | `IRInterfaceType`‡ | `requirements: interface_req_entry...`† | G | `InterfaceDecl` (`visitInterfaceDecl`, line 12132) | Interface type; requirements are operands (`getRequirementCount()` is `getOperandCount()`), not children — see [structure.md](structure.md) for the contrast with `witness_table` children. |
+| `BindExistentials` | `IRBindExistentialsType` | `baseType, (type, witness) pairs...`† | H | `IRBuilder::getBindExistentialsType` (`slang-ir.cpp` line 3214), called from `slang-ir-bind-existentials.cpp` and `slang-ir-specialize.cpp` | `BindExistentials<B, T0, w0, ...>`; binds each of `B`'s existential parameters. |
+| `BoundInterface` | `IRBoundInterfaceType`‡ | `interfaceType, concreteType, witnessTable`† (`min_operands = 3`) | H | `IRBuilder::getBoundInterfaceType` (`slang-ir.cpp` line 3264), called from `getBindExistentialsType` and `slang-ir-specialize.cpp` | Specialization of `BindExistentials` where the base is known to be an interface. |
+| `interface` | `IRInterfaceType`‡ | `requirements: interface_req_entry...`† | G | `InterfaceDecl` (`visitInterfaceDecl`, line 12724) | Interface type; requirements are operands (`getRequirementCount()` is `getOperandCount()`), not children — see [structure.md](structure.md) for the contrast with `witness_table` children. |
 | `associated_type` | `IRAssociatedType` | `constraintTypes...` | H | `AssocTypeDecl` lowering | Associated type of an interface. |
 | `this_type` | `IRThisType`‡ | `interfaceType` | H | `ThisType` AST node | The "self" type of an interface or extension; the accessor is spelled `getConstraintType()`. |
-| `rtti_type` | `IRRTTIType` | — | H | `IRBuilder::emitMakeRTTIObject` (`slang-ir.cpp` line 4724) | Type of `IRRTTIObject` values. |
-| `rtti_handle_type` | `IRRTTIHandleType` | — | H | dynamic-dispatch lowering (`slang-ir-lower-dynamic-dispatch-insts.cpp` line 1799) | Integer-keyed handle to an RTTI object. |
+| `rtti_type` | `IRRTTIType` | — | H | `IRBuilder::emitMakeRTTIObject` (`slang-ir.cpp` line 4840) | Type of `IRRTTIObject` values. |
+| `rtti_handle_type` | `IRRTTIHandleType` | — | H | dynamic-dispatch lowering (`slang-ir-lower-dynamic-dispatch-insts.cpp` line 1928) | Integer-keyed handle to an RTTI object. |
 
 ### Witness-table types
 
@@ -433,33 +428,36 @@ area(); }` the entry for `area` is
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `witness_table_t` | `IRWitnessTableType`‡ | `baseType` | H | `SubtypeWitness` lowering (`IRBuilder::getWitnessTableType`, for example at line 2330) | Type of a `witness_table` value parameterized by the interface it conforms to; the accessor is `getConformanceType()`. |
-| `witness_table_id_t` | `IRWitnessTableIDType` | `baseType` | H | `IRBuilder::getWitnessTableIDType`, called from dynamic-dispatch lowering (`slang-ir-lower-dynamic-dispatch-insts.cpp` line 1798) | Integer-id form of a witness-table type; used during dynamic-dispatch lowering before being replaced with `uint`. |
+| `witness_table_t` | `IRWitnessTableType`‡ | `baseType` | H | `SubtypeWitness` lowering (`IRBuilder::getWitnessTableType`, for example at line 2431) | Type of a `witness_table` value parameterized by the interface it conforms to; the accessor is `getConformanceType()`. |
+| `witness_table_id_t` | `IRWitnessTableIDType` | `baseType` | H | `IRBuilder::getWitnessTableIDType`, called from dynamic-dispatch lowering (`slang-ir-lower-dynamic-dispatch-insts.cpp` line 1927) | Integer-id form of a witness-table type; used during dynamic-dispatch lowering before being replaced with `uint`. |
 
 ### Pointer types
 
 The first five entries share `PtrTypeBase`'s four-operand layout, and
 `IRPtrTypeBase`
-([slang-ir.h](../../../../source/slang/slang-ir.h) line 1583) reads
+([slang-ir.h](../../../../source/slang/ir/slang-ir.h) line 1583) reads
 them with `getValueType()`, `getAccessQualifier()`, `getAddressSpace()`
 and `getDataLayout()`, defaulting to `AccessQualifier::ReadWrite` and
 `AddressSpace::Generic` when the optional operands are absent. The
 four parameter-mode variants are not chosen from a dedicated AST type
 alone: `lowerFuncType`-style parameter lowering switches on
 `paramInfo.actualParamPassingModeToUse` at
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-line 4180 and wraps the parameter's lowered type accordingly.
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+line 4626 and wraps the parameter's lowered type accordingly.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `Ptr` | `IRPtrType` | `valueType, accessQualifierOperand?, addressSpaceOperand?, dataLayout?` | H | `PtrType` AST node (`visitPtrType`, line 2795) | Pointer to a value of `valueType`. |
-| `RefParam` | `IRRefParamType` | (same as `Ptr`) | H | `RefParamType`, `RefReadOnlyParamType` and `RefWriteOnlyParamType`, the subclasses of `RefParamTypeBase` (`visitRefParamTypeBase`, line 2941; `ParamPassingMode::RefReadWrite` / `RefReadOnly` / `RefWriteOnly`) | `ref` parameter type; the access qualifier operand is the pointer's access, `ReadWrite` / `Read` / `WriteOnly` by the three AST classes in that order (`getRefParamPassingModeAccess`, [slang-ast-support-types.cpp](../../../../source/slang/slang-ast-support-types.cpp) line 94). |
-| `BorrowInParam` | `IRBorrowInParamType` | (same as `Ptr`) | H | `BorrowInParamType` (`ParamPassingMode::BorrowIn`) | Read-only borrowed `in` parameter type. |
-| `PseudoPtr` | `IRPseudoPtrType` | (same as `Ptr`) | H | dynamic-dispatch lowering (`getPseudoPtrType`, `slang-ir-lower-dynamic-dispatch-insts.cpp` line 1869) | Logical pointer on targets that cannot represent real pointers; legalized away by the buffer-element-type passes. |
-| `SPIRVUntypedPtr` | `IRSPIRVUntypedPtrType` | (same as `Ptr`) | H | SPIR-V legalization (`getPtrType(kIROp_SPIRVUntypedPtrType, ...)`, `slang-ir-spirv-legalize.cpp` line 1322) | Pointer that keeps a logical pointee type in the IR but is emitted as `OpTypeUntypedPointerKHR`. |
+| `Ptr` | `IRPtrType` | `valueType, accessQualifierOperand?, addressSpaceOperand?, dataLayout?` | H | `PtrType` AST node (`visitPtrType`, line 2896) | Pointer to a value of `valueType`. |
+| `RefParam` | `IRRefParamType` | (same as `Ptr`) | H | `RefParamType`, `RefReadOnlyParamType` and `RefWriteOnlyParamType`, the subclasses of `RefParamTypeBase` (`visitRefParamTypeBase`, line 3049; `ParamPassingMode::RefReadWrite` / `RefReadOnly` / `RefWriteOnly`) | `ref` parameter type; the access qualifier operand is the pointer's access, `ReadWrite` / `Read` / `WriteOnly` by the three AST classes in that order (`getRefParamPassingModeAccess`, [slang-ast-support-types.cpp](../../../../source/slang/ast/slang-ast-support-types.cpp) line 148). |
+| `BorrowInParam` | `IRBorrowInParamType`‡ | (same as `Ptr`) | H | `BorrowInParamType` (`ParamPassingMode::BorrowIn`) | Read-only borrowed `in` parameter type, passed by address. The `IRBorrowInParamType` wrapper is hand-written and also covers the `ByValueBorrowInParam` sibling below, because the two opcodes sit under the abstract `BorrowInParamBase` group. |
+| `ByValueBorrowInParam` | `IRByValueBorrowInParamType`‡ | (same as `Ptr`) | H | `transformByValueParamsToBorrows` (its `retypeEntryPointUniformParams` step, which runs on CUDA targets) in [slang-ir-transform-params-to-constref.cpp](../../../../source/slang/ir-passes/slang-ir-transform-params-to-constref.cpp), created through `IRBuilder::getByValueBorrowInParamType` | A `borrow in` parameter that the C-like emitters declare by value. The IR treats it as a pointer to its value, so a callee that takes a `borrow in` receives its address, while the emitted entry-point signature keeps `T p` and writes uses as `&p`; a CUDA entry point's uniform aggregate parameters use it with the `LaunchParameter` address space. Not produced from an AST type. |
+| `PseudoPtr` | `IRPseudoPtrType` | (same as `Ptr`) | H | dynamic-dispatch lowering (`getPseudoPtrType`, `slang-ir-lower-dynamic-dispatch-insts.cpp` line 1998) | Logical pointer on targets that cannot represent real pointers; legalized away by the buffer-element-type passes. |
+| `SPIRVUntypedPtr` | `IRSPIRVUntypedPtrType` | (same as `Ptr`) | H | SPIR-V legalization (`getPtrType(kIROp_SPIRVUntypedPtrType, ...)`, `slang-ir-spirv-legalize.cpp` line 1388) | Pointer that keeps a logical pointee type in the IR but is emitted as `OpTypeUntypedPointerKHR`. |
 | `OutParam` | `IROutParamType` | `valueType` | H | `OutParamType` (`ParamPassingMode::Out`) | `out` parameter type. |
 | `BorrowInOutParam` | `IRBorrowInOutParamType` | `valueType` | H | `BorrowInOutParamType` (`ParamPassingMode::BorrowInOut`) | `inout` parameter type (read/write borrow). |
-| `ComPtr` | `IRComPtrType` | `valueType` | H | core-module `ComPtr<T>` | COM reference-counted pointer. |
+| `ComPtr` | `IRComPtrType` | `valueType` | H | core-module `ComPtr<T>`; also built by `lowerComInterfaces` in [slang-ir-com-interface.cpp](../../../../source/slang/ir-passes/slang-ir-com-interface.cpp) | Counted reference to an object through its COM interface `valueType`. On a target that counts references, `lowerComInterfaces` makes it the type of every value of a COM interface type, and the ownership pass inserts the `retain` and `release` of such a value (see [values.md](values.md#ownership-and-temporary-lifetimes)). |
+| `ClassRef` | `IRClassRefType` | `classDataType` | H | a value whose AST type is a `ClassDecl` type, via `visitDeclRefType` in [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) (line 2950, `getClassRefType`) | Counted reference to an instance of a class, and the type of every value of that class in user code. `classDataType` is the `class` instruction, or the `specialize` of a generic class before specialization. The `class` instruction itself (see *Struct and class containers*) is never the type of a value. |
+| `TempScope` | `IRTempScopeType` | — | H | `IRBuilder::emitBeginTempScope` ([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 5675) | The type of the value of `beginTempScope`, which stands for one temp scope in the `holdLifetimeInTempScope` and `endTempScope` instructions that hold a value in the scope and end it (see [values.md](values.md#ownership-and-temporary-lifetimes)). |
 | `NativePtr` | `IRNativePtrType` | `valueType` | H | core-module `NativePtr<T>` | Native pointer to a managed resource. |
 | `DescriptorHandle` | `IRDescriptorHandleType` | `resourceType` | H | core-module `DescriptorHandle<T>` | Bindless handle to an opaque resource. |
 | `UntypedResourceHandle` | `IRUntypedResourceHandleType` | — | H | core-module `UntypedResourceHandle` | Opaque handle produced by `ResourceDescriptorHeap[i]`; nullary, because the heap index lives in the value. |
@@ -469,16 +467,15 @@ line 4180 and wraps the parameter's lowered type accordingly.
 
 Six of the buffer-layout markers are real core-module types that
 satisfy `IBufferDataLayout`
-([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) lines
-20-73) and reach the IR through `lowerSimpleIntrinsicType`; the other
+([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) lines 20-73) and reach the IR through `lowerSimpleIntrinsicType`; the other
 four are chosen by the target layout logic in
-[slang-ir-layout.cpp](../../../../source/slang/slang-ir-layout.cpp)
-(lines 1051-1058) and have no source spelling.
+[slang-ir-layout.cpp](../../../../source/slang/ir/slang-ir-layout.cpp)
+(lines 1062-1069) and have no source spelling.
 
 Where a named marker lands is the buffer type's data-layout operand,
 not a different buffer opcode: `L` is the second generic parameter of
 `StructuredBuffer<T, L : IBufferDataLayout = DefaultDataLayout>`
-(same file, lines 6626-6629), so `StructuredBuffer<float, Std140DataLayout>
+(same file, lines 6707-6710), so `StructuredBuffer<float, Std140DataLayout>
 b;` gives `b` the type `StructuredBuffer(Float, Std140Layout, ...)`
 while an unannotated `RWStructuredBuffer<float>` gets
 `RWStructuredBuffer(Float, DefaultLayout, ...)`. Three of the six are
@@ -490,7 +487,7 @@ themselves capability-gated: `Std140DataLayout` carries
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `SamplerState` | `IRSamplerStateType` | — | H | core-module `SamplerState` (`lowerSimpleIntrinsicType`, line 2914) | Sampler state. |
+| `SamplerState` | `IRSamplerStateType` | — | H | core-module `SamplerState` (`lowerSimpleIntrinsicType`, line 3022) | Sampler state. |
 | `SamplerComparisonState` | `IRSamplerComparisonStateType` | — | H | core-module `SamplerComparisonState` | Comparison-style sampler state. |
 | `GLSLAtomicUint` | `IRGLSLAtomicUintType` | — | H | GLSL-module `atomic_uint` | GLSL atomic-counter placeholder; mangled during compilation. |
 | `DefaultLayout` | `IRDefaultBufferLayoutType` | — | H | core-module `DefaultDataLayout` | Default buffer-layout marker. |
@@ -499,10 +496,10 @@ themselves capability-gated: `Std140DataLayout` carries
 | `Std430Layout` | `IRStd430BufferLayoutType` | — | H | core-module `Std430DataLayout` | std430 layout marker. |
 | `ScalarLayout` | `IRScalarBufferLayoutType` | — | H | core-module `ScalarDataLayout` | Scalar layout marker. |
 | `CLayout` | `IRCBufferLayoutType` | — | H | core-module `CDataLayout` | C-style buffer layout marker. |
-| `D3DConstantBufferLayout` | `IRD3DConstantBufferLayoutType` | — | H | `getTypeLayoutTypeForBuffer` creates it via `createIntrinsicInst` (`slang-ir-lower-buffer-element-type.cpp` line 2626), op chosen by `getOpFromTypeLayoutRuleName` (`slang-ir-layout.cpp` line 1076) | D3D constant-buffer layout marker. |
-| `MetalParameterBlockLayout` | `IRMetalParameterBlockLayoutType` | — | H | same route as `D3DConstantBufferLayout` (`slang-ir-layout.cpp` line 1078) | Metal parameter-block layout marker. |
-| `CUDALayout` | `IRCUDABufferLayoutType` | — | H | same route as `D3DConstantBufferLayout` (`slang-ir-layout.cpp` line 1080) | CUDA buffer layout marker. |
-| `LLVMLayout` | `IRLLVMBufferLayoutType` | — | H | same route as `D3DConstantBufferLayout` (`slang-ir-layout.cpp` line 1082); also `getLLVMBufferLayoutType` in `slang-ir-legalize-varying-params.cpp` line 2668 | LLVM buffer layout marker. |
+| `D3DConstantBufferLayout` | `IRD3DConstantBufferLayoutType` | — | H | `getTypeLayoutTypeForBuffer` creates it via `createIntrinsicInst` (`slang-ir-lower-buffer-element-type.cpp` line 2626), op chosen by `getOpFromTypeLayoutRuleName` (`slang-ir-layout.cpp` line 1087) | D3D constant-buffer layout marker. |
+| `MetalParameterBlockLayout` | `IRMetalParameterBlockLayoutType` | — | H | same route as `D3DConstantBufferLayout` (`slang-ir-layout.cpp` line 1089) | Metal parameter-block layout marker. |
+| `CUDALayout` | `IRCUDABufferLayoutType` | — | H | same route as `D3DConstantBufferLayout` (`slang-ir-layout.cpp` line 1091) | CUDA buffer layout marker. |
+| `LLVMLayout` | `IRLLVMBufferLayoutType` | — | H | same route as `D3DConstantBufferLayout` (`slang-ir-layout.cpp` line 1093); also `getLLVMBufferLayoutType` in `slang-ir-legalize-varying-params.cpp` line 2674 | LLVM buffer layout marker. |
 
 ### Resource and texture types
 
@@ -519,31 +516,35 @@ present), `IRHLSLPatchType` adds `getElementCount()`, and
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
 | `SubpassInputType` | `IRSubpassInputType`‡ | `elementType, isMultisampleInst` | H | core-module `SubpassInput` / `SubpassInputMS` | Vulkan subpass input type. |
-| `TextureFootprintType` | `IRTextureFootprintType` | `elementType` | H | core-module `__TextureFootprintData<let ND : int>` (`hlsl.meta.slang` line 28050) | Texture-footprint query result type. The Lua operand is named `elementType`, but the single generic argument `lowerSimpleIntrinsicType` puts there is the dimension count `ND`, an `IRIntLit` — so `getElementType()` returns the dimensionality, not an element type. |
-| `TextureShape1DType` | `IRTextureShape1DType` | — | H | core-module `__Shape1D` (`hlsl.meta.slang` line 544), via `lowerSimpleIntrinsicType` | Shape marker used as `TextureType`'s `shape` operand for `Texture1D`. |
-| `TextureShape2DType` | `IRTextureShape2DType` | — | H | core-module `__Shape2D` (`hlsl.meta.slang` line 555), via `lowerSimpleIntrinsicType` | Shape marker for `Texture2D`. |
-| `TextureShape3DType` | `IRTextureShape3DType` | — | H | core-module `__Shape3D` (`hlsl.meta.slang` line 566), via `lowerSimpleIntrinsicType` | Shape marker for `Texture3D`. |
-| `TextureShapeCubeDType` | `IRTextureShapeCubeType` | — | H | core-module `__ShapeCube` (`hlsl.meta.slang` line 577), via `lowerSimpleIntrinsicType` | Shape marker for `TextureCube`; note the enum is `kIROp_TextureShapeCubeType`, without the `D`. |
-| `TextureShapeBufferType` | `IRTextureShapeBufferType` | — | H | core-module `__ShapeBuffer` (`hlsl.meta.slang` line 588), via `lowerSimpleIntrinsicType` | Shape marker for `Buffer<T>`. |
+| `TextureFootprintType` | `IRTextureFootprintType` | `elementType` | H | core-module `__TextureFootprintData<let ND : int>` (`hlsl.meta.slang` line 28375) | Texture-footprint query result type. The Lua operand is named `elementType`, but the single generic argument `lowerSimpleIntrinsicType` puts there is the dimension count `ND`, an `IRIntLit` — so `getElementType()` returns the dimensionality, not an element type. |
+| `TextureShape1DType` | `IRTextureShape1DType` | — | H | core-module `__Shape1D` (`hlsl.meta.slang` line 566), via `lowerSimpleIntrinsicType` | Shape marker used as `TextureType`'s `shape` operand for `Texture1D`. |
+| `TextureShape2DType` | `IRTextureShape2DType` | — | H | core-module `__Shape2D` (`hlsl.meta.slang` line 577), via `lowerSimpleIntrinsicType` | Shape marker for `Texture2D`. |
+| `TextureShape3DType` | `IRTextureShape3DType` | — | H | core-module `__Shape3D` (`hlsl.meta.slang` line 588), via `lowerSimpleIntrinsicType` | Shape marker for `Texture3D`. |
+| `TextureShapeCubeDType` | `IRTextureShapeCubeType` | — | H | core-module `__ShapeCube` (`hlsl.meta.slang` line 599), via `lowerSimpleIntrinsicType` | Shape marker for `TextureCube`; note the enum is `kIROp_TextureShapeCubeType`, without the `D`. |
+| `TextureShapeBufferType` | `IRTextureShapeBufferType` | — | H | core-module `__ShapeBuffer` (`hlsl.meta.slang` line 610), via `lowerSimpleIntrinsicType` | Shape marker for `Buffer<T>`. |
 | `TextureType` | `IRTextureType` | `elementType, shape, isArray, isMS, sampleCount, accessOperand, isShadow, isCombined, format` | H | `TextureType` AST node | Texture type; every attribute is a separate operand so one opcode covers all variants. |
 | `GLSLImageType` | `IRGLSLImageType` | same nine-operand layout as `TextureType`† | H | no producer at HEAD | GLSL image-type counterpart of `TextureType` (nothing in `source/` constructs it); the only entry in the file with `use_other = true`, whose extra opcode-word bits hold the resource's `TextureFlavor`. |
 | `ByteAddressBuffer` | `IRHLSLByteAddressBufferType` | — | H | core-module `ByteAddressBuffer` | `ByteAddressBuffer`. |
+| `UnsizedByteAddressBuffer` | `IRHLSLUnsizedByteAddressBufferType` | — | H | core-module `__UnsizedByteAddressBuffer`, declared in the same `hlsl.meta.slang` loop as `ByteAddressBuffer` | A `ByteAddressBuffer` whose length is discarded. A converting `__init` built on `sizedBufferToUnsizedBuffer` produces it from the sized type. |
 | `RWByteAddressBuffer` | `IRHLSLRWByteAddressBufferType` | — | H | core-module `RWByteAddressBuffer` | `RWByteAddressBuffer`. |
+| `UnsizedRWByteAddressBuffer` | `IRHLSLUnsizedRWByteAddressBufferType` | — | H | core-module `__UnsizedRWByteAddressBuffer` | Length-less counterpart of `RWByteAddressBuffer`. |
 | `RasterizerOrderedByteAddressBuffer` | `IRHLSLRasterizerOrderedByteAddressBufferType` | — | H | core-module `RasterizerOrderedByteAddressBuffer` | `RasterizerOrderedByteAddressBuffer`. |
 | `RaytracingAccelerationStructure` | `IRRaytracingAccelerationStructureType` | — | H | core-module `RaytracingAccelerationStructure` | Raytracing acceleration structure. |
 | `InputPatch` | `IRHLSLInputPatchType` | `elementType, elementCount` | H | `HLSLInputPatchType` | HLSL `InputPatch<T,N>`. |
 | `OutputPatch` | `IRHLSLOutputPatchType` | `elementType, elementCount` | H | `HLSLOutputPatchType` | HLSL `OutputPatch<T,N>`. |
-| `GLSLInputAttachment` | `IRGLSLInputAttachmentType` | — | H | `GLSLInputAttachmentType` | GLSL input attachment. Only consumer located at `source_commit` is the unsupported-inst check in [slang-ir-check-unsupported-inst.cpp](../../../../source/slang/slang-ir-check-unsupported-inst.cpp); no producer was found in the watched paths. |
+| `GLSLInputAttachment` | `IRGLSLInputAttachmentType` | — | H | `GLSLInputAttachmentType` | GLSL input attachment. Only consumer located at `source_commit` is the unsupported-inst check in [slang-ir-check-unsupported-inst.cpp](../../../../source/slang/ir-passes/slang-ir-check-unsupported-inst.cpp); no producer was found in the watched paths. |
 | `PointStream` | `IRHLSLPointStreamType` | `elementType` | H | core-module `PointStream<T>` | HLSL geometry-shader point stream. |
 | `LineStream` | `IRHLSLLineStreamType` | `elementType` | H | core-module `LineStream<T>` | HLSL geometry-shader line stream. |
 | `TriangleStream` | `IRHLSLTriangleStreamType` | `elementType` | H | core-module `TriangleStream<T>` | HLSL geometry-shader triangle stream. |
-| `Vertices` | `IRVerticesType` | `elementType, maxVertices` | H | core-module `OutputVertices<T, N>` (`core.meta.slang` line 2737) | Mesh-shader vertex output array. |
-| `Indices` | `IRIndicesType` | `elementType, maxIndices` | H | core-module `OutputIndices<T, N>` (`core.meta.slang` line 2777) | Mesh-shader index output array. |
-| `Primitives` | `IRPrimitivesType` | `elementType, maxPrimitives` | H | core-module `OutputPrimitives<T, N>` (`core.meta.slang` line 2815) | Mesh-shader primitive output array. |
-| `metal::mesh` | `IRMetalMeshType` | `verticesType, primitivesType, numVertices, numPrimitives, topology` | H | varying-param legalization (`getMetalMeshType`) | Metal mesh-shader mesh-output type, built by varying-param legalization ([slang-ir-legalize-varying-params.cpp](../../../../source/slang/slang-ir-legalize-varying-params.cpp) line 5084) when it rewrites the three mesh output arrays above into one Metal `mesh` parameter. |
-| `mesh_grid_properties` | `IRMetalMeshGridPropertiesType` | — | H | varying-param legalization (`getMetalMeshGridPropertiesType`) | Metal mesh-grid-properties type, built by the same pass (line 4954). |
+| `Vertices` | `IRVerticesType` | `elementType, maxVertices` | H | core-module `OutputVertices<T, N>` (`core.meta.slang` line 2750) | Mesh-shader vertex output array. |
+| `Indices` | `IRIndicesType` | `elementType, maxIndices` | H | core-module `OutputIndices<T, N>` (`core.meta.slang` line 2790) | Mesh-shader index output array. |
+| `Primitives` | `IRPrimitivesType` | `elementType, maxPrimitives` | H | core-module `OutputPrimitives<T, N>` (`core.meta.slang` line 2828) | Mesh-shader primitive output array. |
+| `metal::mesh` | `IRMetalMeshType` | `verticesType, primitivesType, numVertices, numPrimitives, topology` | H | varying-param legalization (`getMetalMeshType`) | Metal mesh-shader mesh-output type, built by varying-param legalization ([slang-ir-legalize-varying-params.cpp](../../../../source/slang/ir-passes/slang-ir-legalize-varying-params.cpp) line 5087) when it rewrites the three mesh output arrays above into one Metal `mesh` parameter. |
+| `mesh_grid_properties` | `IRMetalMeshGridPropertiesType` | — | H | varying-param legalization (`getMetalMeshGridPropertiesType`) | Metal mesh-grid-properties type, built by the same pass (line 5427). |
 | `StructuredBuffer` | `IRHLSLStructuredBufferType` | `elementType, dataLayout?`† | H | core-module `StructuredBuffer<T, L>` | HLSL `StructuredBuffer<T>`; `L` is the SPIR-V data layout. |
+| `UnsizedStructuredBuffer` | `IRHLSLUnsizedStructuredBufferType` | `elementType, dataLayout?`† | H | core-module `__UnsizedStructuredBuffer<T, L>` | `StructuredBuffer` with its length discarded; produced from the sized type by a converting `__init` built on `sizedBufferToUnsizedBuffer`. |
 | `RWStructuredBuffer` | `IRHLSLRWStructuredBufferType` | `elementType, dataLayout?`† | H | core-module `RWStructuredBuffer<T, L>` | HLSL `RWStructuredBuffer<T>`. |
+| `UnsizedRWStructuredBuffer` | `IRHLSLUnsizedRWStructuredBufferType` | `elementType, dataLayout?`† | H | core-module `__UnsizedRWStructuredBuffer<T, L>` | `RWStructuredBuffer` with its length discarded. |
 | `RasterizerOrderedStructuredBuffer` | `IRHLSLRasterizerOrderedStructuredBufferType` | `elementType, dataLayout?`† | H | core-module `RasterizerOrderedStructuredBuffer<T, L>` | HLSL `RasterizerOrderedStructuredBuffer<T>`. |
 | `AppendStructuredBuffer` | `IRHLSLAppendStructuredBufferType` | `elementType, dataLayout?`† | H | core-module `AppendStructuredBuffer<T, L>` | HLSL `AppendStructuredBuffer<T>`. |
 | `ConsumeStructuredBuffer` | `IRHLSLConsumeStructuredBufferType` | `elementType, dataLayout?`† | H | core-module `ConsumeStructuredBuffer<T, L>` | HLSL `ConsumeStructuredBuffer<T>`. |
@@ -551,13 +552,14 @@ present), `IRHLSLPatchType` adds `getElementCount()`, and
 | `TextureBuffer` | `IRTextureBufferType` | `elementType` | H | core-module `TextureBuffer<T>` | `TextureBuffer<T>`. |
 | `ParameterBlock` | `IRParameterBlockType` | `elementType, dataLayout?`† (`min_operands = 1`) | H | core-module `ParameterBlock<T>` | `ParameterBlock<T>`. |
 | `GLSLInputParameterGroup` | `IRGLSLInputParameterGroupType` | `elementType`† | H | — | GLSL input parameter group. No producer was found in the watched paths at `source_commit`; only the `ParameterGroupType` base class relies on it. |
-| `GLSLOutputParameterGroup` | `IRGLSLOutputParameterGroupType` | `elementType`† | H | GLSL legalization (`slang-ir-glsl-legalize.cpp` line 3804) | GLSL output parameter group, built by the hand-written `IRBuilder::getGLSLOutputParameterGroupType` ([slang-ir.cpp](../../../../source/slang/slang-ir.cpp) line 3042) during GLSL varying-output legalization. |
+| `GLSLOutputParameterGroup` | `IRGLSLOutputParameterGroupType` | `elementType`† | H | GLSL legalization (`slang-ir-glsl-legalize.cpp` line 3827) | GLSL output parameter group, built by the hand-written `IRBuilder::getGLSLOutputParameterGroupType` ([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 3061) during GLSL varying-output legalization. |
 | `GLSLShaderStorageBuffer` | `IRGLSLShaderStorageBufferType`‡ | `valueType, dataLayout?` | H | core-module `GLSLShaderStorageBuffer` (`hlsl.meta.slang` line 79) | GLSL shader storage buffer. |
 | `RayQuery` | `IRRayQueryType` | `rayFlags`† (`min_operands = 1`) | H | core-module `RayQuery<let rayFlagsGeneric>` | Raytracing query state; the operand is the compile-time ray-flags value. |
 | `HitObject` | `IRHitObjectType` | — | H | core-module `HitObject` | Raytracing hit object. |
 | `CoopVectorType` | `IRCoopVectorType` | `elementType, elementCount` | H | core-module `CoopVec<T, let N : int>` | Cooperative vector type. |
 | `CoopMatrixType` | `IRCoopMatrixType` | `elementType, scope, rowCount, columnCount, matrixUse` | H | core-module `CoopMat<T, let S : MemoryScope, let M, let N, let R : CoopMatMatrixUse>` | Cooperative matrix type; the five operands are exactly that generic argument list. |
 | `DynamicResource` | `IRDynamicResourceType` | `kind`† | H | core-module `__DynamicResource<let kind = __DynamicResourceKind.General>` | Opaque resource type that can be dynamically cast to a concrete resource type. The Lua entry declares no operands, but the `kind` generic argument still becomes operand 0; no accessor reads it at `source_commit`. |
+| `TraceProgramDescriptor` | `IRTraceProgramDescriptorType` | `schema, schemaWitness` | H | `TraceProgramDescriptor<Schema>` (`__magic_type(TraceProgramDescriptorType)` plus `__intrinsic_type(TraceProgramDescriptor)`) in [descriptor.slang](../../../../source/standard-modules/raytracing/portable/descriptor.slang) (lines 73-74), through `lowerSimpleIntrinsicType` | Opaque structural ray-tracing program descriptor for the portable ray-tracing module. The two operands retain the `Schema` type argument and its `ITraceProgramSchema` conformance witness, so no target-specific resource representation appears in source or IR; it is consumed by `metalTraceRay` (see [resources-and-atomics.md](resources-and-atomics.md)). |
 
 ### Struct and class containers
 
@@ -567,25 +569,25 @@ documented in [structure.md](structure.md); the rows here describe
 their role as types. `interface` is documented above under
 *Existentials and interfaces*, and as a container in
 [structure.md](structure.md). Both are built by
-`IRBuilder::createStructType` / `createClassType` — they have identity
+`IRBuilder::createStructType` / `createClassDataType` — they have identity
 semantics, so they are excluded from the deduplicating generated
 builders.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `struct` | `IRStructType`‡ | (children: `field`) | P | `AggTypeDecl` (`visitAggTypeDecl`, line 12492) | User-defined struct type; `getFields()` filters the children. |
-| `class` | `IRClassType`‡ | (children: `field`) | P | `AggTypeDecl` for a `class` | User-defined class type. |
+| `struct` | `IRStructType`‡ | (children: `field`) | P | `AggTypeDecl` (`visitAggTypeDecl`, line 13084) | User-defined struct type; `getFields()` filters the children. |
+| `class` | `IRClassDataType`‡ | (children: `field`) | P | `ClassDecl` (`visitAggTypeDecl`, which calls `createClassDataType`) | The declaration of a class: it holds the `field` instructions that lay out the data of one instance. It is never the type of a value, because an instance lives on the heap and code cannot hold or copy it; a value of a class type has the type `ClassRef` of this instruction (see *Pointer types*). The wrapper was renamed from `IRClassType` together with that change. |
 
 ### Tuples, packs, and target tuples
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `tuple_type` | `IRTupleType` | `types...` | H | `TupleType` AST node (`visitTupleType`, line 2852) | Heterogeneous tuple; elements are read with `GetTupleElement`. |
+| `tuple_type` | `IRTupleType` | `types...` | H | `TupleType` AST node (`visitTupleType`, line 2960) | Heterogeneous tuple; elements are read with `GetTupleElement`. |
 | `TypePack` | `IRTypePack` | `types...` | H | `ConcreteTypePack` / `TypePack` | Variadic-generic type pack; satisfies a flattening identity. |
-| `TargetTuple` | `IRTargetTupleType` | `types...` | H | PyTorch binding pass (`translateToTupleType`, `slang-ir-pytorch-cpp-binding.cpp` line 35) | Tuple type that survives target-tuple lowering instead of being expanded to a struct. |
-| `TupleName` | `IRTupleNameType` | `name` | H | autodiff unzip pass (`slang-ir-autodiff-unzip.cpp` line 1507) | Sentinel last operand of a `tuple_type` carrying a custom struct name for lowering; created by the autodiff unzip pass. |
-| `ValuePackType` | `IRValuePackType` | `elementType` | H | `ValuePackType` AST node (`visitValuePackType`, line 2846) | Type of a variadic-generic value-pack parameter; see also [misc.md](misc.md). |
-| `ExpandTypeOrVal` | `IRExpandTypeOrVal`‡ | `patternType, capturedPacks...`† | H | `ExpandType` / expand `Val` lowering (`visitExpandType` line 2242, `visitExpandIntValPack` line 2211) | Type-side representation of an `expand T` over one or more captured packs; `getPatternType()`, `getCaptureCount()`, `getCaptureType(i)`. |
+| `TargetTuple` | `IRTargetTupleType` | `types...` | H | PyTorch binding pass (`translateToTupleType`, `slang-ir-pytorch-cpp-binding.cpp` line 36) | Tuple type that survives target-tuple lowering instead of being expanded to a struct. |
+| `TupleName` | `IRTupleNameType` | `name` | H | autodiff unzip pass (`slang-ir-autodiff-unzip.cpp` line 1515) | Sentinel last operand of a `tuple_type` carrying a custom struct name for lowering; created by the autodiff unzip pass. |
+| `ValuePackType` | `IRValuePackType` | `elementType` | H | `ValuePackType` AST node (`visitValuePackType`, line 2954) | Type of a variadic-generic value-pack parameter; see also [misc.md](misc.md). |
+| `ExpandTypeOrVal` | `IRExpandTypeOrVal`‡ | `patternType, capturedPacks...`† | H | `ExpandType` / expand `Val` lowering (`visitExpandType` line 2343, `visitExpandIntValPack` line 2312) | Type-side representation of an `expand T` over one or more captured packs; `getPatternType()`, `getCaptureCount()`, `getCaptureType(i)`. |
 
 ### SPIR-V literals and kinds
 
@@ -596,29 +598,29 @@ enumerators do not: they are `kIROp_TypeKind` and `kIROp_RateKind`.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `spirvLiteralType` | `IRSPIRVLiteralType` | `valueType` | H | GLSL liveness pass (`slang-ir-glsl-liveness.cpp` line 205) | Marks a value type that must be emitted as a SPIR-V literal operand; created by `getSPIRVLiteralType` in [slang-ir-glsl-liveness.cpp](../../../../source/slang/slang-ir-glsl-liveness.cpp) and printed as `spirv_literal` by the GLSL emitter. |
-| `type_t` | `IRTypeType` | — | H | `IRBuilder::getTypeType`, called by `slang-lower-to-ir.cpp` (lines 13041, 13149) | Type of a type — the type of `IRType`-valued operands such as generic arguments. |
-| `Type` | `IRTypeKind` | — | H | `IRBuilder::getTypeKind`, called by `slang-lower-to-ir.cpp` (line 2239) and the autodiff passes | Kind of ordinary types. |
-| `TypeParameterPack` | `IRTypeParameterPackKind` | — | H | `slang-lower-to-ir.cpp` line 13039 (`GenericTypePackParamDecl`) | Kind of type-parameter packs. |
+| `spirvLiteralType` | `IRSPIRVLiteralType` | `valueType` | H | GLSL liveness pass (`slang-ir-glsl-liveness.cpp` line 205) | Marks a value type that must be emitted as a SPIR-V literal operand; created by `getSPIRVLiteralType` in [slang-ir-glsl-liveness.cpp](../../../../source/slang/ir-passes/slang-ir-glsl-liveness.cpp) and printed as `spirv_literal` by the GLSL emitter. |
+| `type_t` | `IRTypeType` | — | H | `IRBuilder::getTypeType`, called by `slang-lower-to-ir.cpp` (lines 13668, 13776) | Type of a type — the type of `IRType`-valued operands such as generic arguments. |
+| `Type` | `IRTypeKind` | — | H | `IRBuilder::getTypeKind`, called by `slang-lower-to-ir.cpp` (line 2340) and the autodiff passes | Kind of ordinary types. |
+| `TypeParameterPack` | `IRTypeParameterPackKind` | — | H | `slang-lower-to-ir.cpp` line 13666 (`GenericTypePackParamDecl`) | Kind of type-parameter packs. |
 | `Rate` | `IRRateKind` | — | H | no producer at HEAD | Kind of `Rate` values (nothing in `source/` constructs it). |
-| `Generic` | `IRGenericKind` | — | H | `IRBuilder::getGenericKind`, called by `slang-lower-to-ir.cpp` (lines 13304, 15102) | Kind of generic values. |
+| `Generic` | `IRGenericKind` | — | H | `IRBuilder::getGenericKind`, called by `slang-lower-to-ir.cpp` (lines 13931, 15798) | Kind of generic values. |
 
 ### Rates and rate-qualified types
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `ConstExpr` | `IRConstExprRate` | — | H | `constexpr` rate qualifier (`getRateQualifiedType` over `getConstExprRate` in `maybeGetConstExprType`, line 4085) | Compile-time-constant rate. |
+| `ConstExpr` | `IRConstExprRate` | — | H | `constexpr` rate qualifier (`getRateQualifiedType` over `getConstExprRate` in `maybeGetConstExprType`, line 4531) | Compile-time-constant rate. |
 | `SpecConst` | `IRSpecConstRate` | — | H | specialization-constant qualifier | Specialization-constant rate (Vulkan). |
 | `GroupShared` | `IRGroupSharedRate` | — | H | `groupshared` modifier | Group-shared (workgroup) memory rate. |
-| `ActualGlobalRate` | `IRActualGlobalRate` | — | H | `VarDecl` with `ActualGlobalModifier` (`slang-lower-to-ir.cpp` line 3362) | The actual global rate; used to distinguish module-scope state. |
-| `RateQualified` | `IRRateQualifiedType` | `rate, valueType` | H | `VarDecl` with rate modifiers (`slang-lower-to-ir.cpp` lines 3356-3362) | A value type plus a `Rate` qualifier. |
+| `ActualGlobalRate` | `IRActualGlobalRate` | — | H | `VarDecl` with `ActualGlobalModifier` (`slang-lower-to-ir.cpp` line 3470) | The actual global rate; used to distinguish module-scope state. |
+| `RateQualified` | `IRRateQualifiedType` | `rate, valueType` | H | `VarDecl` with rate modifiers (`slang-lower-to-ir.cpp` lines 3464-3470) | A value type plus a `Rate` qualifier. |
 
 ### Set-theoretic types
 
 These types represent membership and tagging in sets of types or
 witness tables; the type-flow specialization passes use them to
 narrow existential possibilities. Their wrappers are hand-written in
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h), except the
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h), except the
 nullary `OptionalNoneType`, which is generated. `UntaggedUnionType`,
 `ElementOfSetType` and `SetTagType` each take a single `IRSetBase` operand;
 `TaggedUnionType` takes two — the set opcodes themselves
@@ -627,11 +629,11 @@ nullary `OptionalNoneType`, which is generated. `UntaggedUnionType`,
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `UntaggedUnionType` | `IRUntaggedUnionType`‡ | `set`† | H | `slang-ir-specialize.cpp` line 1290 (`getUntaggedUnionType`) | Type whose value's type is one of those in the operand set; union without a tag. |
-| `ElementOfSetType` | `IRElementOfSetType`‡ | `set`† | H | type-flow specialization (`slang-ir-typeflow-specialize.cpp` line 1082) | Type whose value must be an element of the operand set. |
-| `SetTagType` | `IRSetTagType`‡ | `set`† | H | type-flow specialization (`slang-ir-typeflow-specialize.cpp` line 1095) | Tag type for a set; a value of this type picks one element of the set at run time. |
-| `TaggedUnionType` | `IRTaggedUnionType`‡ | `witnessTableSet, typeSet`† | H | type-flow specialization (`slang-ir-typeflow-specialize.cpp` line 989) | Tagged union; the witness-table set comes first. |
-| `OptionalNoneType` | `IROptionalNoneType` | — | H | type-flow specialization (`slang-ir-typeflow-specialize.cpp` line 3381) | Optional value statically known to be `none`. |
+| `UntaggedUnionType` | `IRUntaggedUnionType`‡ | `set`† | H | `slang-ir-specialize.cpp` line 1291 (`getUntaggedUnionType`) | Type whose value's type is one of those in the operand set; union without a tag. |
+| `ElementOfSetType` | `IRElementOfSetType`‡ | `set`† | H | type-flow specialization (`slang-ir-typeflow-specialize.cpp` line 1083) | Type whose value must be an element of the operand set. |
+| `SetTagType` | `IRSetTagType`‡ | `set`† | H | type-flow specialization (`slang-ir-typeflow-specialize.cpp` line 1096) | Tag type for a set; a value of this type picks one element of the set at run time. |
+| `TaggedUnionType` | `IRTaggedUnionType`‡ | `witnessTableSet, typeSet`† | H | type-flow specialization (`slang-ir-typeflow-specialize.cpp` line 990) | Tagged union; the witness-table set comes first. |
+| `OptionalNoneType` | `IROptionalNoneType` | — | H | type-flow specialization (`slang-ir-typeflow-specialize.cpp` line 3313) | Optional value statically known to be `none`. |
 
 ## Notable opcodes
 
@@ -645,14 +647,14 @@ column-major ([slang.h](../../../../include/slang.h) lines 899-901).
 The literal is typed by the core-module `MatrixLayoutMode` enum, whose
 `Unknown` / `RowMajor` / `ColumnMajor` cases splice in those three
 values ([core.meta.slang](../../../../source/slang/core.meta.slang)
-lines 2362-2367). The fourth generic parameter of `matrix<T, R, C, L>`
-defaults to `MatrixLayoutMode.Unknown` (line 2372) and
-`visitMatrixExpressionType` (line 2887) lowers whatever the AST holds
+lines 2375-2380). The fourth generic parameter of `matrix<T, R, C, L>`
+defaults to `MatrixLayoutMode.Unknown` (line 2385) and
+`visitMatrixExpressionType` (line 2995) lowers whatever the AST holds
 straight into operand 3, so a plain `float4x4` lowers with `0`; a
 `row_major` / `column_major` modifier pins `1` / `2` at check time
-(`slang-check-expr.cpp` lines 9857-9887), and `specializeMatrixLayout`
-([slang-ir-specialize-matrix-layout.cpp](../../../../source/slang/slang-ir-specialize-matrix-layout.cpp)
-lines 25-46, run from `slang-emit.cpp` line 1480 when
+(`slang-check-expr.cpp` lines 10493-10523), and `specializeMatrixLayout`
+([slang-ir-specialize-matrix-layout.cpp](../../../../source/slang/ir-passes/slang-ir-specialize-matrix-layout.cpp)
+lines 25-46, run from `slang-emit.cpp` line 1602 when
 `requiredLoweringPassSet.unresolvedMatrixLayout` is set) rewrites a surviving
 `0` to the target's matrix-layout option (`-matrix-layout-row-major` /
 `-matrix-layout-column-major`; row-major when that is also unknown)
@@ -668,13 +670,13 @@ rather than the std-style padded layout of a plain `Vec` — for example a
 3-vector of 32-bit floats occupies 12 bytes with no trailing padding. It
 has no AST origin; it is synthesized by the Metal buffer-element-type
 legalization in
-[slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/slang-ir-lower-buffer-element-type.cpp)
+[slang-ir-lower-buffer-element-type.cpp](../../../../source/slang/ir-passes/slang-ir-lower-buffer-element-type.cpp)
 via the generated `IRBuilder::getMetalPackedVectorType` when rewriting
 the element type of a Metal device buffer. Its size and layout
 contribution are computed in
-[slang-ir-layout.cpp](../../../../source/slang/slang-ir-layout.cpp), and
+[slang-ir-layout.cpp](../../../../source/slang/ir/slang-ir-layout.cpp), and
 the Metal emitter in
-[slang-emit-metal.cpp](../../../../source/slang/slang-emit-metal.cpp)
+[slang-emit-metal.cpp](../../../../source/slang/emission/slang-emit-metal.cpp)
 prints it as MSL `packed_T<N>` (e.g. `packed_float3`).
 
 ### `Func`
@@ -684,13 +686,13 @@ The result type is the leading operand and the remaining operands are
 parameter types in declaration order — but the operand list may also
 carry **one trailing attribute**, typically an `IRFuncThrowTypeAttr`
 recording a `throws` clause. `IRFuncType`
-([slang-ir.h](../../../../source/slang/slang-ir.h) lines 1626-1647)
+([slang-ir.h](../../../../source/slang/ir/slang-ir.h) lines 1645-1666)
 distinguishes it from a parameter type by whether it derives from
 `IRAttr`, and `getParamCount()` / `getParamType(i)` / `getParamTypes()`
 skip it so callers only see real parameters; `getAttr()` returns it. Do
 not read the last operand as a parameter type. `Func` is hoistable, so
 two functions with identical signatures share one type value, and it is
-one of the nine types excluded from the generated builder methods —
+one of the ten types excluded from the generated builder methods —
 `getFuncType` is hand-written because the result and parameters have
 historically been passed in the opposite order.
 
@@ -712,12 +714,12 @@ that accessor rather than indexing operands directly.
 is the `tagType` — the underlying integer type that stores the
 enum's value — and it is built by `IRBuilder::createEnumType` from
 that tag type during `EnumDecl` lowering
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-line 12463). The cases are neither operands nor children. The `P` flag
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+line 13055). The cases are neither operands nor children. The `P` flag
 only means the opcode *can* hold children; `createEnumType`
-([slang-ir.cpp](../../../../source/slang/slang-ir.cpp) line 5369)
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 5486)
 creates the inst with the tag-type operand alone, and
-`visitEnumCaseDecl` (line 12433) lowers each case to the value of its
+`visitEnumCaseDecl` (line 13025) lowers each case to the value of its
 tag expression — an ordinary constant whose *type* is the `Enum`, not a
 member of it. So there is nothing to enumerate on the inst, and because
 `Enum` is not one of the nominal opcodes it is folded into its uses:
@@ -748,10 +750,10 @@ keeps the logical pointee type and data layout in the IR; what differs
 is emission. The SPIR-V backend writes it as
 `OpTypeUntypedPointerKHR` and lowers field and element addresses
 through `OpUntypedAccessChainKHR`
-([slang-emit-spirv.cpp](../../../../source/slang/slang-emit-spirv.cpp)).
+([slang-emit-spirv.cpp](../../../../source/slang/emission/slang-emit-spirv.cpp)).
 It is never produced by lowering:
 `processConstantBufferDescriptorHeapLoad` in
-`slang-ir-spirv-legalize.cpp` (lines 1302-1337) retypes a
+`slang-ir-spirv-legalize.cpp` (lines 1368-1403) retypes a
 `ConstantBuffer<T>` fetched from a descriptor heap to a Uniform
 `SPIRVUntypedPtr` so the uniform-buffer descriptor kind survives while
 nested arrays are still addressed logically, without a pointer-type
@@ -761,16 +763,14 @@ field or element address off an untyped base produces another
 trigger any of this. That pass only rewrites a
 `SPIRVLoadDescriptorFromHeap` typed by a `ConstantBuffer`, and the only
 thing that emits one is `getDescriptorFromDescriptorHeapEXT`
-([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) lines
-29533-29542, calling `__spirvLoadDescriptorFromHeap`). That helper is
+([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) lines 29858-29867, calling `__spirvLoadDescriptorFromHeap`). That helper is
 reached from the `case spvDescriptorHeapEXT` arm of the
-`__target_switch` in `defaultGetDescriptorFromHandle` (lines
-29580-29625) and, when `spvBindlessTextureNV` is also enabled, directly
-from `getDescriptorFromExplicitHeapIndex` (line 29561). The capability
+`__target_switch` in `defaultGetDescriptorFromHandle` (lines 29905-29950) and, when `spvBindlessTextureNV` is also enabled, directly
+from `getDescriptorFromExplicitHeapIndex` (line 29886). The capability
 `spvDescriptorHeapEXT` is `SPV_EXT_descriptor_heap +
 SPV_KHR_untyped_pointers`
 ([slang-capabilities.capdef](../../../../source/slang/slang-capabilities.capdef)
-line 981). A plain `-target spirv` compile of
+line 1052). A plain `-target spirv` compile of
 `ConstantBuffer<T> cb = ResourceDescriptorHeap[i];` takes the
 `case spirv` arm instead, which calls
 `getDescriptorFromDynamicResourceHeap`, so it emits no
@@ -787,22 +787,19 @@ four conversion opcodes `CastUIntToUntypedResourceHandle`,
 `CastUntypedSamplerHandleToUInt`, which are catalogued in
 [misc.md](misc.md). Neither type reaches a backend:
 `lowerUntypedResourceHandleToUInt`
-([slang-ir-lower-dynamic-resource-heap.cpp](../../../../source/slang/slang-ir-lower-dynamic-resource-heap.cpp),
-run from [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line
-2144) forwards each cast to its `uint` operand and removes it, and layout
+([slang-ir-lower-dynamic-resource-heap.cpp](../../../../source/slang/ir-passes/slang-ir-lower-dynamic-resource-heap.cpp),
+run from [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 2317) forwards each cast to its `uint` operand and removes it, and layout
 and emit treat a survivor as an internal error. Where they *are* visible
 is a lowering-stage `-dump-ir` snapshot: the heap subscripts are
 declared to return them
-([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) lines
-29279-29295), so the value `ResourceDescriptorHeap[i]` produces is a
+([hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) lines 29604-29620), so the value `ResourceDescriptorHeap[i]` produces is a
 `let` typed `UntypedResourceHandle` feeding the conversion call, and the
 concrete resource type (`RWStructuredBuffer(UInt, ...)`) appears only on
 the result of that conversion, never on the handle. Unlike the work-graph
 record types, these two *are* also bound to C++ `Type` subclasses by
 `__magic_type(UntypedResourceHandleType)` /
 `__magic_type(UntypedSamplerHandleType)` in
-[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) (lines
-29252 and 29261), so they appear on
+[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) (lines 29577 and 29586), so they appear on
 [../ast-reference/types.md](../ast-reference/types.md) as well; that
 page documents the AST classes, this one the opcodes.
 
@@ -827,10 +824,9 @@ four things together: `import experimental.workgraph;`, the
 `[ExperimentalModule]`, which the session checks as the AST
 `ExperimentalModuleAttribute` when a module is imported, diagnosing
 `NeedToEnableExperimentFeature` without the option —
-[slang-session.cpp](../../../../source/slang/slang-session.cpp) lines
-1649-1660; the `ExperimentalModuleDecoration` that
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-adds at line 15485 is only derived metadata), a `[shader("node")]` entry point
+[slang-session.cpp](../../../../source/slang/slang-session.cpp) lines 1748-1759; the `ExperimentalModuleDecoration` that
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+adds at line 16239 is only derived metadata), a `[shader("node")]` entry point
 (`-stage node` is optional, since the attribute supplies the stage —
 `resolveStageOfProfileWithEntryPoint` in `slang-check-shader.cpp`), and a profile of SM 6.8 or later —
 `-profile lib_6_8` — because the `node` stage capability is defined as
@@ -881,7 +877,7 @@ collapses to one opcode. The positions are not folklore: they are
 named constants (`kCoreModule_TextureShapeParameterIndex` = 1 through
 `kCoreModule_TextureFormatParameterIndex` = 8) shared between the core
 module and `IRResourceTypeBase`
-([slang-ir.h](../../../../source/slang/slang-ir.h) lines 1364-1434),
+([slang-ir.h](../../../../source/slang/ir/slang-ir.h) lines 1364-1434),
 which wraps them as `getShapeInst()`, `getIsArrayInst()`,
 `isMultisample()`, `getAccess()`, and so on. Lowering passes that need
 to know whether something is "an array texture" or "a multisample
@@ -894,9 +890,8 @@ The Lua comment for `TaggedUnionType` describes it as
 `TaggedUnionType(typeSet, witnessTableSet)`, but the actual operand
 order is the reverse. `IRBuilder::getTaggedUnionType(IRWitnessTableSet*
 tables, IRTypeSet* types)`
-([slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) line
-4633) stores `tables` at operand 0 and `types` at operand 1, and
-`IRTaggedUnionType::getWitnessTableSet()` / `getTypeSet()` (line 3105)
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line 4725) stores `tables` at operand 0 and `types` at operand 1, and
+`IRTaggedUnionType::getWitnessTableSet()` / `getTypeSet()` (line 3144)
 read them back that way. Use the accessors; positional reads based on
 the comment will swap the two sets.
 
@@ -912,8 +907,8 @@ only the *contents*. `MinimalContext` "will hold the same data as
 `BwdCallable`" when the checker synthesizes it, and "the backward
 diff translation pass will later determine exactly what goes in the
 minimal context"
-([slang-check-decl.cpp](../../../../source/slang/slang-check-decl.cpp)
-lines 4078-4079).
+([slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp)
+lines 4455-4456).
 
 ## See also
 

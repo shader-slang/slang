@@ -1,7 +1,7 @@
 // A semantic `__include` is parsed after its translation unit's primary sources. It may confirm
 // that source language, but it cannot retroactively select another parser mode.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 module "source-language-directive-in-include";
 

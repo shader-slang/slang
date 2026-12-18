@@ -16,7 +16,7 @@
 // rejected long before the SPIR-V backend runs. The caret annotations sit on
 // the type name the compiler reports, and the error code is pinned as well.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
 
 struct Node { int v; Node next; }
 /*CHECK:

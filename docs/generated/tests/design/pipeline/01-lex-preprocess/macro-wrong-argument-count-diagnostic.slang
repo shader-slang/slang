@@ -16,7 +16,7 @@
 // 1 argument) is pinned to E15501 with the expected/got counts in the
 // message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #define BIN(a, b) ((a) + (b))
 

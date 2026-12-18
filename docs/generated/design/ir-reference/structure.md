@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: e5d3c64488bcb321017f52581b0410875401bb93b51f16f6ab2ccf944dd53b6d
+generated_at: 2026-12-14T23:02:22Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: d4ca466a6aa57baaf63695f0d85a92db4d45a7485b050f77800ffa25f2dbc178
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -20,40 +20,43 @@ of a module.
 ## Source
 
 The structural opcodes are declared in four regions of
-[slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua):
+[slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua):
 
 - The container opcodes that live inside the `Type` family: `struct`
-  (line 738), `class` (752), and `interface` (754). Their type-side
+  (line 797), `class` (811), and `interface` (821). Their type-side
   rows belong to [types.md](types.md); this page covers their role as
-  containers of `field`, `key`, and `interface_req_entry`.
-- The `GlobalValueWithCode` group, lines 885-902: the abstract
-  `GlobalValueWithParams` (887) holding `func` (890) and `generic`
-  (897), plus `global_var` (900).
-- The module-scope cluster that follows it, lines 903-949:
+  containers of `field`, `key`, and `interface_req_entry`. The `class`
+  opcode holds the data of one class instance; the type of a value that
+  refers to an instance is a `ClassRef` of it (see
+  [types.md](types.md)).
+- The `GlobalValueWithCode` group, lines 952-969: the abstract
+  `GlobalValueWithParams` (954) holding `func` (957) and `generic`
+  (964), plus `global_var` (967).
+- The module-scope cluster that follows it, lines 970-1016:
   `global_param`, `globalConstant`, `key` / `StructKey`,
   `builtinRequirementKey`, `global_generic_param`, `witness_table`,
   `indexedFieldKey`, `thisTypeWitness`, `TypeEqualityWitness`,
   `global_hashed_string_literals`, `module` / `ModuleInst`, and
-  `SymbolAlias`. (`block`, declared at line 944 in the middle of this
+  `SymbolAlias`. (`block`, declared at line 1011 in the middle of this
   cluster, belongs to [control-flow.md](control-flow.md).)
 - The member and entry opcodes, which sit later among the ordinary
-  value opcodes: `call` (1148), `witness_table_entry` (1157),
-  `interface_req_entry` (1158-1164), `param` (1170), and `field` /
-  `StructField` (1171).
+  value opcodes: `call` (1297), `witness_table_entry` (1306),
+  `interface_req_entry` (1307-1313), `param` (1319), and `field` /
+  `StructField` (1320).
 
 The C++ wrappers are split across two headers. Hand-written wrappers
-in [slang-ir.h](../../../../source/slang/slang-ir.h) cover
-`IRStructKey` (line 1668), `IRStructField` (1682), `IRStructType`
-(1704), `IRClassType` (1714), `IRThisTypeWitness` (1732),
-`IRInterfaceRequirementEntry` (1740), `IRInterfaceType` (1748),
-`IRIndexedFieldKey` (1767), `IRGlobalValueWithCode` (1821),
-`IRGlobalValueWithParams` (1833), `IRFunc` (1850), `IRModuleInst`
-(1929), and `IRParam` (1170). Hand-written wrappers in
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) cover
+in [slang-ir.h](../../../../source/slang/ir/slang-ir.h) cover
+`IRStructKey` (line 1687), `IRStructField` (1701), `IRStructType`
+(1723), `IRClassDataType` (1737), `IRThisTypeWitness` (1755),
+`IRInterfaceRequirementEntry` (1763), `IRInterfaceType` (1771),
+`IRIndexedFieldKey` (1790), `IRGlobalValueWithCode` (1844),
+`IRGlobalValueWithParams` (1856), `IRFunc` (1873), `IRModuleInst`
+(1952), and `IRParam` (1170). Hand-written wrappers in
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) cover
 `IRBuiltinRequirementKey` (513), `IRCall` (1821), `IRGlobalVar`
-(2293), `IRGlobalParam` (2313), `IRGlobalConstant` (2327),
-`IRWitnessTableEntry` (2337), `IRWitnessTable` (2353), and
-`IRGlobalGenericParam` (2391). The remaining structural wrappers —
+(2281), `IRGlobalParam` (2301), `IRGlobalConstant` (2315),
+`IRWitnessTableEntry` (2325), `IRWitnessTable` (2341), and
+`IRGlobalGenericParam` (2379). The remaining structural wrappers —
 `IRGeneric`, `IRTypeEqualityWitness`, `IRGlobalHashedStringLiterals`,
 and `IRSymbolAlias` — are emitted by the FIDDLE generator rather than
 written by hand. Either way the generator supplies one accessor per
@@ -64,13 +67,13 @@ do not spell them out (see
 for how that generation works).
 
 `IRBuilder` is declared in
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) (line
-3201) and only forward-declared in
-[slang-ir.h](../../../../source/slang/slang-ir.h) (line 37); its
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) (line
+3249) and only forward-declared in
+[slang-ir.h](../../../../source/slang/ir/slang-ir.h) (line 37); its
 bodies are mostly in
-[slang-ir.cpp](../../../../source/slang/slang-ir.cpp). The structural
+[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp). The structural
 creation helpers are `createFunc`, `createGeneric`, `createStructType`,
-`createClassType`, `createInterfaceType`, `createStructKey`,
+`createClassDataType`, `createInterfaceType`, `createStructKey`,
 `createStructField`, `createWitnessTable`, `createWitnessTableEntry`,
 `createInterfaceRequirementEntry`, `createGlobalVar`,
 `createGlobalParam`, `emitGlobalConstant`, `createThisTypeWitness`,
@@ -78,39 +81,39 @@ creation helpers are `createFunc`, `createGeneric`, `createStructType`,
 `getIndexedFieldKey`, and `emitSymbolAlias`. There is deliberately no
 `IRBuilder` helper for the `module` opcode: the root inst is allocated
 by `IRModule::create`
-([slang-ir.h](../../../../source/slang/slang-ir.h) line 2136,
-[slang-ir.cpp](../../../../source/slang/slang-ir.cpp) line 5092).
+([slang-ir.h](../../../../source/slang/ir/slang-ir.h) line 2159,
+[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 5208).
 
 Lowering from the AST is in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp):
-`lowerFuncDecl` (line 14766) for any `FunctionDeclBase`,
-`emitGenericDecl` (13016) for generics — `visitGenericDecl` (14777)
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp):
+`lowerFuncDecl` (line 15464) for any `FunctionDeclBase`,
+`emitGenericDecl` (13643) for generics — `visitGenericDecl` (15475)
 only forwards to the generic's inner decl, and the `IRGeneric` is
 built by `emitGenericDecl` when an inner decl calls
-`emitOuterGenerics` — `visitAggTypeDecl` (12492)
-for struct / class types, `visitInterfaceDecl` (12132) for interface
-types, `visitInheritanceDecl` (10983) together with `lowerWitnessTable`
-(10867) for conformances, and `lowerGlobalVarDecl` (11571) for
+`emitOuterGenerics` — `visitAggTypeDecl` (13084)
+for struct / class types, `visitInterfaceDecl` (12724) for interface
+types, `visitInheritanceDecl` (11518) together with `lowerWitnessTable`
+(11402) for conformances, and `lowerGlobalVarDecl` (12112) for
 module-scope variables — which routes a shader parameter to
-`lowerGlobalShaderParam` (11369) and a `static const` to
-`lowerGlobalConstantDecl` (11528). The module itself is created in
-`generateIRForTranslationUnit` (15444), whose member declarations are
-lowered through `ensureAllDeclsRec` (15404).
+`lowerGlobalShaderParam` (11899) and a `static const` to
+`lowerGlobalConstantDecl` (12069). The module itself is created in
+`generateIRForTranslationUnit` (16198), whose member declarations are
+lowered through `ensureAllDeclsRec` (16100).
 
 Requirement keys are produced by `getInterfaceRequirementKey` (line
-1748), which returns an `IRInst*` rather than an `IRStructKey*`: an
-ordinary requirement lowers to a `StructKey` (created at line 1849
-and given a `key_<mangled>` linkage name at 1853), but a recognized
+1814), which returns an `IRInst*` rather than an `IRStructKey*`: an
+ordinary requirement lowers to a `StructKey` (created at line 1915
+and given a `key_<mangled>` linkage name at 1919), but a recognized
 built-in requirement lowers to the hoistable `BuiltinRequirementKey`
 instead.
 
 Two helpers this page has to name are outside its manifest
 `watched_paths`, so changing them will not mark this page stale:
 `findWitnessTableEntry` in
-[slang-ir-util.h](../../../../source/slang/slang-ir-util.h) (line 555),
+[slang-ir-util.h](../../../../source/slang/ir/slang-ir-util.h) (line 611),
 which is how consumers read a witness table by key, and
 `SpecializationOptions::lowerWitnessLookups` in
-[slang-ir-specialize.h](../../../../source/slang/slang-ir-specialize.h)
+[slang-ir-specialize.h](../../../../source/slang/ir-passes/slang-ir-specialize.h)
 (line 19), which controls when witness lookups are resolved away.
 Both should be added to this document's `watched_paths`.
 
@@ -122,7 +125,7 @@ flowchart TD
   Structure --> moduleNode["module / ModuleInst"]
   Structure --> GlobalValueWithCode
   Structure --> GlobalState["global_param / globalConstant / global_generic_param / global_hashed_string_literals"]
-  Structure --> StructInternals["StructType / ClassType internals"]
+  Structure --> StructInternals["StructType / ClassDataType internals"]
   Structure --> InterfaceInternals["InterfaceType internals"]
   Structure --> WitnessTables
   Structure --> SymbolAliasNode["SymbolAlias"]
@@ -183,7 +186,7 @@ expressed by the wrapper's accessors, such as
 | `global_var` | `IRGlobalVar`† | — | G | a module-scope `VarDecl` that is neither a shader parameter nor `static const`, via `lowerGlobalVarDecl`; a mutable function-`static` local, via `lowerFunctionStaticVarDecl`; and the private shadow of a uniform parameter, a `UniformParameterShadowVarDecl`, via `visitUniformParameterShadowVarDecl` (unless header checking made the shadow an immutable alias, in which case no inst is created) | Module-scope mutable variable; its type is a `PtrType`, and a module-scope initializer lives in child blocks (a function-`static` initializer does not — see below). |
 | `global_param` | `IRGlobalParam`† | — | G | a module-scope shader-parameter `VarDecl`, via `lowerGlobalShaderParam` | Module-scope uniform parameter; unlike `global_var` it *is* the value, not its address. |
 | `globalConstant` | `IRGlobalConstant`† | `value` (optional; unnamed in Lua, read by `getValue()`) | G | a `static const` module-scope `VarDecl`, via `lowerGlobalConstantDecl`, and a function-`static` `const`, via `lowerFunctionStaticConstVarDecl` | Module-scope constant; with no operand it is an `extern` constant defined in another module. |
-| `global_generic_param` | `IRGlobalGenericParam`† | — | G | `GlobalGenericParamDecl` / `GlobalGenericValueParamDecl`, written `type_param T : IFoo;` at module scope | Declares a generic parameter at module level; bound by `bind_global_generic_param`. Note the producer is *not* `GenericTypeParamDecl` — `GlobalGenericParamDecl` ([slang-ast-decl.h](../../../../source/slang/slang-ast-decl.h) line 626) derives from `AggTypeDecl` while `GlobalGenericValueParamDecl` (line 634) derives from `VarDeclBase`, and constraint decls parented by one also lower here (`visitGlobalGenericParamDecl` at [slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp) line 10658, `visitGlobalGenericValueParamDecl` at 10665). [generics-and-existentials.md](generics-and-existentials.md) owns the declaration/binding pair in full. |
+| `global_generic_param` | `IRGlobalGenericParam`† | — | G | `GlobalGenericParamDecl` / `GlobalGenericValueParamDecl`, written `type_param T : IFoo;` at module scope | Declares a generic parameter at module level; bound by `bind_global_generic_param`. Note the producer is *not* `GenericTypeParamDecl` — `GlobalGenericParamDecl` ([slang-ast-decl.h](../../../../source/slang/ast/slang-ast-decl.h) line 635) derives from `AggTypeDecl` while `GlobalGenericValueParamDecl` (line 643) derives from `VarDeclBase`, and constraint decls parented by one also lower here (`visitGlobalGenericParamDecl` at [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 11193, `visitGlobalGenericValueParamDecl` at 11200). [generics-and-existentials.md](generics-and-existentials.md) owns the declaration/binding pair in full. |
 | `global_hashed_string_literals` | `IRGlobalHashedStringLiterals` | (variadic) | | `generateIRForTranslationUnit` (emitted from the module's collected string literals) | Container for the module's hashed-string-literal pool; a module holds at most one. |
 
 The two AST origins of `global_var` print differently. A module-scope
@@ -199,8 +202,8 @@ block %2:
 ```
 
 A function-`static` does not. `lowerFunctionStaticVarDecl`
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-lines 11713-11799) leaves the variable's own `global_var` bodyless and
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lines 12259-12347) leaves the variable's own `global_var` bodyless and
 creates a *second*, unnamed `global_var` typed `Ptr(Bool)` whose block
 returns `false`. That second global is a run-once guard: the
 initializer is lowered into the enclosing function, under an `ifElse`
@@ -219,7 +222,7 @@ block %4:
 
 The guard is emitted whenever the declaration has an initializer at
 all: the lowering tests only for the presence of `initExpr` (line
-11756), not for whether that initializer is a compile-time constant.
+12302), not for whether that initializer is a compile-time constant.
 
 A constrained `type_param` lowers to **two** module-scope insts, not
 one: the parameter itself, typed `Type`, and a second
@@ -227,30 +230,33 @@ one: the parameter itself, typed `Type`, and a second
 the constraint's witness table. The constraint decl is parented by the
 `GlobalGenericParamDecl`, and `visitGenericTypeConstraintDecl` emits its
 own `emitGlobalGenericWitnessTableParam(supType)`
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-lines 10584-10590). The witness inst is what lets a
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lines 11119-11125). The witness inst is what lets a
 body call an interface method on `T` before `T` is bound. The other
 constraint kinds parented by a `GlobalGenericParamDecl` each emit a
 `global_generic_param` of their own too: a `TypeCoercionConstraintDecl`
 one typed as a one-parameter `FuncType` from the source to the target
-type (line 10611), and a `NonEmptyPackConstraintDecl` or a
+type (line 11146), and a `NonEmptyPackConstraintDecl` or a
 `GenericVariadicPackCountConstraintDecl` one typed
-`witness_table_t(Void)` (lines 10626 and 10649).
+`witness_table_t(Void)` (lines 11161 and 11184).
 
 ### Struct internals
 
-The `StructType` and `ClassType` *type* opcodes are documented as
+The `StructType` and `ClassDataType` *type* opcodes are documented as
 types in [types.md](types.md); here we describe their role as parent
-containers that own `field` children.
+containers that own `field` children. The `class` opcode is the
+`IRClassDataType` wrapper (renamed from `IRClassType`): it describes the
+data of one class instance and is never the type of a value, because a
+value of a class type has the type `ClassRef(class)`.
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
 | `struct` (container) | `IRStructType`† | — (children: `field`) | P | `StructDecl` via `visitAggTypeDecl` | Owns the struct's `field` children, read back by `getFields()`. See [types.md](types.md) for its type-side semantics. |
-| `class` (container) | `IRClassType`† | — (children: `field`) | P | `ClassDecl` via `visitAggTypeDecl` | Owns the class's `field` children; cross-linked to [types.md](types.md). |
+| `class` (container) | `IRClassDataType`† | — (children: `field`) | P | `ClassDecl` via `visitAggTypeDecl`, which calls `createClassDataType` and attaches an `ObjectDestroyFunctionDecoration` naming the class's destroy function | Owns the class's `field` children, which lay out one heap instance; values refer to it through `ClassRef`. Cross-linked to [types.md](types.md). |
 | `field` | `IRStructField`† | `key, fieldType` (unnamed in Lua; `min_operands = 2`) | | a member `VarDeclBase`, and an `InheritanceDecl` for the leading base-type member, both via `visitAggTypeDecl` | Declares one named member of a `struct` / `class` parent. |
 | `key` | `IRStructKey`† | — | G | a member `VarDeclBase`, an `InheritanceDecl`, or an interface requirement via `getInterfaceRequirementKey` | Identity for a field or interface requirement; carries `key_<mangled>` linkage so the member is addressable across compilation units. |
 | `builtinRequirementKey` | `IRBuiltinRequirementKey`† | `kindOperand` | H | `getInterfaceRequirementKey` for a `BuiltinRequirementModifier`-tagged requirement, or for the conformance requirement of a built-in associated type (its role derived from the associated type's kind) | Key for a recognized built-in interface requirement (e.g. an `IDifferentiable` member); deduplicated by construction from its `BuiltinRequirementKind` operand. |
-| `indexedFieldKey` | `IRIndexedFieldKey`† | `baseType, index` | H | `lowerTypeLayout` | Placeholder key for the *n*-th field of a tuple-like type, replaced when that type is materialized into a `struct`. Its only producer is the `getIndexedFieldKey` call in `lowerTypeLayout` ([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp) line 16254), so it originates in layout lowering rather than being synthesized from nowhere. |
+| `indexedFieldKey` | `IRIndexedFieldKey`† | `baseType, index` | H | `lowerTypeLayout` | Placeholder key for the *n*-th field of a tuple-like type, replaced when that type is materialized into a `struct`. Its only producer is the `getIndexedFieldKey` call in `lowerTypeLayout` ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 17021), so it originates in layout lowering rather than being synthesized from nowhere. |
 
 Note that a `struct` does not own its `key` children: keys are
 `global`, so they sit at module scope where code outside the struct can
@@ -264,7 +270,7 @@ The `InterfaceType` *type* opcode is documented in
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
-| `interface` | `IRInterfaceType`† | `interface_req_entry...` (variadic) | G | `InterfaceDecl` via `visitInterfaceDecl` | Interface declaration; its operands are the requirement entries, counted by `getRequirementCount()`. An interface owned by another module, whose IR holds a definition under its mangled name, is instead lowered as a zero-operand declaration with linkage, which `prelinkIR` later replaces with the owning module's definition (`tryBorrowInterfaceFromOwningModule`, [slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp) line 12030). |
+| `interface` | `IRInterfaceType`† | `interface_req_entry...` (variadic) | G | `InterfaceDecl` via `visitInterfaceDecl` | Interface declaration; its operands are the requirement entries, counted by `getRequirementCount()`. An interface owned by another module, whose IR holds a definition under its mangled name, is instead lowered as a zero-operand declaration with linkage, which `prelinkIR` later replaces with the owning module's definition (`tryBorrowInterfaceFromOwningModule`, [slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 12622). |
 | `interface_req_entry` | `IRInterfaceRequirementEntry`† | `requirementKey, requirementVal` | G | `InterfaceDecl`, via `addEntry` in `visitInterfaceDecl` | One requirement slot of an interface; `requirementKey` is an `IRStructKey` or a hoistable `IRBuiltinRequirementKey`. Cross-link to [generics-and-existentials.md](generics-and-existentials.md). |
 
 ### Witness tables and witness facts
@@ -278,8 +284,8 @@ rows below describe their structural role.
 | --- | --- | --- | --- | --- | --- |
 | `witness_table` | `IRWitnessTable`† | `concreteType` (unnamed in Lua; read by `getConcreteType()`) plus children: `witness_table_entry` | H | `InheritanceDecl` via `visitInheritanceDecl` / `lowerWitnessTable` | Conformance of `concreteType` to the interface carried in its result type; owns one entry per requirement. Hoistable so identical conformances dedupe. |
 | `witness_table_entry` | `IRWitnessTableEntry`† | `requirementKey, satisfyingVal` | | `InheritanceDecl` witness entries, via `lowerWitnessTable` | One row of a `witness_table`. |
-| `thisTypeWitness` | `IRThisTypeWitness`† | — (see note) | | `InterfaceDecl`, via `visitInterfaceDecl` | Placeholder witness that `ThisType` implements the enclosing interface; only valid inside an interface definition. The interface is carried in the *result type*, not an operand: `IRBuilder::createThisTypeWitness` ([slang-ir.cpp](../../../../source/slang/slang-ir.cpp) line 5339) builds the inst with zero operands and result type `getWitnessTableType(interfaceType)`. The Lua entry declares a `type` operand that no producer ever supplies, so `IRThisTypeWitness::getConstraintType()` would read operand 0 out of range; nothing calls it, so the bug is latent. |
-| `TypeEqualityWitness` | `IRTypeEqualityWitness` | `subType, superType` | H | `TypeEqualityWitness` (`Val`), via `visitTypeEqualityWitness` | Witness certifying two types are equal. Lowered by `visitTypeEqualityWitness` ([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp) line 2433) from the AST `Val` of the same name. |
+| `thisTypeWitness` | `IRThisTypeWitness`† | — (see note) | | `InterfaceDecl`, via `visitInterfaceDecl` | Placeholder witness that `ThisType` implements the enclosing interface; only valid inside an interface definition. The interface is carried in the *result type*, not an operand: `IRBuilder::createThisTypeWitness` ([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 5455) builds the inst with zero operands and result type `getWitnessTableType(interfaceType)`. The Lua entry declares a `type` operand that no producer ever supplies, so `IRThisTypeWitness::getConstraintType()` would read operand 0 out of range; nothing calls it, so the bug is latent. |
+| `TypeEqualityWitness` | `IRTypeEqualityWitness` | `subType, superType` | H | `TypeEqualityWitness` (`Val`), via `visitTypeEqualityWitness` | Witness certifying two types are equal. Lowered by `visitTypeEqualityWitness` ([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp) line 2534) from the AST `Val` of the same name. |
 
 ### Symbol aliasing
 
@@ -297,7 +303,7 @@ function signature. The first block in the body is the entry
 block; its `Param` children are the function parameters in
 declaration order, which is exactly what
 `IRGlobalValueWithParams::getFirstParam` / `getParams` in
-[slang-ir.cpp](../../../../source/slang/slang-ir.cpp) (line 804)
+[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) (line 805)
 return — they forward to the *first block*, not to `func` itself, so a
 function's parameters are always block parameters. `isDefinition()`
 distinguishes a definition from a declaration by testing whether any
@@ -312,7 +318,7 @@ A dump renders the signature as the inst's type clause,
 *result* type and operands 1 onward are the parameter types in source
 order, so the leading `Int` above is the return type and only the two
 that follow are parameters
-([slang-ir.h](../../../../source/slang/slang-ir.h) lines 1626-1640).
+([slang-ir.h](../../../../source/slang/ir/slang-ir.h) lines 1645-1659).
 A `Func(...)` list may also carry one trailing `IRAttr` — an
 `IRFuncThrowTypeAttr`, say — which is neither result nor parameter;
 `getParamCount()` and `getParamType()` skip it, so prefer them to
@@ -325,7 +331,7 @@ that owns blocks — but its body is interpreted as type-level
 computation. In practice each `generic` holds a single block, and
 that block ends with a `return_val` (`IRReturn`) whose operand is
 the result of the type-level computation; `findGenericReturnVal`
-in [slang-ir.cpp](../../../../source/slang/slang-ir.cpp) (line 9985)
+in [slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) (line 10123)
 reads it back as the terminator's value, and
 `findInnerMostGenericReturnVal` repeats that for nested generics.
 `specialize` (see
@@ -361,7 +367,7 @@ unit that serialization writes and reads (see
 [../cross-cutting/serialization.md](../cross-cutting/serialization.md)).
 
 The containment is real but invisible in a dump: `dumpIRModule`
-([slang-ir.cpp](../../../../source/slang/slang-ir.cpp) line 8486)
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 8620)
 iterates `getGlobalInsts()` and dumps each child, and never emits a
 line for the `module` inst itself. So a reader of `-dump-ir` output
 observes the container only through the presence of its children at
@@ -369,7 +375,7 @@ the top level, and should not expect to find a `module` line to anchor
 on.
 
 The `IRModule` owning the `module` inst (in
-[slang-ir.h](../../../../source/slang/slang-ir.h)) can build a
+[slang-ir.h](../../../../source/slang/ir/slang-ir.h)) can build a
 `ModuleLinkingInfo` acceleration cache (`_getOrCreateLinkingInfo`)
 that pre-indexes the module-scope structure the linker repeatedly
 scans for: module-scope annotations by target inst
@@ -383,14 +389,19 @@ must `_invalidateLinkingInfo`.
 
 A module also records the IR semantics version it was built against:
 `m_version` is initialized to `k_maxSupportedModuleVersion`, and the
-supported range is `k_minSupportedModuleVersion` (37) ..
-`k_maxSupportedModuleVersion` (37), tested by
+supported range is `k_minSupportedModuleVersion` (55) ..
+`k_maxSupportedModuleVersion` (55), tested by
 `IRModule::isModuleVersionSupported`. The comment at
-[slang-ir.h](../../../../source/slang/slang-ir.h) lines 2244-2253 says
+[slang-ir.h](../../../../source/slang/ir/slang-ir.h) lines 2268-2283 says
 that binary module loading checks this range before decoding serialized
 AST and IR, that adding an IR instruction requires a new writer
 version, and that earlier modules stay supported only while their AST
-and IR representations are compatible with the reader. See
+and IR representations are compatible with the reader. The minimum
+version is raised when AST node numbering or token tags change, when
+the compiler starts to rely on content that older modules lack (such as
+the class destroy function), when an existing instruction changes
+meaning (a class value's type became `ClassRef(class)`), and when an
+instruction is removed. See
 [../cross-cutting/ir-instructions.md](../cross-cutting/ir-instructions.md)
 for the versioning rule in full.
 
@@ -423,7 +434,7 @@ holding a `BuiltinRequirementKind` value, read back by `getKind()`), so
 it is deduplicated by construction and the same logical built-in
 requirement always resolves to one key inst — even across decls and the
 precompiled-core-module boundary. `getInterfaceRequirementKey` in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
 emits it via `IRBuilder::getBuiltinRequirementKey` and tags it with
 an `IRBuiltinRequirementDecoration` (see
 [decorations.md](decorations.md)) so role-scanning consumers (e.g.
@@ -453,18 +464,18 @@ let %IComputablex5Fcompute : _ = key
 ```
 
 The printed identifier is the name hint put through `scrubName`
-([slang-ir.cpp](../../../../source/slang/slang-ir.cpp) lines
-7752-7821), which rewrites `.` to `_` and then escapes the `_` as
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) lines
+7886-7955), which rewrites `.` to `_` and then escapes the `_` as
 `x5F`. `getInterfaceRequirementKey` calls `addNameHint` only on that
 `StructKey` path
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-line 1855); a `BuiltinRequirementKey` never gets a name hint, so a
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+line 1921); a `BuiltinRequirementKey` never gets a name hint, so a
 dump numbers it like any other unnamed value. The `_` type clause the
 two share is how a null result type prints:
 `IRBuilder::getBuiltinRequirementKey` passes `nullptr` for the type
-([slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) line
-3651), and `dumpType` writes `_` when the type is null
-([slang-ir.cpp](../../../../source/slang/slang-ir.cpp) line 7973).
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line
+3705), and `dumpType` writes `_` when the type is null
+([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) line 8108).
 
 ### `witness_table`
 
@@ -484,7 +495,7 @@ shares a single witness table across all uses.
 A witness table is an unordered key-to-value map, and consumers must
 treat it that way: read an entry with `findWitnessTableEntry(table,
 key)` from
-[slang-ir-util.h](../../../../source/slang/slang-ir-util.h), never by
+[slang-ir-util.h](../../../../source/slang/ir/slang-ir-util.h), never by
 child position. The entry order is not part of the representation, and
 lowering does not guarantee it matches the `interface_req_entry` order
 on the interface type. `specializeModule` is what eventually resolves a
@@ -510,8 +521,8 @@ contributes one entry per accessor rather than one for itself, and
 a requirement with a default implementation still contributes exactly
 one entry — the synthesized `InterfaceDefaultImplDecl` that carries the
 default body is what gets skipped, and it adds no second entry
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-line 12166, in the loop that counts the interface's operands). An
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+line 12758, in the loop that counts the interface's operands). An
 associated-type bound such as `associatedtype A :
 IBar` is represented as a *sibling* requirement of `A` rather than a
 member of it, so no extra entries are synthesized for it; its entry
@@ -554,7 +565,7 @@ name hint, so a dump numbers it like any other unnamed value.
   — schema, op flags, wrapper generation, module versioning, and the
   hoistable / global conventions that determine which opcodes here are
   deduplicated.
-- [types.md](types.md) — `StructType`, `ClassType`,
+- [types.md](types.md) — `StructType`, `ClassDataType`, `ClassRef`,
   `InterfaceType` as type opcodes (their type-system role
   complements the container role documented here).
 - [control-flow.md](control-flow.md) — `block`, `Param`, and the

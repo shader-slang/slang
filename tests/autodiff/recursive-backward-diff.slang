@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Regression test for https://github.com/shader-slang/slang/issues/10066
 // A recursive [BackwardDifferentiable] function used to cause the compiler

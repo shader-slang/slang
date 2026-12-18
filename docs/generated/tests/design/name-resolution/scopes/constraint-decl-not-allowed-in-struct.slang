@@ -16,7 +16,7 @@
 // predicate does allow and is annotated with nothing, so exhaustive mode
 // asserts the placement rule is not over-firing.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 interface IBar {}
 

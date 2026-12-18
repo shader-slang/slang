@@ -16,7 +16,7 @@
 // `UseOfUndeclaredCapabilityOfInterfaceRequirement` arm. CHECK pins the observed
 // E36110 text and the follow-up note pointing at the requirement declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026 -target spirv
+//TEST:SIMPLE(diag=CHECK):-std 2026 -target spirv
 
 interface IThing
 {

@@ -13,7 +13,7 @@
 // every conforming implementer must be able to override it.
 // The same `invalid-use-of-private-visibility` diagnostic fires.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 interface IThing
 {

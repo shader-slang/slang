@@ -11,7 +11,7 @@
 //META: catalog_name=push-or-specialization-constant-cannot-be-static
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [SpecializationConstant] static const int x = 5;
 [shader("compute")][numthreads(1,1,1)]

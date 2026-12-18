@@ -122,11 +122,23 @@ public:
     }
 
     /// True if a test with the requiredFlags can in principal run (it may not be possible if the
-    /// API is not available though)
-    bool canRunTestWithRenderApiFlags(Slang::RenderApiFlags requiredFlags);
+    /// API is not available though).
+    ///
+    /// A test that needs no render API (requiredFlags is 0) is a compile test. It cannot run with
+    /// `-compile-test false`, unless the caller passes
+    /// `isNeededByGpuTests`. The caller does so for a test line that a GPU job needs although the
+    /// line uses no API: a COMPILE line that prepares the input of a test that uses an API, or a
+    /// line that uses a tool that only a machine with a GPU has.
+    bool canRunTestWithRenderApiFlags(
+        Slang::RenderApiFlags requiredFlags,
+        bool isNeededByGpuTests = false);
 
-    /// True if can run unit tests
-    bool canRunUnitTests() const { return options.apiOnly == false; }
+    /// True if a unit test that uses the render APIs in `usedApis` can in principal run.
+    ///
+    /// A unit test can use several APIs one after another, so it can run when at least one of them
+    /// is enabled, and it skips the others by itself. A unit test that uses no API is a compile
+    /// test, so it cannot run with `-compile-test false`.
+    bool canRunUnitTestUsingRenderApis(Slang::RenderApiFlags usedApis);
 
     /// How many requests this thread's test server has been asked to serve, counting the one
     /// about to be sent. Reset whenever the connection is (re)created, so it is the age of the
@@ -159,7 +171,6 @@ public:
     ~TestContext();
 
     Options options;
-    TestCategorySet categorySet;
 
     /// If set then tests are not run, but their requirements are set
 
@@ -195,8 +206,13 @@ public:
     TestReporter* getTestReporter();
     SlangResult createLanguageServerJSONRPCConnection(Slang::RefPtr<Slang::JSONRPCConnection>& out);
 
+    /// Returns the connection of the calling thread to its own language server, and starts the
+    /// server on the first call. Each thread has its own server, so the language server tests do
+    /// not need a lock, and they run in parallel with each other and with the other tests. Returns
+    /// nullptr if the server does not start.
+    Slang::JSONRPCConnection* getOrCreateLanguageServerConnection();
+
     std::mutex mutex;
-    Slang::RefPtr<Slang::JSONRPCConnection> m_languageServerConnection;
 
     bool isRetry = false;
     std::mutex mutexFailedTests;
@@ -231,6 +247,8 @@ protected:
     };
 
     Slang::List<Slang::RefPtr<Slang::JSONRPCConnection>> m_jsonRpcConnections;
+    /// The language server of each thread, indexed by thread like the connections above.
+    Slang::List<Slang::RefPtr<Slang::JSONRPCConnection>> m_languageServerConnections;
     /// Parallel to m_jsonRpcConnections: requests served by each thread's CURRENT server.
     /// Indexed by thread, so it needs no lock for the same reason the connections do not.
     Slang::List<int> m_rpcRequestOrdinals;
