@@ -72,15 +72,16 @@ Finally, place any breakpoints you want, and hit F5.
 Slang's internal consistency checks (`SLANG_ASSERT`, `SLANG_ASSERT_FAILURE`,
 `SLANG_RELEASE_ASSERT`) normally throw a C++ exception, so an application
 embedding Slang can catch the failure at its API boundary instead of crashing.
-Set the `SLANG_ASSERT` environment variable to change this behavior. The
-variable is read each time an assert fires, on every platform, and mode names
-are case-insensitive. Each recognized value of the variable selects a mode of
+This is the default behavior, and it needs no configuration: an assert that
+fires in a standard build throws a catchable `Slang::InternalError`. Set the
+`SLANG_ASSERT` environment variable to change this behavior. The variable is
+read each time an assert fires, on every platform, and mode names are
+case-insensitive. Each recognized value of the variable selects a mode of
 assert handling; the table below lists the modes.
 
 | Mode                                   | Behavior                                                                                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | _(unset)_                              | Throw a catchable `Slang::InternalError` (the default)                                                                                           |
-| `throw-exception`                      | The same throw as the default, as an explicit named mode                                                                                         |
 | `release-asserts-only`                 | Skip the `SLANG_ASSERT` and `SLANG_ASSERT_FAILURE` asserts and continue; `SLANG_RELEASE_ASSERT` still fires (also spelled `release-assert-only`) |
 | `system` (Windows, MSVC toolchain)     | Use the system `assert()`, which shows a modal dialog and allows attaching a debugger                                                            |
 | `debugbreak` (Windows, MSVC toolchain) | Hit a debug-break when a debugger is attached; fall back to `system` behavior when a debugger is not attached                                    |
@@ -91,23 +92,21 @@ exceptions disabled; the repository's own builds always enable exceptions —
 nothing can be thrown: an assert that fires still prints the failure, attempts
 a debugger breakpoint, and exits the process (`release-asserts-only` still
 skips `SLANG_ASSERT` and `SLANG_ASSERT_FAILURE` before that point).
-`SLANG_ASSERT=throw-exception` prints that it is unsupported in such a build
-and follows the same terminating path.
 
-A value that matches no mode falls through to the default throw path;
-`throw-exception` exists as the documented spelling for selecting that
-behavior deliberately. The plural `release-asserts-only` is the canonical
-spelling — the dispatch code has always listed it first — and the singular
-`release-assert-only` remains a permanent alias.
+A value that matches no mode falls through to the default throw path. The
+plural `release-asserts-only` is the canonical spelling — the dispatch code
+has always listed it first — and the singular `release-assert-only` remains
+a permanent alias.
 
 In a release build the `SLANG_ASSERT` macro itself compiles away to an
 optimizer hint, so there the variable governs only the asserts that still
 reach the handler: `SLANG_ASSERT_FAILURE` and `SLANG_RELEASE_ASSERT`.
 
 On Windows, the `SLANG_IGNORE_ABORT_MSG` CMake option (see
-[building.md]) additionally makes CRT assertions, `abort()` and
-crashes print a message to stderr and exit instead of opening a modal dialog
-that blocks unattended runs.
+[building.md]) additionally makes CRT assertions and `abort()` print a
+message to stderr and exit, and makes crashes (such as access violations)
+exit with their exception code, instead of opening a modal dialog that
+blocks unattended runs.
 
 [`--local-lldbinit`]: https://lldb.llvm.org/man/lldb.html#cmdoption-lldb-local-lldbinit
 [codelldb]: https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb
