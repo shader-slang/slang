@@ -5,10 +5,11 @@
 //
 // 1. Module-scope values that hold a `String` are copied into the code that uses them, because
 //    a string is an object that code allocates and releases. A call or a read of a variable at
-//    module scope runs once, so a copy at each use is no replacement for it, and the pass
-//    reports such a value before it lowers anything
-//    (`StringTypeLoweringContext::reportRunOnceStringConstants`). A call of a member-wise
-//    constructor is the `makeStruct` of its arguments, which the pass replaces it by.
+//    module scope runs once, so a copy at each use is no replacement for it, nor for a string
+//    that is made from a pointer that it gives, and the pass reports such a value before it
+//    lowers anything (`StringTypeLoweringContext::reportRunOnceStringConstants`). A call of a
+//    member-wise constructor is the `makeStruct` of its arguments, which the pass replaces it
+//    by.
 // 2. Each `String` argument of a `printf` call becomes a `getNativeStr` of that argument. The
 //    next step lowers the instructions that this one adds.
 // 3. `makeString`, `getNativeStr` and `getStringLength` become calls of functions that the pass
@@ -83,8 +84,30 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
 
     IRInst* getOutsideASM(IRInst* beforeInst) override { return beforeInst; }
 
-    /// Return whether `inst` is a call or a read of a variable at module scope that the
-    /// context copies into the code that uses it.
+    /// Return whether `inst` is a call or a read of a variable at module scope, or a value
+    /// that is computed from one.
+    static bool isComputedOnce(IRInst* inst)
+    {
+        if (!as<IRModuleInst>(inst->getParent()))
+            return false;
+        switch (inst->getOp())
+        {
+        case kIROp_Call:
+        case kIROp_Load:
+            return true;
+        default:
+            break;
+        }
+        for (UInt i = 0; i < inst->getOperandCount(); i++)
+        {
+            if (isComputedOnce(inst->getOperand(i)))
+                return true;
+        }
+        return false;
+    }
+
+    /// Return whether `inst` is a value at module scope that the context copies into the code
+    /// that uses it, although a copy is not equal to the value that the program computes once.
     bool isRunOnceStringConstant(IRInst* inst)
     {
         if (!as<IRModuleInst>(inst->getParent()))
@@ -94,6 +117,13 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
         case kIROp_Call:
         case kIROp_Load:
             return shouldInlineInst(inst);
+        case kIROp_MakeString:
+            // Consider `static const String kCopy = nativeText();`, where `nativeText` returns
+            // a `NativeString`. The call neither takes nor makes a string, so it stays at
+            // module scope and runs once. The `makeString` of its result is copied into each
+            // use, where it reads the bytes behind the pointer when that use runs, which is
+            // the text of the constant only if nothing has changed the bytes since.
+            return isComputedOnce(inst->getOperand(0));
         default:
             return false;
         }
@@ -640,8 +670,8 @@ struct StringTypeLoweringContext
         }
     }
 
-    /// Report each call and each read of a variable at module scope that takes or makes a
-    /// `String`, and return whether there is any.
+    /// Report each value at module scope that a copy at each use cannot replace (see
+    /// `isRunOnceStringConstant`), and return whether there is any.
     bool reportRunOnceStringConstants(DiagnosticSink* sink)
     {
         // Consider:
