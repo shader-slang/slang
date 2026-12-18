@@ -251,7 +251,6 @@ FIDDLE() namespace Slang
         RayTracingProgramMissShaders,
         RayTracingProgramCallableShaders = 24,
         IEnumerable = 25,
-        INativeMarshal = 26,
         COUNT
     };
 
@@ -2112,7 +2111,9 @@ FIDDLE() namespace Slang
                                    ///< conforms to `IBwdCallable`)
 
         NativeMarshalNativeType,      ///< The `__INativeMarshal.NativeType` associated type
-        NativeMarshalGetNativeValue,  ///< The `__INativeMarshal.getNativeValue` method
+        NativeMarshalNativeOwner,     ///< The `__INativeMarshal.NativeOwner` associated type
+        NativeMarshalGetNativeOwner,  ///< The `__INativeMarshal.getNativeOwner` method
+        NativeMarshalGetNativeValue,  ///< The `__INativeMarshal.getNativeValue` static method
         NativeMarshalFromNativeValue, ///< The `__INativeMarshal.fromNativeValue` static method
     };
 

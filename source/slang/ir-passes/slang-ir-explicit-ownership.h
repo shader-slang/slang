@@ -141,11 +141,12 @@
 //   with `pinInTempScope`, and `materializeTempScopes` gives the pinned reference a variable
 //   that is marked with `keepPinnedUntilHere` where the scope ends.
 // * The call of a native function converts some of its arguments. A `String` is passed as a
-//   pointer to its bytes, and a struct that conforms to `__INativeMarshal` as the result of its
-//   `getNativeValue`, which may point into memory that the struct owns. `marshalNativeCall`
-//   marks every argument that it converts with `keepPinnedUntilHere` behind the call. It does
-//   not ask what the argument holds, so it also marks a struct of plain data, such as
-//   `struct Celsius : __INativeMarshal { float degrees; ... }`, whose marker delays nothing.
+//   pointer to its bytes, and a value of a type that conforms to `__INativeMarshal` as the
+//   native value of its owner (`getNativeOwner`), which may point into memory that the owner
+//   holds. `marshalNativeCall` marks the string and the owner with `keepPinnedUntilHere`
+//   behind the call. It does not ask what an owner holds, so it also marks an owner of plain
+//   data, such as the one of `struct Celsius : __INativeMarshal { float degrees; ... }`, whose
+//   marker delays nothing.
 // * A call of `printf` passes each `String` argument as a pointer to its bytes, and
 //   `lowerStringType` marks the string with `keepPinnedUntilHere` behind the call.
 //

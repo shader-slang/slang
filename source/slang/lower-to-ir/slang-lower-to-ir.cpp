@@ -1466,6 +1466,28 @@ IRInst* lowerSimpleVal(IRGenContext* context, Val* val)
     return getSimpleVal(context, lowered);
 }
 
+/// Add to `irSignatureDecl` a decoration for each `__INativeMarshal` conformance that semantic
+/// checking recorded on `funcDecl`. `irSignatureDecl` is what declares the signature of
+/// `funcDecl` in the IR: its function, or the `[COM]` interface that it is a method of.
+static void addNativeMarshalWitnessDecorations(
+    IRGenContext* context,
+    IRInst* irSignatureDecl,
+    Decl* funcDecl)
+{
+    for (auto modifier : funcDecl->getModifiersOfType<NativeMarshalWitnessModifier>())
+    {
+        // Several parameters of a function and several methods of an interface can have the
+        // same type, which `irSignatureDecl` names once.
+        auto irType = lowerType(context, modifier->type);
+        if (findNativeMarshalWitness(irSignatureDecl, irType))
+            continue;
+        context->irBuilder->addNativeMarshalWitnessDecoration(
+            irSignatureDecl,
+            irType,
+            lowerSimpleVal(context, modifier->witness));
+    }
+}
+
 LoweredValInfo lowerLValueExpr(IRGenContext* context, Expr* expr);
 
 void assign(IRGenContext* context, LoweredValInfo const& left, LoweredValInfo const& right);
@@ -11830,20 +11852,6 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                 subBuilder->addHLSLExportDecoration(irWitnessTable);
             }
 
-            // A struct that conforms to `__INativeMarshal` names the witness table of the
-            // conformance, because the passes that marshal native calls start from the type of
-            // a parameter. Semantic checking accepts the conformance only in the declaration of
-            // a struct that is not generic, so the struct and the table are in the same scope.
-            if (auto knownBuiltin =
-                    irWitnessTableBaseType->findDecoration<IRKnownBuiltinDecoration>();
-                knownBuiltin && knownBuiltin->getName() == KnownBuiltinDeclName::INativeMarshal)
-            {
-                SLANG_ASSERT(!outerGeneric);
-                subBuilder->addNativeMarshalWitnessDecoration(
-                    cast<IRStructType>(irSubType),
-                    irWitnessTable);
-            }
-
             for (auto mod : parentDecl->modifiers)
             {
                 if (as<HLSLExportModifier>(mod))
@@ -13115,6 +13123,13 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             subBuilder->addComInterfaceDecoration(
                 irInterface,
                 comInterfaceAttr->guid.getUnownedSlice());
+
+            // A method of the interface is a requirement key and a function type in the IR,
+            // so the interface names the conformances that the signatures of its methods use.
+            // A call through the interface and a class that implements it both start from the
+            // interface.
+            for (auto methodDecl : decl->getDirectMemberDeclsOfType<FuncDecl>())
+                addNativeMarshalWitnessDecorations(subContext, irInterface, methodDecl);
         }
         if (const auto builtinAttr = decl->findModifier<BuiltinAttribute>(); builtinAttr)
         {
@@ -14756,6 +14771,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         addNameHint(subContext, irFunc, decl);
         addLinkageDecoration(subContext, irFunc, decl);
         maybeAddDebugLocationDecoration(subContext, irFunc);
+        addNativeMarshalWitnessDecorations(subContext, irFunc, decl);
 
         if (decl->findModifier<AutoPyBindCudaAttribute>())
             lowerAutoPyBindCudaFunctionDecorations(subContext, irFunc, decl);

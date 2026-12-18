@@ -100,11 +100,12 @@ struct DllImportContext
         IRBuilder builder(module);
         NativeCallMarshallingContext marshalContext;
         marshalContext.diagnosticSink = diagnosticSink;
+        marshalContext.signatureDecl = func;
         // The body passes a `String` parameter to the native function as a pointer into its
-        // bytes, and the native value of a struct that conforms to `__INativeMarshal` can
-        // refer to the memory of the struct in the same way. On a target that counts references
-        // the body keeps the parameter alive until the call has returned, because the parameter
-        // is a temporary of the caller once a `[ForceInline]` import has been inlined.
+        // bytes, and the native value of a type that conforms to `__INativeMarshal` can point
+        // into the memory of its owner in the same way. On a target that counts references the
+        // body keeps the string or the owner alive until the call has returned, because the
+        // parameter is a temporary of the caller once a `[ForceInline]` import has been inlined.
         marshalContext.pinsConvertedArguments =
             doesTargetSupportClassInstances(targetProgram->getTargetReq());
         if (!marshalContext.isFunctionSignatureValidForNativeCall(func))

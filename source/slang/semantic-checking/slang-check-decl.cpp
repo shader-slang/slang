@@ -1011,6 +1011,8 @@ struct SemanticsDeclBodyVisitor : public SemanticsDeclVisitorBase,
 
     SemanticsContext registerDifferentiableTypesForFunc(FunctionDeclBase* funcDecl);
 
+    void registerNativeMarshalWitnessesForFunc(FunctionDeclBase* funcDecl);
+
 private:
     struct DeclAndCtorInfo
     {
@@ -5539,20 +5541,6 @@ void SemanticsDeclHeaderVisitor::visitGenericDecl(GenericDecl* genericDecl)
     }
 }
 
-static List<GenericDecl*> getOuterGenericDecls(Decl* decl);
-
-/// Returns whether an inheritance clause of `parentDecl` may name `__INativeMarshal`. Lowering
-/// records the witness of the conformance on the IR struct of the conforming type, which it can
-/// do only for the declaration of a struct that is not generic.
-static bool canDeclareNativeMarshalConformance(Decl* parentDecl)
-{
-    // The bound of an associated type is a requirement on the type that satisfies it, which
-    // declares a conformance of its own.
-    if (as<AssocTypeDecl>(parentDecl))
-        return true;
-    return as<StructDecl>(parentDecl) && getOuterGenericDecls(parentDecl).getCount() == 0;
-}
-
 void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanceDecl)
 {
     // check the type being inherited from
@@ -5603,15 +5591,6 @@ void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanc
                 ensureDecl(newInheritance, DeclCheckState::ReadyForLookup);
             }
         }
-    }
-
-    if (auto baseInterfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(inheritanceDecl->base.type);
-        baseInterfaceDeclRef &&
-        isKnownBuiltinDecl(baseInterfaceDeclRef.getDecl(), KnownBuiltinDeclName::INativeMarshal) &&
-        !canDeclareNativeMarshalConformance(inheritanceDecl->parentDecl))
-    {
-        getSink()->diagnose(
-            Diagnostics::NativeMarshalConformanceNotOnStructDeclaration{.decl = inheritanceDecl});
     }
 
     // Note: we do not check whether the type being inherited from
@@ -14414,8 +14393,55 @@ SemanticsContext SemanticsDeclBodyVisitor::registerDifferentiableTypesForFunc(
     return newContext;
 }
 
+/// Returns whether native code sees the signature of `decl`, which is then a `[DllImport]`
+/// function, a `[DllExport]` function or a method of a `[COM]` interface.
+static bool hasNativeSignature(FunctionDeclBase* decl)
+{
+    if (decl->hasModifier<DllImportAttribute>() || decl->hasModifier<DllExportAttribute>())
+        return true;
+    auto interfaceDecl = as<InterfaceDecl>(getParentDecl(decl));
+    return interfaceDecl && interfaceDecl->hasModifier<ComInterfaceAttribute>();
+}
+
+/// Record on `decl` the `__INativeMarshal` conformance of each parameter type and of the result
+/// type that has one, if native code sees the signature of `decl`.
+void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesForFunc(FunctionDeclBase* decl)
+{
+    if (!hasNativeSignature(decl))
+        return;
+
+    // The registry of builtin requirements finds a requirement by its role, and the interface
+    // is the parent of its requirements.
+    auto nativeTypeDecl = m_astBuilder->getSharedASTBuilder()->findBuiltinRequirementDecl(
+        BuiltinRequirementKind::NativeMarshalNativeType);
+    auto marshalInterfaceType =
+        DeclRefType::create(m_astBuilder, makeDeclRef<Decl>(nativeTypeDecl->parentDecl));
+
+    auto registerType = [&](Type* type)
+    {
+        // A value of an interface type gets its conformance from the type of the object that
+        // it holds, which is known only when the program runs, so no conversion can be chosen
+        // for it here. Such a parameter is an error in a native signature like every other
+        // parameter of an interface type that is not a `[COM]` interface.
+        if (isInterfaceType(type))
+            return;
+        if (auto witness = tryGetSubtypeWitness(type, marshalInterfaceType))
+        {
+            auto modifier = m_astBuilder->create<NativeMarshalWitnessModifier>();
+            modifier->type = type;
+            modifier->witness = witness;
+            addModifier(decl, modifier);
+        }
+    };
+    for (auto paramDecl : decl->getParameters())
+        registerType(paramDecl->getType());
+    registerType(decl->returnType.type);
+}
+
 void SemanticsDeclBodyVisitor::visitFunctionDeclBase(FunctionDeclBase* decl)
 {
+    registerNativeMarshalWitnessesForFunc(decl);
+
     auto newContext = registerDifferentiableTypesForFunc(decl);
 
     // TODO: Move to a different function.
