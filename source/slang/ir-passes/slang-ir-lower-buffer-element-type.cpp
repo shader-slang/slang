@@ -1397,7 +1397,7 @@ struct LoweredElementTypeContext
                                         // callee body was already rewritten into wrapper
                                         // field addresses (array and matrix members alike),
                                         // so the key belongs to a config the storage base was
-                                        // not lowered under. Every repro of #9148 reports
+                                        // not lowered under. Every repro of this bug reports
                                         // through this guard.
                                         if (user->getOp() == kIROp_FieldAddress &&
                                             !canResolveFieldAddressAgainstStorageBase(
