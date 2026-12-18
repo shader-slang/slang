@@ -152,6 +152,17 @@ public:
         }
     }
 
+    // Append the `size` low-order bytes of `value` to the constant section, that is, `value`
+    // as an integer of `size` bytes. They are the first bytes of `value` only on a
+    // little-endian host.
+    void addLowOrderBytesToConstSection(int64_t value, IRIntegerValue size)
+    {
+        SLANG_ASSERT(size >= 0 && size <= (IRIntegerValue)sizeof(value));
+        byteCodeBuilder.constantSection.addRange(
+            (uint8_t*)&value + (SLANG_BIG_ENDIAN ? sizeof(value) - size_t(size) : 0),
+            size);
+    }
+
     template<typename IntType>
     VMOperand addConstantValue(IntType value)
     {
@@ -214,7 +225,7 @@ public:
         case kIROp_IntLit:
             {
                 int64_t value = static_cast<IRIntLit*>(inst)->getValue();
-                byteCodeBuilder.constantSection.addRange((uint8_t*)&value, sizeAlignment.size);
+                addLowOrderBytesToConstSection(value, sizeAlignment.size);
                 operand.setType(OperandDataType::General);
                 if (sizeAlignment.size != 64)
                 {
@@ -256,13 +267,13 @@ public:
             }
         case kIROp_BoolLit:
             {
-                // Widen to int64_t and append the low `sizeAlignment.size` bytes. This is
-                // correct only on a little-endian host, where the 0/1 value lives in the
-                // low bytes regardless of the width the type-layout pass picks for bool,
-                // and only while that width does not exceed sizeof(int64_t) (asserted).
+                // Widen to int64_t and append the low-order `sizeAlignment.size` bytes.
+                // The 0/1 value lives in them regardless of the width the type-layout pass
+                // picks for bool, while that width does not exceed sizeof(int64_t)
+                // (asserted).
                 SLANG_ASSERT(sizeAlignment.size <= (IRIntegerValue)sizeof(int64_t));
                 int64_t value = static_cast<IRBoolLit*>(inst)->getValue() ? 1 : 0;
-                byteCodeBuilder.constantSection.addRange((uint8_t*)&value, sizeAlignment.size);
+                addLowOrderBytesToConstSection(value, sizeAlignment.size);
                 // OperandDataType has no boolean tag. Bool is laid out in 4 bytes, so tagging
                 // it Int32 would make the disassembler render it as an integer (`i32(...)`);
                 // General keeps it an untyped `const:` rather than mislabeling it.
@@ -589,9 +600,7 @@ public:
         default:
             SLANG_UNEXPECTED("Unsupported type for arithmetic operation");
         }
-        uint32_t result;
-        memcpy(&result, &extCode, sizeof(extCode));
-        return result;
+        return encodeArithmeticExtCode(extCode);
     }
 
     VMInstHeader translateArithmeticOp(IRInst* inst)
