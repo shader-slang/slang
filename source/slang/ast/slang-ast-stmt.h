@@ -269,6 +269,21 @@ class UnscopedForStmt : public ForStmt
     FIDDLE(...)
 };
 
+/// A loop over the elements of a sequence, `for (x in sequence) body`.
+///
+/// The parser builds the `for` statement that the loop stands for, and semantic checking
+/// resolves the callees of the two calls below through the conformance of the sequence type
+/// to `IEnumerable<T>`.
+FIDDLE()
+class ForInStmt : public ForStmt
+{
+    FIDDLE(...)
+    /// The call of `makeCursor` on the sequence, which is part of `initialStatement`.
+    FIDDLE() InvokeExpr* makeCursorCall = nullptr;
+    /// The call of `readAndMoveNext` on the sequence, which is part of `statement`.
+    FIDDLE() InvokeExpr* readAndMoveNextCall = nullptr;
+};
+
 /// A loop that tests its condition before entering the body.
 ///
 /// A variable declared in the condition belongs to the statement's scope.

@@ -118,10 +118,14 @@ public bool __isUniquelyReferenced(__ref T reference);
 ///
 /// An *index* of a list is at least zero and less than `count`.
 ///
+/// A loop of the form `for (x in list)` visits the elements in the order of their indices. The
+/// body of such a loop must not write to `list`: it must not assign to `list` or to one of its
+/// elements, and it must not add an element or remove one.
+///
 /// @remarks A list is not safe to use from more than one thread, and neither are a list and a
 /// copy of it, because the two can share one array.
 [require(cpu_host_cpp)]
-public struct ArrayList<T> : IRWArray<T>
+public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
 {
     /// The array that holds the elements, or `none` for a list without an array, which has no
     /// elements. The elements of the list are the first `_count` elements of the array, and
@@ -307,6 +311,26 @@ public struct ArrayList<T> : IRWArray<T>
             _count = lentCount;
         }
         return body(pointer, lentCount);
+    }
+
+    /// A cursor of a list is the index of the element that `readAndMoveNext` returns, or
+    /// `count` when no element is left.
+    public typealias Cursor = int;
+
+    /// Return a cursor at the first element.
+    public Cursor makeCursor() { return 0; }
+
+    /// Return the element at the index `cursor` and add one to `cursor`, or return `none` when
+    /// `cursor` is not an index.
+    ///
+    /// Precondition: `cursor` comes from `makeCursor()` of this list or of a copy of it, and
+    /// the list has not been written to since.
+    public Optional<T> readAndMoveNext(inout Cursor cursor)
+    {
+        if (cursor >= _count)
+            return none;
+        cursor++;
+        return this[cursor - 1];
     }
 
     /// Give the list an array that no other list shares and that has room for at least
