@@ -325,7 +325,10 @@ CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrit
         // A converting write is available for every element the prelude instantiates —
         // `float`, `uint` and `int` of width 1, 2 or 4 — because `sust.p` converts in hardware
         // to the surface's format and keeps the channels the format stores. Only the read can
-        // lack a conversion, so the write returns before the read's checks.
+        // lack a conversion, so the write returns before the read's checks. An element the
+        // prelude does not instantiate — a `half4` texel on `r16f`, say — still passes here:
+        // the prelude declares the converting writes generically, so such a write compiles in
+        // Slang and fails later in the CUDA toolchain, with no diagnostic of its own.
         info.xScale = 1;
         return info;
     }

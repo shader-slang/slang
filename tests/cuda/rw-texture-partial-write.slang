@@ -95,9 +95,10 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // CHECK: surf2Dwrite_convert<float4 >([[T]], [[H]], ({{.*}}).x * 1, ({{.*}}).y, SLANG_CUDA_BOUNDARY_MODE);
     t2DHalf[tid.xy].w = 8.0f;
 
-    // A matching element width is the accepted boundary of the same rule: the converting
-    // read is byte-addressed with the format's 4-byte texel, and the converting write
-    // addresses x in elements.
+    // A `float2` element matches `rg16f`'s two channels exactly — the accepted side of the
+    // width rule that rejects a `float4` element on this format — so the converting read is
+    // byte-addressed with the format's 4-byte texel, and the converting write addresses x in
+    // elements.
     // CHECK: CUsurfObject [[H:_S[0-9]+]] = {{.*}}t2DHalfPair_{{[0-9]+}};
     // CHECK: float2 [[R:_S[0-9]+]] = surf2Dread_convert<float2 >({{.*}}t2DHalfPair_{{[0-9]+}}, ({{.*}}).x * 4, ({{.*}}).y, SLANG_CUDA_BOUNDARY_MODE);
     // CHECK: float2 [[T:_S[0-9]+]] = [[R]];
