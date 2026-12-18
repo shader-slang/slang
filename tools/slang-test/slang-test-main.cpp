@@ -2836,11 +2836,13 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     String actualOutputPath = outputStem + ".actual";
     File::remove(actualOutputPath);
 
-    // Make the module name the same as the current executable path, so it can discover
-    // the slang-rt library if needed.
+    // The executable sits next to this one, so that it finds the slang-rt library if it needs
+    // it. Its name comes from `outputStem`, which differs between the test lines of one file,
+    // so that two lines of a file that run at the same time do not write and run one
+    // executable.
     String modulePath = Path::combine(
         Path::getParentDirectory(Path::getExecutablePath()),
-        Path::getFileNameWithoutExt(filePath));
+        Path::getFileName(outputStem));
 
     // String testRoot
     // for(;;)
