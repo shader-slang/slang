@@ -60,7 +60,6 @@ KnownBuiltinDeclName getKnownBuiltinDeclNameFromString(UnownedStringSlice name)
     SLANG_KNOWN_BUILTIN_DECL(RayTracingProgramMissShaders)
     SLANG_KNOWN_BUILTIN_DECL(RayTracingProgramCallableShaders)
     SLANG_KNOWN_BUILTIN_DECL(IEnumerable)
-    SLANG_KNOWN_BUILTIN_DECL(INativeMarshal)
 #undef SLANG_KNOWN_BUILTIN_DECL
     return KnownBuiltinDeclName::COUNT;
 }

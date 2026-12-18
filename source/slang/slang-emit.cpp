@@ -1205,10 +1205,11 @@ Result linkAndOptimizeIR(
     if (!doesTargetSupportClassInstances(targetRequest))
         SLANG_PASS(removeLifetimeMarkers);
 
-    // A struct that conforms to `__INativeMarshal` names the witness table of the conformance
-    // for the passes that marshal native calls. A target without those passes has no use for
-    // the table, and the conversions in it can be code that the target does not support, so we
-    // drop the reference here and the table is removed as dead code.
+    // A function or a `[COM]` interface whose signature native code sees names the witness
+    // table of each `__INativeMarshal` conformance in that signature, for the passes that
+    // marshal native calls. A target without those passes has no use for the table, and the
+    // conversions in it can be code that the target does not support, so we drop the reference
+    // here and the table is removed as dead code.
     if (!doesTargetMarshalNativeCalls(target))
         SLANG_PASS(removeNativeMarshalDecorations);
 
@@ -1845,10 +1846,6 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
         SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
         SLANG_PASS(generateDllExportFuncs, sink);
-
-        // The three passes above are the ones that read the `__INativeMarshal` conformance of
-        // a struct, so the witness tables are not needed from here on.
-        SLANG_PASS(removeNativeMarshalDecorations);
     }
 
     // Only a host target has strings that the program computes. In code for every other target

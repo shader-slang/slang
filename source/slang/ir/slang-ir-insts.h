@@ -5329,9 +5329,9 @@ $(type_info.return_type) $(type_info.method_name)(
         addDecoration(value, kIROp_COMWitnessDecoration, &witnessTable, 1);
     }
 
-    void addNativeMarshalWitnessDecoration(IRInst* value, IRInst* witnessTable)
+    void addNativeMarshalWitnessDecoration(IRInst* value, IRType* convertedType, IRInst* witness)
     {
-        addDecoration(value, kIROp_NativeMarshalWitnessDecoration, &witnessTable, 1);
+        addDecoration(value, kIROp_NativeMarshalWitnessDecoration, convertedType, witness);
     }
 
     void addDllImportDecoration(

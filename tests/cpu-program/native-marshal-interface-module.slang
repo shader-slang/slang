@@ -9,7 +9,9 @@ public struct Celsius : __INativeMarshal
     public float degrees;
 
     public typealias NativeType = int;
-    public int getNativeValue() { return int(degrees * 10.0f); }
+    public typealias NativeOwner = Celsius;
+    public Celsius getNativeOwner() { return this; }
+    public static int getNativeValue(Celsius owner) { return int(owner.degrees * 10.0f); }
     public static Celsius fromNativeValue(int nativeValue)
     {
         Celsius result;

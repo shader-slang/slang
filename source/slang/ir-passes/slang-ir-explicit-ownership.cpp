@@ -1625,11 +1625,12 @@ struct ExplicitOwnershipPass
             //     [DllImport("thermometer")]
             //     void show(Celsius temperature);
             //
-            // `marshalNativeCall` marks the argument of a call of `show`, because it marks
-            // every argument that a native call converts without asking what the argument
-            // holds. The marker delays nothing, so we only remove it. No `keepAliveUntilHere`
-            // marker is left in such a module: `removeUnobservableKeepAliveMarkers` has removed
-            // every one whose value has no reference with an observable release.
+            // `marshalNativeCall` marks the owner of the argument of a call of `show`, because
+            // it marks the owner of every argument that a native call converts without asking
+            // what the owner holds. The marker delays nothing, so we only remove it. No
+            // `keepAliveUntilHere` marker is left in such a module:
+            // `removeUnobservableKeepAliveMarkers` has removed every one whose value has no
+            // reference with an observable release.
             for (auto func : funcs)
             {
                 for (auto marker : collectKeepAliveMarkers(func, kIROp_KeepPinnedUntilHere))

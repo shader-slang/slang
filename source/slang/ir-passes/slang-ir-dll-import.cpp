@@ -78,15 +78,17 @@ struct DllImportContext
         return loadFuncPtrFunc;
     }
 
-    uint32_t getStdCallArgumentSize(IRFunc* func)
+    /// Returns the size in bytes of the arguments of a function of type `nativeFuncType`, which
+    /// is part of the name that a 32-bit DLL exports a `stdcall` function under.
+    uint32_t getStdCallArgumentSize(IRFuncType* nativeFuncType)
     {
         uint32_t result = 0;
-        for (auto param : func->getParams())
+        for (UInt i = 0; i < nativeFuncType->getParamCount(); ++i)
         {
             IRSizeAndAlignment sizeAndAlignment;
             getNaturalSizeAndAlignment(
                 targetProgram->getTargetReq(),
-                param->getDataType(),
+                nativeFuncType->getParamType(i),
                 &sizeAndAlignment);
             result += (uint32_t)align(sizeAndAlignment.size, 4);
         }
@@ -100,11 +102,12 @@ struct DllImportContext
         IRBuilder builder(module);
         NativeCallMarshallingContext marshalContext;
         marshalContext.diagnosticSink = diagnosticSink;
+        marshalContext.signatureDecl = func;
         // The body passes a `String` parameter to the native function as a pointer into its
-        // bytes, and the native value of a struct that conforms to `__INativeMarshal` can
-        // refer to the memory of the struct in the same way. On a target that counts references
-        // the body keeps the parameter alive until the call has returned, because the parameter
-        // is a temporary of the caller once a `[ForceInline]` import has been inlined.
+        // bytes, and the native value of a type that conforms to `__INativeMarshal` can point
+        // into the memory of its owner in the same way. On a target that counts references the
+        // body keeps the string or the owner alive until the call has returned, because the
+        // parameter is a temporary of the caller once a `[ForceInline]` import has been inlined.
         marshalContext.pinsConvertedArguments =
             doesTargetSupportClassInstances(targetProgram->getTargetReq());
         if (!marshalContext.isFunctionSignatureValidForNativeCall(func))
@@ -154,8 +157,10 @@ struct DllImportContext
                 getLoadDllFunc(),
                 builder.getNativeStringValue(dllImportDecoration->getLibraryName()));
         }
+        // Native code declares the function with the native types, so those are what the
+        // arguments are measured in: a `String` parameter is a pointer there.
         auto argumentSize =
-            builder.getIntValue(builder.getUIntType(), getStdCallArgumentSize(func));
+            builder.getIntValue(builder.getUIntType(), getStdCallArgumentSize(nativeType));
         IRInst* loadDllFuncArgs[] = {
             modulePtr,
             builder.getNativeStringValue(dllImportDecoration->getFunctionName()),
