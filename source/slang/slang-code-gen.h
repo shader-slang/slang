@@ -95,8 +95,9 @@ struct RequiredLoweringPassSet
     bool unresolvedMatrixLayout;
     bool generateOrMapComposite;
 
-    /// Whether linked IR contains a class type or a `DeferredClassReferenceCheck`, which are
-    /// what `checkSpecializedClassReferenceInitialization` looks at.
+    /// Whether linked IR contains a class type, the type of a `RuntimeArrayObject`, or a
+    /// `DeferredClassReferenceCheck`, which are what
+    /// `checkSpecializedClassReferenceInitialization` looks at.
     bool classReferenceCheck;
 };
 

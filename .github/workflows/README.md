@@ -134,7 +134,7 @@ is deleted right after — so check the workflow's own run list, not the PR.
 | `check-actionlint.yml`            | yes    | no          | Lints the workflow YAML in this directory.                                                            |
 | `check-submodules.yml`            | yes    | no          | Verifies `external/**` submodule pins are reachable.                                                  |
 | `check-cmake-binary-dir.yml`      | yes    | no          | Rejects `CMAKE_BINARY_DIR` in first-party CMake (use `slang_BINARY_DIR`).                             |
-| `nightly-check-doc-gaps.yml`      | yes    | no          | Hard-gates the generated-doc structural lint; reports the doc-gap queue as advisory. Also runs daily. |
+| `check-doc-gaps.yml`              | yes    | no          | Hard-gates the generated-doc structural lint; reports the doc-gap queue as advisory. Also runs daily. |
 | `check-pr-label.yml`              | yes    | no          | Requires exactly one `pr:` classification label.                                                      |
 | `check-toc.yml`                   | yes    | no          | Checks the user-guide TOC; `/regenerate-toc` auto-fixes.                                              |
 | `check-spirv-generated.yml`       | yes    | no          | Verifies committed SPIR-V generated files are current.                                                |
@@ -219,6 +219,7 @@ No trigger of their own; see the first diagram for who calls them. The
 | `ci-slang-test.yml`, `ci-slang-test-container.yml`   | Run `slang-test` for one platform.       |
 | `ci-rhi-test.yml`, `ci-rhi-test-container.yml`       | Run the slang-rhi test suite.            |
 | `ci-slang-sanitizer.yml`                             | Sanitizer-instrumented build and test.   |
+| `ci-slang-wasm.yml`                                  | Build `slang-wasm` and smoke-test it.    |
 | `ci-falcor-test.yml`                                 | Compile Falcor's shaders.                |
 | `ci-falcor-perf-test.yml`                            | Falcor compiler perf test.               |
 | `ci-slang-regression-test.yml`                       | Compile-regression suite.                |
@@ -323,19 +324,21 @@ instead.
 Shared step bundles in [`../actions/`](../actions/), used as
 `uses: ./.github/actions/<name>`. Not workflows; they cannot be triggered.
 
-| Action                 | Purpose                                                    |
-| ---------------------- | ---------------------------------------------------------- |
-| `common-setup`         | Setup shared by every build job.                           |
-| `common-test-setup`    | Setup shared by every test job.                            |
-| `check-supported-apis` | Fails a test job early when a backend or API is missing.   |
-| `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.      |
-| `setup-sccache`        | Installs sccache and sets its size limit per key.          |
-| `sccache-report`       | Prints the sccache size and hit rate of a build.           |
-| `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.         |
-| `cmake-option-build`   | Builds and checks one CMake option in one configuration.   |
-| `format-setup`         | Installs the formatting tools.                             |
-| `check-disk-space`     | Fails a job early when free disk space is low.             |
-| `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows. |
+| Action                 | Purpose                                                         |
+| ---------------------- | --------------------------------------------------------------- |
+| `common-setup`         | Setup shared by every build job.                                |
+| `common-test-setup`    | Setup shared by every test job.                                 |
+| `check-supported-apis` | Fails a test job early when a backend or API is missing.        |
+| `setup-llvm-from-gcs`  | Fetches prebuilt LLVM, building only on a cache miss.           |
+| `setup-msvc`           | Sets up the MSVC build environment of the latest Visual Studio. |
+| `setup-sccache`        | Installs sccache and sets its size limit per key.               |
+| `sccache-report`       | Prints the sccache size and hit rate of a build.                |
+| `sccache-summary`      | Shows the `sccache-report` numbers of many jobs in a table.     |
+| `setup-vulkan-icd`     | Works around a driver-specific Vulkan ICD failure.              |
+| `cmake-option-build`   | Builds and checks one CMake option in one configuration.        |
+| `format-setup`         | Installs the formatting tools.                                  |
+| `check-disk-space`     | Fails a job early when free disk space is low.                  |
+| `claude-code-runner`   | Auth, setup, and result handling for the Claude workflows.      |
 
 ## 9. Other files here
 

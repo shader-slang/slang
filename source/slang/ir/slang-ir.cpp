@@ -5659,6 +5659,28 @@ IRInst* IRBuilder::emitAllocObj(IRType* type)
     return emitIntrinsicInst(type, kIROp_AllocObj, 0, nullptr);
 }
 
+IRInst* IRBuilder::emitAllocRuntimeArrayObject(IRType* type, IRInst* count, IRInst* destroyFunc)
+{
+    IRInst* operands[] = {count, destroyFunc};
+    return emitIntrinsicInst(type, kIROp_AllocRuntimeArrayObject, 2, operands);
+}
+
+IRInst* IRBuilder::emitGetRuntimeArrayObjectCount(IRType* type, IRInst* array)
+{
+    return emitIntrinsicInst(type, kIROp_GetRuntimeArrayObjectCount, 1, &array);
+}
+
+IRInst* IRBuilder::emitGetRuntimeArrayObjectElementPtr(IRInst* array, IRInst* index)
+{
+    auto arrayType = cast<IRRuntimeArrayObjectType>(unwrapAttributedType(array->getDataType()));
+    IRInst* operands[] = {array, index};
+    return emitIntrinsicInst(
+        getPtrType(arrayType->getElementType()),
+        kIROp_GetRuntimeArrayObjectElementPtr,
+        2,
+        operands);
+}
+
 IRInst* IRBuilder::emitRetain(IRInst* value)
 {
     return emitIntrinsicInst(getVoidType(), kIROp_Retain, 1, &value);
@@ -9902,6 +9924,9 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_GetDynamicResourceHeap:
     case kIROp_CastDynamicResource:
     case kIROp_AllocObj:
+    case kIROp_AllocRuntimeArrayObject:
+    case kIROp_GetRuntimeArrayObjectCount:
+    case kIROp_GetRuntimeArrayObjectElementPtr:
     case kIROp_BitfieldExtract:
     case kIROp_BitfieldInsert:
     case kIROp_PackAnyValue:
@@ -9982,12 +10007,14 @@ bool IRInst::mightHaveSideEffects(
             return true;
 
     case kIROp_IsBool:
-    case kIROp_IsFloat:
+    case kIROp_IsFloatingPoint:
     case kIROp_IsCoopFloat:
     case kIROp_IsInt:
     case kIROp_IsSignedInt:
     case kIROp_IsUnsignedInt:
     case kIROp_IsHalf:
+    case kIROp_IsFloat:
+    case kIROp_IsDouble:
     case kIROp_IsBindlessTextureNVEncodable:
     case kIROp_IsType:
         return false;

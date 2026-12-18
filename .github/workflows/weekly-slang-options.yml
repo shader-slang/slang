@@ -23,9 +23,13 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# One run at a time in the whole repository, on any branch, whether it starts from
+# weekly.yml or by hand. The group name is fixed, because a name with the branch
+# in it lets a run on another branch start at the same time. A new run waits for
+# the run in progress and does not cancel it, because a run can take several days.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: weekly-slang-options
+  cancel-in-progress: false
 
 jobs:
   # Linux x86_64 builds. The runner selection and the container user are the
@@ -40,6 +44,7 @@ jobs:
       config: debug
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+      build-only: true
 
   build-linux-release-gcc-x86_64:
     uses: ./.github/workflows/ci-slang-build-container.yml
@@ -51,6 +56,7 @@ jobs:
       config: release
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
+      build-only: true
 
   # macOS builds
   build-macos-debug-clang-aarch64:

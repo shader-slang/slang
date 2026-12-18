@@ -9002,6 +9002,32 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
                 return;
             }
 
+            if (as<RefAccessorDecl>(context->funcDecl) && expr->type.isLeftValue)
+            {
+                // The IR function of a `ref` accessor returns a pointer, so `return list[i];`
+                // in its body returns the address of the storage that `list[i]` names, and
+                // not a copy of the value that is stored there. Semantic checking accepts one
+                // returned expression that is not an l-value, a part of an immutable `this`,
+                // which has no address to return and takes the ordinary path below.
+                auto location = tryGetAddress(
+                    context,
+                    lowerLValueExpr(context, expr),
+                    TryGetAddressMode::Aggressive);
+                tempScope.end();
+                if (location.flavor == LoweredValInfo::Flavor::Ptr)
+                {
+                    getBuilder()->emitReturn(location.val);
+                }
+                else
+                {
+                    // Two components of a vector, or a property that has only `get` and
+                    // `set`, are an l-value that has no single address.
+                    context->getSink()->diagnose(
+                        Diagnostics::InvalidLValueForRefAccessorResult{.location = expr->loc});
+                }
+                return;
+            }
+
             // If the AST `return` statement had an expression, then we
             // need to lower it to the IR at this point, both to
             // compute its value and (in case we are returning a
@@ -15994,7 +16020,7 @@ static void lowerEntryPointShader64BitIndexingRequirement(
 {
     // Membership in any target alternative is sufficient. `implies()` would require the atom
     // in every alternative and miss functions that support other targets as well as SPIR-V.
-    for (auto atomSet : caps.getAtomSets())
+    for (const auto& atomSet : caps.getAtomSets())
     {
         for (auto atomVal : atomSet)
         {
@@ -17364,7 +17390,7 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         SLANG_RELEASE_ASSERT(entryPointLayout->inferredCapabilityRequirements);
         CapabilitySet set{entryPointLayout->inferredCapabilityRequirements};
         lowerEntryPointShader64BitIndexingRequirement(builder, irFunc, set);
-        for (auto atomSet : set.getAtomSets())
+        for (const auto& atomSet : set.getAtomSets())
         {
             for (auto atomVal : atomSet)
             {

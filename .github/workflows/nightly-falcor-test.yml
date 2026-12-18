@@ -3,7 +3,7 @@ name: Nightly Falcor Test
 # Runs the Falcor CI bridge test against origin/master on a schedule,
 # without the falcor-ci approval gate that PR-triggered runs require.
 #
-# ci.yml's test-falcor job sits behind falcor-build-approval-gate because
+# ci.yml's test-falcor job sits behind falcor-approval-gate because
 # a pull_request-triggered run executes the workflow YAML from the PR's
 # own branch: a hostile PR could edit ci.yml to strip the gate before it
 # ever reaches the internal KernelVM bridge, so approval (required
@@ -15,7 +15,7 @@ name: Nightly Falcor Test
 # origin/master, so there is no way for untrusted code to reach the
 # bridge through this trigger. The trust boundary the gate defends does
 # not exist here, so this workflow omits it by design (see
-# falcor-build-approval-gate's comment in ci.yml and
+# falcor-approval-gate's comment in ci.yml and
 # slang-ci-docs/plans/falcor1-ci-bridge.md § Approval gate).
 #
 # This exists because test-falcor is not a required check on PRs (see
@@ -28,9 +28,11 @@ on:
   workflow_dispatch:
   workflow_call:
 
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read

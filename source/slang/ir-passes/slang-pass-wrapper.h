@@ -34,7 +34,7 @@ struct PassHooksRAII
         prePassHooks(codeGenContext, irModule, passName);
 
         auto targetRequest = codeGenContext->getTargetReq();
-        auto targetCompilerOptions = targetRequest->getOptionSet();
+        const auto& targetCompilerOptions = targetRequest->getOptionSet();
         if (targetCompilerOptions.getBoolOption(CompilerOptionName::ReportDetailedPerfBenchmark))
         {
             perfContext.emplace(passName);

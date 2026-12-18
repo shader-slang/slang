@@ -7,13 +7,14 @@ name: Nightly
 # file, or of release.yml. These files keep their `workflow_dispatch` trigger, so any one of them
 # can still be run alone from the Actions tab, and they keep their other
 # triggers (release.yml still runs on a version tag, and
-# nightly-check-doc-gaps.yml still runs on pull requests). Only their `schedule`
+# check-doc-gaps.yml still runs on pull requests). Only their `schedule`
 # trigger moved here.
 #
 # A step runs after the one before it finishes, whether that one passed or
 # failed (`!cancelled()`), so one red suite does not hide the results of the
 # suites behind it. The run is red if any step failed.
 #
+# The last job, `notify`, posts one summary of the whole run to Slack.
 # The Slack notifications inside the called workflows test
 # `github.event_name == 'schedule'`. In a called workflow `github.event_name` is
 # the event of this workflow, so they still notify for the scheduled run and
@@ -34,10 +35,10 @@ on:
   workflow_dispatch: {}
 
 # A manual run must not overlap a scheduled one. The group name has to
-# differ from `${{ github.workflow }}-${{ github.ref }}`: the called workflows
-# build their own concurrency group from that expression, which in a called
-# workflow gives the name of this workflow, and a called workflow that shares
-# the group of its caller is cancelled.
+# differ from the groups of the called workflows, because a called workflow
+# that shares the group of its caller is cancelled. Each called workflow has
+# its own fixed group, so a manual run of one of them also waits for the copy
+# in this chain.
 concurrency:
   group: nightly-chain-${{ github.ref }}
   cancel-in-progress: false
@@ -47,8 +48,9 @@ concurrency:
 permissions: {}
 
 jobs:
-  # 1. The longest suite (240-minute timeout) goes first.
+  # The longest suite (240-minute timeout) goes first.
   coverage:
+    name: Coverage
     permissions:
       id-token: write
       contents: write # merge-and-deploy pushes the coverage report
@@ -57,8 +59,8 @@ jobs:
     uses: ./.github/workflows/nightly-slang-coverage-test.yml
     secrets: inherit
 
-  # 2.
   sanitizer:
+    name: Sanitizer
     needs: [coverage]
     if: ${{ !cancelled() }}
     permissions:
@@ -68,7 +70,7 @@ jobs:
     uses: ./.github/workflows/nightly-slang-sanitizer-test.yml
     secrets: inherit
 
-  # 3. The release build of release.yml, without publishing, so that a failure
+  # The release build of release.yml, without publishing, so that a failure
   # shows up before the next version tag and not at it.
   release-build-test:
     name: Release build test
@@ -79,8 +81,9 @@ jobs:
     uses: ./.github/workflows/release.yml
     secrets: inherit
 
-  # 4. The universal macOS builds, right after the release build.
+  # The universal macOS builds, right after the release build.
   macos-build:
+    name: MacOS build
     needs: [release-build-test]
     if: ${{ !cancelled() }}
     permissions:
@@ -88,8 +91,8 @@ jobs:
     uses: ./.github/workflows/nightly-slang-build.yml
     secrets: inherit
 
-  # 5.
   remix:
+    name: Remix
     needs: [macos-build]
     if: ${{ !cancelled() }}
     permissions:
@@ -98,8 +101,8 @@ jobs:
     uses: ./.github/workflows/nightly-remix-test.yml
     secrets: inherit
 
-  # 6.
   static:
+    name: Static link test
     needs: [remix]
     if: ${{ !cancelled() }}
     permissions:
@@ -107,8 +110,9 @@ jobs:
     uses: ./.github/workflows/nightly-slang-static.yml
     secrets: inherit
 
-  # 7. The suite whose result nightly-check-doc-gaps.yml reports on.
+  # The suite whose result check-doc-gaps.yml reports on.
   slang-test:
+    name: Agentic test
     needs: [static]
     if: ${{ !cancelled() }}
     permissions:
@@ -118,8 +122,8 @@ jobs:
     uses: ./.github/workflows/nightly-slang-test.yml
     secrets: inherit
 
-  # 8.
   sascha:
+    name: Sascha
     needs: [slang-test]
     if: ${{ !cancelled() }}
     permissions:
@@ -128,18 +132,19 @@ jobs:
     uses: ./.github/workflows/nightly-slang-sascha-test.yml
     secrets: inherit
 
-  # 9. After slang-test, so that the gap queue it reports reflects the suite
+  # After slang-test, so that the gap queue it reports reflects the suite
   # that just ran.
   check-doc-gaps:
+    name: Check doc gaps
     needs: [sascha]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
-    uses: ./.github/workflows/nightly-check-doc-gaps.yml
+    uses: ./.github/workflows/check-doc-gaps.yml
     secrets: inherit
 
-  # 10.
   falcor:
+    name: Falcor
     needs: [check-doc-gaps]
     if: ${{ !cancelled() }}
     permissions:
@@ -149,8 +154,8 @@ jobs:
     uses: ./.github/workflows/nightly-falcor-test.yml
     secrets: inherit
 
-  # 11.
   vkglcts:
+    name: Vk-GL-CTS
     needs: [falcor]
     if: ${{ !cancelled() }}
     permissions:
@@ -159,9 +164,10 @@ jobs:
     uses: ./.github/workflows/nightly-slang-vkglcts-test.yml
     secrets: inherit
 
-  # 12. The two bookkeeping workflows are short and last, so that they never
+  # The two bookkeeping workflows are short and last, so that they never
   # delay a test suite.
   ci-analytics:
+    name: CI analytics
     needs: [vkglcts]
     if: ${{ !cancelled() }}
     permissions:
@@ -170,8 +176,8 @@ jobs:
     uses: ./.github/workflows/nightly-ci-analytics.yml
     secrets: inherit
 
-  # 13.
   pr-sweep:
+    name: PR sweep
     needs: [ci-analytics]
     if: ${{ !cancelled() }}
     permissions:
@@ -179,3 +185,66 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/nightly-pr-sweep.yml
     secrets: inherit
+
+  # Post the result of the whole run to Slack: one line for each job above,
+  # with one icon for each of its sub-jobs. The job reads the sub-jobs from the
+  # API, because `needs` has only the result of the whole called workflow. It
+  # runs after all the jobs above, whatever their result. Scheduled runs only,
+  # so manual workflow_dispatch runs stay quiet. The job does nothing when the
+  # secret is not set. A failure of this job does not turn the run red.
+  notify:
+    name: Slack summary
+    # pr-sweep is the last job of the chain, so this job starts after all the others.
+    needs: [pr-sweep]
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      actions: read # list the jobs of this run
+    env:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_NIGHTLY }}
+    steps:
+      # The jobs API can report a job that just ended as unfinished. A wait of a few
+      # minutes lets it show the final conclusion of the last job.
+      - name: Wait for the job results
+        if: ${{ env.SLACK_WEBHOOK_URL != '' }}
+        run: sleep 300
+
+      - name: Write the summary
+        if: ${{ env.SLACK_WEBHOOK_URL != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # A job name is "<job of this file> / <sub-job>". Group by the first
+          # part, in the order in which the groups started, and sort the
+          # sub-jobs by name so that the icons keep their place from day to day.
+          lines=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[]' |
+            jq -rs '
+              def icon:
+                if . == "success" then ":green-check-mark:"
+                elif . == "skipped" then ":heavy_minus_sign:"
+                elif . == "cancelled" then ":no_entry_sign:"
+                elif . == null then ":hourglass:"
+                else ":alert:" end;
+              map(select(.name != "Slack summary"))
+              | map({group: (.name | split(" / ")[0]), name: .name, conclusion: .conclusion, started: (.started_at // "9")})
+              | group_by(.group)
+              | sort_by(map(.started) | min)
+              | .[]
+              | "- \(.[0].group): \(sort_by(.name) | map(.conclusion | icon) | join(" "))"')
+          {
+            echo "github/$GH_REPO nightly workflow report: $(date -u +%F)"
+            echo "Link: $RUN_URL"
+            echo "$lines"
+          } > "$RUNNER_TEMP/slack-text.txt"
+          jq -n --rawfile text "$RUNNER_TEMP/slack-text.txt" '{"GithubSlangNightly": $text}' > "$RUNNER_TEMP/slack-payload.json"
+          cat "$RUNNER_TEMP/slack-text.txt"
+
+      - name: Post to Slack
+        if: ${{ env.SLACK_WEBHOOK_URL != '' }}
+        uses: slackapi/slack-github-action@70cd7be8e40a46e8b0eced40b0de447bdb42f68e # v1.26.0
+        with:
+          payload-file-path: ${{ runner.temp }}/slack-payload.json

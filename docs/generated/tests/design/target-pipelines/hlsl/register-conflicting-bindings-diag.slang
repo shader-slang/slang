@@ -13,7 +13,9 @@
 // The compiler must flag the overlap, since two resources cannot
 // share a single u register.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+// `no-downstream-validation` is permanent here: FXC rejects two resources on one
+// register (X4610), and this test makes that conflict on purpose.
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0,no-downstream-validation):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> bufA : register(u0);
 RWStructuredBuffer<float> bufB : register(u0);

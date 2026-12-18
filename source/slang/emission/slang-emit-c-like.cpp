@@ -40,6 +40,10 @@ struct CLikeSourceEmitter::ComputeEmitActionsContext
     InstHashSet openInsts;
     Dictionary<IRInst*, EmitAction::Level> mapInstToLevel;
     List<EmitAction>* actions;
+
+    // The types that a pointer type points to and that are declared so far, because their
+    // definition needs a type that was still being defined (`ensurePointeeOfPointerType`).
+    List<IRInst*> deferredPointees;
 };
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!! CLikeSourceEmitter !!!!!!!!!!!!!!!!!!!!!!!!!! */
@@ -5339,43 +5343,107 @@ void CLikeSourceEmitter::emitGlobalInstImpl(IRInst* inst)
     }
 }
 
-void CLikeSourceEmitter::ensureInstOperand(
+bool CLikeSourceEmitter::ensureInstOperand(
     ComputeEmitActionsContext* ctx,
     IRInst* inst,
     EmitAction::Level requiredLevel)
 {
     if (!inst)
-        return;
+        return true;
 
     if (inst->getParent() == ctx->moduleInst)
     {
-        ensureGlobalInst(ctx, inst, requiredLevel);
+        return ensureGlobalInst(ctx, inst, requiredLevel);
+    }
+    return true;
+}
+
+/// Return the type whose declaration is enough to name the pointer type `type`: the pointee of
+/// a `Ptr` or the element type of a `RuntimeArrayObject`, and null for any other type.
+static IRInst* getPointeeOfPointerType(IRInst* type)
+{
+    switch (type->getOp())
+    {
+    case kIROp_PtrType:
+        return static_cast<IRPtrType*>(type)->getValueType();
+    case kIROp_RuntimeArrayObjectType:
+        return static_cast<IRRuntimeArrayObjectType*>(type)->getElementType();
+    default:
+        return nullptr;
     }
 }
 
-void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, IRInst* inst)
+void CLikeSourceEmitter::ensureNamedTypesDeclared(ComputeEmitActionsContext* ctx, IRInst* type)
 {
-    ensureInstOperand(ctx, inst->getFullType());
+    switch (type->getOp())
+    {
+    case kIROp_StructType:
+    case kIROp_ClassDataType:
+        ensureInstOperand(ctx, type, EmitAction::ForwardDeclaration);
+        return;
+    default:
+        break;
+    }
+
+    // Any other type is spelled from its operands, as `FixedArray<Tree_0, 2>` is.
+    for (UInt i = 0; i < type->getOperandCount(); i++)
+    {
+        auto operand = type->getOperand(i);
+        if (as<IRType>(operand))
+            ensureNamedTypesDeclared(ctx, operand);
+    }
+}
+
+void CLikeSourceEmitter::ensurePointeeOfPointerType(ComputeEmitActionsContext* ctx, IRInst* pointee)
+{
+    if (ensureInstOperand(ctx, pointee, EmitAction::Definition))
+        return;
+
+    // Consider this example:
+    //
+    //     struct Tree { int value; ArrayList<Tree> children; }
+    //
+    // `ArrayList<Tree>` is a struct with a field of type `RuntimeArrayObject<Tree>`, which is
+    // emitted as a pointer. When the first thing we reach is `ArrayList<Tree>`, its field leads
+    // to `Tree`, whose field `children` needs the definition of `ArrayList<Tree>`, which is
+    // still in progress. So `Tree` cannot be defined yet, and it does not have to be: the
+    // pointer in `ArrayList<Tree>` needs only the name `Tree`. We declare `Tree` here, and
+    // `ensureDeferredPointees` defines it once the definition of `ArrayList<Tree>` is complete,
+    // before any function that reaches through the pointer.
+    //
+    // The same holds when other types lie between the pointer and the struct in progress, as
+    // in `struct Tree { Ptr<Tree[2]> children; }`, or in `struct A { Ptr<B> b; }` with
+    // `struct B { A a; }`.
+    ensureNamedTypesDeclared(ctx, pointee);
+    ctx->deferredPointees.add(pointee);
+}
+
+void CLikeSourceEmitter::ensureDeferredPointees(ComputeEmitActionsContext* ctx)
+{
+    if (ctx->deferredPointees.getCount() == 0)
+        return;
+
+    // Defining a pointee can put off other pointees, and can complete definitions that call
+    // this function again, so we work on the pointees that are waiting now and collect the ones
+    // that have to wait longer.
+    List<IRInst*> pointees = _Move(ctx->deferredPointees);
+    ctx->deferredPointees.clear();
+    for (auto pointee : pointees)
+    {
+        if (!ensureInstOperand(ctx, pointee, EmitAction::Definition))
+            ctx->deferredPointees.add(pointee);
+    }
+}
+
+bool CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, IRInst* inst)
+{
+    if (!ensureInstOperand(ctx, inst->getFullType()))
+        return false;
 
     UInt operandCount = inst->operandCount;
     auto requiredLevel = EmitAction::Definition;
     switch (inst->getOp())
     {
-    case kIROp_PtrType:
-        {
-            auto ptrType = static_cast<IRPtrType*>(inst);
-            auto valueType = ptrType->getValueType();
-
-            if (ctx->openInsts.contains(valueType))
-            {
-                requiredLevel = EmitAction::ForwardDeclaration;
-            }
-            else
-            {
-                requiredLevel = EmitAction::Definition;
-            }
-            break;
-        }
     case kIROp_NativePtrType:
     case kIROp_ComPtrType:
         // Both are emitted as a pointer to the interface, which only has to be declared.
@@ -5392,7 +5460,8 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
             auto opType = inst->getOperand(0)->getDataType();
             if (as<IRNativePtrType>(opType) || as<IRComPtrType>(opType))
             {
-                ensureInstOperand(ctx, opType->getOperand(0), requiredLevel);
+                if (!ensureInstOperand(ctx, opType->getOperand(0), requiredLevel))
+                    return false;
             }
             break;
         }
@@ -5408,7 +5477,7 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         // defined later, once the class it destroys is complete.
         ensureInstOperand(ctx, inst->getParent(), EmitAction::ForwardDeclaration);
         ensureInstOperand(ctx, destroyDecoration->getDestroyFunc(), EmitAction::ForwardDeclaration);
-        return;
+        return true;
     }
 
     if (auto comWitnessDecoration = as<IRCOMWitnessDecoration>(inst))
@@ -5417,21 +5486,14 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         // We need to make sure the implemented interface is emited before the class.
         if (auto witnessTable = as<IRWitnessTable>(comWitnessDecoration->getWitnessTable()))
         {
-            ensureInstOperand(ctx, witnessTable->getConformanceType(), requiredLevel);
+            if (!ensureInstOperand(ctx, witnessTable->getConformanceType(), requiredLevel))
+                return false;
         }
     }
 
+    auto pointee = getPointeeOfPointerType(inst);
     for (UInt ii = 0; ii < operandCount; ++ii)
     {
-        // TODO: there are some special cases we can add here,
-        // to avoid outputting full definitions in cases that
-        // can get by with forward declarations.
-        //
-        // For example, true pointer types should (in principle)
-        // only need the type they point to to be forward-declared.
-        // Similarly, a `call` instruction only needs the callee
-        // to be forward-declared, etc.
-
         // A field that holds a class reference holds a pointer, so its class only needs a
         // forward declaration. This lets a class refer to itself, as in
         // `class Node { Node next; }`.
@@ -5454,16 +5516,47 @@ void CLikeSourceEmitter::ensureInstOperandsRec(ComputeEmitActionsContext* ctx, I
         if (as<IRWitnessTable>(operand) && isComInterfaceType(operand->getDataType()))
             continue;
 
-        ensureInstOperand(ctx, operand, requiredLevel);
+        // A pointer type needs the definition of its pointee only where code reaches through
+        // the pointer, so the pointee may be defined later.
+        if (operand == pointee)
+        {
+            ensurePointeeOfPointerType(ctx, pointee);
+            continue;
+        }
+
+        if (ensureInstOperand(ctx, operand, requiredLevel))
+            continue;
+
+        // A function that is still being defined is reached again from its own body, directly as
+        // in `int depth(Node n) { return n.next ? 1 + depth(n.next) : 1; }` or through the
+        // functions it calls. The body needs only a declaration of the function, and the types
+        // in its signature are defined already, because the type of a function comes before its
+        // body.
+        if (as<IRFunc>(operand) && ctx->openInsts.contains(operand))
+        {
+            ensureInstOperand(ctx, operand, EmitAction::ForwardDeclaration);
+            continue;
+        }
+        return false;
     }
 
     for (auto child : inst->getDecorationsAndChildren())
     {
-        ensureInstOperandsRec(ctx, child);
+        if (!ensureInstOperandsRec(ctx, child))
+            return false;
     }
+    return true;
 }
 
-void CLikeSourceEmitter::ensureGlobalInst(
+void CLikeSourceEmitter::ensureGlobalInstDefinition(ComputeEmitActionsContext* ctx, IRInst* inst)
+{
+    // Nothing is being defined when we get here, so a definition that cannot be completed waits
+    // for itself: `inst`, or a type it needs, contains itself, and not through a pointer.
+    if (!ensureGlobalInst(ctx, inst, EmitAction::Level::Definition))
+        SLANG_UNEXPECTED("circularity during codegen");
+}
+
+bool CLikeSourceEmitter::ensureGlobalInst(
     ComputeEmitActionsContext* ctx,
     IRInst* inst,
     EmitAction::Level requiredLevel)
@@ -5472,15 +5565,15 @@ void CLikeSourceEmitter::ensureGlobalInst(
     switch (inst->getOp())
     {
     case kIROp_Generic:
-        return;
+        return true;
     case kIROp_ThisType:
-        return;
+        return true;
     case kIROp_BuiltinRequirementKey:
         // A built-in interface requirement key is metadata (like an interface
         // requirement entry); it never corresponds to emitted code. Unlike an
         // ordinary `StructKey`, this key is hoistable and so may survive as an
         // (unreferenced) global inst after specialization, so skip it explicitly.
-        return;
+        return true;
     case kIROp_DebugInlinedAt:
     case kIROp_DebugScope:
     case kIROp_DebugNoScope:
@@ -5494,14 +5587,14 @@ void CLikeSourceEmitter::ensureGlobalInst(
     case kIROp_DebugInlinedVariable:
     case kIROp_DebugBuildIdentifier:
     case kIROp_DebugCompilationUnit:
-        return;
+        return true;
     default:
         break;
     }
     if (as<IRBasicType>(inst))
-        return;
+        return true;
     if (as<IRPtrLit>(inst))
-        return;
+        return true;
     // Certain inst ops will always emit as definition.
     switch (inst->getOp())
     {
@@ -5522,7 +5615,7 @@ void CLikeSourceEmitter::ensureGlobalInst(
         // If we've already emitted it suitably,
         // then don't worry about it.
         if (existingLevel >= requiredLevel)
-            return;
+            return true;
     }
 
     EmitAction action;
@@ -5531,34 +5624,21 @@ void CLikeSourceEmitter::ensureGlobalInst(
 
     if (requiredLevel == EmitAction::Level::Definition)
     {
+        // The definition of `inst` is in progress further up the call stack, so it cannot come
+        // before the definition that asks for it here. `ensureInstOperandsRec` declares `inst`
+        // instead when `inst` is a function. Otherwise the definition that asks is put off in turn,
+        // up to the nearest pointer type, which needs only a declaration of its pointee
+        // (`ensurePointeeOfPointerType`).
         if (ctx->openInsts.contains(inst))
-        {
-            // An open pointer type is reached again only through the definition of its pointee.
-            // Consider `struct A { int value; B* b; }` and `struct B { int value; A* a; }`
-            // reached first through `A*`: defining `A*` opens `A`, `A`'s field opens `B*` and
-            // then `B`, and `B`'s field reaches `A*` again. `B`'s definition needs only the name
-            // `A`, so we forward-declare the still-open pointee, and `A`'s definition follows
-            // once `A` is closed. A self-referential `struct Node { Node* next; }` takes the same
-            // path with a single struct.
-            if (auto ptrType = as<IRPtrType>(inst))
-            {
-                auto valueType = ptrType->getValueType();
-                SLANG_ASSERT(ctx->openInsts.contains(valueType));
-                if (as<IRStructType>(valueType))
-                {
-                    ensureGlobalInst(ctx, valueType, EmitAction::Level::ForwardDeclaration);
-                    return;
-                }
-            }
-            SLANG_UNEXPECTED("circularity during codegen");
-            return;
-        }
+            return false;
 
         ctx->openInsts.add(inst);
 
-        ensureInstOperandsRec(ctx, inst);
+        const bool hasOperands = ensureInstOperandsRec(ctx, inst);
 
         ctx->openInsts.remove(inst);
+        if (!hasOperands)
+            return false;
     }
 
     ctx->mapInstToLevel[inst] = requiredLevel;
@@ -5568,13 +5648,18 @@ void CLikeSourceEmitter::ensureGlobalInst(
     {
     case kIROp_InterfaceRequirementEntry:
         {
-            return;
+            return true;
         }
 
     default:
         break;
     }
     ctx->actions->add(action);
+
+    // The definition of `inst` may be the one that a pointee is waiting for.
+    if (requiredLevel == EmitAction::Level::Definition)
+        ensureDeferredPointees(ctx);
+    return true;
 }
 
 void CLikeSourceEmitter::computeEmitActions(IRModule* module, List<EmitAction>& ioActions)
@@ -5610,7 +5695,7 @@ void CLikeSourceEmitter::computeEmitActions(IRModule* module, List<EmitAction>& 
         //
         if (isResourceType(inst->getDataType()))
         {
-            ensureGlobalInst(&ctx, inst, EmitAction::Level::Definition);
+            ensureGlobalInstDefinition(&ctx, inst);
         }
     }
 
@@ -5631,7 +5716,7 @@ void CLikeSourceEmitter::computeEmitActions(IRModule* module, List<EmitAction>& 
             case kIROp_VulkanCallablePayloadDecoration:
             case kIROp_VulkanCallablePayloadInDecoration:
             case kIROp_VulkanHitAttributesDecoration:
-                ensureGlobalInst(&ctx, inst, EmitAction::Level::Definition);
+                ensureGlobalInstDefinition(&ctx, inst);
             };
         }
     }
@@ -5656,8 +5741,13 @@ void CLikeSourceEmitter::computeEmitActions(IRModule* module, List<EmitAction>& 
             continue;
         if (as<IRInterfaceRequirementEntry>(inst))
             continue;
-        ensureGlobalInst(&ctx, inst, EmitAction::Level::Definition);
+        ensureGlobalInstDefinition(&ctx, inst);
     }
+
+    // A pointee waits for a definition that was in progress, and none is in progress now, so a
+    // pointee that is left contains itself, and not through a pointer.
+    if (ctx.deferredPointees.getCount() != 0)
+        SLANG_UNEXPECTED("circularity during codegen");
 }
 
 void CLikeSourceEmitter::emitForwardDeclaration(IRInst* inst)

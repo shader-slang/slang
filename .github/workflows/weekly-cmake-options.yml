@@ -23,9 +23,13 @@ on:
   # retained through weekly.yml; ad-hoc validation is available via
   # workflow_dispatch.
 
+# One run at a time in the whole repository, on any branch, whether it starts from
+# weekly.yml or by hand. The group name is fixed, because a name with the branch
+# in it lets a run on another branch start at the same time. A new run waits for
+# the run in progress and does not cancel it, because a run can take several days.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: weekly-cmake-options
+  cancel-in-progress: false
 
 permissions:
   contents: read

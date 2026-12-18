@@ -371,6 +371,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
     )
     add_dependencies(
         slang-test
+        slang-collections-module
         slang-neural-module
         slang-portable-raytracing-module
         slang-workgraph-module

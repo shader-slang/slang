@@ -40,9 +40,24 @@ on:
         required: false
         type: string
         default: ""
+      build-artifact-retention-days:
+        description: >-
+          Number of days to keep the slang-tests-* artifact. The default is
+          one day. A caller raises it when a job can start long after the
+          build, for example a job that waits for a manual approval.
+        required: false
+        type: number
+        default: 1
+
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action, as one-line JSON.
+        value: ${{ jobs.build.outputs.sccache-row }}
 
 jobs:
   build:
+    outputs:
+      sccache-row: ${{ steps.sccache-report.outputs.row }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 120
     permissions:
@@ -174,16 +189,6 @@ jobs:
           path: ir-version-check-artifact/
           retention-days: 1
 
-      - name: Install pinned TypeScript for WASM build
-        if: inputs.platform == 'wasm'
-        run: |
-          npm install -g typescript@5.9.3
-          TS_VERSION="$(tsc --version | awk '{print $2}')"  
-          if [[ "$TS_VERSION" != "5.9.3" ]]; then  
-            echo "Expected TypeScript 5.9.3, got ${TS_VERSION}"  
-            exit 1  
-          fi
-
       - name: Build Slang
         # Pass the workflow inputs in through `env:` rather than interpolating
         # `${{ inputs.* }}` directly into the script below. GitHub expands
@@ -192,7 +197,6 @@ jobs:
         # ordinary shell variables the values stay data.
         env:
           INPUT_OS: ${{ inputs.os }}
-          INPUT_PLATFORM: ${{ inputs.platform }}
           INPUT_CONFIG: ${{ inputs.config }}
           INPUT_BUILD_LLVM: ${{ inputs.build-llvm }}
           INPUT_SAVE_SCCACHE: ${{ inputs.save-sccache }}
@@ -219,103 +223,67 @@ jobs:
             exit 1
           fi
 
-          if [[ "$INPUT_PLATFORM" == "wasm" ]]; then
-            git clone https://github.com/emscripten-core/emsdk.git
-            pushd emsdk
-              # Pin emsdk to a known-good version. An unpinned `latest`
-              # silently broke the wasm link step when emscripten 6.0.0
-              # shipped on 2026-06-04 (see #11481). 6.0.0 is the version
-              # that fix was validated against.
-              ./emsdk install 6.0.0
-              ./emsdk activate 6.0.0
-              source ./emsdk_env.sh
-            popd
-
-            # sccache caches the native generators only. SLANG_USE_SCCACHE makes
-            # sccache their CMake compiler launcher and turns precompiled headers
-            # off. The wasm compiles stay uncached: emcc passes -Xclang arguments
-            # that sccache does not cache, and a wrapper around emcc would add
-            # complexity for little gain.
-            generators_env=()
-            if [[ -n "${sccache_path:-}" ]]; then
-              echo "🔧 Using sccache for the generators: ${sccache_path}"
-              generators_env=(SLANG_USE_SCCACHE=1)
-            fi
-
-            env "${generators_env[@]}" cmake --workflow --preset generators --fresh
-            mkdir generators
-            cmake --install build --config Release --component generators --prefix generators
-            emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
-            cmake --build --preset emscripten --config "$cmake_config" --target slang-wasm
-            mkdir "build.em/$cmake_config/bin/smoke"
-            cp tests/wasm/smoke/* "build.em/$cmake_config/bin/smoke/"
-            cd "build.em/$cmake_config/bin"
-            [ -f "slang-wasm.wasm" ]
-            [ -f "slang-wasm.js" ]
-            node smoke/smoke-test.js smoke/rand_float.slang computeMain
+          # Prepare cache launcher arguments (prefer sccache, fall back to ccache)
+          cmake_launcher_defines=()
+          if [[ -n "${sccache_path:-}" ]]; then
+            echo "🔧 Using sccache: ${sccache_path}"
+            cmake_launcher_defines+=("-DCMAKE_C_COMPILER_LAUNCHER=${sccache_path}")
+            cmake_launcher_defines+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${sccache_path}")
+            # Disable PCH when using sccache (known incompatibility causes linker errors)
+            cmake_launcher_defines+=("-DSLANG_ENABLE_PCH=OFF")
+            # sccache cannot cache MSVC compiles that carry /d1trimfile, which
+            # would leave all of Slang's own sources uncached on Windows.
+            cmake_launcher_defines+=("-DSLANG_INTERNAL_ALLOW_MSVC_TRIMFILE=OFF")
+          elif [[ -n "${ccache_symlinks_path:-}" ]]; then
+            echo "🔧 Using ccache (local): ${ccache_symlinks_path}"
+            echo "🔧 CCACHE_DIR is set to: ${CCACHE_DIR:-'not set'}"
+            cmake_launcher_defines+=("-DCMAKE_C_COMPILER_LAUNCHER=${ccache_symlinks_path}")
+            cmake_launcher_defines+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${ccache_symlinks_path}")
           else
-            # Prepare cache launcher arguments (prefer sccache, fall back to ccache)
-            cmake_launcher_defines=()
-            if [[ -n "${sccache_path:-}" ]]; then
-              echo "🔧 Using sccache: ${sccache_path}"
-              cmake_launcher_defines+=("-DCMAKE_C_COMPILER_LAUNCHER=${sccache_path}")
-              cmake_launcher_defines+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${sccache_path}")
-              # Disable PCH when using sccache (known incompatibility causes linker errors)
-              cmake_launcher_defines+=("-DSLANG_ENABLE_PCH=OFF")
-              # sccache cannot cache MSVC compiles that carry /d1trimfile, which
-              # would leave all of Slang's own sources uncached on Windows.
-              cmake_launcher_defines+=("-DSLANG_INTERNAL_ALLOW_MSVC_TRIMFILE=OFF")
-            elif [[ -n "${ccache_symlinks_path:-}" ]]; then
-              echo "🔧 Using ccache (local): ${ccache_symlinks_path}"
-              echo "🔧 CCACHE_DIR is set to: ${CCACHE_DIR:-'not set'}"
-              cmake_launcher_defines+=("-DCMAKE_C_COMPILER_LAUNCHER=${ccache_symlinks_path}")
-              cmake_launcher_defines+=("-DCMAKE_CXX_COMPILER_LAUNCHER=${ccache_symlinks_path}")
-            else
-              echo "ℹ️  No cache compiler launcher available"
-            fi
+            echo "ℹ️  No cache compiler launcher available"
+          fi
 
-            # The configure calls below pass -DSLANG_DXC_BUILD_FROM_SOURCE=OFF, so no
-            # CI build compiles DXC from source. The weekly CMake Options workflow
-            # (weekly-cmake-options.yml) tests the DXC build, not the per-PR builds.
-            if [[ "$INPUT_OS" =~ "windows" && "$INPUT_CONFIG" == "debug" && "$INPUT_BUILD_LLVM" != "false" ]]; then
-              # A debug build would try to link against a release-built llvm,
-              # which is a problem on Windows, so when llvm is wanted, build
-              # slang-llvm in release config first and feed it back in as
-              # though it were a fetched binary via these presets.
-              cmake --workflow --preset slang-llvm
+          # The configure calls below pass -DSLANG_DXC_BUILD_FROM_SOURCE=OFF, so no
+          # CI build compiles DXC from source. The weekly CMake Options workflow
+          # (weekly-cmake-options.yml) tests the DXC build, not the per-PR builds.
+          if [[ "$INPUT_OS" =~ "windows" && "$INPUT_CONFIG" == "debug" && "$INPUT_BUILD_LLVM" != "false" ]]; then
+            # A debug build would try to link against a release-built llvm,
+            # which is a problem on Windows, so when llvm is wanted, build
+            # slang-llvm in release config first and feed it back in as
+            # though it were a fetched binary via these presets.
+            cmake --workflow --preset slang-llvm
 
-              # Configure, pointing to our just-generated slang-llvm archive
-              cmake --preset default --fresh \
-                -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
-                -DSLANG_SLANG_LLVM_FLAVOR=FETCH_BINARY \
-                "-DSLANG_SLANG_LLVM_BINARY_URL=$(pwd)/build/dist-release/slang-llvm.zip" \
-                "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
-                -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}"
-              cmake --workflow --preset "$INPUT_CONFIG"
-            elif [[ "$INPUT_BUILD_LLVM" = "false" ]]; then
-              # LLVM was explicitly not requested for this platform/config
-              # (e.g. linux/aarch64 cannot build it at all; other callers
-              # may opt out for other reasons — see build-llvm's call sites
-              # in ci.yml).
-              cmake --preset default --fresh \
-                -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
-                -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
-                "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
-                -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}"
-              cmake --workflow --preset "$INPUT_CONFIG"
-            else
-              # Otherwise, use the "system" llvm we have just build or got from the
-              # cache in the setup phase
-              cmake --preset default --fresh \
-                -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
-                -DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM \
-                "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
-                -DSLANG_IGNORE_ABORT_MSG=ON \
-                "${cmake_launcher_defines[@]}"
-              cmake --workflow --preset "$INPUT_CONFIG"
-            fi
+            # Configure, pointing to our just-generated slang-llvm archive
+            cmake --preset default --fresh \
+              -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
+              -DSLANG_SLANG_LLVM_FLAVOR=FETCH_BINARY \
+              "-DSLANG_SLANG_LLVM_BINARY_URL=$(pwd)/build/dist-release/slang-llvm.zip" \
+              "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
+              -DSLANG_IGNORE_ABORT_MSG=ON \
+              "${cmake_launcher_defines[@]}"
+            cmake --workflow --preset "$INPUT_CONFIG"
+          elif [[ "$INPUT_BUILD_LLVM" = "false" ]]; then
+            # LLVM was explicitly not requested for this platform/config
+            # (e.g. linux/aarch64 cannot build it at all; other callers
+            # may opt out for other reasons — see build-llvm's call sites
+            # in ci.yml).
+            cmake --preset default --fresh \
+              -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
+              -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
+              "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
+              -DSLANG_IGNORE_ABORT_MSG=ON \
+              "${cmake_launcher_defines[@]}"
+            cmake --workflow --preset "$INPUT_CONFIG"
+          else
+            # Otherwise, use the "system" llvm we have just build or got from the
+            # cache in the setup phase
+            cmake --preset default --fresh \
+              -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
+              -DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM \
+              "-DCMAKE_COMPILE_WARNING_AS_ERROR=$INPUT_WARNINGS_AS_ERRORS" \
+              -DSLANG_IGNORE_ABORT_MSG=ON \
+              "${cmake_launcher_defines[@]}"
+            cmake --workflow --preset "$INPUT_CONFIG"
           fi
 
           # Show cache statistics after build
@@ -328,7 +296,7 @@ jobs:
           fi
 
       - name: Verify third-party notices ship in the metadata component
-        if: inputs.platform != 'wasm' && runner.os == 'Linux'
+        if: runner.os == 'Linux'
         run: |
           # The third-party-notices install rules live in the metadata CPack
           # component (EXCLUDE_FROM_ALL), otherwise materialized only by
@@ -351,7 +319,6 @@ jobs:
           done
 
       - name: Verify Vulkan-Headers was not fetched
-        if: inputs.platform != 'wasm'
         run: |
           vulkan_headers_fetch_dir="build/_deps/vulkan_headers-src"
           if [[ -e "$vulkan_headers_fetch_dir" ]]; then
@@ -449,9 +416,10 @@ jobs:
         with:
           name: slang-tests-${{ inputs.os }}-${{ inputs.platform }}-${{ inputs.compiler }}-${{ inputs.config }}${{ inputs.artifact-name-suffix }}
           path: artifacts-staging/
-          retention-days: 1
+          retention-days: ${{ inputs.build-artifact-retention-days }}
 
       - name: Report sccache size
+        id: sccache-report
         if: ${{ !cancelled() }}
         uses: ./.github/actions/sccache-report
 

@@ -10,11 +10,31 @@ import unittest
 from unittest.mock import patch
 
 import refresh
+from track import standard_test_job_id
 from history import regenerate, store
 
 
 def make_test_job(system, conclusion="success"):
     return {"name": f"test-{system}-release / test-slang", "conclusion": conclusion}
+
+
+class TestJobNames(unittest.TestCase):
+    def test_recognizes_standard_test_jobs_in_both_name_forms(self):
+        names = {
+            "linux-debug-gcc-x86_64 / test-t4": "test-linux-debug-gcc-x86_64-t4",
+            "macos-release-clang-aarch64 / test-metal": "test-macos-release-clang-aarch64-metal",
+            "windows-release-cl-aarch64 / test-nogpu": "test-windows-release-cl-aarch64-nogpu",
+            "linux-release-gcc-x86_64 / test-sm80plus": "test-linux-release-gcc-x86_64-sm80plus",
+            "test-windows-release-cl-x86_64-cpu / test-slang": "test-windows-release-cl-x86_64-cpu",
+            "linux-debug-gcc-x86_64 / test-slang-rhi": None,
+            "test-windows-release-cl-x86_64-rhi / test-slang-rhi": None,
+            "linux-debug-gcc-x86_64 / build": None,
+            "build-linux-debug-gcc-x86_64 / build": None,
+            "test-falcor / Test (Falcor)": None,
+            "filter": None,
+        }
+        for name, expected in names.items():
+            self.assertEqual(standard_test_job_id(name), expected, name)
 
 
 class TestSelection(unittest.TestCase):
@@ -23,7 +43,7 @@ class TestSelection(unittest.TestCase):
             "databaseId": 2, "status": "completed", "conclusion": "success",
             "jobs": [make_test_job(system) for system in refresh.SYSTEMS],
         }
-        unrelated = {"name": "build-windows / build", "conclusion": "success"}
+        unrelated = {"name": "build-windows / build-windows-release-cl-x86_64", "conclusion": "success"}
         missing_os = {**complete, "jobs": complete["jobs"][:2] + [unrelated]}
         failed_test = {**complete, "jobs": [*complete["jobs"], make_test_job("windows", "failure")]}
         with patch.object(refresh, "gh_json", side_effect=[

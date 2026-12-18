@@ -566,7 +566,7 @@ return {
 	["TypeEquals"] = 582,
 	["IsInt"] = 583,
 	["IsBool"] = 584,
-	["IsFloat"] = 585,
+	["IsFloatingPoint"] = 585,
 	["IsHalf"] = 586,
 	["IsUnsignedInt"] = 587,
 	["IsSignedInt"] = 588,
@@ -917,5 +917,13 @@ return {
 	["endTempScope"] = 945,
 	["CastTaggedUnionToInterface"] = 946,
 	["Decoration.vkInvariant"] = 947,
-	["MakeValuePackBase.constexprMakeValuePack"] = 948
+	["Type.RuntimeArrayObject"] = 948,
+	["allocRuntimeArrayObject"] = 949,
+	["getRuntimeArrayObjectCount"] = 950,
+	["getRuntimeArrayObjectElementPtr"] = 951,
+	["isUniquelyReferenced"] = 952,
+	["takeRuntimeArrayObjectElement"] = 953,
+	["IsDouble"] = 954,
+	["IsFloat"] = 955,
+	["MakeValuePackBase.constexprMakeValuePack"] = 956
 }

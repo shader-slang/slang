@@ -2928,32 +2928,14 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
             return TestResult::Fail;
         }
 
-        // Write the output, and compare to expected
         actualOutput = getOutput(exeRes);
     }
 
-    // Write the output
-    Slang::File::writeAllText(actualOutputPath, actualOutput);
-
-    // Check that they are the same
-    {
-        // Read the expected
-        String expectedOutput;
-
-        String expectedOutputPath = outputStem + ".expected";
-        Slang::File::readAllText(expectedOutputPath, expectedOutput);
-
-        // Compare if they are the same
-        if (!StringUtil::areLinesEqual(
-                actualOutput.getUnownedSlice(),
-                expectedOutput.getUnownedSlice()))
-        {
-            context->getTestReporter()->dumpOutputDifference(expectedOutput, actualOutput);
-            return TestResult::Fail;
-        }
-    }
-
-    return TestResult::Pass;
+    // The output is the result code of the program, followed by what the program wrote to the
+    // standard error and to the standard output. `_validateOutput` checks it as it checks the
+    // output of every other kind of test: with the annotations or the `CHECK` lines that the
+    // test line names (`diag=`, `filecheck=`), and against the `.expected` file otherwise.
+    return _validateOutput(context, input, actualOutput);
 }
 
 // Inspect the raw result kind: deserializing into a zero-field struct via getMessage() accepts `{}`

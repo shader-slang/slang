@@ -16,7 +16,8 @@
 // just the attribute name) is what rules out the brackets being parsed
 // as an empty attribute plus a stray token.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -stage compute -entry computeMain
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3694: race condition writing to shared resource detected, consider making this write conditional.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -stage compute -entry computeMain
 
 RWStructuredBuffer<int> outputBuffer;
 

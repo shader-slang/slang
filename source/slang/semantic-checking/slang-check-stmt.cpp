@@ -1,5 +1,6 @@
 // slang-check-stmt.cpp
 #include "slang-check-impl.h"
+#include "slang-lookup.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/slang-rich-diagnostics.h"
 
@@ -321,11 +322,142 @@ void SemanticsStmtVisitor::visitDoWhileStmt(DoWhileStmt* stmt)
     checkLoopInDifferentiableFunc(stmt);
 }
 
+LookupResult SemanticsStmtVisitor::lookUpEnumerableRequirement(Name* name, Type* type)
+{
+    // Member lookup in a type that conforms to `IEnumerable<T>` finds the requirement of the
+    // interface, with the conformance that leads to it, next to what the type itself declares
+    // under that name. A type that conforms for several `T` yields one such item for each.
+    // The lookup stays in `type`, where member lookup would go on to the type that a pointer
+    // points to, because the loop requires the conformance of the type of the sequence itself.
+    LookupResult requirements;
+    for (auto item : lookUpMember(
+             m_astBuilder,
+             this,
+             name,
+             type,
+             m_outerScope,
+             LookupMask::Default,
+             LookupOptions::NoDeref))
+    {
+        if (isKnownBuiltinDecl(
+                item.declRef.getDecl()->parentDecl,
+                KnownBuiltinDeclName::IEnumerable))
+        {
+            AddToLookupResult(requirements, item);
+        }
+    }
+    return requirements;
+}
+
+/// Return the interface type `IEnumerable<T>` whose requirement `item` refers to.
+static Type* getEnumerableTypeOfRequirement(LookupResultItem const& item)
+{
+    // Lookup refers to a requirement that it reaches through a conformance by the witness of
+    // that conformance, whose supertype is the interface type.
+    auto lookupDeclRef = as<LookupDeclRef>(item.declRef.declRefBase);
+    SLANG_RELEASE_ASSERT(lookupDeclRef);
+    return lookupDeclRef->getWitness()->getSup();
+}
+
+void SemanticsStmtVisitor::resolveForInSequenceCalls(ForInStmt* stmt)
+{
+    // Consider:
+    //
+    //     for (x in values) total += x;
+    //
+    // The parser has built the calls `$sequence.makeCursor()` and
+    // `$sequence.readAndMoveNext($cursor)`, where `$sequence` holds `values`, and each callee
+    // is a member expression that names the method. The loop requires that the type of the
+    // sequence conforms to `IEnumerable<T>` for exactly one `T`, so we do not check those
+    // callees by member lookup, which would accept any type that has two such methods. We
+    // replace each of them with a reference to the requirement of the interface, which the
+    // call then reaches through the conformance.
+    auto makeCursorExpr = as<MemberExpr>(stmt->makeCursorCall->functionExpr);
+    auto readAndMoveNextExpr = as<MemberExpr>(stmt->readAndMoveNextCall->functionExpr);
+    SLANG_ASSERT(makeCursorExpr && readAndMoveNextExpr);
+
+    // The type of the sequence is the one that a diagnostic names. The base of a member
+    // reference can have another type, for example when the sequence is a value of an
+    // interface type, which the base opens.
+    makeCursorExpr->baseExpression = CheckTerm(makeCursorExpr->baseExpression);
+    Type* sequenceType = makeCursorExpr->baseExpression->type.type;
+
+    // The base of each call is the sequence, opened when its type is an interface type. The
+    // base of a member reference would also be dereferenced, so that `for (x in pointer)`
+    // would visit the sequence that `pointer` points to; the loop takes `*pointer` for that.
+    bool needDeref = false;
+    makeCursorExpr->baseExpression = checkBaseForMemberExpr(
+        makeCursorExpr->baseExpression,
+        CheckBaseContext::ForInSequence,
+        needDeref);
+    readAndMoveNextExpr->baseExpression = checkBaseForMemberExpr(
+        readAndMoveNextExpr->baseExpression,
+        CheckBaseContext::ForInSequence,
+        needDeref);
+    SLANG_ASSERT(!needDeref);
+    Type* baseType = makeCursorExpr->baseExpression->type.type;
+
+    Expr* makeCursorRef = nullptr;
+    Expr* readAndMoveNextRef = nullptr;
+    if (!as<ErrorType>(baseType))
+    {
+        auto makeCursorItems = lookUpEnumerableRequirement(makeCursorExpr->name, baseType);
+        if (!makeCursorItems.isValid())
+        {
+            getSink()->diagnose(Diagnostics::ForInSequenceIsNotEnumerable{
+                .type = sequenceType,
+                .location = stmt->makeCursorCall->loc});
+        }
+        else if (makeCursorItems.isOverloaded())
+        {
+            getSink()->diagnose(Diagnostics::ForInSequenceHasAmbiguousElementType{
+                .type = sequenceType,
+                .first = getEnumerableTypeOfRequirement(makeCursorItems.items[0]),
+                .second = getEnumerableTypeOfRequirement(makeCursorItems.items[1]),
+                .location = stmt->makeCursorCall->loc});
+        }
+        else
+        {
+            auto readAndMoveNextItems = lookUpEnumerableRequirement(
+                readAndMoveNextExpr->name,
+                readAndMoveNextExpr->baseExpression->type.type);
+            SLANG_ASSERT(readAndMoveNextItems.isValid() && !readAndMoveNextItems.isOverloaded());
+            makeCursorRef = createLookupResultExpr(
+                makeCursorExpr->name,
+                makeCursorItems,
+                makeCursorExpr->baseExpression,
+                makeCursorExpr->loc,
+                makeCursorExpr);
+            readAndMoveNextRef = createLookupResultExpr(
+                readAndMoveNextExpr->name,
+                readAndMoveNextItems,
+                readAndMoveNextExpr->baseExpression,
+                readAndMoveNextExpr->loc,
+                readAndMoveNextExpr);
+        }
+    }
+    if (!makeCursorRef)
+    {
+        // The loop has its diagnostic, or its sequence has. The calls get an error type, so
+        // that nothing else is reported for them.
+        makeCursorRef = CreateErrorExpr(makeCursorExpr);
+        readAndMoveNextRef = CreateErrorExpr(readAndMoveNextExpr);
+    }
+
+    // The callees are checked now, and checking the calls leaves them as they are.
+    makeCursorRef->checked = true;
+    readAndMoveNextRef->checked = true;
+    stmt->makeCursorCall->functionExpr = makeCursorRef;
+    stmt->readAndMoveNextCall->functionExpr = readAndMoveNextRef;
+}
+
 void SemanticsStmtVisitor::visitForStmt(ForStmt* stmt)
 {
     generateUniqueIDForStmt(stmt);
     WithOuterStmt subContext(this, stmt);
     checkModifiers(stmt);
+    if (auto forInStmt = as<ForInStmt>(stmt))
+        resolveForInSequenceCalls(forInStmt);
     checkStmt(stmt->initialStatement);
 
     if (stmt->predicateExpression)
@@ -683,6 +815,63 @@ void SemanticsStmtVisitor::visitDiscardStmt(DiscardStmt*)
     // Nothing to do
 }
 
+/// Return the expression at the base of the storage that `expr` names a part of: the `x` of
+/// `x.field[2]`. The result is null when `expr` names storage that is reached through a class
+/// reference or a pointer, because such storage is not a part of what holds the reference.
+static Expr* findBaseOfStorage(Expr* expr)
+{
+    // We unwrap `(e)`, `e.field` and `e[index]`. A property or a subscript that a type
+    // declares decides itself where its storage is, so the walk does not look through a use
+    // of one: such a use is the base that the walk returns.
+    Expr* e = expr;
+    for (;;)
+    {
+        Expr* inner = nullptr;
+        if (auto parenExpr = as<ParenExpr>(e))
+            inner = parenExpr->base;
+        else if (auto memberExpr = as<MemberExpr>(e);
+                 memberExpr && memberExpr->declRef.is<VarDeclBase>())
+            inner = memberExpr->baseExpression;
+        else if (auto indexExpr = as<IndexExpr>(e))
+            inner = indexExpr->baseExpression;
+        else
+            return e;
+
+        if (isClassHandleType(inner->type.type) || as<PtrTypeBase>(inner->type.type))
+            return nullptr;
+        e = inner;
+    }
+}
+
+void SemanticsStmtVisitor::checkLocationReturnedFromRefAccessor(Expr* expr)
+{
+    // The caller of a `ref` accessor reads and writes the returned location after the
+    // accessor has returned, so the location has to be storage that still exists then.
+    // Consider:
+    //
+    //     ref { int local = 1; return local; }
+    //
+    // The location of `local` ends with the call, so a write through it would land in
+    // storage that is no longer the variable's. A `static` local variable outlives the call.
+    auto base = findBaseOfStorage(expr);
+    if (auto varExpr = as<VarExpr>(base))
+    {
+        auto decl = varExpr->declRef.getDecl();
+        if (as<ParamDecl>(decl) || (isLocalVar(decl) && !decl->hasModifier<HLSLStaticModifier>()))
+        {
+            getSink()->diagnose(
+                Diagnostics::RefAccessorReturnsLocalLocation{.decl = decl, .expr = expr});
+            return;
+        }
+    }
+
+    // A value, such as the `0` of `ref { return 0; }` or the result of a call, is not storage
+    // at all. A part of an immutable `this` is not an l-value either, and we accept it,
+    // because existing code declares `ref { return field; }` without `[mutating]`.
+    if (!expr->type.isLeftValue && !as<ThisExpr>(base))
+        getSink()->diagnose(Diagnostics::RefAccessorReturnsNonLocation{.expr = expr});
+}
+
 void SemanticsStmtVisitor::visitReturnStmt(ReturnStmt* stmt)
 {
     auto function = getParentFunc();
@@ -714,6 +903,13 @@ void SemanticsStmtVisitor::visitReturnStmt(ReturnStmt* stmt)
             {
                 stmt->expression =
                     coerce(CoercionSite::Return, expectedReturnType, stmt->expression, getSink());
+            }
+            // A `return` inside a lambda returns from the lambda, and `getParentFunc` still
+            // gives the accessor that contains the lambda.
+            if (!m_parentLambdaDecl && as<RefAccessorDecl>(function) &&
+                !as<ErrorType>(stmt->expression->type.type))
+            {
+                checkLocationReturnedFromRefAccessor(stmt->expression);
             }
         }
     }
