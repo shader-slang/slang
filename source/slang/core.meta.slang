@@ -4170,8 +4170,8 @@ bool __isInt()
 }
 
 __generic<T>
-__intrinsic_op($(kIROp_IsFloat))
-bool __isFloat_impl(T t);
+__intrinsic_op($(kIROp_IsFloatingPoint))
+bool __isFloatingPoint_impl(T t);
 
 __generic<T>
 __intrinsic_op($(kIROp_IsCoopFloat))
@@ -4183,10 +4183,20 @@ __intrinsic_op($(kIROp_IsHalf))
 bool __isHalf_impl(T t);
 
 __generic<T>
+__intrinsic_op($(kIROp_IsFloat))
+bool __isFloat_impl(T t);
+
+__generic<T>
+__intrinsic_op($(kIROp_IsDouble))
+bool __isDouble_impl(T t);
+
+// Returns true when `T` is any floating-point type (`half`, `float` or `double`), or a vector or
+// matrix of one. `__isHalf`, `__isFloat` and `__isDouble` each test for exactly one of those types.
+__generic<T>
 [__unsafeForceInlineEarly]
-bool __isFloat()
+bool __isFloatingPoint()
 {
-    return __isFloat_impl(__declVal<T>());
+    return __isFloatingPoint_impl(__declVal<T>());
 }
 
 __generic<T>
@@ -4201,6 +4211,23 @@ __generic<T>
 bool __isHalf()
 {
     return __isHalf_impl(__declVal<T>());
+}
+
+// Returns true only when `T` is `float`, or a vector or matrix of `float`. The result is false for
+// `half` and `double`; `__isFloatingPoint` is the test for any floating-point type.
+__generic<T>
+[__unsafeForceInlineEarly]
+bool __isFloat()
+{
+    return __isFloat_impl(__declVal<T>());
+}
+
+// Returns true only when `T` is `double`, or a vector or matrix of `double`.
+__generic<T>
+[__unsafeForceInlineEarly]
+bool __isDouble()
+{
+    return __isDouble_impl(__declVal<T>());
 }
 
 __generic<T>

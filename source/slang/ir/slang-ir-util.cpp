@@ -80,6 +80,8 @@ bool doesInstOnlyDependOnOperandTypes(IRInst* inst)
     case kIROp_IsSignedInt:
     case kIROp_IsHalf:
     case kIROp_IsFloat:
+    case kIROp_IsDouble:
+    case kIROp_IsFloatingPoint:
     case kIROp_IsCoopFloat:
     case kIROp_IsVector:
     case kIROp_IsBindlessTextureNVEncodable:

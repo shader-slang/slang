@@ -2073,8 +2073,10 @@ struct PeepholeContext : InstPassBase
                 break;
             }
         case kIROp_IsInt:
-        case kIROp_IsFloat:
+        case kIROp_IsFloatingPoint:
         case kIROp_IsHalf:
+        case kIROp_IsFloat:
+        case kIROp_IsDouble:
         case kIROp_IsUnsignedInt:
         case kIROp_IsSignedInt:
         case kIROp_IsBool:
@@ -2106,11 +2108,17 @@ struct PeepholeContext : InstPassBase
                     case kIROp_IsBool:
                         result = elementType->getOp() == kIROp_BoolType;
                         break;
-                    case kIROp_IsFloat:
+                    case kIROp_IsFloatingPoint:
                         result = isFloatingType(elementType);
                         break;
                     case kIROp_IsHalf:
                         result = elementType->getOp() == kIROp_HalfType;
+                        break;
+                    case kIROp_IsFloat:
+                        result = elementType->getOp() == kIROp_FloatType;
+                        break;
+                    case kIROp_IsDouble:
+                        result = elementType->getOp() == kIROp_DoubleType;
                         break;
                     case kIROp_IsUnsignedInt:
                         result = isIntegralType(elementType) && !getIntTypeSigned(elementType);
