@@ -53,4 +53,9 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     int2 runtimeDividend = int2(outputBuffer[0], outputBuffer[1]);
     outputBuffer[7] = (runtimeDividend / int2(3, 0)).x;
 //CHECK:                               ^ divide by zero
+
+    // A division in a block the propagation proved unreachable stays silent, like the
+    // scalar path (this test's check is exhaustive, so a spurious diagnostic here fails it).
+    if (4 > 8)
+        outputBuffer[8] = (int2(tid.x, tid.y) / int2(1, 0)).x;
 }
