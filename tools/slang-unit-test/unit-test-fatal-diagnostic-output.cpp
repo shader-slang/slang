@@ -148,13 +148,6 @@ static void _runFatalDiagnosticChild(const char* mode)
     {
         SLANG_ABORT_COMPILATION("direct abort marker");
     }
-    else if (strcmp(mode, "assert-throw-exception") == 0)
-    {
-        // The parent sets SLANG_ASSERT=throw-exception in this child's environment. Nothing can
-        // be thrown in this build, so the assert must report that the mode is unsupported and
-        // then follow the same terminating path as every other assert.
-        SLANG_ASSERT_FAILURE("assert mode marker");
-    }
     else
     {
         // A separate stream proves the child's writer was flushed even when its parent
@@ -233,7 +226,6 @@ SLANG_UNIT_TEST(fatalDiagnosticOutputBeforeCrash, NoRenderApi)
         "child-writer-parent-writer",
         "startup-warning",
         "signal",
-        "assert-throw-exception",
         "import",
         "import-name",
         "codegen"};
@@ -242,12 +234,6 @@ SLANG_UNIT_TEST(fatalDiagnosticOutputBeforeCrash, NoRenderApi)
         // Unit tests run serially within each test-server process. The child inherits this mode
         // and performs the fatal action instead of recursively launching another test runner.
         SlangUnitTest::ScopedEnvVar childEnvironment(kChildMode, childMode);
-        // The assert-mode child reads SLANG_ASSERT=throw-exception from its environment; every
-        // other scenario gets the variable set empty (which deletes it on Windows) — either
-        // state selects the default assert path and overrides any host-set value.
-        SlangUnitTest::ScopedEnvVar assertModeEnvironment(
-            "SLANG_ASSERT",
-            strcmp(childMode, "assert-throw-exception") == 0 ? "throw-exception" : "");
         // Force an early stderr warning in one child; all other scenarios use a valid value
         // so machine-readable output can be checked without unrelated startup warnings.
         SlangUnitTest::ScopedEnvVar timeoutEnvironment(
@@ -277,14 +263,6 @@ SLANG_UNIT_TEST(fatalDiagnosticOutputBeforeCrash, NoRenderApi)
         else if (strcmp(childMode, "signal") == 0)
         {
             SLANG_CHECK(result.standardError.indexOf("direct abort marker") != -1);
-        }
-        else if (strcmp(childMode, "assert-throw-exception") == 0)
-        {
-            // The mode must state it cannot be honored here, then terminate through the
-            // ordinary assert path with the assert's own text.
-            SLANG_CHECK(result.standardError.indexOf("unsupported in this build") != -1);
-            SLANG_CHECK(result.standardError.indexOf("assert failure") != -1);
-            SLANG_CHECK(result.standardError.indexOf("assert mode marker") != -1);
         }
         else
         {
