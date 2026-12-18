@@ -371,14 +371,19 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                     ptr->getDataLayout()));
         }
 
-        // Suppose this function is `bar` and a caller has `x = bar(p)`.
-        // When processCall() first saw that call, `bar` had no entry in resultAddrSpaces.
-        // It left the address space of `x` unknown because the return type in the
-        // signature could still change during specialization.
+        // Return true so processModule() puts each caller back on the work list.
+        // For example, suppose we are processing `foo` and `bar` calls it.
         //
-        // Return true even if the signature already had the right address space.
-        // This tells processModule() to visit the callers again. Now processCall()
-        // can look up `bar` in resultAddrSpaces and set the address space of `x`.
+        //     void bar() { int* x = foo(); }
+        //
+        // When we first visited `bar`, `foo` had no entry in resultAddrSpaces.
+        // So processCall() left the address space of `%x` unknown.
+        //
+        // Now processModule() finds the call instruction `%x = call foo()` and adds
+        // its parent function, `bar`, to the work list for the next round.
+        // When we visit `bar` again, processCall() uses the result we just saved
+        // for `foo` to set the address space of `%x`. We need this second visit
+        // even if the signature of `foo` stayed the same.
         return true;
     }
 
