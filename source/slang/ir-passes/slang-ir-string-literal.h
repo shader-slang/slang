@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/slang-basic.h"
+#include "slang-com-helper.h"
 
 namespace Slang
 {
