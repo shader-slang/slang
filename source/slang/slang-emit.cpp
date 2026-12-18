@@ -2560,7 +2560,7 @@ Result linkAndOptimizeIR(
     case CodeGenTarget::GLSL:
     case CodeGenTarget::SPIRV:
     case CodeGenTarget::WGSL:
-        SLANG_PASS(resolveTextureFormat);
+        SLANG_PASS(resolveTextureFormat, !codeGenContext->getUseUnknownImageFormatAsDefault());
         break;
     }
 
