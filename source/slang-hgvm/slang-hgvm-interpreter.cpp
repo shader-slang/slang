@@ -1787,6 +1787,20 @@ private:
         layout.hostType.kind = layout.kind == TypeKind::Scalar ? HostValueType::Kind::Scalar
                                                                : HostValueType::Kind::Aggregate;
         layout.hostType.scalarType = layout.numericLayout.scalarType;
+        if (layout.kind == TypeKind::Vector)
+            layout.hostType.vectorWidth = layout.elementCount;
+        if (layout.kind == TypeKind::Array && layout.elementCount)
+        {
+            const auto& element = getTypeLayout(layout.elementTypeId);
+            if (element.kind == TypeKind::Scalar || element.kind == TypeKind::Vector)
+            {
+                // HGVM packs numeric lanes consecutively, including arrays of float3.
+                SLANG_RELEASE_ASSERT(layout.elementByteStride == element.byteSize);
+                layout.hostType.scalarType = element.numericLayout.scalarType;
+                layout.hostType.vectorWidth = element.hostType.vectorWidth;
+                layout.hostType.arrayLength = layout.elementCount;
+            }
+        }
         if (layout.kind == TypeKind::HeapObject && layout.heapObjectKind == HeapObjectKind::Window)
         {
             layout.hostType.kind = HostValueType::Kind::HostObject;
@@ -5247,6 +5261,7 @@ private:
 };
 
 struct InterpreterState;
+struct VMControlBlock;
 
 void copyScalarFromDevice(
     ScalarType scalarType,
@@ -7821,6 +7836,8 @@ struct InterpreterState
 
     /// Borrows the persistent platform service used by staged window and surface operations.
     IHGVMHostServices* hostServices = nullptr;
+    VMControlBlock* lifetime = nullptr;
+    SlangResult processWindowEvents(HGVMHostObject* window, bool& open, String& error);
 
     /// Supplies file-backed byte streams without transferring host-service ownership.
     ComPtr<ISlangFileSystem> fileSystem;
@@ -11017,7 +11034,7 @@ struct InterpreterState
         case HGBCOpcode::ProcessWindowEvents:
             {
                 bool open = false;
-                result = hostServices->processWindowEvents(window->object, open, hostError);
+                result = processWindowEvents(window->object, open, hostError);
                 requireHostSuccess("HGVM host event processing failed", result, hostError);
                 writeValue(record.header.resultAddress, uint8_t(open ? 1 : 0));
             }
@@ -13290,13 +13307,22 @@ void DeviceState::executeComputeCall(
 struct NativeValueState;
 struct NativeFunctionState;
 
+/// A window event hook may access fields while the interpreter is paused. All other
+/// VM operations, including the field transfers themselves, block nested access.
+enum class NativePhase
+{
+    Idle,
+    Busy,
+    WindowEvents,
+};
+
 /// Shares VM validity and handle bookkeeping without retaining the execution core or programs.
 /// Values and bound functions keep this block alive after close so later access and destruction
 /// remain safe even after the VM's execution resources have been released.
 struct VMControlBlock : RefObject
 {
     bool closed = false;
-    bool operationActive = false;
+    NativePhase phase = NativePhase::Idle;
     InterpreterCore* core = nullptr; // Borrowed until close, cleared before teardown callbacks.
     NativeValueState* values = nullptr;
     NativeFunctionState* functions = nullptr;
@@ -13306,17 +13332,25 @@ struct VMControlBlock : RefObject
 /// Retaining the small control block keeps close's guard valid after the core is released.
 struct NativeOperationScope
 {
-    explicit NativeOperationScope(VMControlBlock* owner)
-        : lifetime(owner), wasActive(owner->operationActive)
+    explicit NativeOperationScope(VMControlBlock* owner, NativePhase next = NativePhase::Busy)
+        : lifetime(owner), previous(owner->phase)
     {
-        owner->operationActive = true;
+        owner->phase = next;
     }
 
-    ~NativeOperationScope() { lifetime->operationActive = wasActive; }
+    ~NativeOperationScope() { lifetime->phase = previous; }
 
     RefPtr<VMControlBlock> lifetime;
-    bool wasActive;
+    NativePhase previous;
 };
+
+/// Pause at this instruction only. Restore the ordinary invocation guard before
+/// consuming the result or unwinding an exception from the host.
+SlangResult InterpreterState::processWindowEvents(HGVMHostObject* window, bool& open, String& error)
+{
+    NativeOperationScope callback(lifetime, NativePhase::WindowEvents);
+    return hostServices->processWindowEvents(window, open, error);
+}
 
 struct NativeValueState : RefObject
 {
@@ -13349,6 +13383,37 @@ struct NativeValueState : RefObject
     Address typeAddress;
     HostValueType type;
     OwnedPayload storage;
+};
+
+/// Retain only layout metadata. Neither a projected field nor its binding holds a pointer
+/// into a live class allocation, a frame, or a program's movable instruction storage.
+struct NativeFieldState : RefObject
+{
+    RefPtr<VMControlBlock> lifetime;
+    RefPtr<CanonicalLayout> layout;
+    Address ownerType;
+    String name;
+    uint32_t offset = 0;
+    bool classOwner = false;
+    bool writable = false;
+
+    uint8_t* resolve(const NativeValueState& owner) const
+    {
+        auto bytes = owner.storage.payload;
+        if (classOwner)
+        {
+            Address handle;
+            std::memcpy(&handle, bytes, sizeof(handle));
+            if (!handle || handle.getKind() != AddressKind::Native)
+                return nullptr;
+            ObjectHeader* object = handle.getObject();
+            if (!object || object->type->kind != HeapObjectKind::Class ||
+                object->type->typeAddress.value != ownerType.value)
+                return nullptr;
+            bytes = reinterpret_cast<uint8_t*>(object);
+        }
+        return bytes + offset;
+    }
 };
 
 struct NativeFunctionState : RefObject
@@ -13394,6 +13459,196 @@ SlangResult hostInvocationError(String& error, const char* message, SlangResult 
 
 } // namespace
 
+/// Both field assignment and function invocation accept exactly the same owned values.
+/// Host objects are borrowed only for the duration of a call and cannot be stored.
+struct NativeArgumentAccess
+{
+    static SlangResult getBytes(
+        const Argument& argument,
+        const HostValueType& expected,
+        Address expectedType,
+        VMControlBlock* vm,
+        const void*& bytes,
+        String& outError)
+    {
+        if (argument.kind == Argument::Kind::Scalar)
+        {
+            if (expected.kind != HostValueType::Kind::Scalar ||
+                argument.scalarType != expected.scalarType)
+                return hostInvocationError(
+                    outError,
+                    "HGVM scalar argument type does not match the signature",
+                    SLANG_E_INVALID_ARG);
+            bytes = argument.scalarBytes;
+            if (expected.scalarType == ScalarType::Bool && argument.scalarBytes[0] > 1)
+                return hostInvocationError(
+                    outError,
+                    "HGVM boolean arguments must contain zero or one",
+                    SLANG_E_INVALID_ARG);
+        }
+        else if (argument.kind == Argument::Kind::FloatVector)
+        {
+            if (!expected.vectorWidth || expected.arrayLength ||
+                expected.scalarType != ScalarType::Float32 ||
+                argument.vectorStorage.getCount() != Index(expected.vectorWidth))
+                return hostInvocationError(
+                    outError,
+                    "HGVM float vector argument does not match the signature",
+                    SLANG_E_INVALID_ARG);
+            bytes = argument.vectorStorage.getBuffer();
+        }
+        else if (argument.kind == Argument::Kind::Value)
+        {
+            if (!argument.valueStorage.m_state)
+                return hostInvocationError(
+                    outError,
+                    "A void value cannot be an HGVM argument",
+                    SLANG_E_INVALID_ARG);
+            const auto& value =
+                *static_cast<NativeValueState*>(argument.valueStorage.m_state.Ptr());
+            if (value.lifetime->closed)
+                return hostInvocationError(outError, "The argument's HGVM VM is closed");
+            if (value.lifetime.Ptr() != vm)
+                return hostInvocationError(
+                    outError,
+                    "The value belongs to another HGVM VM",
+                    SLANG_E_INVALID_ARG);
+            if (value.typeAddress.value != expectedType.value)
+                return hostInvocationError(
+                    outError,
+                    "HGVM value type does not match the signature",
+                    SLANG_E_INVALID_ARG);
+            bytes = value.storage.payload;
+        }
+        else
+            return hostInvocationError(
+                outError,
+                "Expected a scalar, vector or owned value",
+                SLANG_E_INVALID_ARG);
+        return SLANG_OK;
+    }
+};
+
+const String& BoundField::getName() const
+{
+    return static_cast<NativeFieldState*>(m_state.Ptr())->name;
+}
+
+const HostValueType& BoundField::getType() const
+{
+    return static_cast<NativeFieldState*>(m_state.Ptr())->layout->hostType;
+}
+
+bool BoundField::isWritable() const
+{
+    return static_cast<NativeFieldState*>(m_state.Ptr())->writable;
+}
+
+bool BoundField::isValid() const
+{
+    return !static_cast<NativeFieldState*>(m_state.Ptr())->lifetime->closed;
+}
+
+SlangResult BoundField::project(const Value& owner, FieldReference& outRef, String& outError)
+{
+    outError = "";
+    auto& field = *static_cast<NativeFieldState*>(m_state.Ptr());
+    if (field.lifetime->closed || field.lifetime->phase == NativePhase::Busy)
+        return hostInvocationError(
+            outError,
+            "Field projection requires an idle HGVM VM or a window event callback");
+    NativeOperationScope operation(field.lifetime);
+    const auto* instance = static_cast<NativeValueState*>(owner.m_state.Ptr());
+    if (!instance || instance->lifetime != field.lifetime ||
+        instance->typeAddress.value != field.ownerType.value)
+        return hostInvocationError(
+            outError,
+            "Wrong field receiver type or VM",
+            SLANG_E_INVALID_ARG);
+    if (!field.resolve(*instance))
+        return hostInvocationError(outError, "Cannot project a field on a null class");
+    FieldReference result;
+    result.m_owner = owner;
+    result.m_field = this;
+    outRef = std::move(result);
+    return SLANG_OK;
+}
+
+SlangResult FieldReference::read(Value& outResult, String& outError) const
+{
+    outError = "";
+    if (!isValid())
+        return hostInvocationError(outError, "The HGVM field reference is invalid or closed");
+    // Allocation tracking can synchronously release the caller's reference.
+    const FieldReference retained = *this;
+    const auto& field = *static_cast<NativeFieldState*>(retained.m_field->m_state.Ptr());
+    if (field.lifetime->phase == NativePhase::Busy)
+        return hostInvocationError(outError, "HGVM does not support reentrant field access");
+    NativeOperationScope operation(field.lifetime);
+    const auto& owner = *static_cast<NativeValueState*>(retained.m_owner.m_state.Ptr());
+    const auto& layout = *field.layout;
+    try
+    {
+        RefPtr<NativeValueState> state = new NativeValueState(field.lifetime);
+        state->type = layout.hostType;
+        state->typeAddress = layout.typeInfoAddress;
+        state->storage.initialize(
+            owner.storage.events,
+            layout.byteSize,
+            layout.byteAlignment,
+            layout.managedLeafOffsets.getArrayView());
+        state->storage.copyRetaining(field.resolve(owner));
+        outResult.m_state = state;
+        return SLANG_OK;
+    }
+    catch (const Exception& exception)
+    {
+        outError = exception.Message;
+        return SLANG_FAIL;
+    }
+}
+
+SlangResult FieldReference::write(const Argument& argument, String& outError) const
+{
+    outError = "";
+    if (!isValid())
+        return hostInvocationError(outError, "The HGVM field reference is invalid or closed");
+    const FieldReference retained = *this;
+    const auto& field = *static_cast<NativeFieldState*>(retained.m_field->m_state.Ptr());
+    if (!field.writable)
+        return hostInvocationError(outError, "The HGVM field is read-only", SLANG_E_INVALID_ARG);
+    if (field.lifetime->phase == NativePhase::Busy)
+        return hostInvocationError(outError, "HGVM does not support reentrant field access");
+    const auto& layout = *field.layout;
+    // A Slang frame may still hold an address into the current object. Keep that
+    // storage alive across the pause. Editing a scalar inside the object is safe.
+    if (field.lifetime->phase == NativePhase::WindowEvents && layout.managedLeafOffsets.getCount())
+        return hostInvocationError(
+            outError,
+            "HGVM cannot replace managed fields during window event processing");
+    NativeOperationScope operation(field.lifetime);
+    // Releasing the old field may call a host destructor. Keep the incoming storage
+    // alive as well as retaining its managed leaves before that can happen.
+    const Argument input = argument;
+    const void* bytes = nullptr;
+    SLANG_RETURN_ON_FAIL(NativeArgumentAccess::getBytes(
+        input,
+        layout.hostType,
+        layout.typeInfoAddress,
+        field.lifetime,
+        bytes,
+        outError));
+
+    auto destination =
+        field.resolve(*static_cast<NativeValueState*>(retained.m_owner.m_state.Ptr()));
+    auto offsets = layout.managedLeafOffsets.getArrayView();
+    // The old and new values may share managed leaves, even on self-assignment.
+    retainManagedFields(static_cast<const uint8_t*>(bytes), offsets);
+    releaseManagedFields(destination, offsets);
+    std::memcpy(destination, bytes, layout.byteSize);
+    return SLANG_OK;
+}
+
 const String& BoundFunction::getName() const
 {
     return static_cast<NativeFunctionState*>(m_state.Ptr())->name;
@@ -13407,6 +13662,17 @@ ConstArrayView<HostValueType> BoundFunction::getParameterTypes() const
 const HostValueType& BoundFunction::getResultType() const
 {
     return static_cast<NativeFunctionState*>(m_state.Ptr())->resultType;
+}
+
+bool BoundFunction::acceptsValue(Index parameter, const Value& value) const
+{
+    if (!isValid() || !value.isValid())
+        return false;
+    const auto& fn = *static_cast<NativeFunctionState*>(m_state.Ptr());
+    const auto& state = *static_cast<NativeValueState*>(value.m_state.Ptr());
+    return parameter >= 0 && parameter < fn.parameterTypes.getCount() &&
+        state.lifetime == fn.lifetime &&
+        state.typeAddress.value == fn.parameterTypes[parameter].value;
 }
 
 bool BoundFunction::isValid() const
@@ -13445,20 +13711,24 @@ const HostValueType& Value::getType() const
 SlangResult Value::getScalarData(ScalarType type, void* destination, size_t size, String& outError)
     const
 {
+    if (getType().kind != HostValueType::Kind::Scalar)
+        return hostInvocationError(outError, "Expected an HGVM scalar", SLANG_E_INVALID_ARG);
+    return getNumericData(type, destination, size, outError);
+}
+
+SlangResult Value::getNumericData(ScalarType type, void* destination, size_t size, String& outError)
+    const
+{
     outError = "";
-    if (!m_state)
-        return hostInvocationError(
-            outError,
-            "A void value has no scalar data",
-            SLANG_E_INVALID_ARG);
+    if (!isValid())
+        return hostInvocationError(outError, "The HGVM value is invalid or closed");
     const auto& state = *static_cast<NativeValueState*>(m_state.Ptr());
-    if (state.lifetime->closed)
-        return hostInvocationError(outError, "The HGVM VM is closed");
-    if (state.type.kind != HostValueType::Kind::Scalar || state.type.scalarType != type ||
-        state.type.byteSize != size || !destination)
+    const auto& shape = state.type;
+    if ((shape.kind != HostValueType::Kind::Scalar && !shape.vectorWidth && !shape.arrayLength) ||
+        shape.scalarType != type || shape.byteSize != size || !destination)
         return hostInvocationError(
             outError,
-            "Scalar result type or storage does not match the value",
+            "Numeric result type or storage does not match the value",
             SLANG_E_INVALID_ARG);
     std::memcpy(destination, state.storage.payload, size);
     return SLANG_OK;
@@ -13635,7 +13905,7 @@ SlangResult InterpreterCore::close(String& outError)
     outError = "";
     if (!m_impl)
         return SLANG_OK;
-    if (m_impl->lifetime->operationActive)
+    if (m_impl->lifetime->phase != NativePhase::Idle)
         return hostInvocationError(outError, "HGVM cannot close during an active VM operation");
     NativeOperationScope operation(m_impl->lifetime);
 
@@ -13680,6 +13950,75 @@ SlangResult InterpreterCore::close(String& outError)
     return result;
 }
 
+SlangResult InterpreterCore::bindField(
+    Program* sourceProgram,
+    HGBCId ownerType,
+    const char* name,
+    RefPtr<BoundField>& outField,
+    String& outError)
+{
+    outError = "";
+    if (!m_impl || m_impl->lifetime->phase != NativePhase::Idle)
+        return hostInvocationError(outError, "Field binding requires an idle, open HGVM VM");
+    NativeOperationScope operation(m_impl->lifetime);
+    if (!sourceProgram || !name)
+        return hostInvocationError(
+            outError,
+            "Expected a program and field name",
+            SLANG_E_INVALID_ARG);
+    const auto& exports = sourceProgram->getIndex().typeExports;
+    const auto* cls = sourceProgram->findClassType(ownerType);
+    const auto* desc = cls ? cls : sourceProgram->findStructType(ownerType);
+    if (!desc || std::none_of(
+                     exports.begin(),
+                     exports.end(),
+                     [ownerType](const auto& item) { return item.second == ownerType; }))
+        return hostInvocationError(
+            outError,
+            "Expected an exported class or struct",
+            SLANG_E_INVALID_ARG);
+    const auto it = desc->fieldIndices.find(name);
+    if (it == desc->fieldIndices.end() || !desc->fields[it->second].isPublic)
+        return hostInvocationError(outError, "No such public stored field", SLANG_E_INVALID_ARG);
+    try
+    {
+        auto program = m_impl->getOrStageProgram(sourceProgram)->program;
+        const auto& member = desc->fields[it->second];
+        const auto* ownerBinding = program->typeBindings.tryGetValue(ownerType);
+        const auto* valueBinding = program->typeBindings.tryGetValue(member.typeId);
+        if (!ownerBinding || !valueBinding)
+            return hostInvocationError(outError, "HGVM field type has no staged binding");
+        const auto& receiver = program->staging->findType(*ownerBinding);
+        const auto& layout = program->staging->findType(*valueBinding);
+        if (!receiver.hostValueSupported || !layout.hostValueSupported ||
+            layout.hostType.kind == HostValueType::Kind::HostObject)
+            return hostInvocationError(outError, "HGVM field access requires owning value types");
+        SLANG_RELEASE_ASSERT(receiver.complete && layout.complete);
+        const auto& slot = receiver.fieldLayouts[Index(it->second)];
+        SLANG_RELEASE_ASSERT(slot.byteSize == layout.byteSize);
+        SLANG_RELEASE_ASSERT(
+            uint64_t(slot.byteOffset) + slot.byteSize <=
+            (cls ? receiver.allocationByteSize : receiver.byteSize));
+        RefPtr<NativeFieldState> state = new NativeFieldState;
+        state->lifetime = m_impl->lifetime;
+        state->ownerType = *ownerBinding;
+        state->layout = program->staging->typesByAddress.getValue(valueBinding->value);
+        state->name = name;
+        state->offset = slot.byteOffset;
+        state->classOwner = cls != nullptr;
+        state->writable = member.isWritable;
+        RefPtr<BoundField> field = new BoundField;
+        field->m_state = state;
+        outField = field;
+        return SLANG_OK;
+    }
+    catch (const Exception& exception)
+    {
+        outError = exception.Message;
+        return SLANG_FAIL;
+    }
+}
+
 SlangResult InterpreterCore::bindFunction(
     Program* sourceProgram,
     HGBCId functionId,
@@ -13689,7 +14028,7 @@ SlangResult InterpreterCore::bindFunction(
     outError = "";
     if (!m_impl)
         return hostInvocationError(outError, "The HGVM VM is closed");
-    if (m_impl->lifetime->operationActive)
+    if (m_impl->lifetime->phase != NativePhase::Idle)
         return hostInvocationError(outError, "HGVM cannot bind during an active VM operation");
     NativeOperationScope operation(m_impl->lifetime);
     if (!sourceProgram)
@@ -13775,7 +14114,7 @@ SlangResult InterpreterCore::invoke(
     outError = "";
     if (!m_impl)
         return hostInvocationError(outError, "The HGVM VM is closed");
-    if (m_impl->lifetime->operationActive)
+    if (m_impl->lifetime->phase != NativePhase::Idle)
         return hostInvocationError(outError, "HGVM does not support reentrant invocation");
     NativeOperationScope operation(m_impl->lifetime);
     if (!function || !function->m_state)
@@ -13807,45 +14146,7 @@ SlangResult InterpreterCore::invoke(
         const auto& argument = arguments[i];
         const auto& expected = bound->parameters[i];
         const void* bytes = nullptr;
-        if (argument.kind == Argument::Kind::Scalar)
-        {
-            if (expected.kind != HostValueType::Kind::Scalar ||
-                argument.scalarType != expected.scalarType)
-                return hostInvocationError(
-                    outError,
-                    "HGVM scalar argument type does not match the signature",
-                    SLANG_E_INVALID_ARG);
-            bytes = argument.scalarBytes;
-            if (expected.scalarType == ScalarType::Bool && argument.scalarBytes[0] > 1)
-                return hostInvocationError(
-                    outError,
-                    "HGVM boolean arguments must contain zero or one",
-                    SLANG_E_INVALID_ARG);
-        }
-        else if (argument.kind == Argument::Kind::Value)
-        {
-            if (!argument.valueStorage.m_state)
-                return hostInvocationError(
-                    outError,
-                    "A void value cannot be an HGVM argument",
-                    SLANG_E_INVALID_ARG);
-            const auto& value =
-                *static_cast<NativeValueState*>(argument.valueStorage.m_state.Ptr());
-            if (value.lifetime->closed)
-                return hostInvocationError(outError, "The argument's HGVM VM is closed");
-            if (value.lifetime != m_impl->lifetime)
-                return hostInvocationError(
-                    outError,
-                    "The value belongs to another HGVM VM",
-                    SLANG_E_INVALID_ARG);
-            if (value.typeAddress.value != bound->parameterTypes[i].value)
-                return hostInvocationError(
-                    outError,
-                    "HGVM value type does not match the signature",
-                    SLANG_E_INVALID_ARG);
-            bytes = value.storage.payload;
-        }
-        else if (argument.kind == Argument::Kind::HostObject)
+        if (argument.kind == Argument::Kind::HostObject)
         {
             if (expected.kind != HostValueType::Kind::HostObject || !argument.hostObject ||
                 argument.hostObject->getKind() != expected.hostObjectKind ||
@@ -13862,7 +14163,10 @@ SlangResult InterpreterCore::invoke(
             bytes = &hostAddresses[i];
         }
         else
-            return hostInvocationError(outError, "Invalid HGVM argument kind", SLANG_E_INVALID_ARG);
+        {
+            SLANG_RETURN_ON_FAIL(NativeArgumentAccess::getBytes(
+                argument, expected, bound->parameterTypes[i], m_impl->lifetime, bytes, outError));
+        }
         transfers.add({0, bytes, expected.byteSize});
     }
 
@@ -13949,6 +14253,7 @@ SlangResult InterpreterCore::execute(
         state.programInstance = programInstance;
         state.outputSink = m_impl->outputSink;
         state.hostServices = m_impl->hostServices;
+        state.lifetime = m_impl->lifetime;
         state.fileSystem = m_impl->fileSystem;
         state.workingDirectory = m_impl->workingDirectory;
         state.deviceState = &m_impl->deviceState;
@@ -14309,7 +14614,7 @@ SlangResult InterpreterCore::prepareProgram(Program* program, uint64_t& id, Stri
     error = "";
     if (!m_impl)
         return hostInvocationError(error, "The HGVM VM is closed");
-    if (m_impl->lifetime->operationActive)
+    if (m_impl->lifetime->phase != NativePhase::Idle)
         return hostInvocationError(error, "HGVM cannot load during an active VM operation");
     NativeOperationScope operation(m_impl->lifetime);
     if (!program)
@@ -14363,7 +14668,7 @@ SlangResult InterpreterCore::trimBufferPool(String& outError)
 {
     if (!m_impl)
         return hostInvocationError(outError, "The HGVM VM is closed");
-    if (m_impl->lifetime->operationActive)
+    if (m_impl->lifetime->phase != NativePhase::Idle)
         return hostInvocationError(
             outError,
             "HGVM cannot trim buffers during an active VM operation");

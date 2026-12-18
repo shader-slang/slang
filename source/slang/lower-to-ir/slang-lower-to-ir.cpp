@@ -44,6 +44,7 @@
 #include "slang/layout-and-binding/slang-type-layout.h"
 #include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/semantic-checking/slang-check.h"
+#include "slang/semantic-checking/slang-lookup.h"
 #include "slang/slang-mangle.h"
 #include "slang/slang-rich-diagnostics.h"
 
@@ -14398,6 +14399,21 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             builder->addReflectionNameDecoration(
                 irFieldKey,
                 builder->getStringValue(getText(fieldDecl->getName()).getUnownedSlice()));
+            // Keep the checked field access with its key across linking and specialization.
+            // The host needs the effective visibility, including inherited visibility in 2026.
+            if (fieldDecl->parentDecl->hasModifier<HLSLExportModifier>() &&
+                getDeclVisibility(fieldDecl) == DeclVisibility::Public)
+            {
+                auto access =
+                    getTypeForDeclRef(context->astBuilder, makeDeclRef(fieldDecl), fieldDecl->loc);
+                // Every host field reference supports reads. Slang's l-value check also
+                // accounts for let, const, and explicitly read-only storage.
+                if (!access.isWriteOnly)
+                    builder->addDecoration(
+                        irFieldKey,
+                        kIROp_PublicFieldDecoration,
+                        builder->getBoolValue(access.isLeftValue));
+            }
             addVarDecorations(context, irFieldKey, fieldDecl);
             addLinkageDecoration(context, irFieldKey, fieldDecl);
             maybeAddDebugLocationDecoration(context, irFieldKey);
@@ -15620,9 +15636,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // Preserve whether a graph-visible member is static and its canonical owner type. The HGBC
         // emitter cannot recover this information from a name or parameter shape because a static
         // method intentionally has no receiver parameter.
-        if (auto parentStructDecl = as<StructDecl>(decl->parentDecl))
+        if (as<StructDecl>(decl->parentDecl) || as<ClassDecl>(decl->parentDecl))
         {
-            if (isEffectivelyStatic(decl, parentStructDecl))
+            if (isEffectivelyStatic(decl, decl->parentDecl))
             {
                 auto declRef = createDefaultSpecializedDeclRef(context, nullptr, decl);
                 auto ownerType = DeclRefType::create(subContext->astBuilder, declRef.getParent());

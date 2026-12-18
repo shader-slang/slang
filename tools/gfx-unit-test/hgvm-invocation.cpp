@@ -819,6 +819,151 @@ SLANG_UNIT_TEST(hgvmHostWindowInvocation, NoRenderApi)
     SLANG_CHECK(SLANG_FAILED((*function)(makeArrayView(args), value, error)));
 }
 
+SLANG_UNIT_TEST(hgvmWindowEventFieldAccess, NoRenderApi)
+{
+    // A field read can invoke the allocation tracker while still in processWindowEvents.
+    // That nested callback must not inherit permission to mutate the paused object.
+    struct Tracker : IEventSink
+    {
+        FieldReference* reading = nullptr;
+        int rejected = 0;
+
+        void onEvent(const TrackingEvent& event) noexcept override
+        {
+            if (reading && event.kind == TrackingEventKind::PayloadAlloc)
+            {
+                String error;
+                if (SLANG_FAILED(reading->write(Argument::scalar(int32_t(-1)), error)))
+                    ++rejected;
+            }
+        }
+    };
+
+    struct Host : IHGVMHostServices
+    {
+        Interpreter* vm = nullptr;
+        Program* program = nullptr;
+        Tracker* tracker = nullptr;
+        HGBCId type = 0;
+        RefPtr<BoundFunction> ctor;
+        RefPtr<BoundField> child, gain;
+        Value controls;
+        FieldReference saved;
+        int calls = 0;
+
+        SlangResult processWindowEvents(HGVMHostObject*, bool& open, String& error) override
+        {
+            ++calls;
+            open = true;
+            String expectedError;
+            RefPtr<BoundField> field;
+            RefPtr<BoundFunction> fn;
+            uint64_t id = 0;
+            Argument args[] = {Argument::scalar(int32_t(9))};
+            Value result;
+            SLANG_CHECK(SLANG_FAILED((*ctor)(makeArrayView(args), result, expectedError)));
+            SLANG_CHECK(SLANG_FAILED(vm->bindField(program, type, "gain", field, expectedError)));
+            SLANG_CHECK(SLANG_FAILED(vm->bindFunction(
+                program,
+                program->findFunctionExport("main")->id,
+                fn,
+                expectedError)));
+            SLANG_CHECK(SLANG_FAILED(vm->prepareProgram(program, id, expectedError)));
+            SLANG_CHECK(SLANG_FAILED(vm->close(expectedError)));
+
+            // Read the managed child and project its scalar while Slang is paused.
+            // Replacing the child could invalidate an address on the suspended stack.
+            FieldReference slot, current;
+            Value nested;
+            SLANG_RETURN_ON_FAIL(child->project(controls, slot, error));
+            SLANG_RETURN_ON_FAIL(slot.read(nested, error));
+            SLANG_CHECK(SLANG_FAILED(slot.write(Argument::fromValue(controls), expectedError)));
+            SLANG_RETURN_ON_FAIL(gain->project(nested, current, error));
+            tracker->reading = &current;
+            auto status = current.read(result, error);
+            tracker->reading = nullptr;
+            SLANG_RETURN_ON_FAIL(status);
+            int32_t before = 0;
+            SLANG_RETURN_ON_FAIL(
+                result.getScalarData(ScalarType::Int32, &before, sizeof(before), error));
+            SLANG_CHECK(before == (calls == 1 ? 3 : 14));
+            return saved.write(Argument::scalar(before + 10), error);
+        }
+    };
+
+    auto program = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
+        __target_intrinsic(hgbc, "OpWindowType")
+        public struct Window {}
+        export public class Controls
+        {
+            public Optional<Controls> child;
+            public int gain;
+            [host] export public __init(int initial) { gain = initial; }
+        }
+        [host] int main(Window window, Controls controls)
+        {
+            int sum = controls.child.value.gain;
+            for (int i = 0; i < 2; ++i)
+            {
+                bool open = hgbc_asm { result : $$bool = OpProcessWindowEvents $window; };
+                if (!open) break;
+                sum += controls.child.value.gain;
+                controls.child.value.gain += 1;
+            }
+            return sum;
+        }
+    )");
+    RefPtr<Host> host = new Host;
+    RefPtr<Tracker> tracker = new Tracker;
+    Desc desc;
+    desc.hostServices = host;
+    desc.enableEventTracking = true;
+    desc.eventSink = tracker;
+    Interpreter vm(desc);
+    host->vm = &vm;
+    host->program = program;
+    host->tracker = tracker;
+    const auto& api = program->getIndex();
+    auto type = api.typeExports.find("Controls");
+    SLANG_CHECK_ABORT(type != api.typeExports.end());
+    host->type = type->second;
+    auto ctors = api.constructorExports.find(host->type);
+    SLANG_CHECK_ABORT(ctors != api.constructorExports.end() && ctors->second.size() == 1);
+    String error;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(vm.bindFunction(program, ctors->second[0], host->ctor, error)));
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(vm.bindField(program, host->type, "child", host->child, error)));
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(vm.bindField(program, host->type, "gain", host->gain, error)));
+    Argument initial[] = {Argument::scalar(int32_t(3))};
+    Value nested;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED((*host->ctor)(makeArrayView(initial), host->controls, error)));
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED((*host->ctor)(makeArrayView(initial), nested, error)));
+    FieldReference slot;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(host->child->project(host->controls, slot, error)));
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(slot.write(Argument::fromValue(nested), error)));
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(host->gain->project(nested, host->saved, error)));
+
+    RefPtr<HGVMHostObject> window = new HGVMHostObject(HGVMHostObjectKind::Window, host);
+    RefPtr<BoundFunction> run;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        vm.bindFunction(program, program->findFunctionExport("main")->id, run, error)));
+    Argument args[] = {Argument::fromHostObject(window), Argument::fromValue(host->controls)};
+    Value result;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED((*run)(makeArrayView(args), result, error)));
+    int32_t sum = 0;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(result.getScalarData(ScalarType::Int32, &sum, sizeof(sum), error)));
+    SLANG_CHECK(sum == 3 + 13 + 24);
+    SLANG_CHECK(host->calls == 2);
+#if SLANG_ENABLE_HGVM_EVENT_TRACKING
+    SLANG_CHECK(tracker->rejected == 2);
+#endif
+    SLANG_CHECK(SLANG_SUCCEEDED(vm.close(error)));
+}
+
 SLANG_UNIT_TEST(hgvmSurfaceWaitInvocation, NoRenderApi)
 {
     struct Host : IHGVMHostServices
@@ -1089,6 +1234,187 @@ SLANG_UNIT_TEST(hgvmBoundFunctionCallable, NoRenderApi)
         SLANG_CHECK(error.getLength() != 0);
         SLANG_CHECK(untouched.isVoid());
     }
+}
+
+SLANG_UNIT_TEST(hgvmBoundFieldReference, NoRenderApi)
+{
+    auto program = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
+        export public class Counter
+        {
+            private int seed;
+            public int count;
+            public let limit : int = 100;
+
+            [host] export public __init(int initial)
+            {
+                seed = initial;
+                count = seed + 1;
+            }
+        }
+        export public struct State { public Counter current; }
+        [host] State main(Counter counter)
+        {
+            print("updating");
+            counter.count += 3;
+            State result;
+            result.current = counter;
+            return result;
+        }
+    )");
+    const auto& api = program->getIndex();
+    auto counter = api.typeExports.find("Counter");
+    auto state = api.typeExports.find("State");
+    SLANG_CHECK_ABORT(counter != api.typeExports.end() && state != api.typeExports.end());
+    auto constructors = api.constructorExports.find(counter->second);
+    SLANG_CHECK_ABORT(
+        constructors != api.constructorExports.end() && constructors->second.size() == 1);
+
+    String error;
+    auto construct = [&](Interpreter& vm, int32_t seed)
+    {
+        RefPtr<BoundFunction> init;
+        SLANG_CHECK_ABORT(
+            SLANG_SUCCEEDED(vm.bindFunction(program, constructors->second[0], init, error)));
+        Argument args[] = {Argument::scalar(seed)};
+        Value result;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED((*init)(makeArrayView(args), result, error)));
+        return result;
+    };
+    auto readInt = [&](const FieldReference& field)
+    {
+        Value result;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(field.read(result, error)));
+        int32_t number = 0;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+            result.getScalarData(ScalarType::Int32, &number, sizeof(number), error)));
+        return number;
+    };
+
+    struct Sink : IHGVMOutputSink
+    {
+        FieldReference field;
+        bool rejected = false;
+        void writeLine(std::string_view) override
+        {
+            String error;
+            Value result;
+            rejected = SLANG_FAILED(field.read(result, error)) &&
+                       SLANG_FAILED(field.write(Argument::scalar(int32_t(42)), error));
+        }
+    };
+    RefPtr<Sink> sink = new Sink;
+    Desc desc;
+    desc.outputSink = sink;
+    Interpreter vm(desc), other;
+    RefPtr<BoundField> count, current, limit, hidden;
+    SLANG_CHECK(SLANG_FAILED(vm.bindField(program, counter->second, "seed", hidden, error)));
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(vm.bindField(program, counter->second, "count", count, error)));
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(vm.bindField(program, counter->second, "limit", limit, error)));
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(vm.bindField(program, state->second, "current", current, error)));
+    SLANG_CHECK(count->isWritable() && !limit->isWritable());
+    SLANG_CHECK(count->getType().kind == HostValueType::Kind::Scalar);
+    SLANG_CHECK(count->getType().scalarType == ScalarType::Int32);
+
+    FieldReference saved, slot;
+    Value foreign = construct(other, 0);
+    {
+        Value owner = construct(vm, 7);
+        FieldReference immutable, invalid;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(limit->project(owner, immutable, error)));
+        SLANG_CHECK(SLANG_FAILED(immutable.write(Argument::scalar(int32_t(5)), error)));
+        SLANG_CHECK(SLANG_FAILED(current->project(owner, invalid, error)));
+        SLANG_CHECK(SLANG_FAILED(count->project(foreign, invalid, error)));
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(count->project(owner, saved, error)));
+        SLANG_CHECK(readInt(saved) == 8);
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(saved.write(Argument::scalar(int32_t(11)), error)));
+        SLANG_CHECK(SLANG_FAILED(saved.write(Argument::scalar(1.0f), error)));
+
+        // Slang sees the host write. The original projection sees Slang's subsequent update.
+        RefPtr<BoundFunction> advance;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+            vm.bindFunction(program, program->findFunctionExport("main")->id, advance, error)));
+        Argument args[] = {Argument::fromValue(owner)};
+        Value result;
+        sink->field = saved;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED((*advance)(makeArrayView(args), result, error)));
+        SLANG_CHECK(sink->rejected);
+        sink->field = {};
+        SLANG_CHECK(readInt(saved) == 14);
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(current->project(result, slot, error)));
+        SLANG_CHECK(SLANG_FAILED(slot.write(Argument::fromValue(foreign), error)));
+        SLANG_CHECK_ABORT(
+            SLANG_SUCCEEDED(slot.write(Argument::fromValue(construct(vm, 20)), error)));
+    }
+
+    // Only the two field references retain the original counter and the updated struct.
+    SLANG_CHECK(readInt(saved) == 14);
+    Value replacement;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(slot.read(replacement, error)));
+    FieldReference updated;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(count->project(replacement, updated, error)));
+    SLANG_CHECK(readInt(updated) == 21);
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(vm.close(error)));
+    SLANG_CHECK(!count->isValid() && !saved.isValid() && !slot.isValid());
+    SLANG_CHECK(SLANG_FAILED(slot.read(foreign, error)));
+    SLANG_CHECK(foreign.isValid());
+    SLANG_CHECK(SLANG_FAILED(saved.write(Argument::scalar(int32_t(42)), error)));
+}
+
+SLANG_UNIT_TEST(hgvmNumericFieldValues, NoRenderApi)
+{
+    auto program = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
+        export public struct Plot { public float3 samples[2]; }
+        [host] Plot main(float3 color)
+        {
+            Plot plot;
+            plot.samples[0] = color;
+            plot.samples[1] = color.zyx;
+            return plot;
+        }
+    )");
+    Interpreter vm;
+    String error;
+    RefPtr<BoundFunction> render;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        vm.bindFunction(program, program->findFunctionExport("main")->id, render, error)));
+    SLANG_CHECK(render->getParameterTypes()[0].vectorWidth == 3);
+    float color[] = {1, 2, 3};
+    Argument args[] = {Argument::fromFloatVector(makeConstArrayView(color, 2))};
+    Value plot;
+    SLANG_CHECK(SLANG_FAILED((*render)(makeArrayView(args), plot, error)));
+    args[0] = Argument::fromFloatVector(makeConstArrayView(color));
+    color[0] = 99; // Arguments own their components.
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED((*render)(makeArrayView(args), plot, error)));
+
+    const auto& types = program->getIndex().typeExports;
+    auto type = types.find("Plot");
+    SLANG_CHECK_ABORT(type != types.end());
+    RefPtr<BoundField> field;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(vm.bindField(program, type->second, "samples", field, error)));
+    FieldReference samples;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(field->project(plot, samples, error)));
+    SLANG_CHECK(SLANG_FAILED(samples.write(args[0], error)));
+    Value snapshot;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(samples.read(snapshot, error)));
+    SLANG_CHECK(snapshot.getType().arrayLength == 2 && snapshot.getType().vectorWidth == 3);
+    float data[6] = {};
+    SLANG_CHECK(SLANG_FAILED(
+        plot.getNumericData(plot.getType().scalarType, data, sizeof(data), error)));
+    SLANG_CHECK(SLANG_FAILED(
+        snapshot.getNumericData(ScalarType::Int32, data, sizeof(data), error)));
+    SLANG_CHECK(SLANG_FAILED(
+        snapshot.getNumericData(ScalarType::Float32, data, sizeof(float), error)));
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        snapshot.getNumericData(ScalarType::Float32, data, sizeof(data), error)));
+    SLANG_CHECK(data[0] == 1 && data[1] == 2 && data[2] == 3);
+    SLANG_CHECK(data[3] == 3 && data[4] == 2 && data[5] == 1);
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(vm.close(error)));
+    SLANG_CHECK(SLANG_FAILED(
+        snapshot.getNumericData(ScalarType::Float32, data, sizeof(data), error)));
 }
 
 SLANG_UNIT_TEST(hgvmOwnedValueInvocation, NoRenderApi)

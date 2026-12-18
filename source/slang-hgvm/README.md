@@ -1,5 +1,64 @@
 # HGVM runtime notes
 
+## Host field references
+
+Bind a public stored field on an exported class or struct once, then project the
+binding onto each instance. For example, given an owning `Value material` returned
+by a bound constructor and a validated `Program* program`, a host can write a float
+and read the updated value.
+
+```cpp
+const auto& api = program->getIndex();
+auto type = api.typeExports.find("Material");
+if (type == api.typeExports.end())
+    return SLANG_E_INVALID_ARG;
+
+RefPtr<BoundField> metallic;
+SLANG_RETURN_ON_FAIL(vm.bindField(program, type->second, "metallic", metallic, error));
+FieldReference field;
+SLANG_RETURN_ON_FAIL(metallic->project(material, field, error));
+SLANG_RETURN_ON_FAIL(field.write(Argument::scalar(0.75f), error));
+Value current;
+SLANG_RETURN_ON_FAIL(field.read(current, error));
+```
+
+`api.constructorExports` maps the type ID to constructor function IDs. Use
+`vm.bindFunction` for each desired overload. Both field writes and function arguments
+check scalar kinds, VM ownership and canonical type identity. A field reference keeps
+the receiver alive until the reference is released or the interpreter closes.
+Reading a class retains the object. Reading a struct makes an owned copy.
+`BoundField::isWritable()` reports write permission. Older bytecode without
+access decorations exposes no fields.
+
+For a float vector field, pass `Argument::fromFloatVector(makeConstArrayView(rgb))`
+with a C++ array such as `float rgb[] = {1, 0.5f, 0.25f};`. HGVM copies the
+components and checks the expected type and width. For numeric snapshots,
+`Value::getNumericData` copies packed scalars, vectors and fixed arrays of either.
+Inspect `getType().vectorWidth` and `getType().arrayLength` for the shape.
+A `float3[2]` has width 3 and length 2 and occupies six consecutive floats.
+An absent dimension has value zero.
+
+### Applying edits during a render loop
+
+Bind the fields before invoking a Slang program. Each time Slang calls
+`processWindowEvents(window)`, HGVM pauses at that instruction and calls
+`IHGVMHostServices::processWindowEvents` on the interpreter thread. The host can
+drain queued edits and call `field.write(Argument::scalar(value), error)` there.
+Slang sees the new value when it next reads the field after processing events.
+Keep the controls in a shared class instance. A local copy of a scalar or a
+struct argument remains a separate value.
+
+Only this synchronous callback can project and read existing field bindings
+during execution. It can write fields with no managed references, such as
+`material.metallic`. Replacing `scene.material` itself could invalidate an address
+on the paused Slang stack, so edits to managed fields must wait until the call
+returns. Binding, loading, invoking Slang, closing the VM and field access from
+nested transfer callbacks remain disallowed while processing events. Serialize
+all access on the VM thread.
+
+See the [native JavaScript binding](../../javascript/slangvm/node/README.md)
+for a complete host implementation.
+
 ## Owned existential and union values
 
 HGBC preserves ownership when interface and union values erase their concrete payload types.

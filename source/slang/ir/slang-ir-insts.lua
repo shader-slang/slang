@@ -2160,6 +2160,13 @@ local insts = {
 				},
 			},
 			{
+				PublicField = {
+					-- On a struct key, records whether a public stored field allows assignment.
+					struct_name = "PublicFieldDecoration",
+					operands = { { "isWritable", "IRBoolLit" } },
+				},
+			},
+			{
 				TypeModuleName = {
 					struct_name = "TypeModuleNameDecoration",
 					operands = { { "nameOperand", "IRStringLit" } },

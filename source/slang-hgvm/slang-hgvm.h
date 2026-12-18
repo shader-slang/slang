@@ -110,6 +110,9 @@ public:
         uint32_t height,
         RefPtr<HGVMHostObject>& outWindow,
         String& outError);
+    /// Called synchronously while Slang is paused. The host can project and read already
+    /// bound fields or write fields without managed leaves, such as a scalar gain.
+    /// Invocation, loading, binding, and VM shutdown remain disallowed during this callback.
     virtual SlangResult processWindowEvents(
         HGVMHostObject* window,
         bool& outOpen,
@@ -316,6 +319,15 @@ public:
     ~Interpreter();
     Interpreter(const Interpreter&) = delete;
     Interpreter& operator=(const Interpreter&) = delete;
+
+    /// Binds one public stored field of an exported class or struct. The binding can be
+    /// reused for every instance of the same canonical type in this interpreter.
+    SlangResult bindField(
+        Program* program,
+        HGBCId ownerType,
+        const char* name,
+        RefPtr<BoundField>& outField,
+        String& outError);
 
     /// Resolves a concrete host function and its canonical signature once. The VM retains its
     /// loaded execution context until close, independently of module and function facades.
