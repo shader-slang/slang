@@ -1328,11 +1328,17 @@ struct LoweredElementTypeContext
                                         if (arrayLowerInfo.loweredInnerArrayType)
                                         {
                                             // The wrapper field access synthesized here names
-                                            // the key of `config`, which is the cast's config
-                                            // rather than the config the storage base was
-                                            // lowered under. A mixed-config chain (a cloned
-                                            // callee) therefore fails this lookup, and the
-                                            // re-emission cannot succeed.
+                                            // the key of `config`, the cast's config, so a
+                                            // storage base lowered under a different config
+                                            // would not define it. No known input reaches
+                                            // this failure: the callee's own rewriting round
+                                            // decomposes array addressing into wrapper field
+                                            // addresses first, so `deferStorageToLogicalCasts`
+                                            // reports those through the FieldAddress guard
+                                            // below. The check is kept as defense-in-depth
+                                            // for a future caller that synthesizes a
+                                            // config-keyed wrapper access against a foreign
+                                            // storage base.
                                             if (!canResolveFieldAddressAgainstStorageBase(
                                                     ptrVal,
                                                     arrayLowerInfo.loweredInnerStructKey))
@@ -1368,8 +1374,7 @@ struct LoweredElementTypeContext
                                         // does not dispatch here: the callee's own rewriting
                                         // round has already decomposed it into wrapper field
                                         // addresses, so the FieldAddress guard below is what
-                                        // reports it (verified for load, store and dynamic-index
-                                        // accesses through a specialized callee).
+                                        // reports it.
                                         SLANG_ASSERT(user->getOp() == kIROp_GetElementPtr);
                                         lowerMatrixAddresses(
                                             module,
@@ -1387,17 +1392,18 @@ struct LoweredElementTypeContext
                                     {
                                         // Only a FieldAddress can fail the key check here: it
                                         // names a field by its per-config struct key, while a
-                                        // GetElementPtr names an element by position and its
-                                        // only key, the wrapper access in the array case above,
-                                        // has already been pre-checked. The failing input shape
-                                        // is a mixed-config chain whose callee body was already
-                                        // rewritten into wrapper field addresses (array and
-                                        // matrix members alike), so the key belongs to a
-                                        // config the storage base was not lowered under.
+                                        // GetElementPtr names an element by position. The
+                                        // failing input shape is a mixed-config chain whose
+                                        // callee body was already rewritten into wrapper
+                                        // field addresses (array and matrix members alike),
+                                        // so the key belongs to a config the storage base was
+                                        // not lowered under. Every repro of #9148 reports
+                                        // through this guard.
                                         if (user->getOp() == kIROp_FieldAddress &&
                                             !canResolveFieldAddressAgainstStorageBase(
                                                 storageBaseAddr,
-                                                as<IRStructKey>(((IRFieldAddress*)user)->getField())))
+                                                as<IRStructKey>(
+                                                    ((IRFieldAddress*)user)->getField())))
                                         {
                                             diagnoseAndNeutralizeUnsupportedAddressOfConvertedBufferElement(
                                                 builder,
