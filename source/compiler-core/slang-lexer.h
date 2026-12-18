@@ -193,11 +193,10 @@ struct Lexer
     /// token, which can be EOF.
     Token readToken();
 
-    /// Reads a token with trivia, or reports the next newline as `EndOfDirective`.
+    /// Reads tokens in input order and reports newline trivia as `EndOfDirective`.
     ///
-    /// The caller sees each unescaped newline outside a comment before the next
-    /// raw token. The same newline remains in the trivia preceding or following
-    /// an adjacent raw token.
+    /// Each marker has empty spelling and the location and flags of the newline.
+    /// The newline bytes remain in the leading or trailing trivia of the adjacent raw token.
     Token readTokenWithNewlines();
 
     /// Reads the remaining tokens with trivia, including EOF.
@@ -251,7 +250,6 @@ private:
 
     Lexeme _readLexeme(LexemeReadMode mode);
     Token _readToken(bool shouldReturnNewlines);
-    Token _makeDirectiveEnd(NewLineTrivia newline);
 
     /// Removes escaped newlines from `physical`.
     ///

@@ -372,6 +372,11 @@ public:
     /// Requires a raw token kind and a non-null name.
     Token createToken(TokenType kind, Name* name, SourceLoc loc = {}, TokenFlags flags = 0);
 
+    /// Returns a zero-width `EndOfDirective` at `loc` with `flags`.
+    ///
+    /// The marker has no trivia. All markers from this pool share one token record.
+    Token createDirectiveEnd(SourceLoc loc, TokenFlags flags);
+
     /// Creates an EOF occurrence with no trivia.
     EndOfFileToken createEndOfFile(SourceLoc loc = {}, TokenFlags flags = 0);
 
