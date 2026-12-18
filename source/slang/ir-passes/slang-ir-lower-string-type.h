@@ -3,6 +3,7 @@
 
 namespace Slang
 {
+class DiagnosticSink;
 struct IRModule;
 
 /// Lower every `String` value of `module` to a reference to an array object of bytes.
@@ -16,6 +17,11 @@ struct IRModule;
 /// The pass runs after the passes that give native calls their final signatures, which still
 /// work with `String`, and before `materializeTempScopes`, which needs to see the reference that
 /// a `pinInTempScope` keeps alive.
-void lowerStringType(IRModule* module);
+///
+/// A string is an object that code creates and releases, so the pass copies a value at module
+/// scope that holds one, or that is computed from one, into the code that uses it. A call or a
+/// read of a variable runs once and cannot be copied, so the pass reports each such value to
+/// `sink` (E41052), and leaves the module as it is if it reports any.
+void lowerStringType(IRModule* module, DiagnosticSink* sink);
 
 } // namespace Slang

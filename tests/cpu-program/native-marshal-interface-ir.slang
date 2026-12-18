@@ -1,6 +1,7 @@
 //TEST:SIMPLE(filecheck=IR):-target host-cpp -stage compute -entry computeMain -dump-ir-after generateDllExportFuncs
 //TEST:SIMPLE(filecheck=LATE):-target host-cpp -stage compute -entry computeMain -dump-ir-after removeNativeMarshalDecorations
 //TEST:SIMPLE(filecheck=CPP):-target host-cpp -stage compute -entry computeMain -line-directive-mode none
+//TEST:SIMPLE(filecheck=ABSENT):-target host-cpp -stage compute -entry computeMain -line-directive-mode none
 
 // Checks the instructions and the C++ that the compiler generates for a parameter whose type
 // conforms to `__INativeMarshal`. The struct names the witness table of the conformance until
@@ -25,13 +26,16 @@ RWStructuredBuffer<int> outputBuffer;
 // IR-NEXT: struct %Celsius
 //
 // The struct no longer names the table once the passes have run, and the generated code has
-// neither the table nor the interface.
+// neither the table nor the interface. A check for the absence of a text covers the output
+// between the matches around it, so the instructions are checked on both sides of the struct,
+// and the generated code in a run that checks nothing else.
 //
 // LATE: AFTER removeNativeMarshalDecorations
 // LATE-NOT: NativeMarshalWitnessDecoration
 // LATE: struct %Celsius
+// LATE-NOT: NativeMarshalWitnessDecoration
 //
-// CPP-NOT: INativeMarshal
+// ABSENT-NOT: INativeMarshal
 struct Celsius : __INativeMarshal
 {
     float degrees;

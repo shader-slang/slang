@@ -5829,6 +5829,13 @@ err(
 )
 
 err(
+    "constant-uses-string",
+    41052,
+    "unsupported use of a String in a static const variable",
+    span { loc = "location", message = "the value of a static const variable is computed here with a String, by a call or a read of a variable; on this target a String is an object that is made at each use of the constant, which would repeat the computation. Declare the variable 'static' without 'const'" }
+)
+
+err(
     "is-uniquely-referenced-requires-counted-reference",
     41048,
     "'__isUniquelyReferenced' requires a counted reference",

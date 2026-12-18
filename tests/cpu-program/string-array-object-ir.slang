@@ -29,6 +29,8 @@ interface ILog
     void write(String text);
 }
 
+// The implementation of `ILog` that `computeMain` passes to `writeTemporary`. `write` stores
+// the length of the string that it receives in `outputBuffer[1]`.
 class Log : ILog
 {
     void write(String text)

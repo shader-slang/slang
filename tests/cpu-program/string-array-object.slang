@@ -182,10 +182,12 @@ String pickName(int index)
 }
 
 // A constant is no storage, so the strings of a constant are made where it is used, and the
-// code that uses it releases them.
+// code that uses it releases them. The only argument of the second `printf` is a constant, so
+// the pack of its arguments is a value of the module as the constants are.
 void testConstants()
 {
     printf("%s %d\n", kName, kName.length);
+    printf("%s\n", kName);
     Label label = kLabel;
     printf("%s %d\n", label.text, label.id);
     String picked = pickName(1);
@@ -238,6 +240,7 @@ export __extern_cpp int main()
     printf("live %d\n", int(liveObjectCount()));
 
     // CHECK-NEXT: name 4
+    // CHECK-NEXT: name
     // CHECK-NEXT: constant 7
     // CHECK-NEXT: second (live 1)
     // CHECK-NEXT: live 0
