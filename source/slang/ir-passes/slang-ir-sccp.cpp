@@ -910,7 +910,8 @@ struct SCCPContext
                irConstant->value.intVal == 0;
     }
 
-    /// Return true if `divisor` is a scalar lattice value holding the integer constant 0.
+    /// Return true if `divisor` is a scalar lattice value holding the integer constant 0 --
+    /// scalar zeros only; composite zeros are `constantCompositeHasIntegerZero`'s job.
     static bool isIntegerZeroDivisor(const LatticeVal& divisor)
     {
         return divisor.flavor == LatticeVal::Flavor::Constant &&
