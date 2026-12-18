@@ -2272,14 +2272,21 @@ void cloneUsedWitnessTableEntries(
     }
 }
 
-// Return a host function definition, unwrapping only its defining generics. A global
+// Return a host-only definition, unwrapping only its defining generics. A global
 // specialization refers to another definition and must not be treated as its owner.
-static IRFunc* getHostOnlyFunction(IRInst* inst)
+static IRInst* getHostOnlyDefinition(IRInst* inst)
 {
     if (auto generic = as<IRGeneric>(inst))
         inst = findInnerMostGenericReturnVal(generic);
-    auto func = as<IRFunc>(inst);
-    return func && func->findDecoration<IRHostOnlyDecoration>() ? func : nullptr;
+    if (auto func = as<IRFunc>(inst))
+        return func->findDecoration<IRHostOnlyDecoration>() ? func : nullptr;
+
+    // For `export public class Material : IMaterial`, lowering exports both the instance
+    // data and the witness table for ClassRef(Material). Either export alone would keep
+    // Material alive in a shader that only receives a scalar from the host.
+    if (auto table = as<IRWitnessTable>(inst))
+        return as<IRClassRefType>(table->getConcreteType()) ? table : nullptr;
+    return as<IRClassDataType>(inst);
 }
 
 // Remove the ReflectionName decorations of `inst` and of every instruction nested in it.
@@ -2323,13 +2330,14 @@ static void stripHostOnlyDefinitions(
 
     for (auto globalInst : module->getGlobalInsts())
     {
-        auto func = getHostOnlyFunction(globalInst);
-        if (!func)
+        auto definition = getHostOnlyDefinition(globalInst);
+        if (!definition)
             continue;
 
-        // A source export does not make a host function available to device callers.
-        // Remove roots on both the function and its enclosing generic, if present.
-        for (IRInst* inst = func;; inst = inst->getParent())
+        // Remove export roots on the definition and its enclosing generics. Leave class
+        // data and conformances intact so checkUnsupportedClassTypes still diagnoses any
+        // class that device code actually uses after dead-code elimination.
+        for (IRInst* inst = definition;; inst = inst->getParent())
         {
             while (auto decoration = inst->findDecoration<IRKeepAliveDecoration>())
                 decoration->removeAndDeallocate();
@@ -2338,10 +2346,13 @@ static void stripHostOnlyDefinitions(
             if (inst == globalInst)
                 break;
         }
-        while (auto decoration = func->findDecoration<IREntryPointDecoration>())
-            decoration->removeAndDeallocate();
-        while (auto block = func->getLastBlock())
-            block->removeAndDeallocate();
+        if (auto func = as<IRFunc>(definition))
+        {
+            while (auto decoration = func->findDecoration<IREntryPointDecoration>())
+                decoration->removeAndDeallocate();
+            while (auto block = func->getLastBlock())
+                block->removeAndDeallocate();
+        }
     }
 }
 
@@ -2351,7 +2362,7 @@ static void diagnoseHostOnlyReferences(IRModule* module, DiagnosticSink* sink)
 {
     for (auto globalInst : module->getGlobalInsts())
     {
-        if (auto func = getHostOnlyFunction(globalInst))
+        if (auto func = as<IRFunc>(getHostOnlyDefinition(globalInst)))
         {
             sink->diagnose(Diagnostics::HostFunctionInDeviceProgram{
                 .function = func,

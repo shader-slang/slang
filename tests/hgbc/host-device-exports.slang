@@ -19,6 +19,23 @@ export uint genericHostHelper<T>(uint value)
     return hostHelper(value);
 }
 
+// Exporting a class also exports its conformance. Neither is part of the shader, even
+// when the exported constructor pulls the class into the link through its result type.
+public interface IMaterial
+{
+    uint getValue();
+}
+
+export public class Material : IMaterial
+{
+    uint value;
+
+    [host]
+    export public __init(uint initial) { value = initial; }
+
+    public uint getValue() { return value; }
+}
+
 // Global uniform layout must survive the early device-program DCE.
 uniform uint bias;
 RWStructuredBuffer<uint> output;
