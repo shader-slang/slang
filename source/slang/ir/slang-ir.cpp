@@ -2611,7 +2611,7 @@ IRStringLit* IRBuilder::getNativeStringValue(const UnownedStringSlice& inSlice)
 
 IRStringLit* IRBuilder::getStringValue(IRType* type, const UnownedStringSlice& inSlice)
 {
-    SLANG_ASSERT(type->getOp() == kIROp_StringType || type->getOp() == kIROp_NativeStringType);
+    SLANG_ASSERT(as<IRStringTypeBase>(type));
 
     IRConstant keyInst{};
 
@@ -4323,7 +4323,8 @@ IRInst* IRBuilder::emitDefaultConstruct(
     case kIROp_VoidType:
         return getVoidValue();
     case kIROp_StringType:
-        return getStringValue(UnownedStringSlice());
+    case kIROp_StringLiteralType:
+        return getStringValue(type, UnownedStringSlice());
     case kIROp_PtrType:
     case kIROp_BorrowInOutParamType:
     case kIROp_OutParamType:
@@ -9805,6 +9806,7 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_MakeString:
     case kIROp_GetNativeStr:
     case kIROp_GetStringLength:
+    case kIROp_CastStringLiteral:
     case kIROp_MakeResultError:
     case kIROp_MakeResultValue:
     case kIROp_GetResultError:
@@ -10433,6 +10435,7 @@ bool isMovableInst(IRInst* inst)
     case kIROp_SwizzleSet:
     case kIROp_MatrixReshape:
     case kIROp_MakeString:
+    case kIROp_CastStringLiteral:
     case kIROp_MakeResultError:
     case kIROp_MakeResultValue:
     case kIROp_GetResultError:

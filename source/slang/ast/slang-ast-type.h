@@ -901,6 +901,14 @@ class NativeStringType : public StringTypeBase
     FIDDLE(...)
 };
 
+// The built-in `StringLiteral` type, whose values are texts that are known when the program is
+// compiled.
+FIDDLE()
+class StringLiteralType : public StringTypeBase
+{
+    FIDDLE(...)
+};
+
 // The built-in `__Dynamic` type
 FIDDLE()
 class DynamicType : public BuiltinType

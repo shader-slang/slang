@@ -926,5 +926,7 @@ return {
 	["keepPinnedUntilHere"] = 954,
 	["pinInTempScope"] = 955,
 	["getStringLength"] = 956,
-	["Decoration.NativeMarshalWitnessDecoration"] = 957
+	["Decoration.NativeMarshalWitnessDecoration"] = 957,
+	["Type.StringTypeBase.StringLiteral"] = 958,
+	["castStringLiteral"] = 959
 }

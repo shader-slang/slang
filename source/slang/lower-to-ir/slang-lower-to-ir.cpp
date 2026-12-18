@@ -6992,8 +6992,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         // Semantic checking gives a literal the string type that its context asks for.
         auto builder = context->irBuilder;
         auto text = expr->value.getUnownedSlice();
-        auto irLit = as<NativeStringType>(expr->type.type) ? builder->getNativeStringValue(text)
-                                                           : builder->getStringValue(text);
+        auto irLit = builder->getStringValue(lowerType(context, expr->type), text);
         context->shared->m_stringLiterals.add(irLit);
         return LoweredValInfo::simple(irLit);
     }

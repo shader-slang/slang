@@ -45,6 +45,9 @@ local insts = {
 					hoistable = true,
 					{ String = { struct_name = "StringType" } },
 					{ NativeString = { struct_name = "NativeStringType" } },
+					-- The type of a text that is known when the program is compiled. Each value
+					-- of the type is a `StringLit` by the time code is generated.
+					{ StringLiteral = { struct_name = "StringLiteralType" } },
 				},
 			},
 			-- Additional restricted (storage-only) floating point type.
@@ -1531,6 +1534,11 @@ local insts = {
 	{ makeString = { operands = { { "nativeStringValue" } } } },
 	-- Get the number of bytes of a String, as a value of the integer type of the instruction.
 	{ getStringLength = { operands = { { "stringValue" } } } },
+	-- `castStringLiteral(value)` is the text of `value` as a constant of the string type of the
+	-- instruction. It converts a `StringLiteral` to `String` or `NativeString`, and a `String`
+	-- to `StringLiteral` in code for a target on which a `String` is a `StringLiteral`. The
+	-- instruction is replaced by a `StringLit` once its operand is one.
+	{ castStringLiteral = { operands = { { "value" } } } },
 	-- "Subscript" an image at a pixel coordinate to get pointer
 	{ imageSubscript = { operands = { { "image" }, { "coord" }, { "sampleCoord", optional = true } } } },
 	-- Load from an Image.

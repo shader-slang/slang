@@ -2163,13 +2163,29 @@ struct NativeRef
 
 //@public:
 
+/// Represents a text that is known when the program is compiled.
+/// A `StringLiteral` value comes from a string literal, directly or through a `static const`
+/// variable, a local variable that is written once, a parameter or a result of a function.
+/// It can be used on every target: `getStringHash` turns it into an integer, and it converts
+/// to `String` and to `NativeString`.
+/// @category misc_types
+__magic_type(StringLiteralType)
+__intrinsic_type($(kIROp_StringLiteralType))
+struct StringLiteral
+{
+    /// Uses a `String` as the text that it is in code for a target that has no strings when
+    /// the program runs. On a host target the text of a `String` is not known when the
+    /// program is compiled, and the conversion is an error.
+    __implicit_conversion($(kConversionCost_StringLiteralConversion))
+    __intrinsic_op($(kIROp_CastStringLiteral))
+    __init(String value);
+};
+
 /// Represents a string.
 /// A `String` value is available on host CPU targets (e.g. `-target host-cpp`),
-/// where it is a reference to a reference-counted array of bytes, and on the
-/// LLVM-backed CPU path (`-emit-cpu-via-llvm`). It is explicitly rejected when
-/// generating kernel C++/CUDA output (`-target cpp`, `-target cuda`, `-target ptx`);
-/// use `NativeString` (a null-terminated `const char*`) there instead. On other
-/// GPU/shader targets `String` is not a supported value type.
+/// where it is a reference to a reference-counted array of bytes. In code for every
+/// other target a `String` is a `StringLiteral`: a text that is known when the program
+/// is compiled, which `getStringHash` turns into an integer.
 __magic_type(StringType)
 __intrinsic_type($(kIROp_StringType))
 struct String
@@ -2177,6 +2193,11 @@ struct String
     /// Makes the empty string, which is also the value of a `String` variable
     /// that is declared without an initial value.
     __init() { this = ""; }
+
+    /// Makes a string with the bytes of the text of `value`.
+    __implicit_conversion($(kConversionCost_StringLiteralConversion))
+    __intrinsic_op($(kIROp_CastStringLiteral))
+    __init(StringLiteral value);
 
     /// Makes a string with a copy of the bytes of `value` up to its first zero byte.
     [require(cpp)]
@@ -2234,6 +2255,12 @@ struct NativeString
     __implicit_conversion($(kConversionCost_None))
     __intrinsic_op($(kIROp_GetNativeStr))
     __init(String value);
+
+    /// Makes a pointer to the bytes of the text of `value`, which end with a zero byte and
+    /// exist for as long as the program runs.
+    __implicit_conversion($(kConversionCost_StringLiteralConversion))
+    __intrinsic_op($(kIROp_CastStringLiteral))
+    __init(StringLiteral value);
 
     __init() { this = NativeString(""); }
 };
@@ -3570,9 +3597,9 @@ void unmodified(out T){}
 
 // Specialized function
 
-/// Given a string returns an integer hash of that string.
+/// Returns an integer hash of `text`, which depends on the bytes of the text only.
 __intrinsic_op($(kIROp_GetStringHash))
-int getStringHash(String string);
+int getStringHash(StringLiteral text);
 
 /// Use will produce a syntax error in downstream compiler
 /// Useful for testing diagnostics around compilation errors of downstream compiler
