@@ -2382,8 +2382,6 @@ public:
         Expr* arg);
 
 
-    BuiltinConversionKind getImplicitConversionBuiltinKind(Decl* decl);
-
     bool isEffectivelyScalarForInitializerLists(Type* type);
 
     /// Should the provided expression (from an initializer list) be used directly to initialize
@@ -2470,6 +2468,22 @@ public:
 
     /// Report that implicit type coercion is not possible.
     bool _failedCoercion(Type* toType, Expr** outToExpr, Expr* fromExpr, DiagnosticSink* sink);
+
+    void _diagnoseUnrecommendedImplicitConversionScalar(
+        Type* toType,        // checked-against type. In case of vector<int, 3>, this would be int
+        Type* toOrigType,    // original type, used in diagnostics
+        Type* fromType,      // checked-against type
+        Expr* fromExpr,      // original expression, used in diagnostics and constant folding
+        ConversionCost cost, // cost of the conversion, used for types the rules do not cover
+        CoercionSite site,
+        DiagnosticSink* sink);
+
+    void _diagnoseUnrecommendedImplicitConversion(
+        Type* toType,
+        Expr* fromExpr,
+        ConversionCost cost,
+        CoercionSite site,
+        DiagnosticSink* sink);
 
     /// Central engine for implementing implicit coercion logic
     ///
@@ -3144,8 +3158,6 @@ public:
 
     /// Is `type` something we allow as compile time constants, i.e. scalar integer and enum types.
     bool isValidCompileTimeConstantType(Type* type);
-
-    bool isIntValueInRangeOfType(IntegerLiteralValue value, Type* type);
 
     // Validate that `type` is a suitable type to use
     // as the tag type for an `enum`

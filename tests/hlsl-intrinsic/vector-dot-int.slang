@@ -26,7 +26,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
 #if !defined(DX11)
     // CHECK_SPV: OpUDot
-    uint64_t2 e = { index + 1, index + 2};
+    uint64_t2 e = { uint64_t(index + 1), uint64_t(index + 2) };
     uint64_t2 f = { 4, 8};
     outputBuffer[outIndex++] = int(dot(e, f));
 

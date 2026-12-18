@@ -20,7 +20,7 @@
 // float+double (E30082 performance warning), and bool+floating or
 // bool+pointer-sized-signed (E30081 for the `bool` operand).
 
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK): -output-using-type -xslang -Wno-30081 -xslang -Wno-30082
 
 T add<T : IArithmetic>(T a, T b)
 {

@@ -31,7 +31,7 @@ float3 unconditional(int mode)
 }
 
 // Warn here for branches using the variables
-int conditional()
+bool conditional()
 {
     int k;
     return (k > 0);

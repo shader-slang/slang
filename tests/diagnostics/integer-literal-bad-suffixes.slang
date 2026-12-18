@@ -28,10 +28,14 @@ void main() {
     x = 0ZL;
 //CHECK:^^^ invalid suffix on integer literal
 //CHECK:^^^ invalid suffix 'ZL' on integer literal
+//CHECK:^^^ implicit conversion not recommended
+//CHECK:^^^ implicit conversion from 'intptr_t' to 'int' is not recommended
 
     x = 0ZZ;
 //CHECK:^^^ invalid suffix on integer literal
 //CHECK:^^^ invalid suffix 'ZZ' on integer literal
+//CHECK:^^^ implicit conversion not recommended
+//CHECK:^^^ implicit conversion from 'intptr_t' to 'int' is not recommended
 
     x = 0Ll;
 //CHECK:^^^ invalid suffix on integer literal

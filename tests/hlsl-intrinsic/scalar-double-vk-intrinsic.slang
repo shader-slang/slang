@@ -17,10 +17,10 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     double ft = 0.0l;
 
     // fmod
-    ft += int(((f % 0.11l) * 100) + 0.5l);
+    ft += double(int(((f % 0.11l) * 100) + 0.5l));
 
     ft += rcp(1.0l + f);
-    ft += sign(f - 0.5l);
+    ft += double(sign(f - 0.5l));
 
     ft += saturate(f * 4 - 2.0l);
 

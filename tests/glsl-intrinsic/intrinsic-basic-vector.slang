@@ -241,7 +241,7 @@ bool Test_VectorType()
 #if !defined(TARGET_CUDA)
         && genIType(0) == sign(genIType(zero))
 #endif // #if !defined(TARGET_CUDA)
-        && genDType(0) == sign(genDType(zero))
+        && genDType(0) == vector<double, N>(sign(genDType(zero)))
 
         // CHECK_GLSL-COUNT-2: floor(
         // CHECK_GLSL-NOT: floor(

@@ -179,3 +179,18 @@ docs/generated/tests/design/target-pipelines/hlsl/matrix-swizzle-store-lowered-t
 docs/generated/tests/design/target-pipelines/hlsl/move-global-var-init-to-entry.slang
 docs/generated/tests/design/target-pipelines/hlsl/stress-deeply-nested-if-else.slang
 docs/generated/tests/design/target-pipelines/hlsl/stress-many-case-switch.slang
+# https://github.com/shader-slang/slang/issues/12929 — the implicit-conversion
+# diagnostics follow the rules in the language reference ("Implicit Type
+# Conversion") instead of conversion costs. These generated tests pin the old
+# diagnostics and are awaiting regeneration:
+#  - half-literal-range-conversion-warning: an integer constant converted to
+#    `half` now warns only when its value changes, with the precision-loss
+#    warning E40028 instead of E30081.
+#  - negative-integer-literal-too-large: the out-of-range literal now also gets
+#    the integer constant overflow warning E40016 after the error.
+#  - negative-invalid-int-suffix: the `z` in the invalid suffix `xyz` types the
+#    literal `intptr_t`, so the error is followed by the intptr_t-to-int warning
+#    E30081.
+docs/generated/tests/coverage/check-decl/half-literal-range-conversion-warning.slang
+docs/generated/tests/design/syntax-reference/tokens/negative-integer-literal-too-large.slang
+docs/generated/tests/design/syntax-reference/tokens/negative-invalid-int-suffix.slang

@@ -19,7 +19,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     double ft = 0.0l;
 
     // fmod
-    ft += int(((f % 0.11l) * 100) + 0.5l);
+    ft += double(int(((f % 0.11l) * double(100)) + 0.5l));
 
     ft += sin(f);
     ft += cos(f);
@@ -40,7 +40,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     }
 
     ft += rcp(1.0l + f);
-    ft += sign(f - 0.5l);
+    ft += double(sign(f - 0.5l));
 
     ft += saturate(f * 4 - 2.0l);
 
@@ -62,7 +62,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     {
         double v[] = { 1, 10, 100, 1000 };
-        ft += int(log10(v[idx]) + 0.5l);
+        ft += double(int(log10(v[idx]) + 0.5l));
     }
 
     ft += abs(f * 4 - 2.0l);
