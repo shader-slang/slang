@@ -585,6 +585,99 @@ void test()
 }
 ```
 
+## `for`-`in` loops
+
+Slang supports the `for (name in sequence)` syntax to visit the elements of a sequence one at a time. The loop
+is part of Slang 202c, which a program selects with the `-std 202c` option or with `#language slang 202c`. The
+loop declares `name` as an immutable variable that holds a copy of the current element, for example:
+
+```slang
+int sum(int values[4])
+{
+    int result = 0;
+    for (x in values)
+        result += x;
+    return result;
+}
+```
+
+The loop takes the name of its variable alone, so it cannot be written with `let` or `var` in front of the name.
+The variable is immutable, and an assignment to it would not change the element in the sequence.
+
+`break` and `continue` work as in any other loop. The sequence can be an array, or a value of any type that
+conforms to the `IEnumerable<T>` interface, where `T` is the type of the elements. A sequence hands out its
+elements through a cursor, which is a value that records how far the loop has come. A type conforms by providing
+a type `Cursor`, a `makeCursor` method, which returns a cursor at the first element, and a `readAndMoveNext`
+method, which returns the element at a cursor and moves the cursor to the next element, or returns `none` after
+the last one:
+
+```slang
+// The integers from `first` up to, but not including, `end`.
+struct IntRange : IEnumerable<int>
+{
+    int first;
+    int end;
+
+    // A cursor is the next integer that the range hands out.
+    typealias Cursor = int;
+
+    Cursor makeCursor() { return first; }
+
+    Optional<int> readAndMoveNext(inout Cursor cursor)
+    {
+        if (cursor >= end)
+            return none;
+        cursor++;
+        return cursor - 1;
+    }
+}
+
+int sumOfRange()
+{
+    int result = 0;
+    for (i in IntRange(0, 4))
+        result += i; // 0 + 1 + 2 + 3
+    return result;
+}
+```
+
+The loop requires the conformance. A type that has methods named `makeCursor` and `readAndMoveNext` and does not
+conform to `IEnumerable<T>` cannot be used as the sequence of a loop, and neither can a type that conforms to
+`IEnumerable<T>` for more than one type `T`, because the loop would have no single element type. The conformance
+is that of the type of `sequence` itself: the loop does not dereference a pointer as a member reference does, so
+a pointer to a sequence is not a sequence, and `for (x in *pointer)` visits the sequence that `pointer` points to.
+
+The loop `for (x in sequence) body` is shorthand for the following code, in which `cursor` stands for a variable
+that the program cannot name and the two calls go to the methods that satisfy the requirements of
+`IEnumerable<T>`, except that the loop evaluates `sequence` only once, before the first iteration:
+
+```slang
+for (var cursor = sequence.makeCursor();;)
+{
+    if (let x = sequence.readAndMoveNext(cursor))
+        body
+    else
+        break;
+}
+```
+
+The sequence keeps the elements, so a loop over an array does not copy the array. In return, a loop reads its
+sequence until the loop ends, and nothing may write to the sequence meanwhile: the body must not assign to the
+sequence or to one of its elements, and it must not add an element or remove one. The behavior of a loop whose
+sequence is written to is undefined.
+
+A generic function can accept any sequence by using `IEnumerable<T>` as a constraint:
+
+```slang
+int sum<S : IEnumerable<int>>(S sequence)
+{
+    int result = 0;
+    for (x in sequence)
+        result += x;
+    return result;
+}
+```
+
 ## `reinterpret<T>` operation
 
 Sometimes it is useful to reinterpret the bits of one type as another type, for example:
