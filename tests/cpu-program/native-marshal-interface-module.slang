@@ -10,5 +10,10 @@ public struct Celsius : __INativeMarshal
 
     public typealias NativeType = int;
     public int getNativeValue() { return int(degrees * 10.0f); }
-    public __init(int nativeValue) { degrees = float(nativeValue) / 10.0f; }
+    public static Celsius fromNativeValue(int nativeValue)
+    {
+        Celsius result;
+        result.degrees = float(nativeValue) / 10.0f;
+        return result;
+    }
 }

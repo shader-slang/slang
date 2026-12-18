@@ -3,7 +3,7 @@
 // Checks `__INativeMarshal`: a parameter whose type is a struct that conforms to the interface
 // crosses the boundary to native code as a value of the struct's `NativeType`. A call of native
 // code converts the argument with `getNativeValue` and keeps the argument alive until the call
-// has returned, and code that native code calls makes its parameter with the initializer.
+// has returned, and code that native code calls makes its parameter with `fromNativeValue`.
 //
 // `native-marshal-interface-ir.slang` checks the instructions that the compiler generates.
 
@@ -20,9 +20,15 @@ struct Celsius : __INativeMarshal
 {
     float degrees;
 
+    __init(float degrees) { this.degrees = degrees; }
+
+    // An initializer that takes a whole number of degrees. It has the parameter type of
+    // `fromNativeValue` and another meaning, and no conversion of a native value uses it.
+    __init(int wholeDegrees) { degrees = float(wholeDegrees); }
+
     typealias NativeType = int;
     int getNativeValue() { return int(degrees * 10.0f); }
-    __init(int nativeValue) { degrees = float(nativeValue) / 10.0f; }
+    static Celsius fromNativeValue(int nativeValue) { return Celsius(float(nativeValue) / 10.0f); }
 }
 
 // A text that owns its bytes, which native code sees as a pointer to them.
@@ -42,14 +48,17 @@ struct Text : __INativeMarshal
         return reinterpret<NativeString>(pointer);
     }
 
-    __init(NativeString nativeValue)
+    // Makes a text with a copy of the bytes that `text` points to.
+    __init(NativeString text)
     {
-        let count = nativeValue.length;
+        let count = text.length;
         bytes = new RuntimeArrayObject<uint8_t>(count + 1);
-        let source = reinterpret<Ptr<uint8_t>>(nativeValue);
+        let source = reinterpret<Ptr<uint8_t>>(text);
         for (int i = 0; i < count; i++)
             bytes[i] = source[i];
     }
+
+    static Text fromNativeValue(NativeString nativeValue) { return Text(nativeValue); }
 }
 
 // Returns a new text, so each call adds one array object until its result is released.
@@ -132,11 +141,13 @@ void makeStation(out IStation station)
 }
 
 // An import converts its argument with `getNativeValue`, and an export makes its parameter
-// with the initializer.
+// with `fromNativeValue`: 37 tenths are 3.7 degrees, where the initializer that takes an `int`
+// would make 37 degrees of them.
 void testPlainData()
 {
-    Celsius temperature = Celsius(215);
+    Celsius temperature = Celsius(21.5f);
     printf("%d\n", tenthsOf(temperature));
+    printf("%d\n", tenthsOf(Celsius(21)));
     printf("%.1f\n", degreesOfTenths(37));
 }
 
@@ -162,13 +173,14 @@ void testCom()
 {
     IStation station;
     makeStation(station);
-    int count = station.report(Celsius(-45), makeText());
+    int count = station.report(Celsius(-4.5f), makeText());
     printf("%d\n", count);
 }
 
 export __extern_cpp int main()
 {
     // CHECK: 215
+    // CHECK-NEXT: 210
     // CHECK-NEXT: 3.7
     // CHECK-NEXT: live 0
     testPlainData();

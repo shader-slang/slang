@@ -33,7 +33,7 @@ export __extern_cpp int main()
 {
     // CHECK: 215
     // CHECK-NEXT: 3.7
-    printf("%d\n", tenthsOf(Celsius(215)));
+    printf("%d\n", tenthsOf(Celsius.fromNativeValue(215)));
     printf("%.1f\n", degreesOfTenths(37));
     return 0;
 }

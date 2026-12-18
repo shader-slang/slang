@@ -2061,7 +2061,11 @@ FIDDLE() namespace Slang
 
     void printDiagnosticArg(StringBuilder & sb, ParamPassingMode direction);
 
-    /// The kind of a builtin interface requirement that can be automatically synthesized.
+    /// Identifies a requirement of a builtin interface by its role, so that the compiler finds
+    /// the requirement and what satisfies it without relying on a name or a position. The
+    /// compiler synthesizes some of them for a conforming type, such as the requirements of
+    /// `IDifferentiable`, and a type supplies the others itself, such as those of
+    /// `__INativeMarshal`.
     enum class BuiltinRequirementKind
     {
         DefaultInitializableConstructor, ///< The `IDefaultInitializable.__init()` method
@@ -2106,9 +2110,9 @@ FIDDLE() namespace Slang
                                    ///< conformance (witness that the backward-callable context type
                                    ///< conforms to `IBwdCallable`)
 
-        NativeMarshalNativeType,     ///< The `__INativeMarshal.NativeType` associated type
-        NativeMarshalGetNativeValue, ///< The `__INativeMarshal.getNativeValue` method
-        NativeMarshalInit,           ///< The `__INativeMarshal.__init` initializer
+        NativeMarshalNativeType,      ///< The `__INativeMarshal.NativeType` associated type
+        NativeMarshalGetNativeValue,  ///< The `__INativeMarshal.getNativeValue` method
+        NativeMarshalFromNativeValue, ///< The `__INativeMarshal.fromNativeValue` static method
     };
 
     enum class FunctionDifferentiableLevel

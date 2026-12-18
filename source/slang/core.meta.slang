@@ -2279,11 +2279,13 @@ interface __INativeMarshal
     __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalGetNativeValue))
     NativeType getNativeValue();
 
-    /// Makes the value that native code passed as `nativeValue`. Native code may free or
-    /// change the memory that `nativeValue` refers to once the call has returned, so the new
-    /// value keeps a copy of what it needs.
-    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalInit))
-    __init(NativeType nativeValue);
+    /// Returns the value that native code passed as `nativeValue`. Native code may free or
+    /// change the memory that `nativeValue` refers to once the call has returned, so the
+    /// result keeps a copy of what it needs. The requirement is a static method and not an
+    /// initializer, so that it is distinct from an initializer that the type declares for its
+    /// own users with a parameter of the same type.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalFromNativeValue))
+    static This fromNativeValue(NativeType nativeValue);
 }
 
 __magic_type(DynamicType)

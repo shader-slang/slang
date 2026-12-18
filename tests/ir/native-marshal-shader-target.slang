@@ -13,16 +13,16 @@ RWStructuredBuffer<int> outputBuffer;
 // IR-NOT: NativeMarshalWitnessDecoration
 // IR: struct %Label
 //
-// HLSL-NOT: getNativeValue
+// HLSL-NOT: {{getNativeValue|fromNativeValue}}
 // HLSL: struct Label
-// HLSL-NOT: getNativeValue
+// HLSL-NOT: {{getNativeValue|fromNativeValue}}
 struct Label : __INativeMarshal
 {
     int id;
 
     typealias NativeType = NativeString;
     NativeString getNativeValue() { return "label"; }
-    __init(NativeString nativeValue) { id = nativeValue.length; }
+    static Label fromNativeValue(NativeString nativeValue) { return Label(nativeValue.length); }
 
     __init(int value) { id = value; }
 }

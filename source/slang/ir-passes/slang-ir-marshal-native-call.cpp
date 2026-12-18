@@ -317,10 +317,12 @@ IRInst* NativeCallMarshallingContext::marshalNativeValueToManagedValue(
     }
     if (auto witness = findNativeMarshalWitness(managedType))
     {
-        // The initializer of the conformance makes a value that owns what it needs, because
+        // `fromNativeValue` of the conformance returns a value that owns what it needs, because
         // native code may free what `nativeVal` refers to once the call has returned.
-        auto init = getNativeMarshalRequirement(witness, BuiltinRequirementKind::NativeMarshalInit);
-        return builder.emitCallInst(managedType, init, 1, &nativeVal);
+        auto fromNativeValue = getNativeMarshalRequirement(
+            witness,
+            BuiltinRequirementKind::NativeMarshalFromNativeValue);
+        return builder.emitCallInst(managedType, fromNativeValue, 1, &nativeVal);
     }
     return nativeVal;
 }

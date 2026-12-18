@@ -16,7 +16,12 @@ extension Plain : __INativeMarshal
 {
     typealias NativeType = int;
     int getNativeValue() { return value; }
-    __init(int nativeValue) { value = nativeValue; }
+    static Plain fromNativeValue(int nativeValue)
+    {
+        Plain result;
+        result.value = nativeValue;
+        return result;
+    }
 }
 
 struct Wrapper<T> : __INativeMarshal
@@ -26,7 +31,12 @@ struct Wrapper<T> : __INativeMarshal
     int value;
     typealias NativeType = int;
     int getNativeValue() { return value; }
-    __init(int nativeValue) { value = nativeValue; }
+    static Wrapper<T> fromNativeValue(int nativeValue)
+    {
+        Wrapper<T> result;
+        result.value = nativeValue;
+        return result;
+    }
 }
 
 class Node : __INativeMarshal
@@ -36,7 +46,12 @@ class Node : __INativeMarshal
     int value;
     typealias NativeType = int;
     int getNativeValue() { return value; }
-    __init(int nativeValue) { value = nativeValue; }
+    static Node fromNativeValue(int nativeValue)
+    {
+        Node result = new Node();
+        result.value = nativeValue;
+        return result;
+    }
 }
 
 // A struct that conforms to `IMarshalled` would conform to `__INativeMarshal` without stating
@@ -52,7 +67,12 @@ struct Celsius : __INativeMarshal
     float degrees;
     typealias NativeType = int;
     int getNativeValue() { return int(degrees * 10.0f); }
-    __init(int nativeValue) { degrees = float(nativeValue) / 10.0f; }
+    static Celsius fromNativeValue(int nativeValue)
+    {
+        Celsius result;
+        result.degrees = float(nativeValue) / 10.0f;
+        return result;
+    }
 }
 
 interface IReading

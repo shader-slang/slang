@@ -9,5 +9,10 @@ struct Incomplete : __INativeMarshal
 {
     int value;
     typealias NativeType = int;
-    __init(int nativeValue) { value = nativeValue; }
+    static Incomplete fromNativeValue(int nativeValue)
+    {
+        Incomplete result;
+        result.value = nativeValue;
+        return result;
+    }
 }

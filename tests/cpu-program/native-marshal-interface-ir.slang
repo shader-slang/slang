@@ -7,7 +7,7 @@
 // the passes that marshal native calls have run. A native signature has the `NativeType` of the
 // struct instead of the struct, a call of native code converts its argument with
 // `getNativeValue` and keeps the argument alive until the call has returned, and a function
-// that native code calls makes its parameter with the initializer.
+// that native code calls makes its parameter with `fromNativeValue`.
 // `native-marshal-interface.slang` checks that the code runs.
 //
 // The declarations are in the order in which the IR lists them.
@@ -20,7 +20,7 @@ RWStructuredBuffer<int> outputBuffer;
 // IR: witness_table [[WITNESS:%[0-9a-zA-Z_]+]]{{.*}}: witness_table_t(%{{.*}}INativeMarshal)(%Celsius)
 // IR-DAG: witness_table_entry({{.*}},Int)
 // IR-DAG: witness_table_entry({{.*}},%Celsius{{.*}}getNativeValue)
-// IR-DAG: witness_table_entry({{.*}},%Celsius{{.*}}init)
+// IR-DAG: witness_table_entry({{.*}},%Celsius{{.*}}fromNativeValue)
 // IR: [NativeMarshalWitnessDecoration([[WITNESS]])]
 // IR-NEXT: struct %Celsius
 //
@@ -38,7 +38,12 @@ struct Celsius : __INativeMarshal
 
     typealias NativeType = int;
     int getNativeValue() { return int(degrees * 10.0f); }
-    __init(int nativeValue) { degrees = float(nativeValue) / 10.0f; }
+    static Celsius fromNativeValue(int nativeValue)
+    {
+        Celsius result;
+        result.degrees = float(nativeValue) / 10.0f;
+        return result;
+    }
 }
 
 // A method of a COM interface takes the native type.
@@ -57,7 +62,7 @@ interface IThermometer
 //
 // IR: func {{.*}}: Func(Void, ClassRef(%Thermometer), Int)
 // IR: param [[SHOWN:%[0-9a-zA-Z_]+]]{{.*}}: Int
-// IR: [[MADE:%[0-9a-zA-Z_]+]]{{.*}}= call %Celsius{{.*}}init([[SHOWN]])
+// IR: [[MADE:%[0-9a-zA-Z_]+]]{{.*}}= call %Celsius{{.*}}fromNativeValue([[SHOWN]])
 // IR: call %Thermometer{{.*}}show({{.*}}, [[MADE]])
 class Thermometer : IThermometer
 {
@@ -101,7 +106,7 @@ void showThrough(IThermometer thermometer, Celsius temperature)
 // IR-LABEL: dllExport("degreesOf")
 // IR: func %degreesOf{{.*}}: Func(Float, Int)
 // IR: param [[TENTHS:%[0-9a-zA-Z_]+]]{{.*}}: Int
-// IR: [[MADE:%[0-9a-zA-Z_]+]]{{.*}}= call %Celsius{{.*}}init([[TENTHS]])
+// IR: [[MADE:%[0-9a-zA-Z_]+]]{{.*}}= call %Celsius{{.*}}fromNativeValue([[TENTHS]])
 // IR: call %degreesOf{{.*}}([[MADE]])
 //
 // CPP-DAG: float degreesOf(int32_t {{[_a-zA-Z0-9]+}})
@@ -115,7 +120,7 @@ export float degreesOf(Celsius temperature)
 void computeMain()
 {
     IThermometer thermometer = new Thermometer();
-    Celsius temperature = Celsius(215);
+    Celsius temperature = Celsius.fromNativeValue(215);
     showCelsius(temperature);
     showThrough(thermometer, temperature);
     outputBuffer[0] = int(degreesOf(temperature));

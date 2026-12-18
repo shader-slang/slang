@@ -131,17 +131,28 @@
 // ## Pinned references
 //
 // A raw pointer into the memory of an object is valid only while the object is alive, and the
-// IR does not track where such a pointer goes. Two places create one from a reference that
-// would otherwise be released after its last use, and both state how long the object has to
-// stay alive. The conversion of a `String` to a `NativeString` gives a pointer into the string's
-// array of bytes, which the language keeps valid until the full expression that contains the
-// conversion has been evaluated: lowering pins the string in the temp scope of the expression
-// with `pinInTempScope`, and `materializeTempScopes` gives the pinned reference a variable that
-// is marked with `keepPinnedUntilHere` where the scope ends. The call of a native function
-// passes a `String` argument as such a pointer, and the pass that makes the call marks the
-// argument with `keepPinnedUntilHere` behind the call. The pass treats a `keepPinnedUntilHere`
-// marker as a use of its operand whatever the type of the operand is, and removes the markers
-// when it is done.
+// IR does not track where such a pointer goes. The code that creates one from a reference that
+// would otherwise be released after its last use therefore states how long the object has to
+// stay alive, with a `keepPinnedUntilHere` marker.
+//
+// * The conversion of a `String` to a `NativeString` gives a pointer into the string's array of
+//   bytes, which the language keeps valid until the full expression that contains the
+//   conversion has been evaluated. Lowering pins the string in the temp scope of the expression
+//   with `pinInTempScope`, and `materializeTempScopes` gives the pinned reference a variable
+//   that is marked with `keepPinnedUntilHere` where the scope ends.
+// * The call of a native function converts some of its arguments. A `String` is passed as a
+//   pointer to its bytes, and a struct that conforms to `__INativeMarshal` as the result of its
+//   `getNativeValue`, which may point into memory that the struct owns. `marshalNativeCall`
+//   marks every argument that it converts with `keepPinnedUntilHere` behind the call. It does
+//   not ask what the argument holds, so it also marks a struct of plain data, such as
+//   `struct Celsius : __INativeMarshal { float degrees; ... }`, whose marker delays nothing.
+// * A call of `printf` passes each `String` argument as a pointer to its bytes, and
+//   `lowerStringType` marks the string with `keepPinnedUntilHere` behind the call.
+//
+// The pass treats a `keepPinnedUntilHere` marker as a use of its operand whatever the type of
+// the operand is, and removes the markers when it is done. The markers of plain data are the
+// reason why the pass removes them from a module without any type of counted references as
+// well, where it has nothing else to do.
 //
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
 // and before `eliminatePhis`. Every later pass has to keep three properties of the result: a

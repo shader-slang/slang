@@ -13,7 +13,12 @@ struct Celsius : __INativeMarshal
 
     typealias NativeType = int;
     int getNativeValue() { return int(degrees * 10.0f); }
-    __init(int nativeValue) { degrees = float(nativeValue) / 10.0f; }
+    static Celsius fromNativeValue(int nativeValue)
+    {
+        Celsius result;
+        result.degrees = float(nativeValue) / 10.0f;
+        return result;
+    }
 }
 
 // A struct of plain data that holds a `Celsius`.
@@ -30,7 +35,12 @@ struct Title : __INativeMarshal
 
     typealias NativeType = String;
     String getNativeValue() { return "title"; }
-    __init(String nativeValue) { id = nativeValue.length; }
+    static Title fromNativeValue(String nativeValue)
+    {
+        Title result;
+        result.id = nativeValue.length;
+        return result;
+    }
 }
 
 [COM("9D4E6B1A-2C83-47F5-A0B9-5E7C1D3F8A62")]
@@ -45,7 +55,7 @@ class Thermometer : IThermometer
     // CHECK-DAG: 'Thermometer.read' cannot use 'Celsius' as a result;
     Celsius read()
     {
-        return Celsius(215);
+        return Celsius.fromNativeValue(215);
     }
 }
 
@@ -54,7 +64,7 @@ class Thermometer : IThermometer
 [DllExport]
 export Celsius exportCelsius()
 {
-    return Celsius(215);
+    return Celsius.fromNativeValue(215);
 }
 
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
@@ -93,7 +103,7 @@ export __extern_cpp int main()
     importReading(reading);
     Celsius temperatures[2] = { temperature, temperature };
     importCelsiusArray(temperatures);
-    importTitle(Title("title"));
+    importTitle(Title.fromNativeValue("title"));
     importThermometer(new Thermometer());
     return 0;
 }
