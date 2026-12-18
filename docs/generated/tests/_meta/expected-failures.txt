@@ -186,3 +186,14 @@ docs/generated/tests/design/target-pipelines/hlsl/stress-many-case-switch.slang
 # the generated C++, where it no longer appears, and needs regenerating; remove
 # the entry once its regenerated bundle passes.
 docs/generated/tests/design/ast-reference/types/stringtype-literal-emitted.slang
+
+# https://github.com/shader-slang/slang/pull/15304 — in code for a target that has
+# no strings when the program runs, a `String` is a `StringLiteral`. The two
+# torch bundles expect the type name `string` in the diagnostic, which now names
+# `StringLiteral`. The catalog bundle expects E41401 for a `static_assert` whose
+# message is the result of a function; the compiler now knows that text and
+# reports E41400 with it. They need regenerating; remove each entry once its
+# regenerated bundle passes.
+docs/generated/tests/coverage/torch/torch-param-string-rejected.slang
+docs/generated/tests/coverage/torch/torch-return-string-rejected.slang
+docs/generated/tests/design/cross-cutting/diagnostics-catalog/41401-static-assertion-failure-without-message.slang
