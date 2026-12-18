@@ -21,7 +21,7 @@ struct Val : IInterface
     uint8_t v5;
     float run()
     {
-        return v0 + v1 + f0 + v2 + v3 + v4 + v5;
+        return float(v0) + float(v1) + f0 + float(v2) + float(v3) + float(v4) + float(v5);
     }
 };
 

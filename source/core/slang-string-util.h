@@ -246,6 +246,15 @@ struct StringUtil
     static Index calcLevenshteinDistanceCaseInsensitive(
         const UnownedStringSlice& a,
         const UnownedStringSlice& b);
+
+    /// Return decimal text that reads back as exactly `value` and reads as a floating-point value.
+    /// An integral value below 1e20 in magnitude is written in full, as in "300.0" or
+    /// "18446744073709551616.0" for 2^64, which covers the bounds of every integer type. Any other
+    /// value is written with the fewest significant digits that read back exactly, as in "300.5" or
+    /// "1e+300". The default "%g" format keeps only six significant digits, which would show 2^63
+    /// and the slightly smaller values that still fit in `int64_t` the same way.
+    static String formatFloatValueForDiagnostic(double value);
+
 };
 
 /* A helper class that allows parsing of lines from text with iteration. Uses

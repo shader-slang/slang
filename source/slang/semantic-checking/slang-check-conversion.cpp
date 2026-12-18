@@ -1,4 +1,6 @@
 // slang-check-conversion.cpp
+#include "core/slang-math-float-ops.h"
+#include "core/slang-math-int-ops.h"
 #include "slang-check-impl.h"
 #include "slang/ast/slang-ast-synthesis.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -319,6 +321,70 @@ static bool _diagnoseKnownInvalidShapePackTransforms(
     }
 
     return false;
+}
+
+static MathFloatType getMathFloatType(Type* type)
+{
+    if (auto basicType = as<BasicExpressionType>(type))
+    {
+        switch (basicType->getBaseType())
+        {
+        case BaseType::Half:
+            return MathFloatType::HalfType;
+        case BaseType::Float:
+            return MathFloatType::FloatType;
+        case BaseType::Double:
+            return MathFloatType::DoubleType;
+        default:
+            SLANG_UNEXPECTED("Unhandled base type");
+        }
+    }
+
+    if (as<BFloat16Type>(type))
+        return MathFloatType::BFloat16Type;
+    if (as<FloatE4M3Type>(type))
+        return MathFloatType::FloatE4M3Type;
+    if (as<FloatE5M2Type>(type))
+        return MathFloatType::FloatE5M2Type;
+
+    SLANG_UNEXPECTED("Unhandled float type");
+}
+
+// Return true if `type` is a scalar floating-point type that `getMathFloatType` can classify: a
+// builtin `half`, `float` or `double`, or one of the `BFloat16`, `FloatE4M3` and `FloatE5M2`
+// types. The latter are not `BasicExpressionType`s, but they follow the same floating-point
+// conversion rules. For example, `float4` to `vector<BFloat16, 4>` is a narrowing conversion.
+static bool isMathFloatType(Type* type)
+{
+    if (auto basicType = as<BasicExpressionType>(type))
+        return (BaseTypeInfo::getInfo(basicType->getBaseType()).flags &
+                BaseTypeInfo::Flag::FloatingPoint) != 0;
+
+    return as<BFloat16Type>(type) || as<FloatE4M3Type>(type) || as<FloatE5M2Type>(type);
+}
+
+// Return `value` as a decimal number for a diagnostic message, interpreted with the signedness of
+// its type. For example, the `uint64_t` value with all bits set prints as 18446744073709551615
+// rather than -1.
+static String formatIntValueForDiagnostic(const MathIntValue& value)
+{
+    if (value.getType().isSigned)
+        return String(value.getSignedValue());
+    return String(value.getUnsignedValue());
+}
+
+// Return true if `expr` is an integer literal with the value 0 written without a suffix, such
+// as `0`, `0x0` or `0b0`, but not `0U`, `0L` or `0Z`. We read the suffix from the token, because
+// `suffixType` does not distinguish every suffix: both `0` and `0L` have type `int`.
+static bool isUnsuffixedZeroIntegerLiteral(Expr* expr)
+{
+    auto intLitExpr = as<IntegerLiteralExpr>(expr);
+    if (!intLitExpr || intLitExpr->value != 0)
+        return false;
+
+    UnownedStringSlice suffix;
+    getIntegerLiteralValue(intLitExpr->token, nullptr, &suffix);
+    return suffix.getLength() == 0;
 }
 
 } // namespace
@@ -1811,6 +1877,281 @@ static bool isMatrixLayoutConversion(Type* toType, Type* fromType)
     return false;
 }
 
+void SemanticsVisitor::_diagnoseUnrecommendedImplicitConversionScalar(
+    Type* toType,
+    Type* toOrigType,
+    Type* fromType,
+    Expr* fromExpr,
+    ConversionCost cost,
+    CoercionSite site,
+    DiagnosticSink* sink)
+{
+    // Float-to-float conversions. We check these before requiring basic types, because the
+    // `BFloat16`, `FloatE4M3` and `FloatE5M2` element types are not `BasicExpressionType`s.
+    if (isMathFloatType(toType) && isMathFloatType(fromType))
+    {
+        MathFloatType toFloatType = getMathFloatType(toType);
+        MathFloatType fromFloatType = getMathFloatType(fromType);
+
+        // A narrowing conversion loses range or precision.
+        if ((fromFloatType.exponentBits > toFloatType.exponentBits) ||
+            (fromFloatType.fractionBits > toFloatType.fractionBits))
+        {
+            sink->diagnose(Diagnostics::UnrecommendedImplicitConversion{
+                .fromType = fromExpr->type.type,
+                .toType = toOrigType,
+                .expr = fromExpr});
+            return;
+        }
+
+        // A widening conversion to `double` of an invocation argument may cause an unintended
+        // performance issue. A `float` literal is exempt, because an unsuffixed literal such as
+        // `5.0` has type `float`. Other literals, such as `5.0h`, are not exempt.
+        bool isFloatLiteral = fromFloatType == MathFloatType::FloatType &&
+                              as<FloatingPointLiteralExpr>(fromExpr) != nullptr;
+        if (site == CoercionSite::Argument && toFloatType == MathFloatType::DoubleType &&
+            (fromFloatType.exponentBits < toFloatType.exponentBits ||
+             fromFloatType.fractionBits < toFloatType.fractionBits) &&
+            !isFloatLiteral)
+        {
+            sink->diagnose(Diagnostics::ImplicitConversionToDouble{.expr = fromExpr});
+        }
+
+        return;
+    }
+
+    BasicExpressionType* toBasicType = as<BasicExpressionType>(toType);
+    BasicExpressionType* fromBasicType = as<BasicExpressionType>(fromType);
+
+    // The rules below cover only conversions between builtin scalar types. For any other
+    // conversion, such as a user-defined `__implicit_conversion`, we fall back to the cost that
+    // the conversion declares: a cost of `kConversionCost_Default` or more marks the conversion
+    // as not recommended.
+    if (!toBasicType || !fromBasicType)
+    {
+        if (cost >= kConversionCost_Default)
+        {
+            sink->diagnose(Diagnostics::UnrecommendedImplicitConversion{
+                .fromType = fromExpr->type.type,
+                .toType = toOrigType,
+                .expr = fromExpr});
+        }
+        return;
+    }
+
+    BaseType toBaseType = toBasicType->getBaseType();
+    BaseType fromBaseType = fromBasicType->getBaseType();
+
+    const BaseTypeInfo& toBaseTypeInfo{BaseTypeInfo::getInfo(toBaseType)};
+    const BaseTypeInfo& fromBaseTypeInfo{BaseTypeInfo::getInfo(fromBaseType)};
+
+    // we'll always allow an implicit conversion to void
+    if (toBaseType == BaseType::Void)
+        return;
+
+    // conversion to same type?
+    if (toBaseType == fromBaseType)
+        return;
+
+    // conversions to IntPtr/UintPtr are always diagnosed, except for literal
+    // value 0 with no suffix
+    if (toBaseType == BaseType::IntPtr || toBaseType == BaseType::UIntPtr)
+    {
+        if (isUnsuffixedZeroIntegerLiteral(fromExpr))
+            return;
+
+        goto diagnose;
+    }
+
+    // conversions from IntPtr/UintPtr are always diagnosed
+    if (fromBaseType == BaseType::IntPtr || fromBaseType == BaseType::UIntPtr)
+        goto diagnose;
+
+    // We'll make an exception now for implicit bool -> integer conversion
+    if (fromBaseType == BaseType::Bool && (toBaseTypeInfo.flags & BaseTypeInfo::Flag::Integer))
+        return;
+
+    // conversions to/from booleans are always diagnosed
+    if (toBaseType == BaseType::Bool || fromBaseType == BaseType::Bool)
+        goto diagnose;
+
+    // if either type is not integer or float, diagnose
+    if ((toBaseTypeInfo.flags &
+         (BaseTypeInfo::Flag::FloatingPoint | BaseTypeInfo::Flag::Integer)) == 0U)
+        goto diagnose;
+
+    if ((fromBaseTypeInfo.flags &
+         (BaseTypeInfo::Flag::FloatingPoint | BaseTypeInfo::Flag::Integer)) == 0U)
+        goto diagnose;
+
+    // Conversions between int -> float types
+    if ((toBaseTypeInfo.flags & BaseTypeInfo::Flag::FloatingPoint) &&
+        (fromBaseTypeInfo.flags & BaseTypeInfo::Flag::Integer))
+    {
+        // Try fold the from expression. Conversion is always ok if there is no
+        // precision loss.
+        if (auto fromVal = as<ConstantIntVal>(tryFoldIntegerConstantExpression(
+                fromExpr,
+                ConstantFoldingKind::CompileTime,
+                nullptr)))
+        {
+            // folding succeeded. Now, check if the value changes in int -> float conversion
+            MathIntType fromIntType = getIntegerFoldingMathIntType(getASTBuilder(), fromBasicType);
+            MathIntValue fromIntValue =
+                MathIntValue::constructFromValue(fromIntType, fromVal->getValue());
+            MathFloatType toFloatType = getMathFloatType(toBasicType);
+            MathFloatResult toResult = MathFloatOps::convertFromInt(toFloatType, fromIntValue);
+
+            if (toResult.flags & MathFloatResult::Inexact)
+            {
+                sink->diagnose(Diagnostics::FloatImplicitConversionPrecisionLoss{
+                    .fromValue = formatIntValueForDiagnostic(fromIntValue),
+                    .fromType = fromBasicType,
+                    .toType = toType,
+                    .toValue = StringUtil::formatFloatValueForDiagnostic(toResult.value.getValue()),
+                    .expr = fromExpr});
+            }
+
+            return;
+        }
+
+        // In addition, we'll allow int -> float and int -> double conversions
+        // without warnings. This avoids excessive noise in applications.
+        if ((fromBaseType == BaseType::Int || fromBaseType == BaseType::UInt) &&
+            (toBaseType == BaseType::Float))
+            return;
+
+        goto diagnose;
+    }
+
+    // int->int conversions
+    if ((toBaseTypeInfo.flags & BaseTypeInfo::Flag::Integer) &&
+        (fromBaseTypeInfo.flags & BaseTypeInfo::Flag::Integer))
+    {
+        // to same or larger size, no signedness change
+        if (((toBaseTypeInfo.flags & BaseTypeInfo::Flag::Signed) ==
+             (fromBaseTypeInfo.flags & BaseTypeInfo::Flag::Signed)) &&
+            (toBaseTypeInfo.sizeInBytes >= fromBaseTypeInfo.sizeInBytes))
+            return;
+
+        // unsigned to larger signed
+        if ((toBaseTypeInfo.flags & BaseTypeInfo::Flag::Signed) &&
+            !(fromBaseTypeInfo.flags & BaseTypeInfo::Flag::Signed) &&
+            toBaseTypeInfo.sizeInBytes > fromBaseTypeInfo.sizeInBytes)
+            return;
+
+        // same size, signedness is allowed to change :(
+        if (toBaseTypeInfo.sizeInBytes == fromBaseTypeInfo.sizeInBytes)
+            return;
+
+        // narrowing conversion, but let's check if we have the value
+        if (auto fromVal = as<ConstantIntVal>(tryFoldIntegerConstantExpression(
+                fromExpr,
+                ConstantFoldingKind::CompileTime,
+                nullptr)))
+        {
+            // we'll test both signed/unsigned to types, since we'll allow
+            // signedness changes for same size
+            MathIntType toIntType1 = getIntegerFoldingMathIntType(getASTBuilder(), toBasicType);
+            MathIntType toIntType2{.width = toIntType1.width, .isSigned = !toIntType1.isSigned};
+
+            MathIntType fromIntType = getIntegerFoldingMathIntType(getASTBuilder(), fromBasicType);
+
+            MathIntValue fromIntValue =
+                MathIntValue::constructFromValue(fromIntType, fromVal->getValue());
+            if ((MathIntOps::cast(toIntType1, fromIntValue).flags == MathIntResult::Overflow) &&
+                (MathIntOps::cast(toIntType2, fromIntValue).flags == MathIntResult::Overflow))
+            {
+                sink->diagnose(Diagnostics::IntegerConstantOverflow{
+                    .value = formatIntValueForDiagnostic(fromIntValue),
+                    .toType = toType,
+                    .expr = fromExpr});
+            }
+
+            return;
+        }
+    }
+
+diagnose:
+    sink->diagnose(Diagnostics::UnrecommendedImplicitConversion{
+        .fromType = fromExpr->type.type,
+        .toType = toOrigType,
+        .expr = fromExpr});
+}
+
+// Diagnose a not recommended implicit conversion. This function assumes that
+// the conversion is allowed.
+void SemanticsVisitor::_diagnoseUnrecommendedImplicitConversion(
+    Type* toType,
+    Expr* fromExpr,
+    ConversionCost cost,
+    CoercionSite site,
+    DiagnosticSink* sink)
+{
+    if (!sink)
+        return;
+
+    if (auto toVecType = as<VectorExpressionType>(toType))
+    {
+        if (auto fromVecType = as<VectorExpressionType>(fromExpr->type.type))
+            // vector<T,N> -> vector<U,N> conversion
+            _diagnoseUnrecommendedImplicitConversionScalar(
+                toVecType->getElementType(),
+                toType,
+                fromVecType->getElementType(),
+                fromExpr,
+                cost,
+                site,
+                sink);
+        else
+            // scalar -> vector<U,N> conversion
+            _diagnoseUnrecommendedImplicitConversionScalar(
+                toVecType->getElementType(),
+                toType,
+                fromExpr->type.type,
+                fromExpr,
+                cost,
+                site,
+                sink);
+        return;
+    }
+
+    if (auto toMatrixType = as<MatrixExpressionType>(toType))
+    {
+        if (auto fromMatrixType = as<MatrixExpressionType>(fromExpr->type.type))
+            // matrix<T,N> -> matrix<U,N> conversion
+            _diagnoseUnrecommendedImplicitConversionScalar(
+                toMatrixType->getElementType(),
+                toType,
+                fromMatrixType->getElementType(),
+                fromExpr,
+                cost,
+                site,
+                sink);
+        else
+            // scalar -> matrix<U,N> conversion
+            _diagnoseUnrecommendedImplicitConversionScalar(
+                toMatrixType->getElementType(),
+                toType,
+                fromExpr->type.type,
+                fromExpr,
+                cost,
+                site,
+                sink);
+        return;
+    }
+
+    // scalar -> scalar conversion
+    _diagnoseUnrecommendedImplicitConversionScalar(
+        toType,
+        toType,
+        fromExpr->type.type,
+        fromExpr,
+        cost,
+        site,
+        sink);
+}
+
 bool SemanticsVisitor::_coerce(
     CoercionSite site,
     Type* toType,
@@ -2951,70 +3292,6 @@ bool SemanticsVisitor::_coerce(
         //
         if (outToExpr && site != CoercionSite::ExplicitCoercion)
         {
-            bool overflowWarningDetected = false;
-            bool isCoreModule = false;
-            if (auto module = getShared()->getModule())
-                if (auto moduleDecl = module->getModuleDecl())
-                    isCoreModule = moduleDecl->hasModifier<FromCoreModuleModifier>();
-
-            // Cache the constant-fold result so both the overflow check and
-            // the UnrecommendedImplicitConversion check can reuse it.
-            ConstantIntVal* cachedFoldedVal = nullptr;
-            bool hasFolded = false;
-            auto getFoldedIntVal = [&]() -> ConstantIntVal*
-            {
-                if (!hasFolded)
-                {
-                    cachedFoldedVal = as<ConstantIntVal>(tryFoldIntegerConstantExpression(
-                        fromExpr,
-                        ConstantFoldingKind::CompileTime,
-                        nullptr));
-                    hasFolded = true;
-                }
-                return cachedFoldedVal;
-            };
-
-            int maxBitSize = getMaximumTypeBitSize(toType);
-            if (!isCoreModule && maxBitSize > 0 && cost < kConversionCost_Explicit)
-            {
-                if (auto val = getFoldedIntVal())
-                {
-                    IntegerLiteralValue v = val->getValue();
-                    bool overflow = false;
-                    if (v < 0)
-                    {
-                        // Two's complement minimum for N bits is -(2^(N-1)).
-                        // For 64-bit targets, any int64_t value fits by definition.
-                        if (maxBitSize < 64)
-                        {
-                            int64_t minValue = -(INT64_C(1) << (maxBitSize - 1));
-                            overflow = v < minValue;
-                        }
-                    }
-                    else
-                    {
-                        // Positive: bit-width comparison to avoid false positives
-                        // on hex bit-pattern idioms like int x = 0xFF030206.
-                        overflow = getIntValueBitSize(v) > maxBitSize;
-                    }
-
-                    if (overflow)
-                    {
-                        // Set even when sink is null so that the
-                        // UnrecommendedImplicitConversion path below is
-                        // consistently suppressed for overflow cases.
-                        overflowWarningDetected = true;
-                        if (sink)
-                        {
-                            sink->diagnose(Diagnostics::IntegerConstantOverflow{
-                                .value = String(val->getValue()),
-                                .toType = toType,
-                                .expr = fromExpr});
-                        }
-                    }
-                }
-            }
-
             if (cost >= kConversionCost_Explicit)
             {
                 if (sink)
@@ -3046,40 +3323,10 @@ bool SemanticsVisitor::_coerce(
                     }
                 }
             }
-            // For general implicit conversions with high cost, emit a warning
-            // unless the value is a known constant within the target type's
-            // range. Skip if the overflow check already covered this case.
-            else if (cost >= kConversionCost_Default && !overflowWarningDetected)
+            else
             {
-                bool shouldEmitGeneralWarning = true;
-                if (isScalarIntegerType(toType) || isHalfType(toType))
-                {
-                    if (auto val = getFoldedIntVal())
-                    {
-                        if (isIntValueInRangeOfType(val->getValue(), toType))
-                        {
-                            shouldEmitGeneralWarning = false;
-                        }
-                    }
-                }
-                if (shouldEmitGeneralWarning && sink)
-                {
-                    sink->diagnose(Diagnostics::UnrecommendedImplicitConversion{
-                        .fromType = fromType.type,
-                        .toType = toType,
-                        .expr = fromExpr});
-                }
-            }
-
-            if (site == CoercionSite::Argument && sink)
-            {
-                auto builtinConversionKind = getImplicitConversionBuiltinKind(
-                    overloadContext.bestCandidate->item.declRef.getDecl());
-                if (builtinConversionKind == kBuiltinConversion_FloatToDouble)
-                {
-                    if (!as<FloatingPointLiteralExpr>(fromExpr))
-                        sink->diagnose(Diagnostics::ImplicitConversionToDouble{.expr = fromExpr});
-                }
+                // For general implicit conversions, diagnose if necessary
+                _diagnoseUnrecommendedImplicitConversion(toType, fromExpr, cost, site, sink);
             }
         }
         if (fromType.isLeftValue)

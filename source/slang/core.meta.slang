@@ -1849,8 +1849,8 @@ extension uintptr_t : IRangedValue
     __generic<$(ptrTypeParameterList)>
     __intrinsic_op($(kIROp_CastPtrToInt))
     __init($(fullPtrType) ptr);
-    static const uintptr_t maxValue = $(SLANG_PROCESSOR_X86_64?"0xFFFFFFFFFFFFFFFFz":"0xFFFFFFFFz");
-    static const uintptr_t minValue = 0z;
+    static const uintptr_t maxValue = $(SLANG_PROCESSOR_X86_64?"0xFFFFFFFFFFFFFFFFuz":"0xFFFFFFFFuz");
+    static const uintptr_t minValue = 0uz;
     static const int size = $(SLANG_PROCESSOR_X86_64?"8":"4");
 }
 
@@ -2385,7 +2385,7 @@ extension int : IRangedValue
 
 extension uint : IRangedValue
 {
-    static const uint maxValue = 4294967295;
+    static const uint maxValue = 4294967295U;
     static const uint minValue = 0;
 }
 

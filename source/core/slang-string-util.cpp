@@ -1135,4 +1135,27 @@ Index StringUtil::calcLevenshteinDistanceCaseInsensitive(
     return _calcLevenshteinDistance(a, b, /*caseInsensitive:*/ true);
 }
 
+String StringUtil::formatFloatValueForDiagnostic(double value)
+{
+    if (std::isnan(value))
+        return "nan";
+    if (std::isinf(value))
+        return value < 0 ? "-inf" : "inf";
+
+    char text[512];
+    if (value == std::trunc(value) && std::fabs(value) < 1e20)
+    {
+        snprintf(text, sizeof(text), "%.0f.0", value);
+        return String(text);
+    }
+
+    for (int precision = 1; precision <= 17; ++precision)
+    {
+        snprintf(text, sizeof(text), "%.*g", precision, value);
+        if (strtod(text, nullptr) == value)
+            break;
+    }
+    return String(text);
+}
+
 } // namespace Slang

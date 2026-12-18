@@ -20,7 +20,7 @@ struct Val : IInterface
     uint16_t v4;
     float run()
     {
-        return v0 + f0 + v1 + v2 + v3 + v4;
+        return float(v0) + f0 + float(v1) + v2 + v3 + float(v4);
     }
 };
 

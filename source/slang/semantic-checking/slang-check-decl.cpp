@@ -13644,47 +13644,6 @@ bool SemanticsVisitor::isValidCompileTimeConstantType(Type* type)
     return isScalarIntegerType(type) || isEnumType(type);
 }
 
-bool SemanticsVisitor::isIntValueInRangeOfType(IntegerLiteralValue value, Type* type)
-{
-    auto basicType = as<BasicExpressionType>(type);
-    if (!basicType)
-        return false;
-
-    switch (basicType->getBaseType())
-    {
-    case BaseType::UInt8:
-        return (value >= 0 && value <= std::numeric_limits<uint8_t>::max()) || (value == -1);
-    case BaseType::UInt16:
-        return (value >= 0 && value <= std::numeric_limits<uint16_t>::max()) || (value == -1);
-    case BaseType::UInt:
-        return (value >= 0 && value <= std::numeric_limits<uint32_t>::max()) || (value == -1);
-    case BaseType::UInt64:
-        // IntPtr & UIntPtr are assumed to be 64-bit, because we don't want
-        // spurious warnings from assuming a smaller size than what's possible
-        // at this point during compilation.
-    case BaseType::UIntPtr:
-        return true;
-    case BaseType::Int8:
-        return value >= std::numeric_limits<int8_t>::min() &&
-               value <= std::numeric_limits<int8_t>::max();
-    case BaseType::Int16:
-        return value >= std::numeric_limits<int16_t>::min() &&
-               value <= std::numeric_limits<int16_t>::max();
-    case BaseType::Int:
-        return value >= std::numeric_limits<int32_t>::min() &&
-               value <= std::numeric_limits<int32_t>::max();
-    case BaseType::Int64:
-    case BaseType::IntPtr:
-        return value >= std::numeric_limits<int64_t>::min() &&
-               value <= std::numeric_limits<int64_t>::max();
-
-    case BaseType::Half:
-        return value >= -2048 && value <= 2048;
-    default:
-        return false;
-    }
-}
-
 void SemanticsVisitor::validateEnumTagType(Type* type, SourceLoc const& loc)
 {
     // Allow the built-in integer types.

@@ -59,7 +59,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     ft += rcp(1.0l + f);
 #endif
 
-    ft += sign(f - 0.5l);
+    ft += double3(sign(f - 0.5l));
 
     ft += saturate(f * 4 - 2.0l);
 

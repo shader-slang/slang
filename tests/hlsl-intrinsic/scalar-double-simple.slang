@@ -15,7 +15,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
     int idx = int(dispatchThreadID.x);
 
-    double f = idx * (1.0l / (4.0l));
+    double f = double(idx) * (1.0l / (4.0l));
 
     f = 1.0l / f;
 

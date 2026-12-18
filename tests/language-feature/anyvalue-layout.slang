@@ -53,21 +53,21 @@ void computeMain()
     outputBuffer[0] = gFoo[0].getVal();
 
     // CHECK: 1.0
-    outputBuffer[1] = gFoo[0].getPtrVal()&0xFFFFFFFF;
+    outputBuffer[1] = float(gFoo[0].getPtrVal()&0xFFFFFFFF);
 
     // CHECK: 2.0
-    outputBuffer[2] = gFoo[0].getPtrVal()>>32;
+    outputBuffer[2] = float(gFoo[0].getPtrVal()>>32);
 
     // Test DescriptorHandle marshalling
     // CHECK: 256.0
-    outputBuffer[3] = gFoo[0].getDescriptorHandleLow()&0xFFFFFFFF;
+    outputBuffer[3] = float(gFoo[0].getDescriptorHandleLow()&0xFFFFFFFF);
 
     // CHECK: 512.0
-    outputBuffer[4] = gFoo[0].getDescriptorHandleLow()>>32;
+    outputBuffer[4] = float(gFoo[0].getDescriptorHandleLow()>>32);
 
     // CHECK: 768.0
-    outputBuffer[5] = gFoo[0].getDescriptorHandleHigh()&0xFFFFFFFF;
+    outputBuffer[5] = float(gFoo[0].getDescriptorHandleHigh()&0xFFFFFFFF);
 
     // CHECK: 1024.0
-    outputBuffer[6] = gFoo[0].getDescriptorHandleHigh()>>32;
+    outputBuffer[6] = float(gFoo[0].getDescriptorHandleHigh()>>32);
 }

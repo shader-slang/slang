@@ -4757,6 +4757,13 @@ warning(
 )
 
 warning(
+    "float-implicit-conversion-precision-loss",
+    40028,
+    "precision loss in implicit conversion to a floating-point type",
+    span { loc = "expr:Expr", message = "value '~fromValue' (type: '~fromType:Type') changes in implicit conversion to '~toType:Type', converted to '~toValue'" }
+)
+
+warning(
     "float-literal-too-small",
     40010,
     "floating-point literal too small",

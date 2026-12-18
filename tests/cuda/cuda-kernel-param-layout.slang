@@ -37,7 +37,7 @@ void computeMain(
     // CHECK: 12.0
     // CHECK: 13.0
     // CHECK: 14.0
-    output[tid] = input[tid] + padding.big + padding.little;
+    output[tid] = input[tid] + float(padding.big) + float(padding.little);
 }
 
 // REFLECT: "name": "padding",
