@@ -1,12 +1,15 @@
 //TEST:SIMPLE(diag=CHECK):-target host-cpp -stage compute -entry computeMain
+//TEST:SIMPLE(diag=COMPUTED):-target host-cpp -stage compute -entry computeMain -DCOMPUTED
 
 // On a host target a `String` is an object that is created when the program runs. A constant is
-// no storage, so the code that uses a constant makes the strings that its value holds: a
-// literal, a table of literals and a struct of literals are accepted. A call in the initial
-// value of a `static const` variable runs once, so it cannot be repeated at each use, and a
-// constant that a call computes from a string, or as a string, is an error. So is a string that
-// is made from the pointer that a call returns, because each use would read the bytes behind
-// the pointer anew. A variable that is `static` without `const` is storage, and accepted.
+// no storage: no code retains or releases what it holds, and its value is repeated at each use.
+// A `static const` variable whose type holds a `String` is therefore an error, also when its
+// value is a literal. A variable that is `static` without `const` is storage, and accepted.
+//
+// A constant whose type holds no `String` can still be computed from one, and the type of a
+// constant in a generic can be a type parameter. The compiler reports those once the code is
+// specialized, which the run with `COMPUTED` checks: it leaves out the constants above, whose
+// errors end the compilation before that.
 
 RWStructuredBuffer<int> outputBuffer;
 
@@ -27,37 +30,49 @@ String makeText()
     return "made";
 }
 
-static const String kName = "name";
-static const String kNames[2] = { "first", "second" };
-static const Label kLabel = { "constant", 7 };
-static String gNames[2] = { "first", "second" };
-
-int readLength()
-{
-    static const int kLength = measure("name");
-//CHECK:                              ^ unsupported use of a String in a static const variable
-//CHECK:                              ^ the value of a static const variable is computed here with a String, by a call or a read of a variable; on this target a String is an object that is made at each use of the constant, which would repeat the computation. Declare the variable 'static' without 'const'
-    return kLength;
-}
-
-int readTextLength()
-{
-    static const String kText = makeText();
-//CHECK:                                ^ unsupported use of a String in a static const variable
-//CHECK:                                ^ the value of a static const variable is computed here with a String, by a call or a read of a variable; on this target a String is an object that is made at each use of the constant, which would repeat the computation. Declare the variable 'static' without 'const'
-    return kText.length;
-}
-
 NativeString nativeText()
 {
     return "native";
 }
 
+static String gNames[2] = { "first", "second" };
+
+#ifndef COMPUTED
+
+static const String kName = "name";
+//CHECK:            ^^^^^ a static const variable cannot hold a String or be computed from one
+//CHECK:            ^^^^^ Declare the variable 'static' without 'const'
+static const String kNames[2] = { "first", "second" };
+//CHECK:            ^^^^^^ a static const variable cannot hold a String or be computed from one
+//CHECK:            ^^^^^^ Declare the variable 'static' without 'const'
+static const Label kLabel = { "constant", 7 };
+//CHECK:           ^^^^^^ a static const variable cannot hold a String or be computed from one
+//CHECK:           ^^^^^^ Declare the variable 'static' without 'const'
+static const Optional<String> kMissing = none;
+//CHECK:                      ^^^^^^^^ a static const variable cannot hold a String or be computed from one
+//CHECK:                      ^^^^^^^^ Declare the variable 'static' without 'const'
+
+// A constant of a generic type is a constant of each specialization.
+struct Table<T>
+{
+    static const String kTitle = "table";
+//CHECK:                ^^^^^^ a static const variable cannot hold a String or be computed from one
+//CHECK:                ^^^^^^ Declare the variable 'static' without 'const'
+}
+
+int readTextLength()
+{
+    static const String kText = makeText();
+//CHECK:                ^^^^^ a static const variable cannot hold a String or be computed from one
+//CHECK:                ^^^^^ Declare the variable 'static' without 'const'
+    return kText.length;
+}
+
 int readNativeTextLength()
 {
     static const String kNative = nativeText();
-//CHECK:                                    ^ unsupported use of a String in a static const variable
-//CHECK:                                    ^ the value of a static const variable is computed here with a String, by a call or a read of a variable; on this target a String is an object that is made at each use of the constant, which would repeat the computation. Declare the variable 'static' without 'const'
+//CHECK:                ^^^^^^^ a static const variable cannot hold a String or be computed from one
+//CHECK:                ^^^^^^^ Declare the variable 'static' without 'const'
     return kNative.length;
 }
 
@@ -65,7 +80,46 @@ int readNativeTextLength()
 void computeMain()
 {
     int index = outputBuffer[2];
-    outputBuffer[0] = kName.length + gNames[index].length;
-    outputBuffer[1] = kNames[index].length + kLabel.id + readLength() + readTextLength();
+    outputBuffer[0] = kName.length + gNames[index].length + Table<int>.kTitle.length;
+    outputBuffer[1] = kNames[index].length + kLabel.id + readTextLength();
     outputBuffer[3] = readNativeTextLength();
+    if (let text = kMissing)
+        outputBuffer[4] = text.length;
 }
+
+#else
+
+interface IMake
+{
+    static This make();
+}
+
+extension String : IMake
+{
+    static String make() { return "made"; }
+}
+
+// The type of `first` is a type parameter, which is `String` in `Registry<String>`.
+struct Registry<T : IMake>
+{
+    static const T first = T.make();
+//COMPUTED:                      ^ a static const variable cannot hold a String or be computed from one
+//COMPUTED:                      ^ Declare the variable 'static' without 'const'
+}
+
+int readLength()
+{
+    static const int kLength = measure("name");
+//COMPUTED:                           ^ a static const variable cannot hold a String or be computed from one
+//COMPUTED:                           ^ Declare the variable 'static' without 'const'
+    return kLength;
+}
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    int index = outputBuffer[2];
+    outputBuffer[0] = gNames[index].length + readLength() + Registry<String>.first.length;
+}
+
+#endif

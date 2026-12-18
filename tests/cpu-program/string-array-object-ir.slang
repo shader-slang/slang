@@ -13,6 +13,11 @@
 
 RWStructuredBuffer<int> outputBuffer;
 
+// The pack of the arguments of `printLiterals` below is a value of the module, which comes
+// before the functions in the IR. Its literals are pointers to constant bytes.
+//
+// IR: TypePack(NativeString, NativeString){{.*}}= makeValuePack("first", "second")
+
 // `addPrelude` below adds this line to the start of the generated code.
 //
 // CPP-DAG: // prelude text of the string test
@@ -157,19 +162,20 @@ int lengthOf(String text)
     return text.length;
 }
 
-static const String kNames[2] = { "first", "second" };
-
-// A constant that holds strings is no storage, so its value is copied into the code that uses
-// it, where a string is made of each literal.
+// The arguments of this `printf` are all literals, so the pack of the arguments is a value of
+// the module, where no code can make a string. `printf` receives a pointer to the constant
+// bytes of each literal, so no string is made (see the pack at the start of the file).
 //
-// IR-LABEL: nameHint("pickName")
-// IR: [[FIRST:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromBytes("first", 5 : Int64)
-// IR: [[SECOND:%[0-9a-zA-Z_]+]]{{.*}}= call %{{.*}}makeStringFromBytes("second", 6 : Int64)
-// IR: makeArray([[FIRST]], [[SECOND]])
+// IR-LABEL: nameHint("printLiterals")
+// IR-NOT: makeStringFrom
+// IR: Printf(
+//
+// CPP-LABEL: void printLiterals_0()
+// CPP: printf("%s %s\n", "first", "second");
 [noinline]
-String pickName(int index)
+void printLiterals()
 {
-    return kNames[index];
+    printf("%s %s\n", "first", "second");
 }
 
 // The compiler reads the text of the literal of a `getStringHash` when it generates the code,
@@ -210,7 +216,8 @@ void computeMain()
     writeTemporary(log);
     printText(label.text);
     showText(label.text);
-    outputBuffer[0] = lengthOf(label.text) + label.id + pickName(1).length;
+    outputBuffer[0] = lengthOf(label.text) + label.id;
+    printLiterals();
     outputBuffer[2] = hashOfLiteral() + addPrelude();
 }
 
