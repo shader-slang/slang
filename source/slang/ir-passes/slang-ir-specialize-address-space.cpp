@@ -219,7 +219,9 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         }
     };
 
-    bool checkJoin(IRInst* owner, const PointerJoin& joined)
+    // We need at least one concrete address space to propagate the result.
+    // Other inputs may still be unresolved.
+    bool canUseJoinedAddressSpace(IRInst* owner, const PointerJoin& joined)
     {
         // Only the SPIR-V path supplies a sink. A debug slot mirrors a real variable
         // and must never reject a program or duplicate a diagnostic.
@@ -351,7 +353,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                 }
             }
         }
-        if (!checkJoin(func, result))
+        if (!canUseJoinedAddressSpace(func, result))
             return false;
         if (auto previous = resultAddrSpaces.tryGetValue(func))
             if (*previous == result.space)
@@ -449,7 +451,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         // An indirect write (for example, an out parameter) has no local value to join.
         if (!hasStore)
             stored.add(getAddressSpaceFromVarType(contained));
-        if (!checkJoin(slot, stored))
+        if (!canUseJoinedAddressSpace(slot, stored))
             return false;
         auto space = stored.space;
         if (!contained->hasAddressSpace() || contained->getAddressSpace() != space)
