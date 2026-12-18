@@ -355,9 +355,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         if (!canUseJoinedAddressSpace(func, result) || previous)
             return false;
 
-        // Cache the first known result and update the signature if needed. Return true even
-        // if the signature already matches so processModule() requeues callers whose calls
-        // were left unresolved by processCall().
+        // Save the first known return address space and update the signature if needed.
         resultAddrSpaces[func] = result.space;
         auto ptr = as<IRPtrTypeBase>(func->getResultType());
         if (!ptr->hasAddressSpace() || ptr->getAddressSpace() != result.space)
@@ -372,6 +370,15 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                     result.space,
                     ptr->getDataLayout()));
         }
+
+        // Suppose this function is `bar` and a caller has `x = bar(p)`.
+        // When processCall() first saw that call, `bar` had no entry in resultAddrSpaces.
+        // It left the address space of `x` unknown because the return type in the
+        // signature could still change during specialization.
+        //
+        // Return true even if the signature already had the right address space.
+        // This tells processModule() to visit the callers again. Now processCall()
+        // can look up `bar` in resultAddrSpaces and set the address space of `x`.
         return true;
     }
 
