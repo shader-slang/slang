@@ -16,7 +16,7 @@ void main()
     String b[2] = {"p", "q"};
     String r[2] = cmpF(1.0, 2.0) ? a : b;
     //CHECK-DAG: error[E52014]
-    //CHECK-DAG: 'array<string,2>' has no HostVM layout
+    //CHECK-DAG: 'array<StringLiteral,2>' has no HostVM layout
     //CHECK-NOT: error[E99999]
     //CHECK-NOT: error[E99997]
     printf("%s\n", r[0]);

@@ -132,6 +132,7 @@
 #include "slang/ir-passes/slang-ir-ssa-simplification.h"
 #include "slang/ir-passes/slang-ir-ssa.h"
 #include "slang/ir-passes/slang-ir-string-hash.h"
+#include "slang/ir-passes/slang-ir-string-literal.h"
 #include "slang/ir-passes/slang-ir-strip-debug-info.h"
 #include "slang/ir-passes/slang-ir-strip-default-construct.h"
 #include "slang/ir-passes/slang-ir-strip-legalization-insts.h"
@@ -1840,12 +1841,36 @@ Result linkAndOptimizeIR(
         SLANG_PASS(removeNativeMarshalDecorations);
     }
 
+    // A `StringLiteral` is a text that is known when the program is compiled. Consider:
+    //
+    //     String describe(StringLiteral name) { return name; }
+    //     ... describe("sky") ...
+    //
+    // The conversion in `describe` is a `castStringLiteral` of the parameter. Inlining the call
+    // makes its operand the literal of the call, and folding then replaces the cast by a
+    // literal of the type `String`. A host target does both here, because `lowerStringType`
+    // below is what turns a `String` literal into a string of the program.
+    //
+    // Every other target has no strings when the program runs, so a `String` in its code is
+    // such a text as well, and we replace the type by `StringLiteral`. Those targets inline
+    // and fold further down, where they have always inlined the calls that pass a `String`.
+    const bool hasStringsAtRunTime = doesTargetSupportClassInstances(targetRequest);
+    if (hasStringsAtRunTime)
+    {
+        SLANG_PASS(performStringLiteralInlining);
+        SLANG_PASS(foldStringLiteralCasts);
+    }
+    else
+    {
+        SLANG_PASS(replaceStringTypeWithStringLiteralType);
+    }
+
     // A target that counts references represents a `String` as a reference to an array object
     // of bytes, so that strings are counted like every other reference. The passes above give
     // native calls their signatures, in which a `String` parameter is still a `String`, and
     // `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
     // variable, so the lowering sits between them.
-    if (doesTargetSupportClassInstances(targetRequest))
+    if (hasStringsAtRunTime)
         SLANG_PASS(lowerStringType);
 
     // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a
@@ -1989,6 +2014,14 @@ Result linkAndOptimizeIR(
         // 1) It's not inlinable for some reason (for example if it's recursive)
         SLANG_RETURN_ON_FAIL(SLANG_PASS(performTypeInlining, targetProgram, sink));
     }
+    else if (!hasStringsAtRunTime)
+    {
+        // A CPU target that is not a host target, such as kernel C++, passes pointers and
+        // references as they are, so only the calls that pass a `StringLiteral` are inlined.
+        SLANG_PASS(performStringLiteralInlining);
+    }
+    if (!hasStringsAtRunTime)
+        SLANG_PASS(foldStringLiteralCasts);
 
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
@@ -1999,13 +2032,16 @@ Result linkAndOptimizeIR(
     // strength of a function that is about to be deleted here.
     eliminateDeadCode(irModule, fastIRSimplificationOptions.deadCodeElimOptions);
 
-    if (!ArtifactDescUtil::isCpuLikeTarget(artifactDesc) &&
-        targetProgram->getOptionSet().shouldRunNonEssentialValidation())
-    {
-        // We could fail because (perhaps, somehow) end up with getStringHash that the operand
-        // is not a string literal
+    // A conversion of a `StringLiteral` that is still here reads a text that leads back to no
+    // literal. No target has code for it, so the check runs for every target. It comes before
+    // the check of `getStringHash`, whose operand can be such a conversion: the conversion is
+    // then the cause, and it is the error that we report.
+    SLANG_RETURN_ON_FAIL(SLANG_PASS(checkStringLiteralCasts, sink));
+
+    // Every target has inlined the calls that pass a `StringLiteral` by now, so an operand of
+    // `getStringHash` that is no literal leads back to none, whatever the target is.
+    if (targetProgram->getOptionSet().shouldRunNonEssentialValidation())
         SLANG_RETURN_ON_FAIL(SLANG_PASS(checkGetStringHashInsts, sink));
-    }
 
     SLANG_PASS(lowerTuples, sink);
     if (sink->getErrorCount() != 0)

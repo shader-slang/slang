@@ -88,6 +88,17 @@ Type* SharedASTBuilder::getNativeStringType()
     return m_nativeStringType;
 }
 
+Type* SharedASTBuilder::getStringLiteralType()
+{
+    if (!m_stringLiteralType)
+    {
+        auto stringLiteralTypeDecl = findMagicDecl("StringLiteralType");
+        m_stringLiteralType =
+            DeclRefType::create(m_astBuilder, makeDeclRef<Decl>(stringLiteralTypeDecl));
+    }
+    return m_stringLiteralType;
+}
+
 Type* SharedASTBuilder::getEnumTypeType()
 {
     if (!m_enumTypeType)

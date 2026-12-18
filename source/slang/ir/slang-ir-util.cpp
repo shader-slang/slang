@@ -930,6 +930,9 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
     case kIROp_StringType:
         sb << "string";
         break;
+    case kIROp_StringLiteralType:
+        sb << "StringLiteral";
+        break;
     case kIROp_ArrayType:
         sb << "array<";
         getTypeNameHint(sb, type->getOperand(0));

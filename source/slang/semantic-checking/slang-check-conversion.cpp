@@ -1811,6 +1811,18 @@ static bool isMatrixLayoutConversion(Type* toType, Type* fromType)
     return false;
 }
 
+/// Returns the cost of using a string literal whose own type is `literalType` as a constant of
+/// the string type `toType`. A literal of the type `String`, which is the type of a literal
+/// before Slang 202c, is a `NativeString` at no cost, as it always was.
+static ConversionCost getStringLiteralExprConversionCost(Type* literalType, Type* toType)
+{
+    if (!literalType || literalType->equals(toType))
+        return kConversionCost_None;
+    if (as<StringType>(literalType) && as<NativeStringType>(toType))
+        return kConversionCost_None;
+    return kConversionCost_StringLiteralConversion;
+}
+
 bool SemanticsVisitor::_coerce(
     CoercionSite site,
     Type* toType,
@@ -1990,7 +2002,7 @@ bool SemanticsVisitor::_coerce(
             *outToExpr = typedLiteral;
         }
         if (outCost)
-            *outCost = kConversionCost_None;
+            *outCost = getStringLiteralExprConversionCost(fromType, toType);
         setWitnessOfConversionToBuiltinConversion();
         return true;
     }

@@ -1,20 +1,13 @@
 //TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute
 
-// On a CPU-like target neither `checkGetStringHashInsts` nor `performTypeInlining` runs -- both are
-// gated on the same `!isCpuLikeTarget(...)` predicate -- so the pass that would fold this argument
-// into a literal never runs, and the pass that would reject it never runs either. A non-literal
-// operand is therefore the ordinary shape of legal code here rather than a broken invariant, and the
-// emitter's own test of the operand is all that stands between it and reading another instruction's
-// storage as string data. `tests/bugs/string-inline.slang` disables its `-cpu` and `-llvm`
-// directives against the same gap.
+// `getStringHash` takes a `StringLiteral`, whose text is known when the program is compiled. On a
+// host target a `String` is a string of the running program, so passing one to `getStringHash`
+// converts it to `StringLiteral`, and the conversion of a string that the program computes is an
+// error (E41051). The compiler reports the conversion and not the `getStringHash` that reads its
+// result, because the conversion is where the text stops being known.
 //
-// The test compiles for a host target, where a `String` is a value of the program. A target that
-// is built from kernel C++, such as `host-callable`, rejects the `String` variable itself (E55213).
-//
-// The check below matches two diagnostics: the getStringHash rejection this test is about (E99999 --
-// the emitter cannot report the checker's E41023 because the checker is skipped here), and the
-// incidental E40100, which host-cpp emits because it renames the `main` entry point. The
-// exhaustive `diag=` test form requires both to be annotated.
+// A target on which a `String` is itself such a text has no conversion to report and rejects the
+// `getStringHash` (E41023): see get-string-hash-non-literal.slang.
 
 RWStructuredBuffer<uint> outputBuffer;
 uniform int sel;
@@ -24,6 +17,6 @@ void main()
 {
     String s = sel > 0 ? "aaa" : "bbb";
     outputBuffer[0] = getStringHash(s);
-//CHECK:                           ^ E99999
-//CHECK: E40100
+//CHECK: E41051
+//CHECK:                            ^ a 'String' that the program computes cannot be converted to 'StringLiteral'
 }

@@ -20,7 +20,7 @@ void main()
 {
     String s = choose(cmpF(1.0, 2.0));
     //CHECK-DAG: error[E52014]
-    //CHECK-DAG: 'string' has no HostVM layout
+    //CHECK-DAG: 'StringLiteral' has no HostVM layout
     //CHECK-NOT: error[E99999]
     //CHECK-NOT: error[E99997]
     printf("%s\n", s);

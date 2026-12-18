@@ -5888,6 +5888,20 @@ err(
     span { loc = "location", message = "getStringHash can only be called when argument is statically resolvable to a string literal" }
 )
 
+err(
+    "string-literal-text-not-known",
+    41050,
+    "text of a string constant is not known",
+    span { loc = "location", message = "this conversion reads the text of a 'StringLiteral' that the compiler cannot trace back to a string literal; the text is known for a literal, a 'static const' variable, a local variable that is assigned once, a parameter and the result of a function" }
+)
+
+err(
+    "string-to-string-literal-conversion-of-computed-string",
+    41051,
+    "cannot convert 'String' to 'StringLiteral'",
+    span { loc = "location", message = "a 'String' that the program computes cannot be converted to 'StringLiteral', whose text is known when the program is compiled" }
+)
+
 warning(
     "operator-shift-left-overflow",
     41030,
@@ -6398,10 +6412,10 @@ err(
 )
 
 err(
-    "string-type-not-supported-on-kernel-target",
+    "string-at-run-time-not-supported-on-kernel-target",
     55213,
-    "'String' is not supported on this target",
-    span { loc = "location", message = "the 'String' type and its operations are not supported when generating kernel code for this target; use 'NativeString' for a null-terminated string, or compile for a host target" }
+    "operation needs a string when the program runs",
+    span { loc = "location", message = "this operation needs the bytes of a 'String' when the program runs, and a 'String' in kernel code for this target is a text that is fixed when the program is compiled; use 'NativeString' for a null-terminated string, or compile for a host target" }
 )
 
 err(

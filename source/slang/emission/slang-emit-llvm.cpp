@@ -290,6 +290,7 @@ public:
         case kIROp_NativePtrType:
         case kIROp_StringType:
         case kIROp_NativeStringType:
+        case kIROp_StringLiteralType:
         case kIROp_RawPointerType:
         case kIROp_OutParamType:
         case kIROp_RefParamType:
@@ -412,6 +413,7 @@ public:
 
         case kIROp_StringType:
         case kIROp_NativeStringType:
+        case kIROp_StringLiteralType:
             llvmType = builder->getDebugStringType();
             break;
 
@@ -2216,9 +2218,10 @@ struct LLVMEmitter
         case kIROp_GetStringHash:
             {
                 auto getStringHashInst = cast<IRGetStringHash>(inst);
-                // Checked, unlike `getStringLit()`. CPU-like targets skip
-                // `checkGetStringHashInsts` altogether, so this test is the only thing between a
-                // non-literal operand and reading another instruction's storage as string data.
+                // Checked, unlike `getStringLit()`. `checkGetStringHashInsts` does not run when
+                // non-essential validation is disabled, and then this test is the only thing
+                // between a non-literal operand and reading another instruction's storage as
+                // string data.
                 auto stringLit = as<IRStringLit>(getStringHashInst->getOperand(0));
 
                 if (stringLit)

@@ -357,6 +357,7 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
             return SLANG_OK;
         }
     case kIROp_NativeStringType:
+    case kIROp_StringLiteralType:
         {
             out << "const char*";
             return SLANG_OK;
@@ -2040,9 +2041,10 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
         {
             auto handler = StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp);
 
-            // A string literal that reaches the emitter is a `NativeString`: `lowerStringType`
-            // has replaced each literal that a host target uses as a `String` value with a call
-            // that makes the string, and a kernel target has no `String` values.
+            // A string literal that reaches the emitter is a pointer to constant bytes in C++,
+            // as a `NativeString` and a `StringLiteral` are: `lowerStringType` has replaced each
+            // literal that a host target uses as a `String` value with a call that makes the
+            // string, and a `String` value of a kernel target is a `StringLiteral`.
             StringBuilder buf;
             const auto slice = as<IRStringLit>(inst)->getStringSlice();
             StringEscapeUtil::appendQuoted(handler, slice, buf);

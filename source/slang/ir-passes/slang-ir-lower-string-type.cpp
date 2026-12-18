@@ -18,6 +18,7 @@
 #include "slang-ir-lower-string-type.h"
 
 #include "slang-ir-legalize-global-values.h"
+#include "slang-ir-string-literal.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -621,20 +622,8 @@ struct StringTypeLoweringContext
         // A string literal keeps the type `String`: the literals that are left are operands of
         // decorations and of instructions that read their text when the program is compiled.
         // Every other use of the type is the type of a value, which is now a reference to an
-        // array object. We collect the uses before replacing any, because a replacement changes
-        // the list of uses.
-        List<IRUse*> typeUses;
-        for (auto use = m_stringType->firstUse; use; use = use->nextUse)
-        {
-            auto user = use->getUser();
-            if (as<IRStringLit>(user) && use == &user->typeUse)
-                continue;
-            typeUses.add(use);
-        }
-        IRBuilder builder(m_module);
-        builder.setInsertInto(m_module->getModuleInst());
-        for (auto use : typeUses)
-            builder.replaceOperand(use, m_arrayType);
+        // array object.
+        replaceStringTypeOfValues(m_module, m_arrayType);
     }
 
     IRModule* m_module;

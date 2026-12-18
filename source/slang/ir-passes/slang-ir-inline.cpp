@@ -1178,6 +1178,7 @@ struct TypeInliningPass : InliningPassBase
             }
         case kIROp_StringType:
         case kIROp_NativeStringType:
+        case kIROp_StringLiteralType:
             {
                 return true;
             }
@@ -1224,6 +1225,36 @@ Result performTypeInlining(IRModule* module, TargetProgram* targetProgram, Diagn
     TypeInliningPass pass(module, targetProgram);
     pass.considerAllCallSites();
     return SLANG_OK;
+}
+
+/// Inlines the calls whose callee has a parameter or a result of the type `StringLiteral`.
+struct StringLiteralInliningPass : InliningPassBase
+{
+    typedef InliningPassBase Super;
+
+    StringLiteralInliningPass(IRModule* module)
+        : Super(module)
+    {
+    }
+
+    bool shouldInline(CallSiteInfo const& info)
+    {
+        auto callee = info.callee;
+        if (callee->getResultType()->getOp() == kIROp_StringLiteralType)
+            return true;
+        for (UInt i = 0; i < callee->getParamCount(); i++)
+        {
+            if (callee->getParamType(i)->getOp() == kIROp_StringLiteralType)
+                return true;
+        }
+        return false;
+    }
+};
+
+void performStringLiteralInlining(IRModule* module)
+{
+    StringLiteralInliningPass pass(module);
+    pass.considerAllCallSites();
 }
 
 struct ForceInliningPass : InliningPassBase
