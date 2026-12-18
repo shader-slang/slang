@@ -1,9 +1,10 @@
 // A module-scope `static const` vector or matrix whose initializer uses an operator, such as
-// `int2(10, 7) / int2(4, 2)`, must compile for CUDA. No IR pass folds vector arithmetic, and the
-// CUDA prelude implements the vector operators as non-`constexpr` functions, so a `__device__`
-// variable that is initialized with one is a dynamic initializer that NVRTC rejects. Global
-// value legalization therefore inlines such a value into the functions that use it.
-// (shader-slang/slang#14330)
+// `int2(10, 7) / int2(4, 2)`, must compile for CUDA. Constant folding turns such an initializer
+// into constant data, so the emitted `__device__` variables are compile-time constant tables
+// with braced initializers, which NVRTC accepts; nothing is recalculated at run time. Values
+// with non-constant operands cannot fold and keep the inlined path, which is why the arrays are
+// consumed through a runtime index here: the folded tables must stay as data.
+// (shader-slang/slang#14330, shader-slang/slang#14468)
 
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute -line-directive-mode none
 //TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute
@@ -18,8 +19,9 @@ static const int2 kSingle = int2(10, 7) / int2(4, 2);
 static const int2 kScalar = int2(10, 7) / 2;
 static const float2x2 kMatrix = float2x2(1, 2, 3, 4) * 2.0;
 
-// No vector arithmetic is left in a `__device__` initializer.
-// CUDA-NOT: __device__ static const
+// The folded initializers are compile-time constant tables.
+// CUDA: __device__ static const FixedArray<int2 , 2>  kMul_0 = { {
+// CUDA: int(40), int(14)
 // CUDA: void computeMain(
 // PTX: .entry computeMain
 
