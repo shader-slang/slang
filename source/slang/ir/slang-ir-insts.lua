@@ -83,7 +83,13 @@ local insts = {
 					{
 						UnsizedArray = {
 							struct_name = "UnsizedArrayType",
-							operands = { { "elementType", "IRType" }, { "stride", optional = true } },
+							operands = {
+								{ "elementType", "IRType" },
+								{ "stride", optional = true },
+								-- Physical arrays with equal strides can have different layout rules.
+								-- We include the rule in the key so each type has its own decoration.
+								{ "storageLayoutRule", "IRIntLit", optional = true },
+							},
 						},
 					},
 				},
@@ -2078,8 +2084,9 @@ local insts = {
 			},
 			{
 				PhysicalType = {
+					-- A lowered storage type carries the IRTypeLayoutRuleName that governs its layout.
 					struct_name = "PhysicalTypeDecoration",
-					min_operands = 1,
+					operands = { { "layoutRuleOperand", "IRIntLit" } },
 				},
 			},
 			{

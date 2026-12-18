@@ -955,6 +955,8 @@ typename IRFilteredInstList<T>::Iterator IRFilteredInstList<T>::end()
 // Types
 
 
+struct IRTypeLayoutRules;
+
 // All types in the IR are represented as instructions which conceptually
 // execute before run time.
 FIDDLE()
@@ -962,6 +964,11 @@ struct IRType : IRInst
 {
     FIDDLE(baseInst{noIsaImpl = true})
     IRType* getCanonicalType() { return this; }
+
+    /// Returns the physical type's storage rule or `defaultRules` for an undecorated type.
+    /// A type can have cached sizes under several rules, so those sizes cannot tell us
+    /// which rule applies.
+    IRTypeLayoutRules* getLayoutRules(IRTypeLayoutRules* defaultRules);
 
     // Hack: specialize can also be a type. We should consider using a
     // separate `specializeType` op code for types so we can use the normal
@@ -1536,6 +1543,8 @@ struct IRArrayTypeBase : IRType
     // for an `IRUnsizedArrayType`.
     IRInst* getElementCount();
 
+    /// Returns the array's byte stride operand, or null if no stride was specified.
+    /// A runtime array can have a layout rule after the stride operand.
     IRInst* getArrayStride()
     {
         switch (m_op)
@@ -1546,7 +1555,7 @@ struct IRArrayTypeBase : IRType
             return nullptr;
 
         case kIROp_UnsizedArrayType:
-            if (getOperandCount() == 2)
+            if (getOperandCount() >= 2)
                 return getOperand(1);
             return nullptr;
         }
@@ -2282,8 +2291,8 @@ public:
     //
     // Serialized AST tokens also use numeric tags. Changing those assignments requires raising
     // the minimum version so older tags cannot be decoded as different token kinds.
-    const static UInt k_minSupportedModuleVersion = 55;
-    const static UInt k_maxSupportedModuleVersion = 58;
+    const static UInt k_minSupportedModuleVersion = 59;
+    const static UInt k_maxSupportedModuleVersion = 59;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

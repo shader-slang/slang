@@ -14,6 +14,14 @@ struct RuntimeArrayData
     float2 v[];
 };
 
+// Both rules give float4 a stride of 16. Lowering needs distinct IR types so each
+// can carry its own rule. SPIR-V can share the array because its strides agree.
+struct CommonStrideData { float4 v[]; };
+GLSLShaderStorageBuffer<CommonStrideData, Std140DataLayout> common140;
+GLSLShaderStorageBuffer<CommonStrideData, Std430DataLayout> common430;
+// CHECK-DAG: OpDecorate %[[COMMON:_runtimearr_v4float[A-Za-z0-9_]*]] ArrayStride 16
+// CHECK-DAG: %[[COMMON]] = OpTypeRuntimeArray %v4float
+
 struct PointerMatrixData
 {
     row_major float3x2 m1;
@@ -77,7 +85,7 @@ RWStructuredBuffer<float> outputBuffer;
 void computeMain()
 {
     outputBuffer[0] =
-        fixed140.v[0].x +
+        common140.v[0].x + common430.v[0].x + fixed140.v[0].x +
         fixed430.v[0].x +
         runtime140.f +
         runtime140.v[0].x +

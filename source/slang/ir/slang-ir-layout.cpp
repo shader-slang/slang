@@ -87,6 +87,24 @@ IRIntegerValue getIntegerValueFromInst(IRInst* inst)
     return as<IRIntLit>(inst)->value.intVal;
 }
 
+/// Returns the field's offset decoration for the given rule, or null if none exists.
+/// We use this lookup while laying out the parent because getOffset() would request
+/// the same layout recursively on a cache miss.
+static IROffsetDecoration* findOffsetDecorationForLayout(
+    IRStructField* field,
+    IRTypeLayoutRuleName layoutName)
+{
+    for (auto decorInst : field->getDecorations())
+    {
+        if (auto decor = as<IROffsetDecoration>(decorInst))
+        {
+            if (decor->getLayoutName() == layoutName)
+                return decor;
+        }
+    }
+    return nullptr;
+}
+
 Result IRTypeLayoutRules::calcSizeAndAlignment(
     TargetRequest* targetReq,
     IRType* type,
@@ -141,63 +159,68 @@ Result IRTypeLayoutRules::calcSizeAndAlignment(
         {
             auto structType = cast<IRStructType>(type);
             IRSizeAndAlignment structLayout;
-            IRIntegerValue offset = 0;
             IRIntegerValue lastFieldAlignment = 0;
-            IRType* lastFieldType = NULL;
+            IRType* lastFieldType = nullptr;
             bool seenFinalUnsizedArrayField = false;
-            for (auto field : structType->getFields())
+
+            // A pointer can refer to a struct with no reflected parameter layout.
+            //
+            //     struct Params { float a; float b : packoffset(c3.y); };
+            //
+            // Lowering has already placed `b` at byte 52. We visit fields with known offsets
+            // first so that `a` starts at byte 56 even though it was declared first.
+            for (bool useExistingOffsets : {true, false})
             {
-                // If we failed to catch an unsized array earlier in the pipeline,
-                // this will pick it up before generating nonsense results for
-                // subsequent offsets
-                SLANG_ASSERT(!seenFinalUnsizedArrayField);
-
-                IRSizeAndAlignment fieldTypeLayout;
-                SLANG_RETURN_ON_FAIL(
-                    getSizeAndAlignment(targetReq, this, field->getFieldType(), &fieldTypeLayout));
-                seenFinalUnsizedArrayField =
-                    fieldTypeLayout.size == IRSizeAndAlignment::kIndeterminateSize;
-
-                if (auto offsetDecor =
-                        field->getKey()->findDecoration<IRVkStructOffsetDecoration>())
+                for (auto field : structType->getFields())
                 {
-                    offset = offsetDecor->getOffset()->getValue();
-                }
-                else
-                {
-                    offset = adjustOffset(
-                        offset,
-                        fieldTypeLayout.size,
-                        lastFieldType,
-                        lastFieldAlignment);
-                }
+                    auto placed = findOffsetDecorationForLayout(field, ruleName);
+                    if (bool(placed) != useExistingOffsets)
+                        continue;
 
-                structLayout.size = align(offset, fieldTypeLayout.alignment);
-                structLayout.alignment =
-                    std::max(structLayout.alignment, fieldTypeLayout.alignment);
+                    SLANG_ASSERT(!seenFinalUnsizedArrayField);
+                    auto fieldType = field->getFieldType();
+                    IRSizeAndAlignment fieldLayout;
+                    SLANG_RETURN_ON_FAIL(
+                        getSizeAndAlignment(targetReq, this, fieldType, &fieldLayout));
+                    seenFinalUnsizedArrayField =
+                        fieldLayout.size == IRSizeAndAlignment::kIndeterminateSize;
 
-                IRIntegerValue fieldOffset = structLayout.size;
-                if (auto module = type->getModule())
-                {
-                    // If we are in a situation where attaching new
-                    // decorations is possible, then we want to
-                    // cache the field offset on the IR field
-                    // instruction.
-                    //
-                    IRBuilder builder(module);
+                    IRIntegerValue fieldOffset;
+                    if (placed)
+                        fieldOffset = placed->getOffset();
+                    else
+                    {
+                        if (auto vkOffset =
+                                field->getKey()->findDecoration<IRVkStructOffsetDecoration>())
+                            fieldOffset = vkOffset->getOffset()->getValue();
+                        else
+                            fieldOffset = adjustOffset(
+                                structLayout.size,
+                                fieldLayout.size,
+                                lastFieldType,
+                                lastFieldAlignment);
+                        fieldOffset = align(fieldOffset, fieldLayout.alignment);
+                        if (auto module = type->getModule())
+                        {
+                            IRBuilder builder(module);
+                            builder.addOffsetDecoration(field, ruleName, fieldOffset);
+                        }
+                    }
 
-                    auto intType = builder.getIntType();
-                    builder.addDecoration(
-                        field,
-                        kIROp_OffsetDecoration,
-                        builder.getIntValue(intType, (IRIntegerValue)ruleName),
-                        builder.getIntValue(intType, fieldOffset));
+                    const auto fieldEnd =
+                        fieldOffset + (seenFinalUnsizedArrayField ? 0 : fieldLayout.size);
+                    // A later declaration can fill an earlier gap. The field that extends
+                    // furthest determines the trailing padding that adjustOffset() must
+                    // allow for before placing the next field.
+                    if (fieldEnd >= structLayout.size)
+                    {
+                        structLayout.size = fieldEnd;
+                        lastFieldType = fieldType;
+                        lastFieldAlignment = fieldLayout.alignment;
+                    }
+                    structLayout.alignment =
+                        std::max(structLayout.alignment, fieldLayout.alignment);
                 }
-                if (!seenFinalUnsizedArrayField)
-                    structLayout.size += fieldTypeLayout.size;
-                offset = structLayout.size;
-                lastFieldType = field->getFieldType();
-                lastFieldAlignment = fieldTypeLayout.alignment;
             }
             *outSizeAndAlignment = alignCompositeElement(structLayout);
             return SLANG_OK;
@@ -579,6 +602,13 @@ IRSizeAndAlignmentDecoration* findSizeAndAlignmentDecorationForLayout(
     return nullptr;
 }
 
+IRTypeLayoutRules* IRType::getLayoutRules(IRTypeLayoutRules* defaultRules)
+{
+    if (auto physical = findDecoration<IRPhysicalTypeDecoration>())
+        return IRTypeLayoutRules::get(physical->getLayoutRuleName());
+    return defaultRules;
+}
+
 Result getSizeAndAlignment(
     TargetRequest* targetReq,
     IRTypeLayoutRules* rules,
@@ -604,34 +634,16 @@ Result getSizeAndAlignment(
     {
         IRBuilder builder(module);
 
-        auto intType = builder.getIntType();
-        auto int64Type = builder.getInt64Type();
-        builder.addDecoration(
+        builder.addSizeAndAlignmentDecoration(
             type,
-            kIROp_SizeAndAlignmentDecoration,
-            builder.getIntValue(intType, (IRIntegerValue)rules->ruleName),
-            builder.getIntValue(int64Type, sizeAndAlignment.size),
-            builder.getIntValue(intType, sizeAndAlignment.alignment));
+            rules->ruleName,
+            sizeAndAlignment.size,
+            sizeAndAlignment.alignment);
     }
 
     *outSizeAndAlignment = sizeAndAlignment;
     return SLANG_OK;
 }
-IROffsetDecoration* findOffsetDecorationForLayout(
-    IRStructField* field,
-    IRTypeLayoutRuleName layoutName)
-{
-    for (auto decorInst : field->getDecorations())
-    {
-        if (auto decor = as<IROffsetDecoration>(decorInst))
-        {
-            if (decor->getLayoutName() == layoutName)
-                return decor;
-        }
-    }
-    return nullptr;
-}
-
 Result getOffset(
     TargetRequest* targetReq,
     IRTypeLayoutRules* rules,
@@ -644,11 +656,7 @@ Result getOffset(
         return SLANG_OK;
     }
 
-    // Offsets are computed as part of layout out types,
-    // so we expect that layout of the "parent" type
-    // of the field should add an offset to it if
-    // possible.
-
+    // Laying out the parent fills in the offsets that lowering left unspecified.
     auto structType = as<IRStructType>(field->getParent());
     if (!structType)
         return SLANG_FAIL;

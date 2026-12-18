@@ -1956,57 +1956,15 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
 
     Dictionary<SpvInstKey, SpvInst*> m_memoizedSpvInsts;
 
-    // `IRSizeAndAlignmentDecoration` currently serves two purposes: it caches
-    // the result of layout queries on a type, and it is also the closest signal
-    // we have for which concrete layout should drive SPIR-V layout emission.
-    // That conflicts when multiple layout rules have been queried for the same
-    // type; for example, debug-info emission can ask for Natural layout on a type
-    // originally laid out as Std430. Prefer the non-Natural rule here so layout
-    // emission and layout-sensitive memoization use the same heuristic.
-    // TODO: Attach an explicit "primary layout" marker during
-    // `lowerBufferElementTypeToStorageType`. See #10964.
-    bool tryGetPreferredSizeAndAlignmentLayoutRuleName(
-        IRType* type,
-        IRTypeLayoutRuleName* outLayoutRuleName)
-    {
-        if (!type)
-            return false;
-
-        IRTypeLayoutRuleName result = IRTypeLayoutRuleName::Natural;
-        bool foundLayout = false;
-        for (auto decor : type->getDecorations())
-        {
-            if (auto sizeDecor = as<IRSizeAndAlignmentDecoration>(decor))
-            {
-                foundLayout = true;
-                auto name = sizeDecor->getLayoutName();
-                if (name != IRTypeLayoutRuleName::Natural)
-                {
-                    *outLayoutRuleName = name;
-                    return true;
-                }
-                result = name;
-            }
-        }
-
-        if (!foundLayout)
-            return false;
-
-        *outLayoutRuleName = result;
-        return true;
-    }
-
+    /// Selects the layout rule for the pointer's array stride from the pointer and pointee types.
+    /// An explicit pointer layout takes precedence over the pointee's storage rule.
+    /// If neither specifies a layout, the target supplies the default.
     IRTypeLayoutRules* getPointerArrayStrideLayoutRule(IRPtrTypeBase* ptrType, IRType* valueType)
     {
+        auto rules = getTypeLayoutRuleForBuffer(m_targetProgram, ptrType);
         if (ptrType->getDataLayout())
-            return getTypeLayoutRuleForBuffer(m_targetProgram, ptrType);
-
-        IRTypeLayoutRuleName layoutRuleName;
-        if (tryGetPreferredSizeAndAlignmentLayoutRuleName(valueType, &layoutRuleName) &&
-            layoutRuleName != IRTypeLayoutRuleName::Natural)
-            return IRTypeLayoutRules::get(layoutRuleName);
-
-        return getTypeLayoutRuleForBuffer(m_targetProgram, ptrType);
+            return rules;
+        return valueType->getLayoutRules(rules);
     }
 
     // SPIR-V pointer types require a concrete pointee. Emit IR void* as uint*
@@ -2083,11 +2041,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
 
             if (arrayType->getOp() == kIROp_UnsizedArrayType)
             {
-                IRTypeLayoutRuleName layoutRuleName = IRTypeLayoutRuleName::Natural;
-                tryGetPreferredSizeAndAlignmentLayoutRuleName(elementType, &layoutRuleName);
                 return getArrayElementStrideValue(
                     arrayType,
-                    IRTypeLayoutRules::get(layoutRuleName));
+                    elementType->getLayoutRules(IRTypeLayoutRules::getNatural()));
             }
 
             return 0;
@@ -7063,6 +7019,31 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         return false;
     }
 
+    /// Returns the debug type or member size in bytes, or zero if the size is unknown.
+    /// For arrays, matrices and structs, the returned size includes trailing padding.
+    /// For example, the last element of a std430 float3[2] ends at byte 28. Including
+    /// the four bytes of trailing padding, this function returns 32 bytes.
+    IRIntegerValue getDebugTypeSize(IRType* type, IRTypeLayoutRules* rules)
+    {
+        IRSizeAndAlignment sizeAlignment;
+        if (SLANG_FAILED(getSizeAndAlignment(m_targetRequest, rules, type, &sizeAlignment)))
+            return 0;
+
+        if (sizeAlignment.size == IRSizeAndAlignment::kIndeterminateSize)
+            return 0;
+
+        switch (type->getOp())
+        {
+        case kIROp_StructType:
+        case kIROp_ArrayType:
+        case kIROp_UnsizedArrayType:
+        case kIROp_MatrixType:
+            return rules->alignCompositeElement(sizeAlignment).getStride();
+        default:
+            return sizeAlignment.size;
+        }
+    }
+
     void emitLayoutDecorations(IRStructType* structType, SpvWord spvStructID)
     {
         /*****
@@ -7084,8 +7065,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
          * assigned the same Offset.
          *
          *****/
-        IRTypeLayoutRuleName layoutRuleName = IRTypeLayoutRuleName::Natural;
-        tryGetPreferredSizeAndAlignmentLayoutRuleName(structType, &layoutRuleName);
+        IRTypeLayoutRules* rule = structType->getLayoutRules(IRTypeLayoutRules::getNatural());
         int32_t id = 0;
         bool isPhysicalType = isPhysicalCompositeType(structType);
         for (auto field : structType->getFields())
@@ -7182,16 +7162,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
 
             // Emit explicit struct field layout decorations if the struct is physical.
             IRIntegerValue offset = 0;
-            if (auto offsetDecor = field->getKey()->findDecoration<IRPackOffsetDecoration>())
-            {
-                offset = (getIntVal(offsetDecor->getRegisterOffset()) * 4 +
-                          getIntVal(offsetDecor->getComponentOffset())) *
-                         4;
-            }
-            else
-            {
-                getOffset(m_targetRequest, IRTypeLayoutRules::get(layoutRuleName), field, &offset);
-            }
+            getOffset(m_targetRequest, rule, field, &offset);
             emitOpMemberDecorateOffset(
                 getSection(SpvLogicalSectionID::Annotations),
                 nullptr,
@@ -7213,7 +7184,6 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 // of the rows in a RowMajor - decorated matrix or columns in a
                 // ColMajor - decorated matrix.
                 IRIntegerValue matrixStride = 0;
-                auto rule = IRTypeLayoutRules::get(layoutRuleName);
                 IRSizeAndAlignment elementSizeAlignment;
                 getSizeAndAlignment(
                     m_targetRequest,
@@ -11342,22 +11312,15 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 name = builder.getStringValue(
                     (String("unnamed_type_") + String(uid)).getUnownedSlice());
             }
-            IRSizeAndAlignment structSizeAlignment;
-            getNaturalSizeAndAlignment(m_targetRequest, type, &structSizeAlignment);
+            auto layoutRules = structType->getLayoutRules(IRTypeLayoutRules::getNatural());
 
             List<SpvInst*> members;
             for (auto field : structType->getFields())
             {
                 IRIntegerValue offset = 0;
-                IRSizeAndAlignment sizeAlignment;
-                getNaturalOffset(m_targetRequest, field, &offset);
-
+                getOffset(m_targetRequest, layoutRules, field, &offset);
                 auto fieldType = field->getFieldType();
-                getNaturalSizeAndAlignment(m_targetRequest, fieldType, &sizeAlignment);
-                IRIntegerValue size = sizeAlignment.size;
-                SLANG_ASSERT(size == IRSizeAndAlignment::kIndeterminateSize || size >= 0);
-                if (size == IRSizeAndAlignment::kIndeterminateSize)
-                    size = 0;
+                IRIntegerValue size = getDebugTypeSize(fieldType, layoutRules);
 
                 SpvInst* forwardRef = nullptr;
                 SpvInst* spvFieldType = nullptr;
@@ -11447,8 +11410,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 col,
                 scope,
                 name,
-                ensureInst(
-                    builder.getIntValue(builder.getUIntType(), structSizeAlignment.size * 8)),
+                ensureInst(builder.getIntValue(
+                    builder.getUIntType(),
+                    getDebugTypeSize(structType, layoutRules) * 8)),
                 builder.getIntValue(builder.getUIntType(), kUnknownPhysicalLayout),
                 members);
         }
@@ -11652,10 +11616,8 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 name = builder.getStringValue(
                     (String("unnamed_forward_type_") + String(uid)).getUnownedSlice());
             }
-            IRSizeAndAlignment structSizeAlignment;
-            getNaturalSizeAndAlignment(m_targetRequest, type, &structSizeAlignment);
-
             ensureExtensionDeclaration(UnownedStringSlice("SPV_KHR_relaxed_extended_instruction"));
+            auto layoutRules = structType->getLayoutRules(IRTypeLayoutRules::getNatural());
             return emitOpDebugForwardRefsComposite(
                 getSection(SpvLogicalSectionID::ConstantsAndTypes),
                 nullptr,
@@ -11668,7 +11630,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 col,
                 scope,
                 name,
-                builder.getIntValue(builder.getUIntType(), structSizeAlignment.size * 8),
+                builder.getIntValue(
+                    builder.getUIntType(),
+                    getDebugTypeSize(structType, layoutRules) * 8),
                 builder.getIntValue(builder.getUIntType(), kUnknownPhysicalLayout));
         }
         SLANG_UNIMPLEMENTED_X("Not implemented forward pointer debug type");
