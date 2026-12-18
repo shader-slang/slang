@@ -1,7 +1,7 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=RESOURCES): -experimental-feature -entry main -stage compute -target hlsl -DTEST_RESOURCES
-//DIAGNOSTIC_TEST:SIMPLE(diag=CALL): -experimental-feature -entry main -stage compute -target hlsl -DTEST_CALL
-//DIAGNOSTIC_TEST:SIMPLE(diag=ARGUMENT): -experimental-feature -entry main -stage compute -target hlsl -DTEST_ARGUMENT
-//DIAGNOSTIC_TEST:SIMPLE(diag=INITIALIZER): -experimental-feature -entry main -stage compute -target hlsl -DTEST_INITIALIZER
+//TEST:SIMPLE(diag=RESOURCES): -experimental-feature -entry main -stage compute -target hlsl -DTEST_RESOURCES
+//TEST:SIMPLE(diag=CALL): -experimental-feature -entry main -stage compute -target hlsl -DTEST_CALL
+//TEST:SIMPLE(diag=ARGUMENT): -experimental-feature -entry main -stage compute -target hlsl -DTEST_ARGUMENT
+//TEST:SIMPLE(diag=INITIALIZER): -experimental-feature -entry main -stage compute -target hlsl -DTEST_INITIALIZER
 //TEST:SIMPLE(filecheck=OPTIONAL): -experimental-feature -entry main -stage compute -target hlsl -DTEST_OPTIONAL
 
 import slang.raytracing.portable;

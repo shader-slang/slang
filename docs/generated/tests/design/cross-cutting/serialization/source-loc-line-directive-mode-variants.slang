@@ -34,9 +34,14 @@
 //TEST:SIMPLE(filecheck=NONE):-target hlsl -entry main -stage compute -line-directive-mode none
 //TEST:SIMPLE(filecheck=GLSLNUM):-target glsl -entry main -stage compute -line-directive-mode glsl
 //TEST:SIMPLE(filecheck=METALNONE):-target metal -entry main -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=METALNUM):-target metal -entry main -stage compute -line-directive-mode glsl
+// TODO: Remove `no-downstream-validation` when the Metal compiler accepts the output.
+// `-line-directive-mode glsl` makes `#line` directives with a number in place of the file name,
+// which the Metal compiler rejects.
+//TEST:SIMPLE(filecheck=METALNUM,no-downstream-validation):-target metal -entry main -stage compute -line-directive-mode glsl
 //TEST:SIMPLE(filecheck=WGSLNONE):-target wgsl -entry main -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=WGSLNUM):-target wgsl -entry main -stage compute -line-directive-mode glsl
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The output has `#line` directives, which WGSL does not have.
+//TEST:SIMPLE(filecheck=WGSLNUM,no-downstream-validation):-target wgsl -entry main -stage compute -line-directive-mode glsl
 
 RWStructuredBuffer<int> outBuf;
 

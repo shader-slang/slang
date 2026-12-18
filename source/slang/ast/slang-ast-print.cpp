@@ -1175,8 +1175,8 @@ void ASTPrinter::addExpr(Expr* expr)
             else
                 sb << " ";
 
-            if (inst.opcode.token.type != TokenType::Unknown)
-                sb << inst.opcode.token.getContent();
+            if (inst.opcode.token.getTypeTag() != TokenType::Unknown)
+                sb << inst.opcode.token.getLogicalSpelling();
             else
                 sb << "<unknown-opcode>";
 
@@ -1186,19 +1186,19 @@ void ASTPrinter::addExpr(Expr* expr)
                 switch (operand.flavor)
                 {
                 case HGBCAsmOperand::Literal:
-                    if (operand.token.type != TokenType::Unknown)
-                        sb << operand.token.getContent();
+                    if (operand.token.getTypeTag() != TokenType::Unknown)
+                        sb << operand.token.getLogicalSpelling();
                     else
                         sb << operand.knownValue;
                     break;
                 case HGBCAsmOperand::Id:
-                    sb << "%" << operand.token.getContent();
+                    sb << "%" << operand.token.getLogicalSpelling();
                     break;
                 case HGBCAsmOperand::ResultMarker:
                     sb << "result";
                     break;
                 case HGBCAsmOperand::NamedValue:
-                    sb << operand.token.getContent();
+                    sb << operand.token.getLogicalSpelling();
                     break;
                 case HGBCAsmOperand::SlangValue:
                 case HGBCAsmOperand::SlangValuePack:
@@ -1247,9 +1247,9 @@ void ASTPrinter::addExpr(Expr* expr)
 
             // Print opcode
             if (inst.opcode.flavor == SPIRVAsmOperand::NamedValue &&
-                inst.opcode.token.type != TokenType::Unknown)
+                inst.opcode.token.getTypeTag() != TokenType::Unknown)
             {
-                sb << inst.opcode.token.getContent();
+                sb << inst.opcode.token.getLogicalSpelling();
             }
             else
             {
@@ -1264,14 +1264,14 @@ void ASTPrinter::addExpr(Expr* expr)
                 switch (operand.flavor)
                 {
                 case SPIRVAsmOperand::Literal:
-                    if (operand.token.type != TokenType::Unknown)
-                        sb << operand.token.getContent();
+                    if (operand.token.getTypeTag() != TokenType::Unknown)
+                        sb << operand.token.getLogicalSpelling();
                     else
                         sb << operand.knownValue;
                     break;
 
                 case SPIRVAsmOperand::Id:
-                    sb << "%" << operand.token.getContent();
+                    sb << "%" << operand.token.getLogicalSpelling();
                     break;
 
                 case SPIRVAsmOperand::ResultMarker:
@@ -1279,7 +1279,7 @@ void ASTPrinter::addExpr(Expr* expr)
                     break;
 
                 case SPIRVAsmOperand::NamedValue:
-                    sb << operand.token.getContent();
+                    sb << operand.token.getLogicalSpelling();
                     break;
 
                 case SPIRVAsmOperand::SlangValue:

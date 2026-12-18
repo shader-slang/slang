@@ -7,6 +7,7 @@
 #include "slang-ir-autodiff.h"
 #include "slang-ir-dominators.h"
 #include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-compiler.h"
 
@@ -545,10 +546,7 @@ struct DiffTransposePass
 
         // Transpose the diff param block..
         OrderedDictionary<IRParam*, IRParam*> transposedParams;
-        List<IRParam*> paramsToProcess;
-
-        for (auto param : diffParamBlock->getParams())
-            paramsToProcess.add(param);
+        auto paramsToProcess = collectParams(diffParamBlock);
 
         SLANG_RELEASE_ASSERT(UInt(paramsToProcess.getCount()) == primalFuncType->getParamCount());
         for (Index paramIndex = 0; paramIndex < paramsToProcess.getCount(); ++paramIndex)

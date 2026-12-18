@@ -12,7 +12,8 @@ struct IRModule;
 struct IRBlock;
 class TargetProgram;
 
-// Unroll every `[ForceUnroll]` loop in `func`. Returns true if successful,
+// Unroll every `[ForceUnroll]` loop in `func`, and every loop marked `loopIndependentIterations`
+// that runs a constant number of at most 8 iterations. Returns true if successful,
 // false if a loop could not be unrolled (an error is diagnosed to `sink`).
 // When `outChanged` is non-null, it is set to true if any loop was unrolled
 // (it is never reset to false, so one flag can accumulate across calls).

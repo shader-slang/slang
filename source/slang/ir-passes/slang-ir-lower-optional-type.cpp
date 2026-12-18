@@ -40,6 +40,10 @@ struct OptionalTypeLoweringContext
     Dictionary<IRInst*, RefPtr<LoweredOptionalTypeInfo>> mapLoweredTypeToOptionalTypeInfo;
     Dictionary<IRInst*, RefPtr<LoweredOptionalTypeInfo>> loweredOptionalTypes;
 
+    // The lowered optional types in the order `getLoweredOptionalType` creates them, in which
+    // an optional type comes after the optional type that is its value type.
+    List<LoweredOptionalTypeInfo*> loweredOptionalTypeInfos;
+
     IRType* maybeLowerOptionalType(IRBuilder* builder, IRType* type)
     {
         if (auto info = getLoweredOptionalType(builder, type))
@@ -81,13 +85,17 @@ struct OptionalTypeLoweringContext
 
     bool typeHasNullValue(IRInst* type, LoweredOptionalTypeKind& outKind)
     {
+        // A counted reference is a pointer to an object, so `none` is the null pointer.
+        if (isCountedReferenceType(type))
+        {
+            outKind = LoweredOptionalTypeKind::PtrValue;
+            return true;
+        }
         switch (type->getOp())
         {
-        case kIROp_ComPtrType:
         case kIROp_NativePtrType:
         case kIROp_NativeStringType:
         case kIROp_PtrType:
-        case kIROp_ClassType:
             outKind = LoweredOptionalTypeKind::PtrValue;
             return true;
         case kIROp_InterfaceType:
@@ -115,16 +123,19 @@ struct OptionalTypeLoweringContext
         RefPtr<LoweredOptionalTypeInfo> info = new LoweredOptionalTypeInfo();
         auto optionalType = cast<IROptionalType>(type);
         auto valueType = optionalType->getValueType();
-        while (auto valueOptionalType = as<IROptionalType>(valueType))
-        {
-            // If the value type is also an Optional, we need to keep lowering it.
-            auto loweredValueOptionalType = getLoweredOptionalType(builder, valueOptionalType);
-            valueType = loweredValueOptionalType->loweredType;
-        }
+
+        // `Optional<T>` uses the null value of `T` as its `none` only if no value of `T` is
+        // null, so we ask that question of `T` and not of what `T` lowers to. Consider
+        // `Optional<Optional<Node>>` for a class `Node`: the inner optional lowers to a reference
+        // whose null value is the inner `none`, so the outer optional is a struct with a flag
+        // of its own, which tells `some(none)` from `none`.
+        bool valueTypeHasNullValue = typeHasNullValue(valueType, info->kind);
+        if (auto valueOptionalType = as<IROptionalType>(valueType))
+            valueType = getLoweredOptionalType(builder, valueOptionalType)->loweredType;
 
         info->optionalType = (IRType*)type;
         info->valueType = valueType;
-        if (typeHasNullValue(valueType, info->kind))
+        if (valueTypeHasNullValue)
         {
             info->loweredType = valueType;
         }
@@ -134,6 +145,7 @@ struct OptionalTypeLoweringContext
         }
         mapLoweredTypeToOptionalTypeInfo[info->loweredType] = info;
         loweredOptionalTypes[type] = info;
+        loweredOptionalTypeInfos.add(info);
         return info.Ptr();
     }
 
@@ -194,10 +206,26 @@ struct OptionalTypeLoweringContext
             // `Optional<int>` payload) do not inherit builder source locations,
             // so shared constants are left untouched.
             IRInst* defaultVal;
+            auto lastInstBeforePlaceholder = inst->getPrevInst();
             {
                 IRBuilderSourceLocRAII sourceLocScope(builder, inst->sourceLoc);
                 defaultVal = builder->emitDefaultConstruct(info->valueType);
             }
+
+            // The placeholder of a payload with a field of an optional type holds a
+            // `makeOptionalNone` for that field, as in `Optional<Inner>` for
+            // `struct Inner { Optional<int> limit; }`. The traversal collected the
+            // instructions of this block before we emitted the placeholder, so we add the
+            // new instructions to the work list ourselves.
+            auto firstPlaceholderInst = lastInstBeforePlaceholder
+                                            ? lastInstBeforePlaceholder->getNextInst()
+                                            : inst->getParent()->getFirstChild();
+            for (auto placeholderInst = firstPlaceholderInst; placeholderInst != inst;
+                 placeholderInst = placeholderInst->getNextInst())
+            {
+                addToWorkList(placeholderInst);
+            }
+
             List<IRInst*> operands;
             operands.add(defaultVal);
             operands.add(builder->getBoolValue(false));
@@ -330,9 +358,17 @@ struct OptionalTypeLoweringContext
             }
         }
 
-        // Replace all optional types with lowered struct types.
-        for (const auto& [key, value] : loweredOptionalTypes)
-            key->replaceUsesWith(value->loweredType);
+        // We replace every optional type with its lowered type, and an optional type before the
+        // optional type that is its value type. Consider `Optional<Optional<Node>>` for a class
+        // `Node`, which lowers to a struct, while `Optional<Node>` lowers to the reference
+        // itself. Replacing `Optional<Node>` first would turn the outer type into a second
+        // `Optional<Node>`, which the IR merges with the type that is being replaced, so that
+        // the outer type would become the reference as well.
+        for (Index i = loweredOptionalTypeInfos.getCount() - 1; i >= 0; i--)
+        {
+            auto info = loweredOptionalTypeInfos[i];
+            info->optionalType->replaceUsesWith(info->loweredType);
+        }
     }
 };
 

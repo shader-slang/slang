@@ -1,6 +1,7 @@
 // slang-ir-specialize-function-call.cpp
 #include "slang-ir-specialize-function-call.h"
 
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-ssa-simplification.h"
 #include "slang/ir/slang-ir-clone.h"
 #include "slang/ir/slang-ir-insts.h"
@@ -1261,6 +1262,13 @@ struct FunctionParameterSpecializationContext
         }
 
         funcInfo.newBodyInsts->removeAndDeallocate();
+
+        // The cloned parameter debug variables still carry the positions of the old parameters.
+        // An old parameter whose replacement is one of the new parameters moves to that
+        // parameter's position; one that is replaced by another value, such as the global
+        // resource passed at the call site, is no longer a parameter.
+        //
+        remapDebugVarArgIndices(newFunc, funcInfo.replacementsForOldParameters.getArrayView());
 
         // We need to handle a corner case where the new argument of
         // the callee of this specialized function could be a use of

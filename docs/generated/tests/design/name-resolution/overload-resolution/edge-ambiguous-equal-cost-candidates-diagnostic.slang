@@ -14,7 +14,7 @@
 // distance all tie and the comparator returns equal. CHECK pins the ambiguous
 // call error at the call site.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 namespace A { int act(int x) { return 1; } }
 namespace B { int act(int x) { return 2; } }

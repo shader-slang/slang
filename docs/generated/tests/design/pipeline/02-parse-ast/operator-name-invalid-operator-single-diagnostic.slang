@@ -16,7 +16,7 @@
 // E20008 is annotated, so a second report on this declaration would fail the
 // test.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int operator@ = 3;
 //CHECK:    ^ error E20008

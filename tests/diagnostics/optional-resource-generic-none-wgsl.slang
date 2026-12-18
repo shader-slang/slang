@@ -16,7 +16,7 @@
 // through the same rebuild, so the inliner keeps falling back to the cloned
 // instruction's own location there.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target wgsl
+//TEST:SIMPLE(diag=CHECK):-target wgsl
 
 struct TextureArray<T>
 {

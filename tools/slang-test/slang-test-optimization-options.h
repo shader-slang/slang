@@ -52,6 +52,26 @@ inline bool isSlangTestOptimizationArg(const UnownedStringSlice& arg)
     return arg.getLength() == 3 && arg[0] == '-' && arg[1] == 'O' && arg[2] >= '0' && arg[2] <= '3';
 }
 
+/// Returns true when an argument is a slang-test suite debug-level option.
+///
+/// slang-test exposes the debug levels `-g0`, `-g1`, `-g2` and `-g3`. The other spellings of
+/// slangc, such as `-g` or `-gdwarf`, are for the directives of the tests.
+inline bool isSlangTestDebugLevelArg(const UnownedStringSlice& arg)
+{
+    return arg.getLength() == 3 && arg[0] == '-' && arg[1] == 'g' && arg[2] >= '0' && arg[2] <= '3';
+}
+
+/// Adds the extra slangc options of the suite to the front of a command line.
+///
+/// The options go to the front, in the given order, for the reason that
+/// `addDefaultSlangOptimization` gives. A later option of the test, such as its own `-g2`, still
+/// has priority over them.
+inline void addExtraSlangArgs(CommandLine& ioCmdLine, const List<String>& extraArgs)
+{
+    for (Index i = 0; i < extraArgs.getCount(); ++i)
+        ioCmdLine.m_args.insert(i, extraArgs[i]);
+}
+
 /// Returns true when a compiler command line already specifies an optimization level.
 inline bool hasSlangOptimizationArg(const List<String>& args)
 {
@@ -151,6 +171,19 @@ inline void addDefaultRenderTestSlangOptimization(
 
     ioCmdLine.m_args.insert(0, "-Xslang");
     ioCmdLine.m_args.insert(1, optimizationOption);
+}
+
+/// Adds the extra slangc options of the suite to the front of a render-test command line.
+///
+/// Each option travels in its own `-Xslang` pair, because render-test options are not slangc
+/// options. The pairs go to the front for the same reason as in `addExtraSlangArgs`.
+inline void addExtraRenderTestSlangArgs(CommandLine& ioCmdLine, const List<String>& extraArgs)
+{
+    for (Index i = 0; i < extraArgs.getCount(); ++i)
+    {
+        ioCmdLine.m_args.insert(2 * i, "-Xslang");
+        ioCmdLine.m_args.insert(2 * i + 1, extraArgs[i]);
+    }
 }
 
 } // namespace SlangTest

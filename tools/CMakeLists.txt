@@ -416,8 +416,14 @@ if(SLANG_ENABLE_GFX)
         VERBATIM
     )
     set_target_properties(copy-gfx-slang-modules PROPERTIES FOLDER generators)
+    # We install the modules from the source directory rather than from
+    # modules_dest_dir, because copy-gfx-slang-modules is built only as a
+    # dependency of slang-test. A build without tests (for example, the release
+    # package) never runs that copy, so the copied files would not exist.
     install(
-        FILES ${modules_dest_dir}/gfx.slang ${modules_dest_dir}/slang.slang
+        FILES
+            ${CMAKE_CURRENT_LIST_DIR}/gfx/gfx.slang
+            ${CMAKE_CURRENT_LIST_DIR}/gfx/slang.slang
         DESTINATION ${runtime_subdir}
     )
 endif()
@@ -528,6 +534,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
     )
     add_dependencies(
         slang-test
+        slang-collections-module
         slang-neural-module
         slang-portable-raytracing-module
         slang-workgraph-module
@@ -647,6 +654,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
             ${slang_SOURCE_DIR}/source/slang/slang-repro-validator.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/options.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/test-context.cpp
+            ${slang_SOURCE_DIR}/tools/slang-test/test-keyword-util.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/test-output-path-util.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/test-reporter.cpp
             ${slang_SOURCE_DIR}/tools/slang-test/test-target-util.cpp

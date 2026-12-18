@@ -998,12 +998,10 @@ static bool validateAbortArgumentTypes(
     IRInst* abortInst,
     ArrayView<IRInst*> args)
 {
-    ShortList<IRInst*> payloadArgs;
-    collectFlattenedVariadicOperands(args, 1, payloadArgs);
-
-    for (auto arg : payloadArgs)
+    // The first operand is the format string, and the payload follows it.
+    for (Index i = 1; i < args.getCount(); i++)
     {
-        auto argType = arg->getDataType();
+        auto argType = args[i]->getDataType();
         auto elementType = argType;
         if (auto vectorType = as<IRVectorType>(argType))
             elementType = vectorType->getElementType();
@@ -2754,20 +2752,20 @@ struct LegalFuncBuilder
         //
         UInt oldParamCount = oldFuncType->getParamCount();
         List<Index> newArgIndices;
-        bool paramIndicesChanged = false;
+        bool argIndicesChanged = false;
         for (UInt pp = 0; pp < oldParamCount; ++pp)
         {
             auto legalParamType = legalizeType(m_context, oldFuncType->getParamType(pp));
             Index firstNewParamIndex = m_paramTypes.getCount();
-            _addParam(legalParamType);
-            Index newIndex =
-                m_paramTypes.getCount() == firstNewParamIndex ? -1 : firstNewParamIndex;
-            paramIndicesChanged = paramIndicesChanged || newIndex != Index(pp);
+            bool isLegalizedParamNonEmpty = _addParam(legalParamType);
+            Index newIndex = isLegalizedParamNonEmpty ? firstNewParamIndex : -1;
+            argIndicesChanged = argIndicesChanged || newIndex != Index(pp);
             newArgIndices.add(newIndex);
         }
-        if (paramIndicesChanged)
-            m_context->debugVarArgIndexRemaps.add(
-                KeyValuePair<IRFunc*, List<Index>>(oldFunc, _Move(newArgIndices)));
+        if (argIndicesChanged)
+        {
+            m_context->debugVarArgIndexRemaps.add(oldFunc, newArgIndices);
+        }
 
         // We will record how many parameters resulted from
         // legalization of the original / "base" parameter list.
@@ -2892,8 +2890,14 @@ private:
     /// The result type of the legalized function (can be null to represent `void`)
     IRType* m_resultType = nullptr;
 
-    /// Add a parameter of type `t` to the function signature
-    void _addParam(LegalType t) { appendLegalParameterTypes(m_paramTypes, t); }
+    /// Add the parameters that represent a value of type `t` to the function signature, and
+    /// return whether `t` needed at least one.
+    bool _addParam(LegalType t)
+    {
+        Index oldParamCount = m_paramTypes.getCount();
+        appendLegalParameterTypes(m_paramTypes, t);
+        return m_paramTypes.getCount() != oldParamCount;
+    }
 
     /// Set the logical result type of the legalized function to `t`
     void _addResult(LegalType t)
@@ -3920,11 +3924,18 @@ struct IRTypeLegalizationPass
         inst->scratchData |= (1 << kHasBeenAddedScratchBitIndex);
     }
 
+    // Return true if `inst` no longer blocks the instructions that depend on it: it is on the
+    // work list, has been processed, or is treated as if it had been.
     bool hasBeenAddedToWorkListOrProcessed(IRInst* inst)
     {
-        if (!inst)
+        // An `IRInterfaceRequirementEntry` never goes on the work list, so its scratch bits
+        // stay clear. We ask `hasBeenAddedToWorkList` first, because an interface type would
+        // otherwise wait for its requirement entries forever, and with it every instruction
+        // whose type mentions the interface, such as a function that takes a `NativeRef` of a
+        // COM interface.
+        if (hasBeenAddedToWorkList(inst))
             return true;
-        return (inst->scratchData != 0);
+        return hasBeenAddedOrProcessed(inst);
     }
 
     // We will add a simple query to check whether an instruciton
@@ -4232,8 +4243,8 @@ static void legalizeTypes(IRTypeLegalizationContext* context)
 
     pass.processModule(context->module);
 
-    for (auto& remap : context->debugVarArgIndexRemaps)
-        remapDebugVarArgIndices(remap.key, remap.value.getArrayView());
+    for (const auto& [func, newArgIndices] : context->debugVarArgIndexRemaps)
+        remapDebugVarArgIndices(func, newArgIndices.getArrayView());
     context->debugVarArgIndexRemaps.clear();
 }
 

@@ -21,8 +21,13 @@ Targets
 `c`
 > Represents the C programming language code generation target.
 
-`cpp`
-> Represents the C++ programming language code generation target.
+`cpu_host_cpp`
+> Represents C++ code generation for host code, such as a program compiled with
+> `-target host-cpp`, `-target exe` or `-target sharedlib`.
+
+`cpu_kernel_cpp`
+> Represents C++ code generation for a shader kernel, such as a program compiled with
+> `-target cpp` or `-target shader-sharedlib`.
 
 `cuda`
 > Represents the CUDA code generation target.
@@ -434,6 +439,9 @@ Extensions
 
 `GL_ARB_sparse_texture_clamp`
 > Represents the GL_ARB_sparse_texture_clamp extension.
+
+`GL_ARB_texture_cube_map_array`
+> Represents the GL_ARB_texture_cube_map_array extension.
 
 `GL_ARB_texture_gather`
 > Represents the GL_ARB_texture_gather extension.
@@ -1136,6 +1144,10 @@ Compound Capabilities
 `cooperative_vector_training`
 > Capabilities needed to train cooperative vectors
 
+`cpp`
+> Represents both C++ code generation targets: the C++ of a shader kernel and host C++.
+> A `case cpp:` arm of a `__target_switch` applies to both targets.
+
 `cpp_cuda`
 > CPP and CUDA code-gen targets
 
@@ -1178,6 +1190,9 @@ Compound Capabilities
 `cpp_cuda_hlsl_metal_spirv`
 > CPP, CUDA, HLSL, Metal, and SPIRV code-gen targets
 
+`cpp_cuda_hlsl_metal_spirv_wgsl`
+> CPP, CUDA, HLSL, Metal, SPIRV and WGSL code-gen targets
+
 `cpp_cuda_hlsl_spirv`
 > CPP, CUDA, HLSL, and SPIRV code-gen targets
 
@@ -1217,8 +1232,21 @@ Compound Capabilities
 `cpp_hlsl`
 > CPP, and HLSL code-gen targets
 
+`cpp_hlsl_metal_spirv_wgsl`
+> CPP, HLSL, Metal, SPIRV and WGSL code-gen targets
+
+`cpp_hlsl_spirv`
+> CPP, HLSL, and SPIRV code-gen targets
+
+`cpp_hlsl_spirv_wgsl`
+> CPP, HLSL, SPIRV and WGSL code-gen targets
+
 `cpp_llvm`
 > CPP and LLVM code-gen targets
+
+`cpu_host_cpp_hgbc`
+> Represents the targets whose code can create and use instances of a class: host C++ and
+> HGBC.
 
 `cuda_glsl_hlsl`
 > CUDA, GLSL, and HLSL code-gen targets

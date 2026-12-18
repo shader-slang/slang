@@ -49,7 +49,7 @@ flowchart TB
     maint[pr-maintenance.yml]
     ci[pr-ci-complete.yml]
     status[pr-commit-status.yml]
-    sweep[pr-sweep-nightly.yml]
+    sweep[nightly-pr-sweep.yml]
     forkBridge[pr-review-fork-bridge.yml]
     forkApply[pr-review-fork-apply.yml]
   end
@@ -75,7 +75,7 @@ flowchart TB
 | `pr-maintenance.yml`        | `pull_request_target`, origin `pull_request_review`, `check_suite` | event      | Fork reviews are skipped here and relayed below.       |
 | `pr-ci-complete.yml`        | `workflow_run` (gating checks completed)                           | event      | Actions CI does not emit usable `check_suite`.         |
 | `pr-commit-status.yml`      | `status` (non-pending)                                             | event      | External statuses (`SlangPy Tests`, `license/cla`, …). |
-| `pr-sweep-nightly.yml`      | `schedule`, `workflow_dispatch`                                    | **sweep**  | Reconciles every open PR in the repo.                  |
+| `nightly-pr-sweep.yml`      | `schedule`, `workflow_dispatch`                                    | **sweep**  | Reconciles every open PR in the repo.                  |
 | `pr-review-fork-bridge.yml` | fork `pull_request_review`                                         | relay only | No secrets; completes to trigger apply.                |
 | `pr-review-fork-apply.yml`  | `workflow_run` (bridge completed)                                  | event      | Privileged path for fork reviews.                      |
 
@@ -114,10 +114,10 @@ In implementation terms:
 linked-issue sync when already assigned). Skips human drafts (except Bot PRs) and
 merge-queued PRs.
 
-| Source              | Assignee             | Auto-requested reviewer                                      | Comment |
-| ------------------- | -------------------- | ------------------------------------------------------------ | ------- |
-| **Internal**        | PR author            | none                                                         | none |
-| **Community / Bot** | see pick order below | shepherd if they are not the PR author; otherwise none       | one-shot automated notice naming the assignee (explicitly: do not reply); may FYI a higher-signal collaborator without `@` |
+| Source              | Assignee             | Auto-requested reviewer                                | Comment                                                                                                                    |
+| ------------------- | -------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| **Internal**        | PR author            | none                                                   | none                                                                                                                       |
+| **Community / Bot** | see pick order below | shepherd if they are not the PR author; otherwise none | one-shot automated notice naming the assignee (explicitly: do not reply); may FYI a higher-signal collaborator without `@` |
 
 **Pick order** (Community/Bot assignee / shepherd):
 

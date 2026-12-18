@@ -1,0 +1,20 @@
+result code = 0
+standard error = {
+}
+standard output = {
+out and inout arguments
+  created 11
+  deinit counter 11
+  out 12
+  deinit counter 12
+  inout 17
+  deinit counter 17
+assignment in loop
+  created 20
+  in loop 20
+  deinit counter 20
+  in loop 21
+  deinit counter 21
+  deinit counter 22
+live objects: 0
+}

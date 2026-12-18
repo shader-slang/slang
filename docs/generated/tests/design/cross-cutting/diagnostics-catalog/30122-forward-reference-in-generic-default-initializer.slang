@@ -13,7 +13,7 @@
 
 // A generic value parameter default initializer that references a later parameter is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void f<let A : int = B, let B : int>() {}
 

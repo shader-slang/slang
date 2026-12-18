@@ -4,7 +4,7 @@
 // device memory compile; see atomic-float-device.slang.
 
 // The test is non-exhaustive because reading the uninitialized `sharedAtomic` also warns.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive): -target metal -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -target metal -entry computeMain -stage compute
 
 RWStructuredBuffer<float> outputBuffer;
 RWStructuredBuffer<Atomic<float>> floatBuffer;

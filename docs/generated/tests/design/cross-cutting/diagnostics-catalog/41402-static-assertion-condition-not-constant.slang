@@ -14,7 +14,7 @@
 // A static_assert whose condition depends on a uniform runtime
 // value is not a compile-time constant — error fires.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 [numthreads(1,1,1)]
 void main(uniform bool b) {

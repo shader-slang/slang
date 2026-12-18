@@ -13,7 +13,7 @@
 
 // `[TreatAsDifferentiable]` on an interface requirement is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IDoer
 {

@@ -2,9 +2,8 @@ name: Nightly Slang Sascha Test
 
 on:
   workflow_dispatch:
-  schedule:
-    # Run daily at 4 AM UTC (after RTX Remix and coverage runs)
-    - cron: "0 4 * * *"
+  # Called by nightly.yml, after the RTX Remix and coverage runs.
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

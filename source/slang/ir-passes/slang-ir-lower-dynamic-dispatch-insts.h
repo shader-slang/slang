@@ -11,8 +11,8 @@ class TargetRequest;
 // Lower `UntaggedUnionType` types.
 void lowerUntaggedUnionTypes(IRModule* module, TargetProgram* targetProgram, DiagnosticSink* sink);
 
-// Lower `SetTaggedUnion` and `CastInterfaceToTaggedUnionPtr` instructions
-// May create new `Reinterpret` instructions.
+// Lower `SetTaggedUnion`, `CastInterfaceToTaggedUnionPtr` and `CastTaggedUnionToInterface`
+// instructions. May create new `Reinterpret` instructions.
 //
 bool lowerTaggedUnionTypes(IRModule* module, TargetProgram* targetProgram, DiagnosticSink* sink);
 

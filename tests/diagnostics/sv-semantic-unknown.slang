@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Test that unknown system-value semantics produce an error.
 

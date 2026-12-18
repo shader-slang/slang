@@ -12,7 +12,9 @@
 // Narrow-type variation on operator-shift-overflow. An `int8_t`
 // shifted by 8 exceeds the 8-bit width and the pass diagnoses it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when the HLSL output for `int8_t` is valid.
+// The output has the type name `int8_t`, which FXC rejects (X3000).
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0,no-downstream-validation):-target hlsl -stage compute -entry main
 
 uniform int8_t a;
 uniform RWStructuredBuffer<int8_t> buf;

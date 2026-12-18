@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // The Slang dialect diagnoses trailing `const`, but preserves its read-only receiver mode while
 // checking the rest of the declaration. A Slang-style class rejects trailing `const` for the same

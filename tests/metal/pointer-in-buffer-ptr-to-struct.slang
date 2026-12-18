@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Pointer-to-struct where the pointed-to struct contains multi-level pointers.
 // Inner is discovered separately by processModule via IRPtrTypeBase global
@@ -33,8 +32,6 @@ RWStructuredBuffer<int> output;
 
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

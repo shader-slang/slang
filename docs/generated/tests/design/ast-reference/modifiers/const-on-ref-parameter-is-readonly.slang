@@ -14,7 +14,7 @@
 // pins the not-an-l-value error code, which shows the `const` took effect
 // rather than being ignored.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void f(const __ref int x)
 {

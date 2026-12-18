@@ -2983,7 +2983,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_MakeArrayFromElement:
             return emitMakeArrayFromElement(
                 getSection(SpvLogicalSectionID::ConstantsAndTypes),
-                inst);
+                as<IRMakeArrayFromElement>(inst));
         case kIROp_MakeMatrix:
             return emitMakeMatrix(getSection(SpvLogicalSectionID::ConstantsAndTypes), inst);
         case kIROp_MakeMatrixFromScalar:
@@ -3600,6 +3600,13 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     varInst,
                     SpvDecorationPerPrimitiveEXT);
                 break;
+            case kIROp_VkInvariantDecoration:
+                emitOpDecorate(
+                    getSection(SpvLogicalSectionID::Annotations),
+                    decor,
+                    varInst,
+                    SpvDecorationInvariant);
+                break;
             }
         }
     }
@@ -3765,6 +3772,13 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                     UnownedStringSlice("SPV_EXT_descriptor_indexing"));
                 requireSPIRVCapability(SpvCapabilityRuntimeDescriptorArray);
                 break;
+            case kIROp_VkInvariantDecoration:
+                emitOpDecorate(
+                    getSection(SpvLogicalSectionID::Annotations),
+                    decor,
+                    varInst,
+                    SpvDecorationInvariant);
+                break;
             case kIROp_GLSLPatchDecoration:
                 // User patch I/O only; gl_TessLevel* get Patch from getBuiltinGlobalVar.
                 emitOpDecorate(
@@ -3807,7 +3821,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         IRInst* defaultVal = nullptr;
         if (auto defaultValDecor = param->findDecoration<IRDefaultValueDecoration>())
         {
+            // `legalizeIRForSPIRV` reports a default value that is not a literal.
             defaultVal = defaultValDecor->getOperand(0);
+            SLANG_ASSERT(as<IRConstant>(defaultVal));
         }
         else
         {
@@ -5138,7 +5154,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             result = emitCompositeConstruct(parent, inst);
             break;
         case kIROp_MakeArrayFromElement:
-            result = emitMakeArrayFromElement(parent, inst);
+            result = emitMakeArrayFromElement(parent, as<IRMakeArrayFromElement>(inst));
             break;
         case kIROp_MakeMatrixFromScalar:
             result = emitMakeMatrixFromScalar(parent, inst);
@@ -5891,32 +5907,16 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             }
             break;
         case kIROp_Printf:
-            {
-                List<IRInst*> operands;
-                operands.add(inst->getOperand(0));
-                if (inst->getOperandCount() == 2)
-                {
-                    auto operand = inst->getOperand(1);
-                    if (auto makeStruct = as<IRMakeStruct>(operand))
-                    {
-                        // Flatten the tuple resulting from the variadic pack.
-                        for (UInt bb = 0; bb < makeStruct->getOperandCount(); ++bb)
-                        {
-                            operands.add(makeStruct->getOperand(bb));
-                        }
-                    }
-                }
-                ensureExtensionDeclaration(toSlice("SPV_KHR_non_semantic_info"));
-                result = emitInst(
-                    parent,
-                    inst,
-                    SpvOpExtInst,
-                    inst->getFullType(),
-                    kResultID,
-                    getNonSemanticDebugPrintfExtInst(),
-                    SpvLiteralInteger::from32(1),
-                    operands.getArrayView());
-            }
+            ensureExtensionDeclaration(toSlice("SPV_KHR_non_semantic_info"));
+            result = emitInst(
+                parent,
+                inst,
+                SpvOpExtInst,
+                inst->getFullType(),
+                kResultID,
+                getNonSemanticDebugPrintfExtInst(),
+                SpvLiteralInteger::from32(1),
+                OperandsOf(inst));
             break;
         case kIROp_Abort:
             result = emitAbort(parent, inst);
@@ -9908,14 +9908,24 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         return emitOpCompositeConstruct(parent, inst, inst->getDataType(), OperandsOf(inst));
     }
 
-    SpvInst* emitMakeArrayFromElement(SpvInstParent* parent, IRInst* inst)
+    /// Emit an array filled with the same element value.
+    ///
+    /// A zero array, such as the value of `uint table[70000] = {};`, is emitted as a single
+    /// `OpConstantNull`. Spelling it out would emit one constituent per element, and a composite
+    /// of more than 65,532 constituents does not fit the 16-bit word count of a SPIR-V
+    /// instruction.
+    SpvInst* emitMakeArrayFromElement(SpvInstParent* parent, IRMakeArrayFromElement* inst)
     {
+        auto element = inst->getElement();
+        if (isAllZeroBitsConstant(element))
+            return emitOpConstantNull(inst, inst->getDataType());
+
         List<IRInst*> elements;
         auto arrayType = as<IRArrayType>(inst->getDataType());
         auto elementCount = getIntVal(arrayType->getElementCount());
         for (IRIntegerValue i = 0; i < elementCount; i++)
         {
-            elements.add(inst->getOperand(0));
+            elements.add(element);
         }
         return emitCompositeConstruct(parent, inst, inst->getDataType(), elements);
     }

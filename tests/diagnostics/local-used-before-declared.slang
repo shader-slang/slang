@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):-target dxbc -profile ps_5_0 -entry main
+//TEST:SIMPLE(diag=diag):-target dxbc -profile ps_5_0 -entry main
 
 // Early versions of the front-end had bugs when local
 // variables were used before their definition, or

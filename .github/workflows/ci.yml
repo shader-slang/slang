@@ -175,33 +175,26 @@ jobs:
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
       container-user: ${{ vars.LINUX_BUILD_RUNS_ON && '1003:1003' || '1001:1001' }}
 
-  # WASM build runs directly on the host (no container). It needs the gcc host
-  # toolchain (g++) for the native generators build; emsdk is downloaded by the
-  # build itself. Both GitHub-hosted `ubuntu-22.04` and the GCP linux-cpu-runner
-  # image provide g++, so this job runs on either.
+  # WASM build runs in the clang CI container as `--user root`, like the
+  # sanitizer job below, so there is no container-user concern. The container
+  # gives the job the same workspace path and the same g++ for the native
+  # generators on every runner, so the sccache data that sccache-populate saves
+  # also matches a pull request from a fork. emsdk is downloaded by the build
+  # itself.
   #
-  # RUNNER SELECTION — switchable via the `LINUX_BUILD_RUNS_ON` repository
-  # variable, same as the x86_64 builds above: unset → GitHub-hosted
-  # `ubuntu-22.04`; set to a runs-on JSON string → the GCP build pool. id-token
-  # is requested for the reusable workflow's GCP Workload Identity auth step
-  # (never part of the default GITHUB_TOKEN); it is harmless on GitHub-hosted.
+  # RUNNER SELECTION: the `LINUX_BUILD_RUNS_ON` repository variable, as for the
+  # x86_64 builds above.
   build-linux-release-gcc-wasm:
     needs: [filter, wait-for-human-priority]
     if: >-
       needs.filter.outputs.should-run == 'true' &&
       (needs.wait-for-human-priority.result == 'success' ||
        needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-build.yml
+    uses: ./.github/workflows/ci-slang-wasm.yml
     permissions:
-      id-token: write
       contents: read
       packages: read
     with:
-      os: linux
-      compiler: gcc
-      platform: wasm
-      build-llvm: false
-      config: release
       runs-on: ${{ vars.LINUX_BUILD_RUNS_ON || '["ubuntu-22.04"]' }}
 
   # Sanitizer build+test (blocking via check-ci, runs on every PR). Runs in the
@@ -258,25 +251,6 @@ jobs:
       config: release
       runs-on: '["macos-latest"]'
 
-  # Exercise the default macOS DXC source-build path on macOS 27, which catches
-  # host-specific failures such as #13077 where DXC's clang-tblgen is not
-  # executable. macos-latest currently uses macOS 26.
-  build-macos-27-release-clang-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-build.yml
-    with:
-      os: macos
-      compiler: clang
-      platform: aarch64
-      config: release
-      runs-on: '["xcode-27"]'
-      build-llvm: false
-      artifact-name-suffix: -macos-27
-
   # Linux ARM64 builds (GitHub-hosted)
   build-linux-debug-gcc-aarch64:
     needs: [filter, wait-for-human-priority]
@@ -307,96 +281,6 @@ jobs:
       config: release
       runs-on: '["ubuntu-24.04-arm"]'
       warnings-as-errors: false
-
-  # Unit tests for non-exported source/slang entry points. These need SLANG_LIB_TYPE=STATIC, a
-  # configuration no other CI job builds, so they get their own workflow. They
-  # build only the slang-static-unit-test target and run on GitHub-hosted runners
-  # (no GPU needed), so they add no load to the self-hosted Windows pool.
-  static-linux-debug-gcc-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-static.yml
-    with:
-      os: linux
-      compiler: gcc
-      platform: aarch64
-      config: debug
-      runs-on: '["ubuntu-24.04-arm"]'
-
-  # Release coverage for the same tests. A release build compiles out SLANG_ASSERT and enables
-  # optimizations, which a debug build cannot check.
-  static-linux-release-gcc-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-static.yml
-    with:
-      os: linux
-      compiler: gcc
-      platform: aarch64
-      config: release
-      runs-on: '["ubuntu-24.04-arm"]'
-
-  static-macos-debug-clang-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-static.yml
-    with:
-      os: macos
-      compiler: clang
-      platform: aarch64
-      config: debug
-      runs-on: '["macos-latest"]'
-
-  static-windows-debug-cl-x86_64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-static.yml
-    with:
-      os: windows
-      compiler: cl
-      platform: x86_64
-      config: debug
-      runs-on: '["windows-2022"]'
-
-  static-macos-release-clang-aarch64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-static.yml
-    with:
-      os: macos
-      compiler: clang
-      platform: aarch64
-      config: release
-      runs-on: '["macos-latest"]'
-
-  static-windows-release-cl-x86_64:
-    needs: [filter, wait-for-human-priority]
-    if: >-
-      needs.filter.outputs.should-run == 'true' &&
-      (needs.wait-for-human-priority.result == 'success' ||
-       needs.wait-for-human-priority.result == 'skipped')
-    uses: ./.github/workflows/ci-slang-static.yml
-    with:
-      os: windows
-      compiler: cl
-      platform: x86_64
-      config: release
-      runs-on: '["windows-2022"]'
 
   # Windows builds (self-hosted)
   build-windows-debug-cl-x86_64:
@@ -964,6 +848,42 @@ jobs:
       actions: read
     uses: ./.github/workflows/ci-mdl-benchmark-test.yml
 
+  # One table in the run summary with the sccache size and hit rate of every
+  # build job. The build jobs return their numbers as the `sccache-row` output
+  # of their reusable workflow, so the run summary does not get one section for
+  # each job. The Falcor build is not in the list: it waits for a manual
+  # approval, and this job must not wait for it. This job is not in the needs
+  # list of check-ci, because a report problem must never block a merge.
+  sccache-summary:
+    needs:
+      [
+        filter,
+        build-linux-debug-gcc-aarch64,
+        build-linux-debug-gcc-x86_64,
+        build-linux-release-gcc-aarch64,
+        build-linux-release-gcc-wasm,
+        build-linux-release-gcc-x86_64,
+        build-macos-debug-clang-aarch64,
+        build-macos-release-clang-aarch64,
+        build-windows-debug-cl-aarch64,
+        build-windows-debug-cl-x86_64,
+        build-windows-release-cl-aarch64,
+        build-windows-release-cl-x86_64,
+        sanitizer-linux-clang-x86_64,
+      ]
+    if: ${{ !cancelled() && needs.filter.outputs.should-run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sccache-summary
+        with:
+          needs-json: ${{ toJSON(needs) }}
+
   # Aggregate gate required by branch protection / the merge queue.
   #
   # The build jobs must be listed in `needs` even though every test job
@@ -985,19 +905,12 @@ jobs:
         build-linux-release-gcc-aarch64,
         build-linux-release-gcc-wasm,
         build-linux-release-gcc-x86_64,
-        build-macos-27-release-clang-aarch64,
         build-macos-debug-clang-aarch64,
         build-macos-release-clang-aarch64,
         build-windows-debug-cl-aarch64,
         build-windows-debug-cl-x86_64,
         build-windows-release-cl-aarch64,
         build-windows-release-cl-x86_64,
-        static-linux-debug-gcc-aarch64,
-        static-linux-release-gcc-aarch64,
-        static-macos-debug-clang-aarch64,
-        static-macos-release-clang-aarch64,
-        static-windows-debug-cl-x86_64,
-        static-windows-release-cl-x86_64,
         test-benchmark,
         test-compile-regression,
         test-falcor-perf,

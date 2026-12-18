@@ -12,7 +12,7 @@
 // callee is a value whose type defines no call operator, the check emits
 // CallOperatorNotFound (E30016) naming the offending type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 struct S { int v; }
 void test() { S s; s(3); }

@@ -1730,8 +1730,12 @@ struct IRStructType : IRType
     }
 };
 
+// A class is represented the same way as a struct: a parent instruction that contains the
+// fields of one instance. A value never has this type; a value that refers to an instance has
+// the type `IRClassRefType` of it.
+//
 FIDDLE()
-struct IRClassType : IRType
+struct IRClassDataType : IRType
 {
     FIDDLE(leafInst())
     IRFilteredInstList<IRStructField> getFields()
@@ -2268,11 +2272,22 @@ public:
     //
     // Adding or removing AST classes changes the sequential `ASTNodeType` values. We raise the
     // minimum supported version when those values change so older modules are rejected before
-    // their node IDs can be decoded as different AST classes. Version 46 adds the
-    // heterogeneous-program AST classes and IR opcodes, so every earlier module must be
-    // recompiled.
-    const static UInt k_minSupportedModuleVersion = 46;
-    const static UInt k_maxSupportedModuleVersion = 46;
+    // their node IDs can be decoded as different AST classes. We also raise it when the compiler
+    // starts to rely on content that every module of the new version has and older modules
+    // lack, such as the destroy function that semantic checking adds to each class, or the
+    // `DeferredClassReferenceCheck` that a generic carries for the code that specializes it. And
+    // we raise it when an existing instruction changes meaning: an older module gives a value of
+    // a class the `class` instruction itself as its type, where this compiler expects a
+    // `ClassRef` of that instruction. Removing an instruction raises it as well, because an
+    // older module can still contain the instruction.
+    //
+    // Serialized AST tokens also use numeric tags. Changing those assignments requires raising
+    // the minimum version so older tags cannot be decoded as different token kinds.
+    //
+    // Version 59 adds the heterogeneous-program AST classes and IR opcodes to version 58, so
+    // every earlier module must be recompiled.
+    const static UInt k_minSupportedModuleVersion = 59;
+    const static UInt k_maxSupportedModuleVersion = 59;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

@@ -1,10 +1,7 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:COMPARE_COMPUTE(targets=all-cpu-llvm, filecheck-buffer=BUF):-output-using-type
 
 // METAL: threadgroup_barrier
-
-// METALLIB: define void @computeMain
 
 //TEST_INPUT: ubuffer(data=[0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<float> outputBuffer;

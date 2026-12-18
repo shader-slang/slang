@@ -123,6 +123,8 @@ add_subdirectory(functional)
 
 # Build the host runtime, tensor, and buffer/texture utility modules.
 add_subdirectory(host)
+# Build the experimental collections module.
+add_subdirectory(collections)
 
 # Build the portable ray-tracing module.
 add_subdirectory(raytracing)

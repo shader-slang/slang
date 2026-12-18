@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Verify an exact same-instantiation recursive reference still diagnoses as
 // a direct circular definition instead of degrading into the recursion budget.

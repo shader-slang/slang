@@ -17,7 +17,8 @@
 // under the struct parent, which shows each surface name reaches its own
 // opcode rather than collapsing to a shared floating-point type.
 
-//TEST:SIMPLE(filecheck=IR):-target hlsl -stage compute -entry main -dump-ir -o -
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'BFloat16Type'
+//TEST:SIMPLE(filecheck=IR,no-downstream-validation):-target hlsl -stage compute -entry main -dump-ir -o -
 
 struct Storage
 {

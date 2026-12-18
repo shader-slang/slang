@@ -13,7 +13,7 @@
 
 // `try` applied to a non-call expression fires the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int wrapper() throws int
 {

@@ -1,5 +1,6 @@
 //TEST:SIMPLE(filecheck=SM5):-target hlsl -profile cs_5_1 -entry computeMain
-//TEST:SIMPLE(filecheck=HLSL2018):-target hlsl -profile cs_6_0 -capability hlsl_2018 -entry computeMain
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. `-capability hlsl_2018` makes `slangc` emit `&&` and `||` on vectors, and DXC rejects this for HLSL 2021 (the default).
+//TEST:SIMPLE(filecheck=HLSL2018,no-downstream-validation):-target hlsl -profile cs_6_0 -capability hlsl_2018 -entry computeMain
 //TEST:SIMPLE(filecheck=SM6):-target hlsl -profile cs_6_0 -entry computeMain
 //TEST:SIMPLE(filecheck=WGS):-target wgsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=MTL):-target metal -stage compute -entry computeMain

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv-asm -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target spirv-asm -entry main -stage compute -validate-ir
 
 Texture2D<float4> texture;
 RWStructuredBuffer<float4> output;

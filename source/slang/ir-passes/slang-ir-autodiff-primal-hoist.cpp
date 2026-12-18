@@ -2335,9 +2335,7 @@ IRInst* addPhiInputParam(IRBuilder* builder, IRBlock* block, IRType* type)
 
 IRInst* addPhiInputParam(IRBuilder* builder, IRBlock* block, IRType* type, UIndex index)
 {
-    List<IRParam*> params;
-    for (auto param : block->getParams())
-        params.add(param);
+    auto params = collectParams(block);
 
     SLANG_RELEASE_ASSERT(index == (UCount)params.getCount());
 

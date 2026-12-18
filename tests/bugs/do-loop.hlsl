@@ -1,4 +1,4 @@
-//TEST_DISABLED:COMPARE_HLSL: -profile vs_5_0
+//DISABLE_TEST:COMPARE_HLSL: -profile vs_5_0
 
 // Check output for `do` loops
 

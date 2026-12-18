@@ -17,7 +17,7 @@
 // promises only up to 6.0. Under `-restrictive-capability-check` the
 // implicit-upgrade warning is upgraded to error E41013.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -profile sm_6_0 -entry main -stage compute -restrictive-capability-check
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -profile sm_6_0 -entry main -stage compute -restrictive-capability-check
 
 RaytracingAccelerationStructure scene;
 RWStructuredBuffer<int> outBuf;

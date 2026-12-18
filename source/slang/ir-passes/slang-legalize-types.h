@@ -598,7 +598,7 @@ struct IRTypeLegalizationContext
     // apply them after legalization, because the pass schedules an instruction only once all of
     // its operands are processed, so a new index operand created during the pass would keep its
     // debug variable from being legalized.
-    List<KeyValuePair<IRFunc*, List<Index>>> debugVarArgIndexRemaps;
+    Dictionary<IRFunc*, List<Index>> debugVarArgIndexRemaps;
 
     Dictionary<IRType*, LegalType> mapTypeToLegalType;
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=INVALID,exit-code=2): -target hlsl -entry computeMain -DCALL_HOST
+//TEST:SIMPLE(filecheck=INVALID,exit-code=2): -target hlsl -entry computeMain -DCALL_HOST
 
 // Passing Bound<Plane> to query requires its IScene conformance. Only the host implementation
 // of checkQueries looks up IGeometry.checkQueries, so intersect must not pull in that default.

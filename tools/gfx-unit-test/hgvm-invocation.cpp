@@ -47,7 +47,7 @@ RefPtr<Program> compileManagedInvocationProgram(slang::IGlobalSession* global, c
     String source = R"(
         class Counter
         {
-            Counter next;
+            Optional<Counter> next;
             int count;
             __init(int value) { count = value; }
         }
@@ -110,7 +110,7 @@ SLANG_UNIT_TEST(hgvmManagedValueInvocation, NoRenderApi)
         {
             value.inner.first.count += delta;
             return value.inner.second.count + value.counters[0].count + value.counters[1].count +
-                value.inner.first.next.count + int(byteCount(value.inner.label));
+                value.inner.first.next.value.count + int(byteCount(value.inner.label));
         }
     )");
     auto transform = compileManagedInvocationProgram(unitTestContext->slangGlobalSession, R"(
@@ -280,7 +280,7 @@ SLANG_UNIT_TEST(hgvmManagedValueKinds, NoRenderApi)
         int32_t expected;
     };
     const TestCase cases[] = {
-        {"Counter", "makeState(7).inner.first", "value.count + value.next.count", 15},
+        {"Counter", "makeState(7).inner.first", "value.count + value.next.value.count", 15},
         {"RuntimeArray<Counter>", "makeState(7).counters", "value[0].count + value[1].count", 14},
         {"String", "makeState(7).inner.label", "int(byteCount(value))", 8},
         {"String", "\"literal\"", "int(byteCount(value))", 7},
@@ -723,7 +723,7 @@ SLANG_UNIT_TEST(hgvmManagedValueRejectsBorrowedFields, NoRenderApi)
     for (const char* type : types)
     {
         String source = R"(
-            class Borrowed { Borrowed next; Ptr<int> pointer; }
+            class Borrowed { Optional<Borrowed> next; Ptr<int> pointer; }
             struct Wrapper { RuntimeArray<Borrowed> values; }
         )";
         source.append("[host] int main(");

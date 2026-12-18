@@ -1,18 +1,12 @@
-//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-
-//TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 //
-// Test: Mutating Methods with Associated Type Parameters
+// Associated types of a mutable variable: `[mutating]` methods
 //
-// Reading with obj.get() and writing with obj.set(x) on the same object should
-// work. The value x has type obj.Element, and set expects obj.Element — they're
-// the same type from the same object.
-//
-// This was broken prior to #10004: the compiler created separate temporary
-// variables for each access to a mutable existential, causing the associated
-// type scope to differ between get() and set() calls.
+// A `[mutating]` method needs a mutable variable, and every access to a mutable variable of
+// interface type opens the value that the variable holds at that point. A value that
+// `obj.get()` returned therefore does not have the type that `obj.set` expects: `obj` can
+// hold a container with another element type by the time `set` runs.
 //
 
 interface IContainer
@@ -55,23 +49,21 @@ IContainer makeContainer(int id)
         return FloatContainer(3.5);
 }
 
+RWStructuredBuffer<float> outputBuffer;
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain(uint3 threadId: SV_DispatchThreadID)
 {
-    // Test 1: get + set on the same object — fixed in #10004
-    {
-        var obj = makeContainer(0);
-        obj.Element x = obj.get();
-        obj.set(x);
-        outputBuffer[0] = obj.toFloat();  // CHECK: 42.0
-    }
+    var obj = makeContainer(0);
+    let x = obj.get();
+    obj.set(x);
+//CHECK:    ^ E30019
+//CHECK:    ^ expected an expression of type
 
-    // Test 2: set with a different value — fixed in #10004
-    {
-        var obj = makeContainer(1);
-        obj.Element x = obj.get();
-        obj.set(x);
-        outputBuffer[1] = obj.toFloat();  // CHECK: 3.5
-    }
+    obj.set(obj.get());
+//CHECK:           ^ E30019
+//CHECK:           ^ expected an expression of type
+
+    outputBuffer[0] = obj.toFloat();
 }

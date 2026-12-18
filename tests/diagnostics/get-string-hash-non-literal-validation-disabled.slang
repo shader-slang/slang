@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute -disable-non-essential-validations
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute -disable-non-essential-validations
 
 // `-disable-non-essential-validations` skips `checkGetStringHashInsts`, so the
 // emitter's own test of the operand is all that stands between a non-literal

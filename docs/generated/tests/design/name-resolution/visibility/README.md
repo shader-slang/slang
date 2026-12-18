@@ -27,7 +27,7 @@ proving access is permitted from the scope the keyword allows, one proving
 the same access is rejected from a scope it forbids. Positive cases run under
 `//TEST:INTERPRET(filecheck=CHECK):` (or `//TEST:SIMPLE ... -target hlsl`
 when the claim needs a `-std` selection, which `slangi` does not accept);
-negative cases use `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` with caret columns
+negative cases use `//TEST:SIMPLE(diag=CHECK):` with caret columns
 copied from the runner's "Suggested annotations". Visibility is resolved at
 semantic check before any target lowering, so there is no per-backend
 emission fan-out — the one exception is the auto-diff synthesis claim, which
