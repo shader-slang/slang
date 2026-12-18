@@ -1239,16 +1239,64 @@ struct StringLiteralInliningPass : InliningPassBase
 
     bool shouldInline(CallSiteInfo const& info)
     {
+        // A function that calls itself has no last call to inline, so its calls stay, and the
+        // check that follows the pass reports the instruction of the function that reads the
+        // text of the parameter.
         auto callee = info.callee;
-        if (callee->getResultType()->getOp() == kIROp_StringLiteralType)
+        return hasStringLiteralInSignature(callee) && !callsItself(callee);
+    }
+
+    /// Return whether `func` has a parameter or a result of the type `StringLiteral`.
+    static bool hasStringLiteralInSignature(IRFunc* func)
+    {
+        if (func->getResultType()->getOp() == kIROp_StringLiteralType)
             return true;
-        for (UInt i = 0; i < callee->getParamCount(); i++)
+        for (UInt i = 0; i < func->getParamCount(); i++)
         {
-            if (callee->getParamType(i)->getOp() == kIROp_StringLiteralType)
+            if (func->getParamType(i)->getOp() == kIROp_StringLiteralType)
                 return true;
         }
         return false;
     }
+
+    /// Return whether `func` calls itself, directly or through the functions that it calls.
+    bool callsItself(IRFunc* func)
+    {
+        // Inlining a function that does not call itself into another function adds no path
+        // from a function to itself and removes none, so the answer for a function stays the
+        // same while the pass runs.
+        if (auto known = m_callsItself.tryGetValue(func))
+            return *known;
+        HashSet<IRFunc*> visited;
+        bool result = hasCallPathTo(func, func, visited);
+        m_callsItself.add(func, result);
+        return result;
+    }
+
+    /// Return whether `from` calls `target`, directly or through the functions that it calls.
+    /// `visited` holds the functions whose calls have been looked at.
+    static bool hasCallPathTo(IRFunc* from, IRFunc* target, HashSet<IRFunc*>& visited)
+    {
+        if (!visited.add(from))
+            return false;
+        for (auto block : from->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                auto call = as<IRCall>(inst);
+                if (!call)
+                    continue;
+                auto callee = as<IRFunc>(call->getCallee());
+                if (!callee)
+                    continue;
+                if (callee == target || hasCallPathTo(callee, target, visited))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    Dictionary<IRFunc*, bool> m_callsItself;
 };
 
 void performStringLiteralInlining(IRModule* module)

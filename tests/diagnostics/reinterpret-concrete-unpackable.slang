@@ -12,5 +12,5 @@ void computeMain()
     String value = "hello";
     outBuffer[0] = reinterpret<int>(value);
 //CHECK:                           ^ type cannot be packed for dynamic dispatch
-//CHECK:                           ^ type 'string' contains fields that cannot be packed into ordinary bytes for dynamic dispatch.
+//CHECK:                           ^ type 'StringLiteral' contains fields that cannot be packed into ordinary bytes for dynamic dispatch.
 }
