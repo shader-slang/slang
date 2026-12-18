@@ -1,4 +1,6 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, exit-code=0): -target hlsl -entry computeMain -stage compute
+// `no-downstream-validation`: the test reads uninitialized values on purpose, and FXC rejects
+// the code that reads them (error X4575: reading uninitialized value).
+//TEST:SIMPLE(diag=CHECK, exit-code=0, no-downstream-validation): -target hlsl -entry computeMain -stage compute
 
 Tuple<expand each T> readPack<each T>(expand each T values)
 {

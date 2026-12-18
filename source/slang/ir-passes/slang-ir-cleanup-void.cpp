@@ -110,7 +110,9 @@ struct CleanUpVoidContext
         case kIROp_Func:
             {
                 // Remove void parameters, and renumber the parameter debug variables so that
-                // their ArgIndex operands keep naming the same parameters.
+                // their argument indices keep naming the same parameters. The children of the
+                // function are processed after it, so the variable of a removed parameter, which
+                // becomes a local one of void type, is removed below like any other.
                 List<IRParam*> paramsToRemove;
                 auto func = as<IRFunc>(inst);
                 List<Index> argIndexRemap; // Indexed by old ArgIndex, with value of new ArgIndex
@@ -182,8 +184,7 @@ struct CleanUpVoidContext
             break;
         case kIROp_DebugVar:
             {
-                // Remove VoidType DebugVars, such as the variables of removed void
-                // parameters, and any DebugValue users of the DebugVar.
+                // Remove VoidType DebugVars and any DebugValue users of the DebugVar.
                 auto debugVar = as<IRDebugVar>(inst);
                 bool removeDebugVar = false;
 

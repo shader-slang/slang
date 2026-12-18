@@ -142,6 +142,21 @@ void DeviceCache::releaseDevicesOfType(rhi::DeviceType deviceType)
     }
 }
 
+void DeviceCache::releaseDevice(rhi::IDevice* device)
+{
+    std::lock_guard<std::mutex> lock(getMutex());
+    auto& deviceCache = getDeviceCache();
+    for (auto it = deviceCache.begin(); it != deviceCache.end(); ++it)
+    {
+        if (it->second.device.get() == device)
+        {
+            deviceCache.erase(it);
+            getStats().evictions++;
+            return;
+        }
+    }
+}
+
 SlangResult DeviceCache::acquireDevice(
     const rhi::DeviceDesc& desc,
     rhi::IDevice** outDevice,

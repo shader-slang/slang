@@ -7,66 +7,10 @@
 #   slang-test -use-test-server -expected-failure-list tests/expected-failure-github.txt \
 #     -expected-failure-list tests/expected-failure-h-slang.txt
 #
-# Collected on 2026-12-09 at h-slang b2f3e59f8 from the h-slang CI (Windows x86_64 release,
-# no-GPU and T4 jobs) and from a local Windows Release sweep with CUDA 13.3 and the CI
-# environment variables (SLANG_RUN_SPIRV_VALIDATION=1, SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1,
-# SLANG_DISABLE_AVX512=1). Tests that also fail on master in the same environment are not listed.
+# Collected on 2026-12-16 after the merge of master `ea2927071` (through #15194) from a local
+# Windows Release sweep with CUDA 13.3 and the CI environment variables
+# (SLANG_RUN_SPIRV_VALIDATION=1, SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1, SLANG_DISABLE_AVX512=1).
+# Tests that also fail on master in the same environment are not listed.
 
-# Cooperative vectors: the compiler crashes in maybeSpecializeFoldableInst on every target (fixed
-# on master separately, reaches h-slang with the next master merge). (39 tests)
-tests/autodiff/coopvec-exp10.slang (cpu)
-tests/autodiff/coopvec-exp10.slang (cuda)
-tests/autodiff/coopvec-exp10.slang.1 (vk)
-tests/autodiff/coopvec-subscript-double.slang (cpu)
-tests/autodiff/coopvec-subscript-double.slang (cuda)
-tests/autodiff/coopvec-subscript-double.slang (glsl)
-tests/autodiff/coopvec-subscript.slang (vk)
-tests/autodiff/coopvec-subscript.slang.2 (cpu)
-tests/autodiff/coopvec-subscript.slang.2 (cuda)
-tests/autodiff/coopvec.slang (vk)
-tests/autodiff/coopvec.slang.2 (cpu)
-tests/autodiff/coopvec.slang.2 (cuda)
-tests/cooperative-vector/array.slang (cuda)
-tests/cooperative-vector/array.slang (glsl)
-tests/cooperative-vector/array.slang (vk)
-tests/cooperative-vector/array.slang.1
-tests/cooperative-vector/inout.slang (cuda)
-tests/cooperative-vector/inout.slang (glsl)
-tests/cooperative-vector/inout.slang (vk)
-tests/cooperative-vector/inout.slang.1
-tests/cooperative-vector/out.slang (cuda)
-tests/cooperative-vector/out.slang (glsl)
-tests/cooperative-vector/out.slang (vk)
-tests/cooperative-vector/parameter.slang (cuda)
-tests/cooperative-vector/parameter.slang (glsl)
-tests/cooperative-vector/parameter.slang (vk)
-tests/cooperative-vector/return.slang (cuda)
-tests/cooperative-vector/return.slang (glsl)
-tests/cooperative-vector/return.slang (vk)
-tests/cooperative-vector/struct.slang (cuda)
-tests/cooperative-vector/struct.slang (glsl)
-tests/cooperative-vector/struct.slang (vk)
-tests/cooperative-vector/subscript-in-func.slang (cuda)
-tests/cooperative-vector/subscript-in-func.slang (glsl)
-tests/cooperative-vector/subscript-in-func.slang (vk)
-tests/numerics/differentiable-cooperative-vector-runtime.slang (cpu)
-tests/numerics/differentiable-cooperative-vector-runtime.slang (cuda)
-tests/numerics/differentiable-cooperative-vector-runtime.slang (glsl)
-tests/numerics/differentiable-cooperative-vector-runtime.slang (vk)
-
-# HGVM tests on Vulkan: pointer arguments under SPIR-V variable pointers fail SPIR-V
-# validation. Fixed on master by #14904, which reaches h-slang with the next master merge. (8 tests)
-tests/compute/hgvm/checkpoint-report.slang (vk)
-tests/compute/hgvm/checkpoint-report.slang.1 (vk)
-tests/standard-library/compute/grid-waves.slang (vk)
-tests/standard-library/tensor/affine-fit.slang (vk)
-tests/standard-library/tensor/differentiable-tensor-captures.slang (vk)
-tests/standard-library/tensor/tensor-ops.slang (vk)
-tests/standard-library/tensor/tensor-raygen-ad.slang (vk)
-tests/standard-library/tensor/tensor.slang (vk)
-
-# Other: abort-unsupported-arg-shapes crashes in maybeSpecializeFoldableInst (fixed on master
-# separately, reaches h-slang with the next master merge), and CUDA rounds halfway values of
-# round/rint away from zero where the host rounds to even. (2 tests)
-tests/diagnostics/abort-unsupported-arg-shapes.slang
+# CUDA rounds halfway values of round/rint away from zero where the host rounds to even. (1 test)
 tests/standard-library/hgbc/host-device-math-consistency.slang.1 (cuda)

@@ -13,7 +13,7 @@
 // scope chain does not pass through square's scope, so `n` is not
 // resolvable from main.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int square(int n) { return n * n; }
 

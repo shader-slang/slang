@@ -30,13 +30,13 @@ class Holder
     Pair pair;
     RWStructuredBuffer<uint> buffer;
 
-    __init() {}
+    __init(Counter initialCounter) { counter = initialCounter; }
 }
 
 class Node
 {
     uint value;
-    Node next;
+    Optional<Node> next;
 
     __init() {}
 }
@@ -51,7 +51,7 @@ void writeValue(RWStructuredBuffer<uint> output, uint value)
 [noinline]
 Holder makeHolder(Counter counter, Pair pair, RWStructuredBuffer<uint> buffer)
 {
-    Holder result = new Holder();
+    Holder result = new Holder(new Counter());
     result.counter = counter;
     result.pair = pair;
     result.buffer = buffer;
@@ -92,7 +92,7 @@ void main()
     Node head = new Node();
     head.next = tail;
     tail = new Node();
-    print(head.next.value);
+    print(head.next.value.value);
 }
 
 // CHECK: 8

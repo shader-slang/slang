@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 interface ITag {}
 struct A {}

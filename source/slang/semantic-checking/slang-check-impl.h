@@ -1665,7 +1665,10 @@ public:
     public:
         void addBinding(LetExpr* binding);
 
-        LetExpr* getOuterMostBinding() const { return m_outerMostBinding; }
+        /// Return `expr`, an expression checked in this scope, wrapped in the bindings of the
+        /// scope, or `expr` itself if the scope has none. A scope wraps only one expression, and
+        /// takes no binding after that.
+        Expr* wrapWithBindings(Expr* expr);
 
         /// Return the expression inside the bindings that wrap `expr`, an expression checked in
         /// its own scope, or `expr` itself if it has none.
@@ -3867,6 +3870,11 @@ public:
         List<Expr*>* args = nullptr;
         Type** argTypes = nullptr;
 
+        // Opened reflection arguments saved when `ResolveInvoke` restores their original
+        // expressions. A nonempty view has one slot per argument before packing, with null
+        // entries for arguments that were not saved.
+        ConstArrayView<ExtractExistentialValueExpr*> openedReflectionArgs;
+
         Index getArgCount() { return argCount; }
         Expr*& getArg(Index index) { return (*args)[index]; }
         Type* getArgType(Index index)
@@ -4288,6 +4296,7 @@ public:
 
     void compareMemoryQualifierOfParamToArgument(ParamDecl* paramIn, Expr* argIn);
 
+    static bool isSpecializeWithArgTypesPlaceholder(Expr* arg);
     bool argumentNamesGroupSharedStorage(Expr* arg);
     void checkArgumentOfGroupSharedParam(ParamDecl* paramIn, Expr* argIn);
     Decl* findGroupSharedVariablePartlyWrittenInDifferentiatedBody(Expr* target, Expr* storage);
@@ -4436,9 +4445,9 @@ public:
         Expr** outExpr);
 
     Expr* _createCtorInvokeExpr(Type* toType, const SourceLoc& loc, const List<Expr*>& coercedArgs);
-    bool _hasExplicitConstructor(StructDecl* structDecl, bool checkBaseType);
+    bool _hasExplicitConstructor(AggTypeDecl* aggTypeDecl, bool checkBaseType);
     ConstructorDecl* _getSynthesizedConstructor(
-        StructDecl* structDecl,
+        AggTypeDecl* aggTypeDecl,
         ConstructorDecl::ConstructorFlavor flavor);
     bool isCStyleType(Type* type, HashSet<Type*>& isVisit);
 
@@ -4778,6 +4787,10 @@ struct SemanticsStmtVisitor : public SemanticsVisitor,
 
     void visitReturnStmt(ReturnStmt* stmt);
 
+    /// Diagnose `expr`, which a `ref` accessor returns, when it names the location of a local
+    /// variable or of a parameter of the accessor, or when it is a value and not a location.
+    void checkLocationReturnedFromRefAccessor(Expr* expr);
+
     void visitDeferStmt(DeferStmt* stmt);
 
     void visitThrowStmt(ThrowStmt* stmt);
@@ -4823,11 +4836,19 @@ struct SemanticsDeclVisitorBase : public SemanticsVisitor
     void checkModule(ModuleDecl* programNode);
 
     ConstructorDecl* createCtor(AggTypeDecl* decl, DeclVisibility ctorVisibility);
+
+    /// Add the destroy function of the class `decl` to its members, and return it; see
+    /// `findClassDestroyFunc`.
+    FuncDecl* createClassDestroyFunc(ClassDecl* decl);
 };
 
 bool isUnsizedArrayType(Type* type);
 
 bool isInterfaceType(Type* type);
+
+/// Return an `ExtractExistentialType` that `type` refers to, or null if `type` refers to none.
+/// Such a type stands for the concrete type inside a value of an interface type.
+ExtractExistentialType* findOpenedExistentialType(Type* type);
 
 bool isImmutableBufferType(Type* type);
 

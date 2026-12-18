@@ -20,7 +20,7 @@
 // on this build; 128 still compiles cleanly (see the bundle README's doc-gap
 // row on the off-by-one against the documented figure).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv-asm -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target spirv-asm -stage compute -entry main
 
 RWStructuredBuffer<int> outputBuffer;
 

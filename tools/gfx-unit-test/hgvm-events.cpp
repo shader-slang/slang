@@ -102,7 +102,7 @@ struct EventTestOutput : IHGVMOutputSink
 };
 
 const char* kEventTestSource = R"(
-        class Node { Node next; __init() {} }
+        class Node { Optional<Node> next; __init() {} }
         String formatValue(uint value)
         {
             String pattern = "{}";
@@ -420,13 +420,13 @@ SLANG_UNIT_TEST(hgvmEventsClassStorage, NoRenderApi)
 {
     const char* source = R"(
         class Empty { __init() {} }
-        struct Fields { bool enabled; Empty owner; uint value; }
+        struct Fields { bool enabled; Optional<Empty> owner; uint value; }
         class Holder
         {
             Fields first;
             Fields second;
             uint values[3];
-            __init() {}
+            __init() { first.owner = none; second.owner = none; }
         }
         [noinline] Holder makeHolder()
         {
@@ -511,7 +511,7 @@ SLANG_UNIT_TEST(hgvmEventsClassStorage, NoRenderApi)
 SLANG_UNIT_TEST(hgvmEventsClassFailureCleanup, NoRenderApi)
 {
     auto program = compileHGVMTestProgram(unitTestContext->slangGlobalSession, R"(
-        class Node { Node next; __init() {} }
+        class Node { Optional<Node> next; __init() {} }
         [host] void main()
         {
             var root = new Node();

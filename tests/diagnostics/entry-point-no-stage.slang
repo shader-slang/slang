@@ -4,7 +4,7 @@
 // compiling an entry point without any
 // stage specified.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-entry main
+//TEST:SIMPLE(diag=CHECK):-entry main
 
 void main()
 /*CHECK:

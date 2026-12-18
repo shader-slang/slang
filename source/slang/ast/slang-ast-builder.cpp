@@ -339,6 +339,13 @@ RootASTBuilder::RootASTBuilder(Session* globalSession)
     m_name = "RootASTBuilder";
 }
 
+TokenPool* ASTBuilder::getTokenPool()
+{
+    if (!m_tokenPool)
+        m_tokenPool = new TokenPool();
+    return m_tokenPool;
+}
+
 ASTBuilder::~ASTBuilder()
 {
     for (NodeBase* node : m_dtorNodes)

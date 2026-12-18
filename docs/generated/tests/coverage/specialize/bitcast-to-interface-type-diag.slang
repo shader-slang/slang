@@ -15,7 +15,7 @@
 // resolved to a concrete witness set, so the pass emits
 // BitCastToNonConcreteType (E41204). The result type `IFoo` is the existential.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
 
 interface IFoo { int get(); }
 

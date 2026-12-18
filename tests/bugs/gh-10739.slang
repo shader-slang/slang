@@ -1,5 +1,7 @@
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -entry main
-//TEST:SIMPLE(filecheck=CHECK_HLSL_LEGACY): -target hlsl -entry main_legacy
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: : error : error X3506: unrecognized compiler target 'ms_5_1'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -target hlsl -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: : error : error X3506: unrecognized compiler target 'ms_5_1'
+//TEST:SIMPLE(filecheck=CHECK_HLSL_LEGACY,no-downstream-validation): -target hlsl -entry main_legacy
 //TEST:SIMPLE(filecheck=DXIL): -target dxil -profile sm_6_6 -entry main
 //TEST:SIMPLE(filecheck=DXIL_LEGACY): -target dxil -profile sm_6_6 -entry main_legacy
 

@@ -14,7 +14,7 @@
 // finds the candidate then `filterLookupResultByVisibilityAndDiagnose`
 // rejects it with `declaration not accessible`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S
 {

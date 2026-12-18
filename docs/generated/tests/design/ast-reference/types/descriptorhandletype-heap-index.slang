@@ -24,11 +24,14 @@
 // the resource member of an argument buffer and the sample is issued
 // off that member.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'ResourceDescriptorHeap'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when Tint accepts the output.
+// The output uses the type `binding_array`, which Tint does not know.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry computeMain -stage compute
 
 struct Stuff
 {

@@ -83,6 +83,7 @@ static void emitReflectionTypeLayoutJSON(
     PrettyWriter& writer,
     slang::TypeLayoutReflection* type,
     ReflectionTracker& reflectionTracker);
+static void emitReflectionMissingTypeLayoutJSON(PrettyWriter& writer);
 static void emitReflectionTypeJSON(
     PrettyWriter& writer,
     slang::TypeReflection* type,
@@ -1044,7 +1045,10 @@ static void emitReflectionTypeLayoutKindInfoJSON(
 
         writer.maybeComma();
         writer << "\"elementType\": ";
-        emitReflectionTypeLayoutJSON(writer, typeLayout->getElementTypeLayout(), reflectionTracker);
+        if (auto elementTypeLayout = typeLayout->getElementTypeLayout())
+            emitReflectionTypeLayoutJSON(writer, elementTypeLayout, reflectionTracker);
+        else
+            emitReflectionMissingTypeLayoutJSON(writer);
         break;
     case slang::TypeReflection::Kind::GenericTypeParameter:
         writer.maybeComma();
@@ -1162,6 +1166,27 @@ static void emitReflectionTypeLayoutJSON(
     writer << "{\n";
     writer.indent();
     emitReflectionTypeLayoutInfoJSON(writer, typeLayout, reflectionTracker);
+    writer.dedent();
+    writer << "\n}";
+}
+
+/// Emit the JSON for a type layout that does not exist, as `{"kind": "None", "sizes": []}`.
+///
+/// A GLSL `buffer` block that stays a storage buffer, as it does on SPIR-V and GLSL targets, has
+/// no element type layout, so `getElementTypeLayout()` returns null for it. That is a valid answer
+/// from the reflection API, and the JSON describes it as a layout of kind `None` with no sizes.
+static void emitReflectionMissingTypeLayoutJSON(PrettyWriter& writer)
+{
+    CommaTrackerRAII commaTracker(writer);
+    writer << "{\n";
+    writer.indent();
+    writer.maybeComma();
+    writer << "\"kind\": \"None\"";
+    writer.maybeComma();
+    writer << "\"sizes\": [\n";
+    writer.indent();
+    writer.dedent();
+    writer << "\n]";
     writer.dedent();
     writer << "\n}";
 }

@@ -3,7 +3,7 @@
 // static). Contrast with `static constexpr uint N = 4;` which only produces
 // E31227.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
 
 //CHECK: constexpr on variable declarations is not a supported Slang feature
 //CHECK: global const requires static

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // shader-slang/slang#12493: importing `glsl` must not expose the module's
 // internal builtin declarations to user code. `__getLegalizedSPIRVGlobalParamAddr`

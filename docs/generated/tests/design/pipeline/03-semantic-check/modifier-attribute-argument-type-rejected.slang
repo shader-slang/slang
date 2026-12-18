@@ -14,7 +14,7 @@
 // the argument is rejected during modifier checking rather than being coerced.
 // CHECK pins E33071 on the argument.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 [shader(3)]
 void main()

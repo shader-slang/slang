@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // Mutually recursive function-like macros whose bodies end in the other macro's
 // complete invocation used to loop forever in the preprocessor, because the

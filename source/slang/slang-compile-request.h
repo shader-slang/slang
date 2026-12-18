@@ -405,7 +405,9 @@ struct PreprocessedSegment
 /// Split a physical source file into the source segments represented by a literate input.
 List<SourceFile*> extractSourceSegments(SourceFile* sourceFile, SourceManager* sourceManager);
 
-/// Preprocess every segment while preserving their source-language directives and language version.
+/// Preprocess every segment while preserving source-language directives and language version.
+///
+/// The returned segments hold tokens that borrow their lexical data from `tokenPool`.
 List<PreprocessedSegment> preprocessSourceSegments(
     List<SourceFile*> const& segments,
     SlangLanguageVersion& ioLanguageVersion,
@@ -413,6 +415,7 @@ List<PreprocessedSegment> preprocessSourceSegments(
     IncludeSystem* includeSystem,
     Dictionary<String, String> const& preprocessorDefinitions,
     Linkage* linkage,
+    TokenPool* tokenPool,
     PreprocessorHandler* preprocessorHandler);
 
 /// Parse all segments into one translation unit using its already-resolved effective language.

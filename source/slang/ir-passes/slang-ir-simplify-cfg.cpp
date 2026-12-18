@@ -753,9 +753,7 @@ static bool simplifyBoolPhiParams(IRBlock* block)
     }
     SLANG_ASSERT(ifElse->getTrueBlock() == preds[0] && ifElse->getFalseBlock() == preds[1]);
 
-    List<IRParam*> params;
-    for (auto param : block->getParams())
-        params.add(param);
+    auto params = collectParams(block);
     bool changed = false;
     for (Index i = params.getCount() - 1; i >= 0; i--)
     {

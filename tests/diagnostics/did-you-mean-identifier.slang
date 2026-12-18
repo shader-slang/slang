@@ -7,7 +7,7 @@
 // min-length guard, raised the distance cap, or removed the core-module
 // filter), it would be an unannotated diagnostic and fail the test.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 float closeMatch(float myVariable)
 {

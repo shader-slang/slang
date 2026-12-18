@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=2):
+//TEST:SIMPLE(diag=CHECK,exit-code=2):
 
 // Differentiating a method bound to an instance, as `fwd_diff(obj.method)`, produces a
 // derivative that takes the receiver as an explicit first argument, as

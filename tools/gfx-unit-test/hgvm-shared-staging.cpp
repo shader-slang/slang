@@ -159,7 +159,7 @@ SLANG_UNIT_TEST(hgvmSharedStagingRecursiveClass, NoRenderApi)
     const char* source = R"(
         class Node
         {
-            Node next;
+            Optional<Node> next;
             RuntimeArray<Node> children;
             int value;
             __init(int v) { value = v; }
@@ -169,7 +169,7 @@ SLANG_UNIT_TEST(hgvmSharedStagingRecursiveClass, NoRenderApi)
             var root = new Node(19);
             root.next = new Node(23);
             root.children = RuntimeArray<Node>::alloc(1);
-            root.children[0] = root.next;
+            root.children[0] = root.next.value;
             return root.value + root.children[0].value;
         }
     )";

@@ -1,18 +1,12 @@
-//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
-
-//TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
-RWStructuredBuffer<float> outputBuffer;
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
 //
-// Test: Explicit Type Annotation with Associated Types
+// Associated types of a mutable variable
 //
-// Using `IContainer obj = ...` should behave the same as `let obj = ...` for
-// associated type tracking. Both declarations bind the same existential value,
-// so obj.Element should resolve consistently.
-//
-// This was broken prior to #10004: the compiler created separate temporary
-// variables for each access to a non-let existential, causing the associated
-// type from obj.Element to differ from the return type of obj.get().
+// Every access to a mutable variable of interface type opens the value that the variable
+// holds at that point, because the variable can hold a value of another concrete type by
+// then. `obj.Element` and the result of `obj.get()` are therefore two types for
+// `IContainer obj`, and one type for `let obj`.
 //
 
 interface IContainer
@@ -52,21 +46,25 @@ IContainer makeContainer(int id)
         return FloatContainer(3.5);
 }
 
+RWStructuredBuffer<float> outputBuffer;
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain(uint3 threadId: SV_DispatchThreadID)
 {
-    // Test 1: let with type inference — always worked
+    // An immutable variable holds one value, so every access opens the same existential.
     {
         let obj = makeContainer(0);
         obj.Element x = obj.get();
-        outputBuffer[0] = obj.toFloat();  // CHECK: 42.0
+        outputBuffer[0] = obj.toFloat();
     }
 
-    // Test 2: explicit IContainer annotation — fixed in #10004
+    // A mutable variable is opened anew at every access.
     {
-        IContainer obj = makeContainer(1);
+        IContainer obj = makeContainer(0);
         obj.Element x = obj.get();
-        outputBuffer[1] = obj.toFloat();  // CHECK: 3.5
+//CHECK:                       ^ E30019
+//CHECK:                       ^ expected an expression of type
+        outputBuffer[1] = obj.toFloat();
     }
 }

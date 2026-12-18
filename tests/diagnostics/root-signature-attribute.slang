@@ -1,7 +1,7 @@
 // Checks argument-count and type errors of the [RootSignature] attribute,
 // which accepts exactly one string argument on functions.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target hlsl
+//TEST:SIMPLE(diag=CHECK):-stage compute -entry main -target hlsl
 
 [RootSignature()]
 /*CHECK:

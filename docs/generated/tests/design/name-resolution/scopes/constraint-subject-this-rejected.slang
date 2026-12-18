@@ -14,7 +14,7 @@
 // but the header visitor must diagnose E30427 instead of accepting a
 // constraint that plays the inheritance clause's role.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 interface IBar
 {

@@ -1,5 +1,6 @@
 // struct-default-init.slang
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3694: race condition writing to shared resource detected, consider making this write conditional.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute

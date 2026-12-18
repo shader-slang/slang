@@ -542,6 +542,26 @@ bool isLocalVar(const Decl* decl)
     return false;
 }
 
+const UnownedStringSlice kClassDestroyFuncName = toSlice("$destroy");
+
+bool isClassDestroyFunc(Decl* decl)
+{
+    if (!as<FuncDecl>(decl) || !as<ClassDecl>(decl->parentDecl))
+        return false;
+    auto name = decl->getName();
+    return name && name->text.getUnownedSlice() == kClassDestroyFuncName;
+}
+
+FuncDecl* findClassDestroyFunc(ClassDecl* classDecl)
+{
+    for (auto func : classDecl->getDirectMemberDeclsOfType<FuncDecl>())
+    {
+        if (isClassDestroyFunc(func))
+            return func;
+    }
+    return nullptr;
+}
+
 ThisTypeDecl* InterfaceDecl::getThisTypeDecl()
 {
     auto thisTypeDecl = findFirstDirectMemberDeclOfType<ThisTypeDecl>();

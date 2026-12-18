@@ -286,6 +286,9 @@ void printDiagnosticArg(StringBuilder& sb, ASTNodeType nodeType)
     case ASTNodeType::FuncDecl:
         sb << "function";
         break;
+    case ASTNodeType::DeinitDecl:
+        sb << "__deinit";
+        break;
     case ASTNodeType::SubscriptDecl:
         sb << "__subscript";
         break;
@@ -1006,13 +1009,12 @@ ParamInfo getEffectiveThisParamInfo(ASTBuilder* astBuilder, DeclRef<Decl> declRe
     return *result;
 }
 
-bool isThisExprWritable(DeclRef<CallableDecl> callableDeclRef, ParamInfo const& thisParamInfo)
+// Type modifiers describe properties such as differentiability rather than what a value refers to,
+// so we look through them. For example, the receiver of a `[Differentiable]` method of
+// `class Counter` has type `no_diff Counter`, which is still a handle to a `Counter` object.
+bool isClassHandleType(Type* type)
 {
-    if (doesParamPassingModeIndicateWritableStorage(thisParamInfo.mode))
-        return true;
-
-    return callableDeclRef.is<SetterDecl>() &&
-           isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(thisParamInfo.type));
+    return bool(isDeclRefTypeOf<ClassDecl>(unwrapModifiedType(type)));
 }
 
 bool doesTypeHaveNoDiffModifier(Type* type)

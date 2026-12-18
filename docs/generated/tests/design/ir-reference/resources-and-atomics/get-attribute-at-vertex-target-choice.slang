@@ -24,7 +24,8 @@
 // Input variable (the arm that wraps the reference in
 // `GetPerVertexInputArray` before subscripting it).
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage fragment -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'GetAttributeAtVertex'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage fragment -entry main
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -stage fragment -entry main
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage fragment -entry main
 

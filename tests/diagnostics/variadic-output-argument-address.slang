@@ -1,4 +1,4 @@
-// DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+// TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void writePack<each T>(out expand each T values) {}
 

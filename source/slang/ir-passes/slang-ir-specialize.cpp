@@ -1450,27 +1450,41 @@ struct SpecializationContext
         return true;
     }
 
+    // Fold `inst` with the peephole optimizer and, if the fold changed it, reconsider the users
+    // that `inst` had before the fold.
     bool maybeSpecializeFoldableInst(IRInst* inst)
     {
-        auto firstUse = inst->firstUse;
-        bool instChanged = peepholeOptimizeInst(targetProgram, module, inst);
+        // We record the users before folding because the fold rewrites `inst`'s use list: the
+        // `IRUse`s move onto the replacement value, and `replaceUsesWith` deallocates a user that
+        // becomes a duplicate of an existing annotation, which clears that user's `IRUse`.
+        //
+        // Consider `%e = getTupleElement(TypePack(float, float), 0)` with a user
+        // `Annotation(%e, DifferentialType, %d)`, when module scope already holds
+        // `Annotation(float, DifferentialType, %d)`. Folding `%e` to `float` turns the user into a
+        // duplicate, so `replaceUsesWith` removes it. A walk over the old use list would then read
+        // a cleared `IRUse` with no user, or stop early at it and skip the remaining users.
+        ShortList<IRInst*> users;
+        for (auto use = inst->firstUse; use; use = use->nextUse)
+            users.add(use->getUser());
 
-        // Only a fold that rewrote `inst` needs to re-notify its users. Reconsider the users
-        // captured before the fold (the rewrite may have emptied `inst`'s use list). The
-        // `enqueue` + `addUsersToWorkList` pairing is deliberate: a plain `addToWorkList` would run
-        // the seeding walk first, queuing the user's own users into `workListSet`; the forced walk
-        // only descends into newly-queued users, so it would find them already queued and stop --
-        // missing a `specialize` reachable only through a no-op wrapper past a user.
-        if (instChanged)
+        if (!peepholeOptimizeInst(targetProgram, module, inst))
+            return false;
+
+        // The `enqueue` + `addUsersToWorkList` pairing is deliberate: a plain `addToWorkList` would
+        // run the seeding walk first, queuing the user's own users into `workListSet`; the forced
+        // walk only descends into newly-queued users, so it would find them already queued and
+        // stop -- missing a `specialize` reachable only through a no-op wrapper past a user.
+        for (auto user : users)
         {
-            for (auto use = firstUse; use; use = use->nextUse)
-            {
-                auto user = use->getUser();
-                enqueue(user);
-                addUsersToWorkList(user);
-            }
+            // A user that the fold removed from the IR, such as a deduplicated annotation, no
+            // longer belongs to the module, so specializing it would act on a detached instruction.
+            // A deduplicated annotation has no uses, so nothing downstream of it is left behind.
+            if (!user->getParent())
+                continue;
+            enqueue(user);
+            addUsersToWorkList(user);
         }
-        return instChanged;
+        return true;
     }
 
     bool hasNestedShapePackOperand(IRInst* packLikeInst)
@@ -3698,6 +3712,12 @@ struct SpecializationContext
         if (params.getCount() == 0)
             return false;
 
+        // An expanded pack parameter is removed in favor of one parameter per element, while the
+        // other parameters keep their identity. The variable of the pack records its elements as
+        // a tuple (see `expandDebugValuePackBindings`), so it stays an argument, at the position
+        // of its first element; the variable of an empty pack becomes a local one.
+        auto originalParams = collectParams(func);
+
         IRBuilder builder(func);
         for (auto param : params)
         {
@@ -3716,12 +3736,15 @@ struct SpecializationContext
                 (UInt)newParams.getCount(),
                 newParams.getArrayView().getBuffer());
             expandDebugValuePackBindings(param, newParams.getArrayView().arrayView);
+            originalParams[originalParams.indexOf(cast<IRParam>(param))] =
+                newParams.getCount() ? cast<IRParam>(newParams[0]) : nullptr;
             param->replaceUsesWith(val);
             param->removeAndDeallocate();
             addUsersToWorkList(val);
         }
 
         fixUpFuncType(func);
+        remapDebugVarArgIndices(func, originalParams.getArrayView());
         return true;
     }
 
@@ -4129,6 +4152,17 @@ IRInst* specializeGenericWithSetArgs(
             }
         }
     }
+
+    // The tag parameters come before the parameters of the original function, so the positions
+    // of those parameters, and of their debug variables, shift by the number of tags.
+    //
+    List<Index> newArgIndices;
+    for (auto param : cast<IRFunc>(genericReturnVal)->getParams())
+    {
+        SLANG_UNUSED(param);
+        newArgIndices.add(extraParamTypes.getCount() + newArgIndices.getCount());
+    }
+    remapDebugVarArgIndices(loweredFunc, newArgIndices.getArrayView());
 
     return loweredFunc;
 }

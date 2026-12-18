@@ -15,7 +15,7 @@
 // declared `throws`. Calling from a non-throwing `main` leaves the error
 // uncaught, and the CHECK pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 int g() throws int { throw 1; }
 void main() { int x = try g(); }
 

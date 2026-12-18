@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Value
 {
@@ -16,12 +16,11 @@ class Object
     __init() {}
 
     void replace(Object other) { this = other; }
-//CHECK:                         ^^^^ attempting to assign to a const variable or immutable member
+//CHECK:                         ^^^^ 'this' is an immutable reference to a class object and cannot be reassigned; the object's fields can be assigned instead
 //CHECK:                              ^ error E30011
 //CHECK:                              ^ left of '=' is not an l-value.
 
     void changeFixed() { fixedValue = 2; }
-//CHECK:                 ^^^^^^^^^^ attempting to assign to a const variable or immutable member
 //CHECK:                            ^ error E30011
 //CHECK:                            ^ left of '=' is not an l-value.
 }

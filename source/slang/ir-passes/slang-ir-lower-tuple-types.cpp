@@ -3,6 +3,7 @@
 #include "slang-ir-lower-tuple-types.h"
 
 #include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 
 namespace Slang
@@ -54,12 +55,10 @@ struct TupleLoweringContext
         auto structType = builder->createStructType();
         info->structType = structType;
 
-        // Check if the last operand is a TupleNameType sentinel.
-        // If so, use its string as the struct name and exclude it from fields.
+        // A tuple named by a `TupleNameType` sentinel gives the struct its name, and the sentinel
+        // gets no field.
         UInt operandCount = type->getOperandCount();
-        IRTupleNameType* tupleNameType = nullptr;
-        if (operandCount > 0)
-            tupleNameType = as<IRTupleNameType>(type->getOperand(operandCount - 1));
+        IRTupleNameType* tupleNameType = findTupleNameSentinel(type);
 
         if (tupleNameType)
         {
@@ -419,6 +418,68 @@ struct TupleLoweringContext
         }
     }
 
+    /// Collect into `outInsts` the `Printf` and `Abort` instructions under `parent`, which take
+    /// their variadic arguments as a value pack. Unspecialized code is skipped, as in
+    /// `addToWorkList`.
+    void collectVariadicInsts(IRInst* parent, List<IRInst*>& outInsts)
+    {
+        for (auto child : parent->getChildren())
+        {
+            switch (child->getOp())
+            {
+            case kIROp_Generic:
+                break;
+            case kIROp_Printf:
+            case kIROp_Abort:
+                outInsts.add(child);
+                break;
+            default:
+                collectVariadicInsts(child, outInsts);
+                break;
+            }
+        }
+    }
+
+    /// Replace each value pack operand of `inst` with the elements of the pack, so that
+    /// `Printf(format, MakeValuePack(a, b))` becomes `Printf(format, a, b)`.
+    void expandValuePackOperands(IRInst* inst)
+    {
+        IRBuilder builder(module);
+        IRBuilderSourceLocRAII sourceLocRAII(&builder, inst->sourceLoc);
+        builder.setInsertBefore(inst);
+
+        // `emitGetTupleElement` returns the element itself when the pack is a `MakeValuePack`,
+        // which is how specialization leaves a pack. For any other pack value it emits a
+        // `GetTupleElement`, which `processGetTupleElement` lowers to a field of the struct.
+        ShortList<IRInst*> operands;
+        for (UInt i = 0; i < inst->getOperandCount(); i++)
+        {
+            auto operand = inst->getOperand(i);
+            auto typePack = as<IRTypePack>(operand->getDataType());
+            if (!typePack)
+            {
+                operands.add(operand);
+                continue;
+            }
+            for (UInt elementIndex = 0; elementIndex < typePack->getOperandCount(); elementIndex++)
+            {
+                operands.add(builder.emitGetTupleElement(
+                    (IRType*)typePack->getOperand(elementIndex),
+                    operand,
+                    elementIndex));
+            }
+        }
+
+        auto newInst = builder.emitIntrinsicInst(
+            inst->getFullType(),
+            inst->getOp(),
+            (UInt)operands.getCount(),
+            operands.getArrayView().getBuffer());
+        inst->transferDecorationsTo(newInst);
+        inst->replaceUsesWith(newInst);
+        inst->removeAndDeallocate();
+    }
+
     void processInst(IRInst* inst)
     {
         switch (inst->getOp())
@@ -462,7 +523,17 @@ struct TupleLoweringContext
 
     void processModule()
     {
-        // First, we want to replace all TypePack with TupleType.
+        // The value pack that `printf` or `abort` takes is its list of variadic arguments, not a
+        // tuple that it reads, so the elements of the pack become operands of the instruction.
+        // Once the pack is a struct, later passes are free to route that struct through a block
+        // parameter or a variable, and a backend could no longer tell the arguments apart. We
+        // expand these packs first, while the type of an operand still tells a pack from a tuple.
+        List<IRInst*> variadicInsts;
+        collectVariadicInsts(module->getModuleInst(), variadicInsts);
+        for (auto inst : variadicInsts)
+            expandValuePackOperands(inst);
+
+        // Then, we want to replace all TypePack with TupleType.
 
         List<IRInst*> typePacks;
         for (auto inst : module->getGlobalInsts())

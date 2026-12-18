@@ -1,6 +1,4 @@
-// TODO: This test is disabled because of https://github.com/shader-slang/slang/issues/14687.
-// Enable the test again after the issue is fixed.
-//DISABLE_TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+cuda, filecheck-buffer=CHECK):-output-using-type -profile cs_5_1 -use-dxbc -compute-dispatch 4,1,1
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+cuda, filecheck-buffer=CHECK):-output-using-type -profile cs_5_1 -use-dxbc -compute-dispatch 1,1,1
 
 //TEST_INPUT:ubuffer(data=[0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0], stride=4):out,name=endpointDifferentialBuffer
 RWStructuredBuffer<float> endpointDifferentialBuffer;
@@ -259,6 +257,17 @@ float renderSample(inout PRNG prng)
     return shadeIntersection(isect) * isect.wt;
 }
 
+// AllMemoryBarrierWithGroupSync only synchronizes threads within a single
+// workgroup, so the dispatch (set to 1,1,1 via -compute-dispatch on the
+// TEST line) is exactly one workgroup; that makes the barrier below a
+// complete sync over every contribution to the atomic totals, so the
+// read-back observes deterministic sums within a single target.
+//
+// 256 is the maximum workgroup size this kernel supports: larger blocks
+// exceed CUDA's per-block register budget for the reverse-mode autodiff
+// kernel and abort with CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES (measured at
+// 512 and 1024 threads).
+//
 [numthreads(256, 1, 1)]
 void computeMain(uint3 threadIdx : SV_DispatchThreadID,)
 {
@@ -281,18 +290,22 @@ void computeMain(uint3 threadIdx : SV_DispatchThreadID,)
 // expected results are approximate. (We've fixed the RNG seed to generate
 // repeatable results)
 //
-// Expect: Approximately -1.0 in endpointDifferentialBuffer[0]
-// Expect: Approximately 1.0 in endpointDifferentialBuffer[1]
+// The expected totals below are sums over all dispatched threads, so they
+// scale with the thread count; re-derive them after changing the dispatch
+// size or numthreads.
+//
+// Expect: Approximately -0.26 in endpointDifferentialBuffer[0]
+// Expect: Approximately 0.26 in endpointDifferentialBuffer[1]
 //
 // Expect: Approximately 0.0 in endpointDifferentialBuffer[2]
 // Expect: Approximately 0.0 in endpointDifferentialBuffer[3]
 //
 }
 // CHECK: type: float
-// CHECK-NEXT: -0.{{9[4-9][0-9]}}000
-// CHECK-NEXT: 0.{{9[4-9][0-9]}}000
+// CHECK-NEXT: -0.{{2[4-8][0-9]}}000
+// CHECK-NEXT: 0.{{2[4-8][0-9]}}000
 // CHECK-NEXT: 0.000000
-// CHECK-NEXT: 0.004000
+// CHECK-NEXT: 0.00{{[01]}}000
 // CHECK-NEXT: 0.000000
 // CHECK-NEXT: 0.000000
 // CHECK-NEXT: 0.000000

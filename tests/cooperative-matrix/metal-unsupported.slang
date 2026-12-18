@@ -1,10 +1,10 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_COUNT,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_GETCOUNT
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_SUBSCRIPT,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_SUBSCRIPT
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_LENGTH,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_GETLENGTH
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_SCALAR_MUL,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_SCALAR_MUL
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_BAD_DIM,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_BAD_DIM
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_BAD_TYPE,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_BAD_TYPE
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_SAT_ACCUM,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_SAT_ACCUM
+//TEST:SIMPLE(diag=CHECK_COUNT,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_GETCOUNT
+//TEST:SIMPLE(diag=CHECK_SUBSCRIPT,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_SUBSCRIPT
+//TEST:SIMPLE(diag=CHECK_LENGTH,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_GETLENGTH
+//TEST:SIMPLE(diag=CHECK_SCALAR_MUL,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_SCALAR_MUL
+//TEST:SIMPLE(diag=CHECK_BAD_DIM,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_BAD_DIM
+//TEST:SIMPLE(diag=CHECK_BAD_TYPE,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_BAD_TYPE
+//TEST:SIMPLE(diag=CHECK_SAT_ACCUM,non-exhaustive): -target metal -stage compute -entry computeMain -DTEST_SAT_ACCUM
 
 // Verify the compiler rejects unsupported CoopMat operations on Metal.
 // Metal's simdgroup_matrix only supports fill, Load, Store, and coopMatMulAdd.
