@@ -8,6 +8,7 @@
 // reports each cast that is left, whose operand leads back to no literal.
 #include "slang-ir-string-literal.h"
 
+#include "slang-ir-dominators.h"
 #include "slang-ir-simplify-cfg.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir.h"
@@ -119,26 +120,35 @@ static bool removeTrivialStringLiteralParams(IRModule* module)
     IRBuilder builder(module);
     auto stringLiteralType = builder.getStringLiteralType();
 
-    // The uses of the type lead to the parameters. We collect their blocks before replacing
-    // any parameter, because a replacement changes the list of uses. The parameters of the
-    // first block of a function are those of the function, and a block that no branch leads
-    // to gives its parameters no value, so neither is a block to look at.
-    List<IRBlock*> blocks;
+    // The uses of the type lead to the parameters, and those to their blocks and functions.
+    // We collect them before replacing any parameter, because a replacement changes the list
+    // of uses.
+    HashSet<IRBlock*> blocksWithParam;
+    List<IRGlobalValueWithCode*> funcs;
     for (auto use = stringLiteralType->firstUse; use; use = use->nextUse)
     {
         auto param = as<IRParam>(use->getUser());
         if (!param || use != &param->typeUse)
             continue;
-        auto block = as<IRBlock>(param->getParent());
-        if (!block || !block->getPrevBlock() || block->getPredecessors().isEmpty())
-            continue;
-        if (!blocks.contains(block))
-            blocks.add(block);
+        auto block = cast<IRBlock>(param->getParent());
+        blocksWithParam.add(block);
+        auto func = cast<IRGlobalValueWithCode>(block->getParent());
+        if (!funcs.contains(func))
+            funcs.add(func);
     }
 
+    // `removeTrivialPhiParams` takes a block that the first block of its function leads to,
+    // which the blocks in the post-order of the function are, and not the first block itself,
+    // whose parameters are those of the function.
     bool changed = false;
-    for (auto block : blocks)
-        changed |= removeTrivialPhiParams(block);
+    for (auto func : funcs)
+    {
+        for (auto block : getPostorder(func))
+        {
+            if (block != func->getFirstBlock() && blocksWithParam.contains(block))
+                changed |= removeTrivialPhiParams(block);
+        }
+    }
     return changed;
 }
 

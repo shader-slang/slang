@@ -1,6 +1,7 @@
 //TEST:SIMPLE(diag=DIRECT):-target host-cpp -entry main -stage compute -std 202c -DDIRECT
 //TEST:SIMPLE(diag=INDIRECT):-target host-cpp -entry main -stage compute -std 202c
 //TEST:SIMPLE(diag=GENERIC):-target host-cpp -entry main -stage compute -std 202c -DGENERIC -disable-specialization
+//TEST:SIMPLE(diag=REQUIREMENT):-target host-cpp -entry main -stage compute -std 202c -DREQUIREMENT -disable-specialization
 
 // A function that reads the text of a `StringLiteral` parameter is compiled into each of its
 // callers, so that the read sees the literal of the call. A function that calls itself, directly
@@ -10,6 +11,10 @@
 // The third run does not specialize generics, so the call of the generic function to itself is
 // a call of a specialization of the generic and of no function. It is a function that calls
 // itself all the same.
+//
+// The fourth run does not specialize generics either. Its generic function calls a requirement
+// of its type parameter, which names no function until the generic is specialized, and the
+// implementation of the requirement calls the generic function again.
 
 RWStructuredBuffer<uint> outputBuffer;
 
@@ -47,6 +52,28 @@ int genericDepthTag<T>(StringLiteral name, T value, int depth)
     return genericDepthTag<T>(name, value, depth - 1);
 }
 
+interface ITagged
+{
+    static int tag(StringLiteral name, int depth);
+}
+
+int requirementTag<T : ITagged>(StringLiteral name, int depth)
+{
+    return T.tag(name, depth);
+}
+
+struct Tagged : ITagged
+{
+    static int tag(StringLiteral name, int depth)
+    {
+        if (depth == 0)
+            return getStringHash(name);
+//REQUIREMENT:                  ^ getStringHash requires string literal
+//REQUIREMENT:                  ^ getStringHash can only be called when argument is statically resolvable to a string literal
+        return requirementTag<Tagged>(name, depth - 1);
+    }
+}
+
 // A function that does not call itself is compiled into its caller as usual, so its own read of
 // the parameter is fine even though it also passes the parameter to a function that calls itself.
 int tagAndDepth(StringLiteral name)
@@ -61,6 +88,8 @@ void main()
     outputBuffer[0] = depthTag("deep", 3);
 #elif defined(GENERIC)
     outputBuffer[0] = genericDepthTag<int>("deep", 1, 3);
+#elif defined(REQUIREMENT)
+    outputBuffer[0] = requirementTag<Tagged>("deep", 3);
 #else
     outputBuffer[0] = tagAndDepth("both");
 #endif

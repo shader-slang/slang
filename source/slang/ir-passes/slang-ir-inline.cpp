@@ -1259,12 +1259,15 @@ struct StringLiteralInliningPass : InliningPassBase
         return false;
     }
 
-    /// Return whether `func` calls itself, directly or through the functions that it calls.
+    /// Return whether `func` calls itself, or may call itself once its generic is specialized,
+    /// directly or through the functions that it calls.
     bool callsItself(IRFunc* func)
     {
         // Inlining a function that does not call itself into another function adds no path
         // from a function to itself and removes none, so the answer for a function stays the
-        // same while the pass runs.
+        // same while the pass runs. Inlining a call of a generic function specializes its
+        // body, which can turn a requirement of a type parameter into a function that closes
+        // a path, so `hasCallPathTo` counts such a requirement as a call of every function.
         if (auto known = m_callsItself.tryGetValue(func))
             return *known;
         HashSet<IRFunc*> visited;
@@ -1273,8 +1276,29 @@ struct StringLiteralInliningPass : InliningPassBase
         return result;
     }
 
-    /// Return whether `from` calls `target`, directly or through the functions that it calls.
-    /// `visited` holds the functions whose calls have been looked at.
+    /// Return whether `callee` is a requirement that is looked up in the witness table that a
+    /// parameter stands for, as the conformance of a type parameter is.
+    static bool isRequirementOfTypeParam(IRInst* callee)
+    {
+        // Consider `T.again(text)` in `int bounce<T : IAgain>(StringLiteral text)`. The callee
+        // is `lookupWitness(w, again)`, where `w` is the parameter of the generic that stands
+        // for the conformance of `T`. A requirement that is itself generic adds a `specialize`
+        // around the lookup, and a requirement of an associated type looks `w` up in another
+        // witness table.
+        while (auto specialize = as<IRSpecialize>(callee))
+            callee = specialize->getBase();
+        auto lookup = as<IRLookupWitnessMethod>(callee);
+        if (!lookup)
+            return false;
+        auto witnessTable = lookup->getWitnessTable();
+        while (auto outerLookup = as<IRLookupWitnessMethod>(witnessTable))
+            witnessTable = outerLookup->getWitnessTable();
+        return as<IRParam>(witnessTable) != nullptr;
+    }
+
+    /// Return whether `from` calls `target`, or may call it once its generic is specialized,
+    /// directly or through the functions that it calls. `visited` holds the functions whose
+    /// calls have been looked at.
     static bool hasCallPathTo(IRFunc* from, IRFunc* target, HashSet<IRFunc*>& visited)
     {
         if (!visited.add(from))
@@ -1287,11 +1311,17 @@ struct StringLiteralInliningPass : InliningPassBase
                 if (!call)
                     continue;
 
+                // A requirement of a type parameter is any implementation of it once the
+                // generic is specialized, which inlining a call of the generic does, so such a
+                // call may lead to `target`.
+                auto calleeInst = resolveLookups(call->getCallee());
+                if (isRequirementOfTypeParam(calleeInst))
+                    return true;
+
                 // The callee of a call that the pass inlines is a function, or a `specialize`
                 // of the generic that holds one when the generics have not been specialized,
                 // so we look through a `specialize` as `canInline` does.
-                auto callee =
-                    as<IRFunc>(getResolvedInstForDecorations(resolveLookups(call->getCallee())));
+                auto callee = as<IRFunc>(getResolvedInstForDecorations(calleeInst));
                 if (!callee)
                     continue;
                 if (callee == target || hasCallPathTo(callee, target, visited))
