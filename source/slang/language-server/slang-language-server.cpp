@@ -2754,8 +2754,12 @@ LanguageServerResult<LanguageServerProtocol::Hover> LanguageServerCore::tryGetMa
         }
         sb << ")";
     }
+    // The preprocessor ends the replacement list with EOF. Render the
+    // tokens up to that marker and add the Markdown block's own newline.
     for (auto& token : def->tokenList)
     {
+        if (token.is<EndOfFileToken>())
+            break;
         sb << " ";
         sb << token.getLogicalSpelling();
     }

@@ -71,6 +71,7 @@ struct TokenPool::Impl
     Dictionary<LexemeKey, const LexemeObj*> lexemes;
     Dictionary<TokenKey, const TokenObj*> tokens;
     List<RefPtr<Name>> names;
+    Token directiveEnd;
 
     UnownedStringSlice copySpelling(UnownedStringSlice spelling)
     {
@@ -202,6 +203,21 @@ Token TokenPool::createToken(TokenType kind, Name* name, SourceLoc loc, TokenFla
     SLANG_RELEASE_ASSERT(name);
     const auto spelling = name->text.getUnownedSlice();
     return createToken(createLexeme(kind, spelling, spelling, loc, flags, name).as<RawToken>());
+}
+
+Token TokenPool::createDirectiveEnd(SourceLoc loc, TokenFlags flags)
+{
+    // The preprocessor uses `EndOfDirective` to recognize the end of a line.
+    // The lexer keeps the newline bytes in trivia, so the marker has an empty
+    // spelling. We intern its record once when a lexer first requests it.
+    if (!m_impl->directiveEnd)
+        m_impl->directiveEnd = createToken(TokenType::EndOfDirective, UnownedStringSlice());
+
+    // The record is shared. Each occurrence has the location and flags of
+    // the newline that prompted it.
+    auto marker = m_impl->directiveEnd.withFlags(flags);
+    marker.m_loc = loc;
+    return marker;
 }
 
 EndOfFileToken TokenPool::createEndOfFile(SourceLoc loc, TokenFlags flags)
