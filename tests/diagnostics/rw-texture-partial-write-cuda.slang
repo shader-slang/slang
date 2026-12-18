@@ -1,9 +1,9 @@
 // A write to part of a texel of an `RWTexture` on CUDA is lowered to a non-atomic
 // read-modify-write of the whole texel, silently (shader-slang/slang#12627).
 // A write that replaces the whole texel needs no read, so it is not diagnosed. The CUDA
-// prelude converts on read only where the element width matches the format, and has no
-// converting read for layered surfaces, so a write that reads the texel through any other
-// conversion is rejected.
+// prelude converts on read only for a matching format and element pair ('float' on 'r16f',
+// 'float2' on 'rg16f', 'float4' on 'rgba16f'), and has no converting read for layered
+// surfaces, so a write that reads the texel through any other conversion is rejected.
 
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -target cuda -entry computeMain -stage compute
 //TEST:SIMPLE(diag=UNSUPPORTED): -target cuda -entry computeMain -stage compute -DUNSUPPORTED
@@ -21,6 +21,8 @@ RWTexture2DArray<float> gHalfScalarArray;
 RWTexture2D<float2> gHalfPair;
 [format("rg16f")]
 RWTexture2D<unorm float2> gHalfNormPair;
+[format("rg16f")]
+RWTexture2D<snorm float2> gHalfNormSnorm;
 
 #ifdef UNSUPPORTED
 [format("rgba16f")]
@@ -31,6 +33,8 @@ RWTexture2D<float4> gHalfMismatch;
 RWTexture2D<float2> gHalfNarrow;
 [format("rg16f")]
 RWTexture2D<int2> gIntOnHalf;
+[format("rg16f")]
+RWTexture2D<unorm float4> gHalfNormQuad;
 #endif
 
 #ifdef WIDE
@@ -63,6 +67,9 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // converting read of the same width.
     gHalfNormPair[tid.xy].x = 1.0f;
 
+    // A signed-norm element unwraps the same way.
+    gHalfNormSnorm[tid.xy].x = 1.0f;
+
 #ifdef UNSUPPORTED
     // There is no converting read from `rgba8`.
     gUnormTex[tid.xy].w = 1.0f;
@@ -88,6 +95,12 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     gIntOnHalf[tid.xy].x = 1;
 //UNSUPPORTED:           ^ error E56117
 //UNSUPPORTED:           ^ this write to a texel is lowered to a CUDA surface read that converts
+
+    // An attributed element is measured by its wrapped type, so a wrapped width that does
+    // not match the format is still rejected.
+    gHalfNormQuad[tid.xy].x = 1.0f;
+//UNSUPPORTED:              ^ error E56117
+//UNSUPPORTED:              ^ this write to a texel is lowered to a CUDA surface read that converts
 #endif
 }
 
