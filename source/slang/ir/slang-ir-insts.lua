@@ -1241,8 +1241,17 @@ local insts = {
 			{ makeValuePack = {} },
 			-- The pack of compile-time values that a variadic generic value parameter such as
 			-- `let each D : int` is specialized with, as in `Dims<1, 2, 3>`. It is the hoistable
-			-- variant of `makeValuePack`, as the constexpr arithmetic ops are of the arithmetic
-			-- ops, so that equal packs are one instruction and `Dims<1, 2, 3>` is one type.
+			-- variant of `makeValuePack`, just as each constexpr arithmetic op is the hoistable
+			-- variant of the corresponding arithmetic op, so that equal packs are one instruction
+			-- and `Dims<1, 2, 3>` is one type.
+			--
+			-- Every value pack that is a generic argument is a `constexprMakeValuePack`, which
+			-- `IRBuilder::emitSpecializeInst` asserts: a `makeValuePack` in its place would be a
+			-- distinct instruction, and so a distinct type, at each mention.
+			--
+			-- The operands are compile-time values as well, so the pack sits at module scope or in
+			-- the block of a generic, and never in the body of a function. Passes over function
+			-- bodies, such as the autodiff passes, therefore handle only `makeValuePack`.
 			{ constexprMakeValuePack = { hoistable = true } },
 		},
 	},

@@ -1011,11 +1011,11 @@ struct SpecializationContext
                 break;
             }
         }
-        // If none of the operands are MakeValuePack, there is no need to flatten anything.
+        // If none of the operands is a value pack, there is no need to flatten anything.
         if (!needProcess)
             return false;
 
-        // We will recursively flatten all MakeValuePack operands.
+        // We will recursively flatten all value pack operands.
         ShortList<IRInst*> flattendOperands;
         for (UInt i = 0; i < inst->getOperandCount(); i++)
         {
@@ -1027,7 +1027,7 @@ struct SpecializationContext
         builder.setInsertBefore(inst);
         IRInst* newInst = nullptr;
         if (as<IRMakeValuePackBase>(inst))
-            newInst = builder.emitValuePack(
+            newInst = builder.emitMakeValuePackBase(
                 inst->getOp(),
                 (UInt)flattendOperands.getCount(),
                 flattendOperands.getArrayView().getBuffer());
@@ -1072,9 +1072,9 @@ struct SpecializationContext
                     return PackBranchCardinality::Unknown;
                 case kIROp_MakeValuePack:
                 case kIROp_ConstexprMakeValuePack:
-                    // A nested MakeValuePack inside another value-level pack container
+                    // A nested value pack inside another value-level pack container
                     // may represent a symbolic sub-pack whose cardinality is not yet known.
-                    if (as<IRMakeValuePackBase>(pack) || pack->getOp() == kIROp_MakeTuple)
+                    if (as<IRMakeValuePackBase>(pack) || as<IRMakeTuple>(pack))
                         return PackBranchCardinality::Unknown;
                     break;
                 default:

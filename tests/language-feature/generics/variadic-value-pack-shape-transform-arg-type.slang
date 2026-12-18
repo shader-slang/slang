@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 // A generic function spells its result type with a transform of a shape pack, and the caller
 // passes the result to a function that spells the same type with the pack written out. The

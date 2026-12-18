@@ -575,8 +575,7 @@ struct PeepholeContext : InstPassBase
                 bool useLast = inst->getOp() == kIROp_ExtractLastFromPack;
                 IRInst* replacement = nullptr;
 
-                bool isValueLikePack =
-                    as<IRMakeValuePackBase>(base) || base->getOp() == kIROp_MakeTuple;
+                bool isValueLikePack = as<IRMakeValuePackBase>(base) || as<IRMakeTuple>(base);
                 bool isTypeLikePack =
                     base->getOp() == kIROp_TypePack || base->getOp() == kIROp_TupleType;
                 bool isWitnessLikePack = base->getOp() == kIROp_MakeWitnessPack;
@@ -867,7 +866,7 @@ struct PeepholeContext : InstPassBase
         case kIROp_MakeValuePack:
         case kIROp_ConstexprMakeValuePack:
             {
-                // Flatten nested MakeValuePack operands.
+                // Flatten nested value pack operands.
                 bool hasNestedPack = false;
                 for (UInt i = 0; i < inst->getOperandCount(); i++)
                 {
@@ -897,7 +896,7 @@ struct PeepholeContext : InstPassBase
                     builder.setInsertBefore(inst);
                     IRInst* newInst = nullptr;
                     if (as<IRMakeValuePackBase>(inst))
-                        newInst = builder.emitValuePack(
+                        newInst = builder.emitMakeValuePackBase(
                             inst->getOp(),
                             (UInt)flatOperands.getCount(),
                             flatOperands.getArrayView().getBuffer());

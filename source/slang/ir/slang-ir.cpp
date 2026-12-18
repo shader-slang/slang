@@ -4006,6 +4006,11 @@ IRInst* IRBuilder::emitSpecializeInst(
     UInt argCount,
     IRInst* const* args)
 {
+    // A value pack that is a generic argument is a `constexprMakeValuePack`, so that every
+    // mention of `Dims<1, 2, 3>` has the same argument instruction and is the same type.
+    for (UInt i = 0; i < argCount; i++)
+        SLANG_ASSERT(args[i]->getOp() != kIROp_MakeValuePack);
+
     auto innerReturnVal = findInnerMostGenericReturnVal(as<IRGeneric>(genericVal));
     if (as<IRWitnessTable>(innerReturnVal))
     {
@@ -4849,17 +4854,17 @@ IRInst* IRBuilder::emitMakeValuePack(IRType* type, UInt count, IRInst* const* ar
 
 IRInst* IRBuilder::emitMakeValuePack(UInt count, IRInst* const* args)
 {
-    return emitValuePack(kIROp_MakeValuePack, count, args);
+    return emitMakeValuePackBase(kIROp_MakeValuePack, count, args);
 }
 
 IRInst* IRBuilder::emitConstexprMakeValuePack(UInt count, IRInst* const* args)
 {
-    return emitValuePack(kIROp_ConstexprMakeValuePack, count, args);
+    return emitMakeValuePackBase(kIROp_ConstexprMakeValuePack, count, args);
 }
 
-IRInst* IRBuilder::emitValuePack(IROp packOp, UInt count, IRInst* const* args)
+IRInst* IRBuilder::emitMakeValuePackBase(IROp packOp, UInt count, IRInst* const* args)
 {
-    SLANG_ASSERT(packOp == kIROp_MakeValuePack || packOp == kIROp_ConstexprMakeValuePack);
+    SLANG_RELEASE_ASSERT(packOp == kIROp_MakeValuePack || packOp == kIROp_ConstexprMakeValuePack);
 
     ShortList<IRType*> types;
     for (UInt i = 0; i < count; ++i)

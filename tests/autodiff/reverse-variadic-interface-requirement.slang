@@ -46,6 +46,12 @@ float applyBinary<F : IDifferentiableFunc<float, float, float>>(F f, float x, fl
     return f(x, y);
 }
 
+[Differentiable]
+float squareWith<F : IDifferentiableFunc<float, float, float>>(F f, float x)
+{
+    return f(x, x);
+}
+
 /// Returns the sum of `f(xs[i])` over the 10 elements, so differentiation goes through a call to
 /// `f` in every iteration of a loop.
 [Differentiable]
@@ -114,10 +120,4 @@ void computeMain()
         // CHECK-NEXT: 6.0
         outputBuffer[7] = fwd_diff(apply<Square>)(Square(), diffPair(3.0, 1.0)).d;
     }
-}
-
-[Differentiable]
-float squareWith<F : IDifferentiableFunc<float, float, float>>(F f, float x)
-{
-    return f(x, x);
 }

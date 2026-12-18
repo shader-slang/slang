@@ -2239,10 +2239,12 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
             auto loweredVal = lowerSimpleVal(context, valPack->getElement(i));
             irVals.add(loweredVal);
         }
-        auto irMakeValuePack = irBuilder->emitConstexprMakeValuePack(
+        // A pack of generic arguments is a compile-time pack, so that every mention of
+        // `Dims<1, 2, 3>` lowers to the same instruction and names the same type.
+        auto irValuePack = irBuilder->emitConstexprMakeValuePack(
             (UInt)irVals.getCount(),
             irVals.getArrayView().getBuffer());
-        return LoweredValInfo::simple(irMakeValuePack);
+        return LoweredValInfo::simple(irValuePack);
     }
 
     LoweredValInfo visitTrimFirstIntValPack(TrimFirstIntValPack* valPack)
@@ -2320,8 +2322,10 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
             capturedPacks.add(loweredPack);
         }
         // The expansion of a pattern of type `T` is a compile-time pack of `T` values, so it has
-        // the type that a `let each D : T` generic parameter has. Specialization goes by that
-        // type to build a `constexprMakeValuePack` from the elements.
+        // the type that a `let each D : T` generic parameter has. `makeSpecializedPack` in
+        // `slang-ir-specialize.cpp` goes by that type: it builds a `constexprMakeValuePack` from
+        // the elements of an expansion of `ValuePackType`, and a run-time `makeValuePack` from
+        // those of any other expansion of values.
         return LoweredValInfo::simple(irBuilder->getExpandTypeOrVal(
             irBuilder->getValuePackType(patternVal->getFullType()),
             patternVal,

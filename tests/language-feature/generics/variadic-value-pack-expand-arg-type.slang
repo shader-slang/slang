@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
 
 // Two generic functions spell the same type with an expansion of a value pack, and a value
 // of that type goes from one to the other. The struct has a field whose type depends on `D`,
