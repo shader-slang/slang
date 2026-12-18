@@ -10,7 +10,7 @@
 
 //TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-output-using-type
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 
 RWStructuredBuffer<int> outputBuffer;
 
@@ -39,6 +39,7 @@ static const bool2 kGreater[2] = { int2(10, 7) > int2(4, 9), bool2(false, false)
 static const bool2 kLeq[2] = { int2(10, 7) <= int2(10, 9), bool2(false, false) };
 static const bool2 kGeq[2] = { int2(10, 7) >= int2(4, 7), bool2(false, false) };
 static const float2 kFDiv[2] = { float2(8, 6) / float2(4, 2), float2(9, 9) };
+static const float2 kFRem[2] = { float2(7, 5) % float2(2, 2), float2(9, 9) };
 static const bool kFlag = true;
 static const int2 kSelectScalar[2] = { select(kFlag, int2(5, 6), int2(7, 8)), int2(9, 9) };
 static const bool2 kCond = bool2(true, false);
@@ -60,6 +61,7 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     //CHECK: makeMatrix(2 : Float, 4 : Float, 6 : Float, 8 : Float)
     //CHECK: makeVector(1 : Int, 4 : Int)
     //CHECK: makeVector(5 : Int, 6 : Int)
+    //CHECK: makeVector(1 : Float, 1 : Float)
     //CHECK: makeVector(2 : Float, 3 : Float)
     //CHECK: makeVector(true, true)
     //CHECK: makeVector(true, true)
@@ -136,19 +138,21 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     //BUF-NEXT: 1
     outputBuffer[23] = int(kGeq[i].x);
     //BUF-NEXT: 1
-    outputBuffer[24] = int(kFDiv[i].x);
+    outputBuffer[24] = int(kFRem[i].x);
+    //BUF-NEXT: 1
+    outputBuffer[25] = int(kFDiv[i].x);
     //BUF-NEXT: 2
     const float2 kFInf = float2(1, 0) / float2(0, 0);
-    outputBuffer[25] = isinf(kFInf.x) ? 1 : 0;
+    outputBuffer[26] = isinf(kFInf.x) ? 1 : 0;
     //BUF-NEXT: 1
-    outputBuffer[26] = kSelectScalar[i].x;
+    outputBuffer[27] = kSelectScalar[i].x;
     //BUF-NEXT: 5
-    outputBuffer[27] = kSelectElement[i].y;
+    outputBuffer[28] = kSelectElement[i].y;
     //BUF-NEXT: 4
-    outputBuffer[28] = int(kMatrixScalar[0][0]);
+    outputBuffer[29] = int(kMatrixScalar[0][0]);
     //BUF-NEXT: 2
-    outputBuffer[29] = int(kMatrixMatrix[1][1]);
+    outputBuffer[30] = int(kMatrixMatrix[1][1]);
     //BUF-NEXT: 32
-    outputBuffer[30] = int(kMatrixDiv[0][0]);
+    outputBuffer[31] = int(kMatrixDiv[0][0]);
     //BUF-NEXT: 1
 }

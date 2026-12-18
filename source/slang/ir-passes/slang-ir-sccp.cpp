@@ -854,8 +854,13 @@ struct SCCPContext
             return;
         if (code)
         {
+            // Only blocks the propagation proved executable: the scalar path reports from
+            // interpretation, and interpretation never runs for a dead block, so a division
+            // in unreachable code must stay silent here too.
             for (auto block : code->getBlocks())
             {
+                if (!isMarkedAsExecuted(block))
+                    continue;
                 for (auto inst : block->getChildren())
                     reportCompositeDivideByZeroForInst(inst);
             }
@@ -1075,7 +1080,7 @@ struct SCCPContext
                 }
 
                 // Note: we shouldn't catch undefined behavior here. Division by
-                // 0 is caught at the call site.
+                // 0 is caught by the caller.
                 SLANG_RELEASE_ASSERT((res.flags & MathIntResult::Undefined) == 0U);
                 break;
             }
@@ -1200,8 +1205,8 @@ struct SCCPContext
     // Integer division and remainder are folded by `MathIntOps::div` and `MathIntOps::rem`, which
     // divide magnitudes as unsigned values, so `INT64_MIN / -1` cannot trap the host as x86-64
     // `idiv` would. Signed `MIN / -1` and `MIN % -1` are target-defined for every width, so they
-    // are reported and left unfolded. A division by a zero constant does not reach these functions,
-    // because `evalInst` reports it as E30002 first.
+    // are reported and left unfolded. A division by a zero constant does not reach these functions;
+    // `interpretOverLattice` reports it as E30002 first.
     LatticeVal evalDiv(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
         return genEvalImpl(
