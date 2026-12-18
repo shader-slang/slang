@@ -130,17 +130,22 @@ bool isTargetDefinedConstantIntOp(IRInst* inst, TargetDefinedConstantIntOp& outO
     return true;
 }
 
-/// Return true if `inst` is a `makeVector` or `makeMatrix` whose every element is a constant
-/// literal. Such a tree is itself a constant value: a constant vector or matrix has no
-/// `IRConstant` representation (the `IRConstant` value union is scalar-only), so constant
-/// composites are exactly these make trees of element literals, which the emitters already
-/// know how to emit as constant data.
+/// Return true if `inst` is a constant-composite constructor whose elements are all constant
+/// literals: a `makeVector`/`makeMatrix` of literal elements, or the one-operand
+/// `makeVectorFromScalar`/`makeMatrixFromScalar` splat. Such a tree is itself a constant
+/// value: a constant vector or matrix has no `IRConstant` representation (the `IRConstant`
+/// value union is scalar-only), so a constant composite is one of these make instructions.
+/// The check is deliberately one level deep: a `makeMatrix` built from constant row vectors
+/// is not recognized here (it becomes a lattice constant through the interpreted make-tree
+/// case once its rows have), and `makeArray`/`makeStruct` composites are not covered yet.
 static bool isConstantMakeTree(IRInst* inst)
 {
     switch (inst->getOp())
     {
     case kIROp_MakeVector:
     case kIROp_MakeMatrix:
+    case kIROp_MakeVectorFromScalar:
+    case kIROp_MakeMatrixFromScalar:
         break;
     default:
         return false;
@@ -213,6 +218,14 @@ struct SCCPContext
         // If this is a `Constant` lattice value, then this field
         // points to the IR instruction that defines the actual constant value.
         // For all other flavors it should be null.
+        //
+        // That instruction is either a scalar `IRConstant` literal, or a
+        // constant-composite make instruction -- a `makeVector`/`makeMatrix` (or their
+        // `...FromScalar` splat forms) whose elements are all constants -- and for a
+        // constant composite it can be the instruction the lattice value was queried for.
+        // Consumers that read the constant as a scalar must therefore null-check
+        // `as<IRConstant>(value)` and treat a composite constant as not a value they can
+        // consume.
         IRInst* value = nullptr;
 
         // For convenience, we define `static` factory functions to
@@ -256,7 +269,8 @@ struct SCCPContext
     // The set of opcodes the global-scope propagation can evaluate. This is a superset of the
     // free `isEvaluableOpCode` below: the free function serves the translation and
     // differentiability checks, which fold fewer operations, while the global-scope
-    // propagation folds every constexpr operation and now also constant make trees.
+    // propagation folds every constexpr operation and the constant-composite make
+    // instructions.
     static bool isEvaluableOpCode(IROp op)
     {
         switch (op)
@@ -267,6 +281,8 @@ struct SCCPContext
         case kIROp_StringLit:
         case kIROp_MakeVector:
         case kIROp_MakeMatrix:
+        case kIROp_MakeVectorFromScalar:
+        case kIROp_MakeMatrixFromScalar:
         case kIROp_Add:
         case kIROp_Sub:
         case kIROp_Mul:
@@ -418,17 +434,25 @@ struct SCCPContext
             return LatticeVal::getConstant(inst);
             break;
 
+            // TODO: extend constant composites to `makeArray`/`makeStruct` (issue
+            // shader-slang/slang#14468 covers only vectors and matrices so far).
         case kIROp_MakeVector:
         case kIROp_MakeMatrix:
+        case kIROp_MakeVectorFromScalar:
+        case kIROp_MakeMatrixFromScalar:
             {
-                // A make tree whose every element is a constant is itself a constant, so a
-                // `makeVector`/`makeMatrix` of literals resolves as a constant even in a
-                // fresh context (the shared `tryConstantFoldInst` entry point) or from
-                // another scope. A value already recorded in the map takes precedence: the
-                // map carries the monotone history of an instruction -- a value that has met
-                // to `Any` must not be re-minted as a constant -- and its value is at least
-                // as precise as the mint, because the make tree only becomes constant once
-                // its elements are.
+                // A constant-composite constructor whose every element is a constant literal
+                // is itself a constant, so it resolves as one even in a fresh context (the
+                // shared `tryConstantFoldInst` entry point) or from another scope. A value
+                // already recorded in the map takes precedence, as defense in depth for the
+                // monotone history: the map is the only place a widening (`Constant` met to
+                // `Any`) can be recorded, and a mint must never re-narrow such a value.
+                // Today an all-literal tree never acquires a map entry (its elements mint
+                // `Constant` unconditionally, so the interpreted value never differs from
+                // the mint and nothing is stored), so this lookup only serves trees whose
+                // elements refine -- which `isConstantMakeTree` then rejects -- but keeping
+                // the map authoritative here costs one lookup and keeps the mint safe under
+                // future changes to what gets stored.
                 LatticeVal latticeVal;
                 if (mapInstToLatticeVal.tryGetValue(inst, latticeVal))
                     return latticeVal;
@@ -499,8 +523,10 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto irConstant = as<IRConstant>(v0.value);
-        // A constant lattice value can also be a make tree of constants, which has no
-        // scalar value to cast. Casting it is left to the pass that owns composite casts.
+        // A `Constant` lattice value can also be a composite constant (a make tree), which
+        // has no scalar value to cast; the scalar gate in `interpretOverLattice` keeps such
+        // operands from reaching here until composite folding arrives (the follow-up steps
+        // of shader-slang/slang#14468), so today this guard is staging.
         if (!irConstant)
             return LatticeVal::getAny();
 
@@ -862,10 +888,12 @@ struct SCCPContext
     ///
     /// @tparam    TIntMathFunc  Integer function type (MathIntOps)
     /// @tparam    TFloatFunc    Floating-point function type
-    /// @param[in] irInst        The IR instruction being evaluated. Used for diagnostics.
-    /// @param[in] resultType    The result type to fold to. The composite evaluator passes the
-    ///                          element type here, so a vector or matrix operation folds one
-    ///                          element at a time with the same scalar machinery.
+    /// @param[in] inst          The IR instruction being evaluated. Used for diagnostics.
+    /// @param[in] resultType    The result type to fold to. Every current call site passes
+    ///                          `inst->getDataType()`; the composite evaluator that passes an
+    ///                          element type here (so a vector or matrix operation folds one
+    ///                          element at a time with the same scalar machinery) arrives in
+    ///                          the follow-up steps of shader-slang/slang#14468.
     /// @param[in] intMathFunc   MathIntOps evaluation function. See below.
     /// @param[in] floatFunc     Floating-point function. See below.
     /// @param[in] opName        Operation name string. For example: `"+"` for addition.
@@ -904,8 +932,10 @@ struct SCCPContext
         { return as<IRConstant>(v.value); };
         auto ctuple = std::make_tuple(toIrConstant(vparams)...);
 
-        // A constant lattice value can also be a make tree of constants (a constant vector
-        // or matrix), which has no scalar value this evaluator can consume.
+        // A `Constant` lattice value can also be a composite constant (a make tree), which
+        // has no scalar value this evaluator can consume; the scalar gate keeps such
+        // operands from reaching here until the follow-up steps of
+        // shader-slang/slang#14468, so today this guard is staging.
         const bool everyOperandIsScalarConstant =
             std::apply([](auto... x) { return (x && ...); }, ctuple);
         if (!everyOperandIsScalarConstant)
@@ -1032,7 +1062,10 @@ struct SCCPContext
         auto c0 = as<IRConstant>(v0.value);
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v1)
         auto c1 = as<IRConstant>(v1.value);
-        // A make tree of constants is not a scalar the comparison can read.
+        // A composite constant (a make tree) is not a scalar the comparison can read; the
+        // scalar gate in `interpretOverLattice` keeps such operands from reaching here
+        // until the follow-up steps of shader-slang/slang#14468, so today this guard is
+        // staging.
         if (!c0 || !c1)
             return LatticeVal::getAny();
         IRInst* resultVal = nullptr;
@@ -1231,7 +1264,10 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto c0 = as<IRConstant>(v0.value);
-        // A make tree of constants is not a scalar whose bits the bit-cast can read.
+        // A composite constant (a make tree) is not a scalar whose bits the bit-cast can
+        // read. This guard is live today: `bit_cast` accepts vector and matrix operands
+        // (core.meta.slang) and a vector-to-scalar bit-cast reaches here with a constant
+        // make-tree operand once the lattice mints it as a constant.
         if (!c0)
             return LatticeVal::getAny();
 
@@ -1314,18 +1350,22 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto c0 = as<IRConstant>(v0.value);
-        // A make tree of constants is not a condition the select can decide on here; a
-        // composite select folds component-wise in the caller instead.
+        // A composite constant (a make tree) is not a condition the select can decide on;
+        // the scalar gate in `interpretOverLattice` keeps composite-typed selects from
+        // reaching here until the follow-up steps of shader-slang/slang#14468, so today
+        // this guard is staging.
         if (!c0)
             return LatticeVal::getAny();
         return c0->value.intVal != 0 ? v1 : v2;
     }
 
-    /// Return the lattice value of element `index` of the composite operand `v`. A make-tree
-    /// operand contributes the lattice value of its element instruction -- so an element
-    /// operation that has already folded contributes its folded constant, which is what
-    /// lets `makeVector(x * 2, 3) / makeVector(4, 2)` fold once `x * 2` does -- and a scalar
-    /// operand broadcasts to every element, matching the language's scalar-operand rules.
+    /// Return the lattice value of element `index` of the operand lattice value `v`: a
+    /// scalar constant returns itself (broadcast to every element, matching the language's
+    /// scalar-operand rules), and a make-tree operand contributes the lattice value of its
+    /// element instruction -- so an element operation that has already folded contributes
+    /// its folded constant, which is what lets `makeVector(x * 2, 3) + makeVector(4, 2)`
+    /// fold once `x * 2` does. The caller guarantees `index` is below the element count the
+    /// operand shape must match (checked one level up, before any indexing).
     LatticeVal getCompositeOperandElement(const LatticeVal& v, UInt index)
     {
         if (as<IRConstant>(v.value))
@@ -1382,6 +1422,38 @@ struct SCCPContext
             resultElements.add(elementResult.value);
         }
         auto compositeType = inst->getDataType();
+
+        // Reuse the tree a previous evaluation of this instruction produced when the new
+        // element results are the same constants. The lattice compares constants by
+        // pointer, so emitting a fresh -- but equal -- tree registers as a value change on
+        // every re-evaluation and re-queues this instruction's users, which compounds
+        // along a chain of folds (a 24-link `x = x + x` vector chain measured 77 s
+        // before this reuse). A re-evaluation that produces the same elements is a
+        // worklist no-op when it returns the existing tree.
+        LatticeVal previousVal;
+        if (mapInstToLatticeVal.tryGetValue(inst, previousVal) &&
+            previousVal.flavor == LatticeVal::Flavor::Constant)
+        {
+            IRInst* candidate = previousVal.value;
+            if ((candidate->getOp() == kIROp_MakeVector ||
+                 candidate->getOp() == kIROp_MakeMatrix) &&
+                candidate->getDataType() == compositeType &&
+                candidate->getOperandCount() == elementCount)
+            {
+                bool sameElements = true;
+                for (UInt i = 0; i < elementCount; i++)
+                {
+                    if (candidate->getOperand(i) != resultElements[i])
+                    {
+                        sameElements = false;
+                        break;
+                    }
+                }
+                if (sameElements)
+                    return LatticeVal::getConstant(candidate);
+            }
+        }
+
         getBuilder()->setInsertBefore(inst);
         auto resultTree = as<IRVectorType>(compositeType) ? getBuilder()->emitMakeVector(
                                                                 compositeType,
@@ -1601,15 +1673,18 @@ struct SCCPContext
 
         case kIROp_MakeVector:
         case kIROp_MakeMatrix:
+        case kIROp_MakeVectorFromScalar:
+        case kIROp_MakeMatrixFromScalar:
             {
-                // A make tree is a constant exactly when every element is, so the tree's
-                // lattice value follows its operand lattice values the same way the scalar
-                // evaluators treat theirs. This case is what re-interprets the tree when an
-                // element operation refines: consider `makeVector(x * 2, 3)` in a loop body,
-                // where the `x * 2` lattice value moves from `None` to a constant after the
-                // back edge -- the worklist re-queues the tree, its value moves from `None`
-                // to `Constant` here, and the tree's users (a `div` over it, say) are
-                // re-queued in turn and fold against the new element constants.
+                // A constant-composite constructor is a constant exactly when every element
+                // is, so its lattice value follows its operand lattice values the same way
+                // the scalar evaluators treat theirs. This case is what re-interprets the
+                // constructor when an element operation refines: consider
+                // `makeVector(x * 2, 3)` in a loop body, where the `x * 2` lattice value
+                // moves from `None` to a constant after the back edge -- the worklist
+                // re-queues the constructor, its value moves from `None` to `Constant`
+                // here, and its users are re-queued in turn, keeping every consumer's
+                // estimate in step with the new element constants.
                 for (UInt i = 0; i < inst->getOperandCount(); i++)
                 {
                     auto elementVal = getLatticeVal(inst->getOperand(i));
@@ -1670,7 +1745,7 @@ struct SCCPContext
         // We implement basic folding operations for scalar values, plus
         // component-wise folding of vector and matrix values whose elements are all
         // constant.
-        if (as<IRVectorType>(inst->getDataType()) || as<IRMatrixType>(inst->getDataType()))
+        if (hasCompositeResultType(inst))
             return evalCompositeOverLattice(inst);
         if (!as<IRBasicType>(inst->getDataType()) && !as<IRPackedFloatType>(inst->getDataType()))
             return LatticeVal::getAny();
