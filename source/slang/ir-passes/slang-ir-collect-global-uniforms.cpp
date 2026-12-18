@@ -290,6 +290,7 @@ struct CollectGlobalUniformParametersContext
             // had been put on the global parameter (notably including any name hint)
             //
             globalParam->transferDecorationsTo(fieldKey);
+            fieldKey->sourceLoc = globalParam->sourceLoc;
 
             // Now we can add a field to the `GlobalParams` type that
             // will stand in for the parameter: it will have the key we
