@@ -2,12 +2,14 @@
 //TEST:REFLECTION(filecheck=CHECK):-target wgsl -stage compute -entry computeMain -no-codegen -force-glsl-scalar-layout
 
 // The uniform data of a ParameterBlock nested in another is a `var<uniform>` on WGSL, which is
-// std140: `Nested` is 16 bytes there (`aa` aligned to 16). Reflection must report that size with
-// the forced scalar layout too, or a host sizing the binding from reflection (minBindingSize)
-// disagrees with the shader. A nested ConstantBuffer is the same. A StructuredBuffer in the outer
-// block is std430, as at global scope. A combined texture-sampler in the block takes two slots
-// (texture and sampler), as it does at global scope and in a ConstantBuffer.
+// std140: it gives `Nested` alignment 16 and rounds its size up to 16 bytes. Reflection must report
+// that size with the forced scalar layout too, or a host sizing the binding from reflection
+// (minBindingSize) disagrees with the shader. A nested ConstantBuffer is the same. A
+// StructuredBuffer in the outer block is std430, as at global scope. A combined texture-sampler in
+// the block takes two slots (texture and sampler), as it does at global scope and in a
+// ConstantBuffer.
 
+// S packs differently under scalar (20 bytes) and std430 (32 bytes).
 struct S
 {
     float3 v;
@@ -15,6 +17,7 @@ struct S
     float y;
 };
 
+// Nested is the element of the parameter groups nested in Outer.
 struct Nested
 {
     float aa;
@@ -22,6 +25,7 @@ struct Nested
     RWStructuredBuffer<float> nc;
 };
 
+// Outer is the element of the parent ParameterBlock.
 struct Outer
 {
     float a;
