@@ -566,7 +566,7 @@ return {
 	["TypeEquals"] = 582,
 	["IsInt"] = 583,
 	["IsBool"] = 584,
-	["IsFloat"] = 585,
+	["IsFloatingPoint"] = 585,
 	["IsHalf"] = 586,
 	["IsUnsignedInt"] = 587,
 	["IsSignedInt"] = 588,
@@ -923,7 +923,9 @@ return {
 	["getRuntimeArrayObjectElementPtr"] = 951,
 	["isUniquelyReferenced"] = 952,
 	["takeRuntimeArrayObjectElement"] = 953,
-	["keepPinnedUntilHere"] = 954,
-	["pinInTempScope"] = 955,
-	["getStringLength"] = 956
+	["IsDouble"] = 954,
+	["IsFloat"] = 955,
+	["keepPinnedUntilHere"] = 956,
+	["pinInTempScope"] = 957,
+	["getStringLength"] = 958
 }

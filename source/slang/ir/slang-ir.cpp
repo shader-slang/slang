@@ -10018,12 +10018,14 @@ bool IRInst::mightHaveSideEffects(
             return true;
 
     case kIROp_IsBool:
-    case kIROp_IsFloat:
+    case kIROp_IsFloatingPoint:
     case kIROp_IsCoopFloat:
     case kIROp_IsInt:
     case kIROp_IsSignedInt:
     case kIROp_IsUnsignedInt:
     case kIROp_IsHalf:
+    case kIROp_IsFloat:
+    case kIROp_IsDouble:
     case kIROp_IsBindlessTextureNVEncodable:
     case kIROp_IsType:
         return false;
