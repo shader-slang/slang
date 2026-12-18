@@ -18,7 +18,9 @@ struct DllExportContext
     {
         NativeCallMarshallingContext marshalContext;
         marshalContext.diagnosticSink = diagnosticSink;
-        if (!marshalContext.isFunctionSignatureValidForNativeCall(func))
+        if (!marshalContext.isFunctionSignatureValidForNativeCall(
+                func,
+                NativeCallDirection::NativeToSlang))
             return;
         IRBuilder builder(module);
         auto wrapper = marshalContext.generateDLLExportWrapperFunc(builder, func);

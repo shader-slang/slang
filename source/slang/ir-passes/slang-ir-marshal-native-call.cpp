@@ -180,15 +180,37 @@ static bool isValueTypeValidForNativeCall(IRType* type)
     return isPlainOldDataForNativeCall(type) || isComInterfaceType(type);
 }
 
+/// Returns the type of the value that a parameter of `paramType` refers to if the parameter is
+/// passed by reference (`out`, `inout`, `ref` or `__constref`), and null if it is passed by
+/// value. A parameter that is declared as a pointer, such as `int*`, is passed by value.
+static IRType* getValueTypeOfReferenceParam(IRType* paramType)
+{
+    auto ptrType = as<IRPtrTypeBase>(paramType);
+    if (!ptrType || paramType->getOp() == kIROp_PtrType)
+        return nullptr;
+    return ptrType->getValueType();
+}
+
 bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     IRFunc* func,
-    UInt firstCheckedParamIndex)
+    UInt firstCheckedParamIndex,
+    NativeCallDirection direction)
 {
     bool isSupported = true;
     auto funcType = func->getDataType();
     IRBuilder builder(func->getModule());
-    auto diagnose = [&](IRType* type, const char* position)
+
+    // Checks a value of `type` in `position` of the signature. Native code sees the native type
+    // of a value that the call converts, so that is the type that has to be valid.
+    auto check = [&](IRType* type, const char* position, bool isConverted)
     {
+        if (isConverted)
+        {
+            if (auto convertedNativeType = findConvertedNativeType(builder, type))
+                type = convertedNativeType;
+        }
+        if (isValueTypeValidForNativeCall(type))
+            return;
         diagnosticSink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
             .func = func,
             .type = type,
@@ -197,48 +219,35 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
         isSupported = false;
     };
 
+    // A call of native code converts what native code gives back while that is still valid.
+    // Slang code that native code calls has returned by the time native code reads what it got,
+    // and the native value of a `String` points into the string that the function has released.
+    const bool convertsOutputs = (direction == NativeCallDirection::SlangToNative);
+
     for (UInt i = firstCheckedParamIndex; i < funcType->getParamCount(); ++i)
     {
         auto paramType = funcType->getParamType(i);
-        if (auto ptrType = as<IRPtrTypeBase>(paramType);
-            ptrType && paramType->getOp() != kIROp_PtrType)
-        {
-            // `out`, `inout`, `ref`, and `__constref` pass the address of the caller's storage,
-            // so native code reads and writes the pointee directly.
-            auto valueType = ptrType->getValueType();
-            if (!isValueTypeValidForNativeCall(valueType))
-                diagnose(valueType, "by-reference parameter");
-        }
-        else if (auto convertedNativeType = findConvertedNativeType(builder, paramType))
-        {
-            // The call borrows or copies an input parameter that is passed by value, so such a
-            // parameter may have a type that is converted. Native code sees its native type,
-            // which is the type that has to be valid.
-            if (!isValueTypeValidForNativeCall(convertedNativeType))
-                diagnose(convertedNativeType, "parameter");
-        }
-        else if (!isValueTypeValidForNativeCall(paramType))
-        {
-            diagnose(paramType, "parameter");
-        }
+        if (auto valueType = getValueTypeOfReferenceParam(paramType))
+            check(valueType, "by-reference parameter", convertsOutputs);
+        else
+            check(paramType, "parameter", true);
     }
-
-    auto resultType = funcType->getResultType();
-    if (!isValueTypeValidForNativeCall(resultType))
-        diagnose(resultType, "result");
+    check(funcType->getResultType(), "result", convertsOutputs);
     return isSupported;
 }
 
-bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(IRFunc* func)
+bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(
+    IRFunc* func,
+    NativeCallDirection direction)
 {
-    return areParamsAndResultValidForNativeCall(func, 0);
+    return areParamsAndResultValidForNativeCall(func, 0, direction);
 }
 
 bool NativeCallMarshallingContext::isComMethodSignatureValidForNativeCall(IRFunc* implFunc)
 {
     // A `[COM]` method's implementation takes its receiver as the first parameter.
     SLANG_ASSERT(implFunc->getParamCount() >= 1);
-    return areParamsAndResultValidForNativeCall(implFunc, 1);
+    return areParamsAndResultValidForNativeCall(implFunc, 1, NativeCallDirection::NativeToSlang);
 }
 
 IRFuncType* NativeCallMarshallingContext::getNativeFuncType(
@@ -332,8 +341,9 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeResultValue(
     List<IRInst*>& args)
 {
     // `isFunctionSignatureValidForNativeCall` and `isComMethodSignatureValidForNativeCall` accept
-    // a result only if native code can use it as it is, so no result needs a conversion: a
-    // `String`, a class and a struct that conforms to `__INativeMarshal` never get here.
+    // a result of Slang code that native code calls only if native code can use it as it is, so
+    // no such result needs a conversion: a `String`, a class and a struct that conforms to
+    // `__INativeMarshal` never get here.
     SLANG_RELEASE_ASSERT(isValueTypeValidForNativeCall(originalArg->getDataType()));
     args.add(originalArg);
 }
@@ -436,6 +446,45 @@ IRFunc* NativeCallMarshallingContext::generateDLLExportWrapperFunc(
     return newFunc;
 }
 
+NativeCallMarshallingContext::ConvertedReferenceArg NativeCallMarshallingContext::
+    marshalManagedAddressToNativeAddress(
+        IRBuilder& builder,
+        IRType* originalParamType,
+        IRInst* originalArg)
+{
+    ConvertedReferenceArg convertedArg;
+    convertedArg.managedAddress = originalArg;
+    convertedArg.managedType = getValueTypeOfReferenceParam(originalParamType);
+    convertedArg.isWritable =
+        cast<IRPtrTypeBase>(originalParamType)->getAccessQualifier() != AccessQualifier::Read;
+
+    auto nativeType = findConvertedNativeType(builder, convertedArg.managedType);
+    SLANG_RELEASE_ASSERT(nativeType);
+    convertedArg.nativeVar = builder.emitVar(nativeType);
+
+    if (originalParamType->getOp() == kIROp_OutParamType)
+    {
+        // The memory of an `out` parameter has no value for native code to read. A native
+        // function can return without writing the parameter, as one that fails does, so the
+        // variable starts with the default value of the native type, which is then the value
+        // that is converted back.
+        builder.emitStore(convertedArg.nativeVar, builder.emitDefaultConstruct(nativeType));
+    }
+    else
+    {
+        convertedArg.managedValueBeforeCall = builder.emitLoad(originalArg);
+        List<IRInst*> nativeValues;
+        marshalManagedValueToNativeValue(
+            builder,
+            convertedArg.managedType,
+            convertedArg.managedValueBeforeCall,
+            nativeValues);
+        SLANG_ASSERT(nativeValues.getCount() == 1);
+        builder.emitStore(convertedArg.nativeVar, nativeValues[0]);
+    }
+    return convertedArg;
+}
+
 IRInst* NativeCallMarshallingContext::marshalNativeCall(
     IRBuilder& builder,
     IRFuncType* originalFuncType,
@@ -445,10 +494,30 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
     IRInst* const* originalArgs)
 {
     // Marshal parameters to arguments into native func.
+    //
+    // A by-reference parameter whose value is converted cannot pass the address of the managed
+    // value, which means nothing to native code. Consider:
+    //
+    //     [DllImport("station")]
+    //     void readName(inout String name);
+    //
+    // The native function takes a `const char**`. The call puts the `NativeString` of `name`
+    // into a variable, passes the address of the variable, and stores the `String` that it
+    // makes of the variable's value to `name` when the native function has returned.
     List<IRInst*> args;
+    List<ConvertedReferenceArg> convertedReferenceArgs;
     for (Int i = 0; i < argCount; i++)
     {
         auto paramType = originalFuncType->getParamType(i);
+        if (auto valueType = getValueTypeOfReferenceParam(paramType);
+            valueType && findConvertedNativeType(builder, valueType))
+        {
+            auto convertedArg =
+                marshalManagedAddressToNativeAddress(builder, paramType, originalArgs[i]);
+            args.add(convertedArg.nativeVar);
+            convertedReferenceArgs.add(convertedArg);
+            continue;
+        }
         marshalManagedValueToNativeValue(builder, paramType, originalArgs[i], args);
     }
     // `lowerErrorHandling` runs during lower-to-IR, so a `throws` function reaches this pass
@@ -458,6 +527,19 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
     // Insert call.
     IRInst* call = builder.emitCallInst(nativeFuncType->getResultType(), nativeFunc, args);
 
+    // Convert what native code gave back.
+    auto result =
+        marshalNativeValueToManagedValue(builder, originalFuncType->getResultType(), call);
+    for (auto& convertedArg : convertedReferenceArgs)
+    {
+        if (!convertedArg.isWritable)
+            continue;
+        convertedArg.managedValueAfterCall = marshalNativeValueToManagedValue(
+            builder,
+            convertedArg.managedType,
+            builder.emitLoad(convertedArg.nativeVar));
+    }
+
     if (pinsConvertedArguments)
     {
         // Consider `logger.write(makeMessage())`, where `write` is a method of a `[COM]`
@@ -466,16 +548,28 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
         // ownership pass would release the string before the call. A caller keeps its arguments
         // alive until the call has returned, so we mark each argument that was converted, whose
         // native value can point into the argument's memory, as in use until here.
+        //
+        // What native code gives back can point into the same memory, as the result of a
+        // function that returns its parameter does, so the markers follow the conversions above,
+        // which copy what they need.
         for (Int i = 0; i < argCount; i++)
         {
             if (findConvertedNativeType(builder, originalFuncType->getParamType(i)))
                 builder.emitKeepPinnedUntilHere(originalArgs[i]);
         }
+        for (auto& convertedArg : convertedReferenceArgs)
+        {
+            if (convertedArg.managedValueBeforeCall)
+                builder.emitKeepPinnedUntilHere(convertedArg.managedValueBeforeCall);
+        }
     }
 
-    // TODO: marshal output/ref args back to original args.
-
-    return marshalNativeValueToManagedValue(builder, originalFuncType->getResultType(), call);
+    for (auto& convertedArg : convertedReferenceArgs)
+    {
+        if (convertedArg.managedValueAfterCall)
+            builder.emitStore(convertedArg.managedAddress, convertedArg.managedValueAfterCall);
+    }
+    return result;
 }
 
 void removeNativeMarshalDecorations(IRModule* module)

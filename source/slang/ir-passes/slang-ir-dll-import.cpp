@@ -107,7 +107,9 @@ struct DllImportContext
         // is a temporary of the caller once a `[ForceInline]` import has been inlined.
         marshalContext.pinsConvertedArguments =
             doesTargetSupportClassInstances(targetProgram->getTargetReq());
-        if (!marshalContext.isFunctionSignatureValidForNativeCall(func))
+        if (!marshalContext.isFunctionSignatureValidForNativeCall(
+                func,
+                NativeCallDirection::SlangToNative))
             return;
 
         auto nativeType = marshalContext.getNativeFuncType(builder, func->getDataType());

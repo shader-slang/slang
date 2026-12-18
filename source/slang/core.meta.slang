@@ -2339,9 +2339,13 @@ extension<Access access> Ptr<void, access>
 /// parameter of the struct type in the signature of a `[DllImport]` function, a `[DllExport]`
 /// function or a method of a `[COM]` interface.
 ///
-/// @remarks The conformance is stated in the declaration of a struct that is not generic. Only
-/// a parameter that is passed by value is converted: a result, an `out`, `inout` or `ref`
-/// parameter and a field of such a struct type are errors in a native signature.
+/// @remarks The conformance is stated in the declaration of a struct that is not generic. A
+/// parameter that is passed by value is converted in every native signature. A call of native
+/// code also converts its result and its `out`, `inout`, `ref` and `__constref` parameters:
+/// native code gets the address of a native value, and the call stores what `fromNativeValue`
+/// makes of that value when the native function has returned. In the signature of code that
+/// native code calls, a result and such a parameter are errors, and a field of such a struct
+/// type is an error in every native signature.
 [KnownBuiltin($((int)KnownBuiltinDeclName::INativeMarshal))]
 interface __INativeMarshal
 {
