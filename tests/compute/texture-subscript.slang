@@ -7,6 +7,7 @@
 //TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+metal, filecheck-buffer=BUF): -output-using-type
 
 //METAL-NOT: error[E41404]
+//METALLIB: @computeMain
 
 //PTX: .entry
 //PTX: sust
