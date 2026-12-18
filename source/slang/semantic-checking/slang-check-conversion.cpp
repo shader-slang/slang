@@ -399,16 +399,6 @@ ConversionCost SemanticsVisitor::getImplicitConversionCost(Decl* decl)
     return kConversionCost_Explicit;
 }
 
-BuiltinConversionKind SemanticsVisitor::getImplicitConversionBuiltinKind(Decl* decl)
-{
-    if (auto modifier = decl->findModifier<ImplicitConversionModifier>())
-    {
-        return modifier->builtinConversionKind;
-    }
-
-    return kBuiltinConversion_Unknown;
-}
-
 /// Return whether `type` is a sequence of elements that an initializer list initializes one by
 /// one: an array, a vector, a matrix or a cooperative vector.
 static bool isElementSequenceForInitializerLists(Type* type)
