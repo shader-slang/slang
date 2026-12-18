@@ -231,7 +231,7 @@ UnownedStringSlice TokenPool::storeScrubbedSpelling(UnownedStringSlice spelling)
 SourceTokenBlock* TokenPool::createSourceTokenBlock(
     const char* begin,
     SourceLoc startLoc,
-    const char* firstCluster)
+    const char* leadingStart)
 {
     auto storage =
         m_impl->arena.allocateAligned(sizeof(SourceTokenBlock), alignof(SourceTokenBlock));
@@ -239,10 +239,10 @@ SourceTokenBlock* TokenPool::createSourceTokenBlock(
     block->pool = this;
     block->begin = begin;
     block->startLoc = startLoc;
-    // The first slot starts at `firstCluster`, the beginning of the first
+    // The first slot starts at `leadingStart`, the beginning of the first
     // token's leading trivia. Every later slot starts where the preceding
     // token's trailing trivia ends.
-    block->splits[0] = uint32_t(firstCluster - begin);
+    block->splits[0] = uint32_t(leadingStart - begin);
     return block;
 }
 

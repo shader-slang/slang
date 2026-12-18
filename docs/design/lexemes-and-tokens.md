@@ -73,10 +73,10 @@ Once the reader reaches the end of its range, `advanceToken()` returns the same 
 
 The preprocessor uses the lexer entry point that also returns line delimiters.
 The lexer reports a newline in stream order so the preprocessor can apply directive logic at the same point as it does when reading separate newline lexemes.
-The lexer returns a zero-width `EndOfDirective` at the location of each newline trivia lexeme.
+The lexer returns a zero-width `EndOfDirective` for each newline trivia lexeme.
 These markers share a record and each occurrence carries the newline's location and flags.
 Newlines within a raw string or block comment are part of the spelling of that lexeme.
-It treats CRLF and LFCR as one newline each.
+The lexer treats CRLF and LFCR as one newline each.
 The newline bytes remain in the adjacent token's trivia.
 For input `x\n\ny`, the first newline belongs to the trailing trivia of `x`.
 The second belongs to the leading trivia of `y`.

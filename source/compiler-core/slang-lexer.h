@@ -73,9 +73,9 @@ struct TokenReader
     /// If `*end` is EOF, the reader returns that occurrence.
     ///
     /// For any other `*end`, the reader copies `sharedEndOfFile` and supplies
-    /// the location and flags of `*end`. The shared record must have no
-    /// spelling, name, or trivia. It must belong to the same pool as `*end`
-    /// so that both tokens borrow storage with the same lifetime.
+    /// the location and flags of `*end`. Create `sharedEndOfFile` with
+    /// `TokenPool::createEndOfFile()` on the pool that owns `*end` so both
+    /// tokens borrow storage with the same lifetime.
     ///
     /// Callers use this overload when they only need the location and flags
     /// of an excluded non-EOF token.
