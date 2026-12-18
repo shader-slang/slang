@@ -1354,11 +1354,13 @@ struct SCCPContext
         return c0->value.intVal != 0 ? v1 : v2;
     }
 
-    /// Return the lattice value of element `index` of the composite operand `v`. A make-tree
-    /// operand contributes the lattice value of its element instruction -- so an element
-    /// operation that has already folded contributes its folded constant, which is what
-    /// lets `makeVector(x * 2, 3) / makeVector(4, 2)` fold once `x * 2` does -- and a scalar
-    /// operand broadcasts to every element, matching the language's scalar-operand rules.
+    /// Return the lattice value of element `index` of the operand lattice value `v`: a
+    /// scalar constant returns itself (broadcast to every element, matching the language's
+    /// scalar-operand rules), and a make-tree operand contributes the lattice value of its
+    /// element instruction -- so an element operation that has already folded contributes
+    /// its folded constant, which is what lets `makeVector(x * 2, 3) + makeVector(4, 2)`
+    /// fold once `x * 2` does. The caller guarantees `index` is below the element count the
+    /// operand shape must match (checked one level up, before any indexing).
     LatticeVal getCompositeOperandElement(const LatticeVal& v, UInt index)
     {
         if (as<IRConstant>(v.value))
@@ -1398,6 +1400,38 @@ struct SCCPContext
             resultElements.add(elementResult.value);
         }
         auto compositeType = inst->getDataType();
+
+        // Reuse the tree a previous evaluation of this instruction produced when the new
+        // element results are the same constants. The lattice compares constants by
+        // pointer, so emitting a fresh -- but equal -- tree registers as a value change on
+        // every re-evaluation and re-queues this instruction's users, which compounds
+        // along a chain of folds (a 24-link `x = x + x` vector chain measured 77 s
+        // before this reuse). A re-evaluation that produces the same elements is a
+        // worklist no-op when it returns the existing tree.
+        LatticeVal previousVal;
+        if (mapInstToLatticeVal.tryGetValue(inst, previousVal) &&
+            previousVal.flavor == LatticeVal::Flavor::Constant)
+        {
+            IRInst* candidate = previousVal.value;
+            if ((candidate->getOp() == kIROp_MakeVector ||
+                 candidate->getOp() == kIROp_MakeMatrix) &&
+                candidate->getDataType() == compositeType &&
+                candidate->getOperandCount() == elementCount)
+            {
+                bool sameElements = true;
+                for (UInt i = 0; i < elementCount; i++)
+                {
+                    if (candidate->getOperand(i) != resultElements[i])
+                    {
+                        sameElements = false;
+                        break;
+                    }
+                }
+                if (sameElements)
+                    return LatticeVal::getConstant(candidate);
+            }
+        }
+
         getBuilder()->setInsertBefore(inst);
         auto resultTree = as<IRVectorType>(compositeType) ? getBuilder()->emitMakeVector(
                                                                 compositeType,
@@ -1610,7 +1644,7 @@ struct SCCPContext
         // We implement basic folding operations for scalar values, plus
         // component-wise folding of vector and matrix values whose elements are all
         // constant.
-        if (as<IRVectorType>(inst->getDataType()) || as<IRMatrixType>(inst->getDataType()))
+        if (hasCompositeResultType(inst))
             return evalCompositeOverLattice(inst);
         if (!as<IRBasicType>(inst->getDataType()) && !as<IRPackedFloatType>(inst->getDataType()))
             return LatticeVal::getAny();
