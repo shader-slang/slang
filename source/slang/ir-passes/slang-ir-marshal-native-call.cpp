@@ -48,6 +48,9 @@ static IRInst* getNativeMarshalRequirement(IRWitnessTable* witness, BuiltinRequi
     builder.setInsertInto(witness->getModule());
     auto satisfyingValue =
         findWitnessTableEntry(witness, builder.getBuiltinRequirementKey(IRIntegerValue(kind)));
+
+    // A conformance that the checker accepted satisfies every requirement, and the linker
+    // clones the entries of builtin requirements together with their table.
     SLANG_RELEASE_ASSERT(satisfyingValue);
     return satisfyingValue;
 }
@@ -70,8 +73,9 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     if (auto convertedNativeType = findConvertedNativeType(builder, type))
         return convertedNativeType;
 
-    // Only the type of a parameter is converted. A type that holds a converted type, such as
-    // an array of `Celsius`, is no valid type of a signature (see
+    // A value of a converted type crosses as a parameter that is passed by value, or as the
+    // result or a by-reference parameter of a call of native code. A type that holds a
+    // converted type, such as an array of `Celsius`, is no valid type of a signature (see
     // `isPlainOldDataForNativeCall`), so every other type is its own native type.
     switch (type->getOp())
     {
@@ -221,7 +225,7 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     IRBuilder builder(func->getModule());
 
     // Reports that `type` cannot be used in `position` of the signature.
-    auto reject = [&](IRType* type, const char* position)
+    auto reject = [&](IRType* type, const String& position)
     {
         diagnosticSink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
             .func = func,
@@ -232,13 +236,19 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     };
 
     // Checks a value of `type` in `position` of the signature. Native code sees the native type
-    // of a value that the call converts, so that is the type that has to be valid.
+    // of a value that the call converts, so that is the type that has to be valid. The
+    // signature does not spell that type, so the diagnostic names it as the native type of the
+    // position.
     auto check = [&](IRType* type, const char* position, bool isConverted)
     {
         if (isConverted)
         {
             if (auto convertedNativeType = findConvertedNativeType(builder, type))
-                type = convertedNativeType;
+            {
+                if (!isValueTypeValidForNativeCall(convertedNativeType))
+                    reject(convertedNativeType, String("native type of a ") + position);
+                return;
+            }
         }
         if (!isValueTypeValidForNativeCall(type))
             reject(type, position);

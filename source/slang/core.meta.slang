@@ -2421,14 +2421,16 @@ extension<Access access> Ptr<void, access>
 /// memory can be freed once the call has returned.
 ///
 /// @remarks A parameter that is passed by value is converted in every native signature. A call
-/// of native code also converts its result and its `out`, `inout` and `__constref` parameters:
+/// of native code, which is a call of a `[DllImport]` function or of a method of a `[COM]`
+/// interface, also converts its result and its `out`, `inout` and `__constref` parameters:
 /// native code gets the address of a native value, and for an `out` or `inout` parameter the
 /// call stores what `fromNativeValue` makes of that value when the native function has
-/// returned. In the signature of code that native code calls, a result and such a parameter
-/// are errors. A `ref` parameter is the variable of the caller itself, which a conversion
-/// cannot give native code, so it is an error in every native signature. A value of a
-/// conforming type inside another type, such as a field or an array element, is not converted
-/// either, so a type that holds one is an error in a native signature as well.
+/// returned. In the signature of code that native code calls, which is a `[DllExport]`
+/// function or a method that Slang code implements for a `[COM]` interface, a result and such
+/// a parameter are errors. A `ref` parameter is the variable of the caller itself, which a
+/// conversion cannot give native code, so it is an error in every native signature. A value of
+/// a conforming type inside another type, such as a field or an array element, is not
+/// converted either, so a type that holds one is an error in a native signature as well.
 interface __INativeMarshal
 {
     /// The type of the parameter in the native signature, which has to be a type that native

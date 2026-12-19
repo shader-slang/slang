@@ -145,6 +145,24 @@ class Recorder : IRecorder
     }
 }
 
+// A method that Slang code implements takes a parameter that is passed by reference as the
+// address of a `Celsius`, where native code passes the address of the native value.
+[COM("6B3E9F02-7A54-4C18-9D61-E0A2B8C4F573")]
+interface ICalibrator
+{
+    void calibrate(inout Celsius temperature);
+}
+
+class Calibrator : ICalibrator
+{
+    // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+2]]:
+    // CHECK-DAG: 'Calibrator.calibrate' cannot use 'Celsius' as a by-reference parameter;
+    void calibrate(inout Celsius temperature)
+    {
+        temperature.degrees = temperature.degrees + 1.0f;
+    }
+}
+
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'exportCelsius' cannot use 'Celsius' as a result;
 [DllExport]
@@ -165,12 +183,12 @@ export void exportOutCelsius(out Celsius temperature)
 // is what has to be valid there too.
 //
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
-// CHECK-DAG: 'importTitleResult' cannot use 'string' as a result;
+// CHECK-DAG: 'importTitleResult' cannot use 'string' as a native type of a result;
 [DllImport("native", "importTitleResult")]
 Title importTitleResult();
 
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
-// CHECK-DAG: 'importOutTitle' cannot use 'string' as a by-reference parameter;
+// CHECK-DAG: 'importOutTitle' cannot use 'string' as a native type of a by-reference parameter;
 [DllImport("native", "importOutTitle")]
 void importOutTitle(out Title title);
 
@@ -214,12 +232,12 @@ void importCelsiusPair(Pair<Celsius> range);
 // The native type of a `Sample` is a `Reading`, which is what the signature cannot use.
 //
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
-// CHECK-DAG: 'importSample' cannot use 'Reading' as a parameter;
+// CHECK-DAG: 'importSample' cannot use 'Reading' as a native type of a parameter;
 [DllImport("native", "importSample")]
 void importSample(Sample sample);
 
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
-// CHECK-DAG: 'importTitle' cannot use 'string' as a parameter;
+// CHECK-DAG: 'importTitle' cannot use 'string' as a native type of a parameter;
 [DllImport("native", "importTitle")]
 void importTitle(Title title);
 
@@ -233,6 +251,9 @@ void importThermometer(IThermometer thermometer);
 
 [DllImport("native", "importRecorder")]
 void importRecorder(IRecorder recorder);
+
+[DllImport("native", "importCalibrator")]
+void importCalibrator(ICalibrator calibrator);
 
 // A `ref` parameter is the variable of the caller itself, and a conversion gives native code a
 // copy, so the type is rejected there: in the declaration of an import, and in the declaration
@@ -295,5 +316,6 @@ export __extern_cpp int main()
     importMarshalled(kelvin);
     importThermometer(new Thermometer());
     importRecorder(new Recorder());
+    importCalibrator(new Calibrator());
     return 0;
 }
