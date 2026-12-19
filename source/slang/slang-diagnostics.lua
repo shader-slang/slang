@@ -1526,6 +1526,16 @@ err(
 )
 
 err(
+    "address-of-buffer-element-requiring-layout-conversion",
+    30023,
+    "cannot take the address of a buffer element whose storage layout differs from its natural layout",
+    span {
+        loc = "location",
+        message = "The storage layout of this buffer element's type differs from its natural layout (for example because it contains an array or matrix member), so the element cannot be accessed through a pointer. Access the element by indexing the buffer directly instead. The reported location is the access that cannot be lowered, not the address-of that produced the pointer.",
+    }
+)
+
+err(
     "array-index-out-of-bounds",
     30029,
     "array index out of bounds",
