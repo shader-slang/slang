@@ -2447,7 +2447,8 @@ extension<Access access> Ptr<void, access>
 /// to memory that has to stay alive while native code runs. `getNativeOwner` returns the
 /// *owner* of the argument: a value that holds all the memory that the native value points to.
 /// `getNativeValue` returns the native value of that owner. The call keeps the owner alive
-/// until native code has returned, and releases it then.
+/// until native code has returned and the call has converted what native code gave back,
+/// which can point into the same memory, and releases it then.
 ///
 /// For example, a string crosses as a pointer to its bytes, and its owner is the string. A
 /// list of strings crosses as a pointer to an array of `NativeString` and a count. No such
@@ -2487,11 +2488,11 @@ interface __INativeMarshal
     __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalGetNativeValue))
     static NativeType getNativeValue(NativeOwner owner);
 
-    /// Returns the value that native code passed as `nativeValue`. Native code may free or
-    /// change the memory that `nativeValue` refers to once the call has returned, so the
-    /// result keeps a copy of what it needs. The requirement is a static method and not an
-    /// initializer, so that it is distinct from an initializer that the type declares for its
-    /// own users with a parameter of the same type.
+    /// Returns the value that native code passed as `nativeValue`. Native code keeps the
+    /// memory that `nativeValue` refers to valid until `fromNativeValue` has returned, and may
+    /// free or change it afterwards, so the result keeps a copy of what it needs. The
+    /// requirement is a static method and not an initializer, so that it is distinct from an
+    /// initializer that the type declares for its own users with a parameter of the same type.
     __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalFromNativeValue))
     static This fromNativeValue(NativeType nativeValue);
 }

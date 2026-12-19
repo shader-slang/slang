@@ -455,6 +455,10 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
     // Insert call.
     IRInst* call = builder.emitCallInst(nativeFuncType->getResultType(), nativeFunc, args);
 
+    // Convert what native code gave back.
+    auto result =
+        marshalNativeValueToManagedValue(builder, originalFuncType->getResultType(), call);
+
     if (pinsConvertedArguments)
     {
         // Consider `logger.write(makeMessage())`, where `write` is a method of a `[COM]`
@@ -463,13 +467,17 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
         // ownership pass would release the string before the call. A native value can point
         // into the memory of its owner, so we mark the owner of each argument that was
         // converted as in use until here.
+        //
+        // What native code gives back can point into the same memory, as the result of a
+        // function that returns its parameter does, so the markers follow the conversion above,
+        // which copies what it needs.
         for (auto nativeOwner : nativeOwners)
             builder.emitKeepPinnedUntilHere(nativeOwner);
     }
 
     // TODO: marshal output/ref args back to original args.
 
-    return marshalNativeValueToManagedValue(builder, originalFuncType->getResultType(), call);
+    return result;
 }
 
 /// Remove the `NativeMarshalWitnessDecoration`s of `inst`, and of what `inst` declares if it is

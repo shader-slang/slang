@@ -9,7 +9,8 @@
 // native signature has the `NativeType` of the struct instead of the struct. A call of native
 // code gets the owner of its argument with `getNativeOwner`, passes the native value that
 // `getNativeValue` returns for the owner, and keeps the owner alive until the call has
-// returned. A function that native code calls makes its parameter with `fromNativeValue`.
+// returned and its result has been made. A function that native code calls makes its
+// parameter with `fromNativeValue`.
 // `native-marshal-interface.slang` checks that the code runs.
 //
 // The checks are in the order in which the IR lists what they match.
@@ -164,20 +165,26 @@ void showWhenPresent(Conditional<Celsius, true> temperature, int id);
 
 // An accessor is a method of the interface that declares its property or subscript, so the
 // interface names the conformance for the result of the getter and for the parameter of the
-// subscript, which are both the native type.
+// subscript, which are both the native type. So are the parameter and the result of the
+// method.
 //
 // IR: interface_req_entry(%IProbe{{.*}}current{{.*}}get, Func(Int, {{[^,]*}}))
 // IR: interface_req_entry(%IProbe{{.*}}get, Func(Int, {{[^,]*}}, Int))
+// IR: interface_req_entry(%IProbe{{.*}}nearest, Func(Int, {{[^,]*}}, Int))
 // IR: [NativeMarshalWitnessDecoration(%Celsius, [[WITNESS]])]
 // IR-NEXT: %IProbe{{.*}}= interface(
 //
 // CPP-DAG: virtual SLANG_NO_THROW int32_t SLANG_MCALL {{[_a-zA-Z0-9]*}}current{{[_a-zA-Z0-9]*}}() = 0;
 // CPP-DAG: virtual SLANG_NO_THROW int32_t SLANG_MCALL {{[_a-zA-Z0-9]*}}operator{{[_a-zA-Z0-9]*}}(int32_t {{[_a-zA-Z0-9]+}}) = 0;
+// CPP-DAG: virtual SLANG_NO_THROW int32_t SLANG_MCALL {{[_a-zA-Z0-9]*}}nearest{{[_a-zA-Z0-9]*}}(int32_t {{[_a-zA-Z0-9]+}}) = 0;
 [COM("5A0C9E47-B1D3-4F28-86E5-D3F7A21C9B60")]
 interface IProbe
 {
     property Celsius current { get; }
     __subscript(Celsius threshold) -> int { get; }
+
+    // A method whose parameter and result are both converted.
+    Celsius nearest(Celsius target);
 }
 
 // Native code makes the probe.
@@ -200,6 +207,23 @@ void makeProbe(out IProbe probe);
 int readThroughProbe(IProbe probe)
 {
     return probe[probe.current];
+}
+
+// What native code returns can point into the memory of an argument, as the result of a
+// function that returns its parameter does. The call therefore makes the result, which copies
+// what it needs, before it lets go of the owner of the argument.
+//
+// IR-LABEL: nameHint("nearestThroughProbe")
+// IR: param [[TARGET:%[0-9a-zA-Z_]+]]{{.*}}: %Celsius
+// IR: [[OWNER:%[0-9a-zA-Z_]+]]{{.*}}: %Celsius{{.*}}= call %Celsius{{.*}}getNativeOwner([[TARGET]])
+// IR: [[NATIVE:%[0-9a-zA-Z_]+]]{{.*}}: Int{{.*}}= call %Celsius{{.*}}getNativeValue([[OWNER]])
+// IR: [[NEAREST:%[0-9a-zA-Z_]+]]{{.*}}: Int{{.*}}= call {{.*}}, [[NATIVE]])
+// IR-NEXT: {{.*}}= call %Celsius{{.*}}fromNativeValue([[NEAREST]])
+// IR-NEXT: keepPinnedUntilHere([[OWNER]])
+[noinline]
+float nearestThroughProbe(IProbe probe, Celsius target)
+{
+    return probe.nearest(target).degrees;
 }
 
 // The function that native code calls takes the native type, and makes the parameter of the
@@ -236,5 +260,6 @@ void computeMain()
     IProbe probe;
     makeProbe(probe);
     outputBuffer[3] = readThroughProbe(probe);
+    outputBuffer[4] = int(nearestThroughProbe(probe, temperature));
     outputBuffer[0] = int(degreesOf(temperature));
 }
