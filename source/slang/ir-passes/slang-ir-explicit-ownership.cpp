@@ -1614,7 +1614,30 @@ struct ExplicitOwnershipPass
             }
         }
         if (!hasCountedReferenceType)
+        {
+            // Nothing in the module holds a reference, so no function needs counting. The
+            // module can still contain `keepPinnedUntilHere` markers, which only this pass
+            // removes and which no back end can emit. Consider a program without a class, a
+            // `String` or a COM interface that has:
+            //
+            //     struct Celsius : __INativeMarshal { float degrees; ... }
+            //
+            //     [DllImport("thermometer")]
+            //     void show(Celsius temperature);
+            //
+            // `marshalNativeCall` marks the owner of the argument of a call of `show`, because
+            // it marks the owner of every argument that a native call converts without asking
+            // what the owner holds. The marker delays nothing, so we only remove it. No
+            // `keepAliveUntilHere` marker is left in such a module:
+            // `removeUnobservableKeepAliveMarkers` has removed every one whose value has no
+            // reference with an observable release.
+            for (auto func : funcs)
+            {
+                for (auto marker : collectKeepAliveMarkers(func, kIROp_KeepPinnedUntilHere))
+                    removeKeepAliveMarker(marker);
+            }
             return;
+        }
 
         for (auto globalVar : globalVarsWithoutInitializer)
             initializeGlobalVar(globalVar);

@@ -421,6 +421,20 @@ bool isComInterfaceType(IRType* type)
     return false;
 }
 
+IRInst* findNativeMarshalWitness(IRInst* signatureDecl, IRType* type)
+{
+    // Comparing instructions compares types here: a module has one instruction for a type, and
+    // the decoration is a use of it, so a pass that replaces the type in the signature
+    // replaces it in the decoration as well.
+    for (auto decoration : signatureDecl->getDecorations())
+    {
+        auto witnessDecoration = as<IRNativeMarshalWitnessDecoration>(decoration);
+        if (witnessDecoration && witnessDecoration->getConvertedType() == type)
+            return witnessDecoration->getWitness();
+    }
+    return nullptr;
+}
+
 IROp getTypeStyle(IROp op)
 {
     switch (op)
