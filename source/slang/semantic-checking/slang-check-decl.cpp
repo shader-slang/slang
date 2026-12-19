@@ -24019,6 +24019,106 @@ CapabilitySet getDeclRefCapabilityRequirements(
     return requirements;
 }
 
+// Visit the declarations that satisfy the requirements in `witnessTable`, and in the tables of
+// the interfaces it inherits, because linking the conformance for dynamic dispatch emits each
+// of them.
+template<typename VisitDeclRef>
+static void _visitWitnessTableImplementations(
+    WitnessTable* witnessTable,
+    HashSet<WitnessTable*>& visitedTables,
+    const VisitDeclRef& visitDeclRef)
+{
+    if (!witnessTable || !visitedTables.add(witnessTable))
+        return;
+    for (auto& entry : witnessTable->getRequirementDictionary())
+    {
+        auto witness = entry.value;
+        switch (witness.getFlavor())
+        {
+        case RequirementWitness::Flavor::declRef:
+            visitDeclRef(witness.getDeclRef());
+            break;
+        case RequirementWitness::Flavor::witnessTable:
+            _visitWitnessTableImplementations(
+                witness.getWitnessTable(),
+                visitedTables,
+                visitDeclRef);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+template<typename VisitDeclRef>
+static void _visitSubtypeWitnessImplementations(
+    SubtypeWitness* witness,
+    HashSet<WitnessTable*>& visitedTables,
+    const VisitDeclRef& visitDeclRef)
+{
+    if (auto declaredWitness = as<DeclaredSubtypeWitness>(witness))
+    {
+        if (auto inheritanceDeclRef = declaredWitness->getDeclRef().template as<InheritanceDecl>())
+            _visitWitnessTableImplementations(
+                inheritanceDeclRef.getDecl()->witnessTable,
+                visitedTables,
+                visitDeclRef);
+    }
+    else if (auto transitiveWitness = as<TransitiveSubtypeWitness>(witness))
+    {
+        _visitSubtypeWitnessImplementations(
+            transitiveWitness->getSubToMid(),
+            visitedTables,
+            visitDeclRef);
+        _visitSubtypeWitnessImplementations(
+            transitiveWitness->getMidToSup(),
+            visitedTables,
+            visitDeclRef);
+    }
+}
+
+CapabilitySet getTypeConformanceCapabilityRequirements(
+    SemanticsVisitor* visitor,
+    SubtypeWitness* witness,
+    List<CapabilityRequirementUse>& outUses)
+{
+    // Consider this example, compiled with `-conformance "DoubleValue:IValue=1"`:
+    //
+    //     struct DoubleValue : IValue { float get() { return (float)(2.0LF); } }
+    //
+    // No entry point names `DoubleValue` or its `get`, but linking the conformance emits both,
+    // so their requirements apply to every target of the program. Collect the requirements of
+    // the conforming type, which include its fields, and of each declaration that satisfies a
+    // requirement of the interface.
+    CapabilitySet requirements;
+    auto processFunc = [&](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc loc)
+    {
+        requirements.join(nodeCaps);
+        if (auto decl = as<Decl>(node); decl && nodeCaps && !nodeCaps->isEmpty())
+            outUses.add({decl, loc});
+    };
+    auto parentDiagnosticFunc = [](DiagnosticCategory) {};
+    visitReferencedDecls(
+        *visitor,
+        witness->getSub(),
+        SourceLoc(),
+        nullptr,
+        processFunc,
+        parentDiagnosticFunc);
+
+    HashSet<WitnessTable*> visitedTables;
+    _visitSubtypeWitnessImplementations(
+        witness,
+        visitedTables,
+        [&](DeclRef<Decl> implDeclRef)
+        {
+            auto implDecl = implDeclRef.getDecl();
+            visitor->ensureDecl(implDecl, DeclCheckState::CapabilityChecked);
+            processFunc(implDecl, implDecl->inferredCapabilityRequirements, implDecl->loc);
+        });
+    return requirements;
+}
+
 CapabilitySet getStatementCapabilityUsage(SemanticsVisitor* visitor, Stmt* stmt)
 {
     if (stmt == nullptr)
