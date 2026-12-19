@@ -205,21 +205,6 @@ extension level). Conflicts produce diagnostic `E36100`.
 
 We require that all requirement capabilities are supersets of their implementation (only required if capabilities are explicitly annotated).
 
-### Struct Fields Join Where a Value Is Used
-
-The capability requirements of a struct's instance fields apply wherever a *value* of the struct
-type is used, not only where a field is read: emitting any value of the type declares all its
-fields, so, for example, a function that only reads a `float` field of a struct with a `double`
-field still requires the capability that `double` requires. A field whose type is a resource or
-another opaque handle contributes only its *element type* (`RWStructuredBuffer<double>` counts
-as `double`), because type legalization moves the handle itself out of the struct. A struct's
-*own* `[require]` attributes are separate: they constrain the struct everywhere it is named, and
-are not imposed on its member functions by this rule.
-
-```csharp
-struct S { float a; double b; } // using S requires what `double` requires
-```
-
 ```csharp
 public interface IAtomicAddable_Pass
 {
@@ -269,6 +254,22 @@ public extension uint : IAtomicAddable_Error
     [require(hlsl)] // Error, has additional capability `hlsl`
     public static void atomicAdd(RWByteAddressBuffer buf, uint addr, int64_t value) { buf.InterlockedAddI64(addr, value); }
 }
+```
+
+### Struct Fields Join Where a Value Is Used
+
+The capability requirements of a struct's instance fields apply wherever a *value* of the struct
+type is used, not only where a field is read: emitting any value of the type declares all its
+fields, so, for example, a function that only reads a `float` field of a struct with a `double`
+field still requires the capability that `double` requires. A field whose type is a resource or
+another opaque handle contributes only its *element type* (`RWStructuredBuffer<double>` counts
+as `double`), because type legalization moves the handle itself out of the struct. A struct's
+*own* `[require]` attributes are separate: they constrain the struct everywhere it is named
+(for a generic struct, where it appears in an entry-point signature), and are not imposed on its
+member functions by this rule.
+
+```csharp
+struct S { float a; double b; } // using S requires what `double` requires
 ```
 
 ## Capabilities of Functions
