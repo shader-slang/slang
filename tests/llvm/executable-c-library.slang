@@ -73,7 +73,8 @@ void clearDest(int count)
 
 static uint8_t gText[64];
 
-// The optimizer turns the loop of `countBytes`, which looks for a zero byte, into `strlen`.
+// `countBytes` returns the number of bytes before the first zero byte of `bytes`, which points
+// to a sequence of bytes that ends with a zero byte. The optimizer turns its loop into `strlen`.
 [noinline]
 int64_t countBytes(uint8_t* bytes)
 {

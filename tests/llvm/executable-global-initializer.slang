@@ -3,8 +3,9 @@
 // The initializer of a constant that calls a function is a call at module scope in the IR. A
 // call that can have an effect runs once, before `main`, however many times the program uses
 // the constant. The LLVM backend stores its result in a global variable, which the global
-// constructor initializes before the initializers of the global variables that use the
-// constant. A call that has no effect is computed where the program uses the constant.
+// constructor initializes before it runs the initializer of any global variable; the C++
+// backend defines such a constant ahead of the global variables too. A call that has no effect
+// is computed where the program uses the constant.
 
 // `main` returns 0, and the process ends with that value.
 // CHECK: result code = 0
@@ -53,6 +54,14 @@ int readLate()
     return gLate;
 }
 
+// `readLateCounted` returns `gLate` like `readLate`, and it counts its calls, so it has an
+// effect.
+int readLateCounted()
+{
+    gCallCount++;
+    return gLate;
+}
+
 // `Holder` has the constants of the test. They differ in what uses them: only the initializer
 // of a global variable, or also a function and another constant.
 struct Holder
@@ -60,6 +69,11 @@ struct Holder
     // The call in this initializer has no effect, so it is computed in the two users of the
     // constant: the initializer of `gFromLate`, which runs after the one of `gLate`, and `main`.
     static const int kReadsLate = readLate();
+
+    // The call in this initializer has an effect, so it runs once, before the initializers of
+    // the global variables, as it does on the C++ backend: it reads `gLate` while that variable
+    // is still zero.
+    static const int kReadsEarly = readLateCounted();
 
     // Only the initializer of the global variable `gSum` uses this aggregate constant.
     static const Pair kPair = makePair(3, 4);
@@ -79,6 +93,11 @@ struct Holder
 static int gSum = Holder.kPair.a + Holder.kPair.b;
 static int gScalar = Holder.kScalar + 1;
 static int gFromLate = Holder.kReadsLate;
+
+// The initializer of `gFromEarly` adds 1 so that it has code of its own. The C++ backend emits
+// an initializer that is a constant alone as the expression of that constant, which would call
+// `readLateCounted` a second time.
+static int gFromEarly = Holder.kReadsEarly + 1;
 
 // `readShared` returns the sum of `kShared` and of the two fields of `kUsesShared`.
 int readShared()
@@ -113,8 +132,12 @@ export __extern_cpp int main()
     // CHECK: late 7 7
     printf("late %d %d\n", gFromLate, Holder.kReadsLate);
 
-    // Each of the six initializers that call a counting function ran once.
-    // CHECK: calls 6
+    // Both users of `kReadsEarly` see the value from before the initializer of `gLate`.
+    // CHECK: early 1 0
+    printf("early %d %d\n", gFromEarly, Holder.kReadsEarly);
+
+    // Each of the seven initializers that call a counting function ran once.
+    // CHECK: calls 7
     printf("calls %d\n", gCallCount);
 
     // CHECK: self 0 5
