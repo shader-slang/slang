@@ -215,9 +215,13 @@ There are limitations regarding features of the existing C++ based [CPU target](
 The following features are not yet supported:
 
 * COM interfaces.
+* `[DllImport]` and `[DllExport]` functions, and with them the conversion
+between a `String` and a pointer to characters where native code is called.
 
 The implementation of COM interfaces relies on C++ features, and is not trivial
-to implement in LLVM. Support for them may be added later.
+to implement in LLVM. Support for them may be added later. Until then, a
+function that exchanges a string with native code takes and returns a
+`NativeString`.
 
 ### Missing types
 

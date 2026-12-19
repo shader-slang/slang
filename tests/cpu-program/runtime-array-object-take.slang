@@ -125,6 +125,8 @@ int testStructElements()
     return taken.node.value * taken.weight + array[0].weight * 100;
 }
 
+// An element type that holds a counted reference next to an array with more elements than the
+// compiler lists one by one in a value.
 struct Table
 {
     int values[5000];
