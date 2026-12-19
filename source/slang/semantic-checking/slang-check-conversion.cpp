@@ -2823,7 +2823,11 @@ bool SemanticsVisitor::_coerce(
 
     // Since the lookup and resolution of all possible implicit conversions
     // can be very costly, we use a cache to store the checking results.
-    ImplicitCastMethodKey implicitCastKey = ImplicitCastMethodKey(fromType, toType, fromExpr);
+    ImplicitCastMethodKey implicitCastKey = ImplicitCastMethodKey(
+        fromType,
+        toType,
+        fromExpr,
+        overloadContext.disallowNestedConversions);
     ImplicitCastMethod* cachedMethod = getShared()->tryGetImplicitCastMethod(implicitCastKey);
 
     if (cachedMethod)

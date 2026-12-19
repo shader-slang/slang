@@ -4259,7 +4259,11 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
         overloadContext.args = &argExprs;
 
         auto type = varDecl->getType();
-        ImplicitCastMethodKey key = ImplicitCastMethodKey(QualType(), type, nullptr);
+        ImplicitCastMethodKey key = ImplicitCastMethodKey(
+            QualType(),
+            type,
+            nullptr,
+            overloadContext.disallowNestedConversions);
         auto ctorMethod = getShared()->tryGetImplicitCastMethod(key);
         if (ctorMethod)
         {
