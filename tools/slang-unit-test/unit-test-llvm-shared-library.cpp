@@ -22,16 +22,23 @@ SLANG_UNIT_TEST(llvmSharedLibraryExports, NoRenderApi)
     slang::TargetDesc targetDesc = {};
     targetDesc.format = SLANG_HOST_SHARED_LIBRARY;
 
-    slang::CompilerOptionEntry emitViaLLVM = {};
-    emitViaLLVM.name = slang::CompilerOptionName::EmitCPUMethod;
-    emitViaLLVM.value.kind = slang::CompilerOptionValueKind::Int;
-    emitViaLLVM.value.intValue0 = int(SLANG_EMIT_CPU_VIA_LLVM);
+    // The library is compiled without optimization, so that the initializer of `gBase` below
+    // stays in the global constructor. With optimization, LLVM evaluates the initializer at
+    // compile time in an image that registers its constructor in `llvm.global_ctors`, and the
+    // test would pass even when nothing runs the constructor.
+    slang::CompilerOptionEntry options[2] = {};
+    options[0].name = slang::CompilerOptionName::EmitCPUMethod;
+    options[0].value.kind = slang::CompilerOptionValueKind::Int;
+    options[0].value.intValue0 = int(SLANG_EMIT_CPU_VIA_LLVM);
+    options[1].name = slang::CompilerOptionName::Optimization;
+    options[1].value.kind = slang::CompilerOptionValueKind::Int;
+    options[1].value.intValue0 = int(SLANG_OPTIMIZATION_LEVEL_NONE);
 
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
     sessionDesc.targets = &targetDesc;
-    sessionDesc.compilerOptionEntries = &emitViaLLVM;
-    sessionDesc.compilerOptionEntryCount = 1;
+    sessionDesc.compilerOptionEntries = options;
+    sessionDesc.compilerOptionEntryCount = SLANG_COUNT_OF(options);
 
     ComPtr<slang::ISession> session;
     SLANG_CHECK_ABORT(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
