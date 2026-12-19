@@ -53,7 +53,8 @@
     X(atan2)
 
 // The functions that have a signature of their own. `__chkstk` probes the pages of a large stack
-// frame, and the last three convert between `half` and the other floating-point types.
+// frame, and `__extendhfsf2`, `__truncsfhf2` and `__truncdfhf2` convert between `half` and the
+// other floating-point types.
 #define SLANG_RT_C_OTHER_FUNCTIONS(X)       \
     X(roundevenf, _slang_rt_roundevenf)     \
     X(roundeven, _slang_rt_roundeven)       \

@@ -205,6 +205,7 @@ static void _addRenderTestOptions(
     const Options& options,
     CommandLine& ioCmdLine,
     bool allowCacheRHI);
+static Index _getTestNameIndex(const TestOptions& options, Index positionInList);
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!!! Functions !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
 
@@ -7064,10 +7065,14 @@ static String _findUnusedExpectedFile(
 
     if (lineIndex == 0)
     {
+        // The test of one target of a line reads the file of its line (`_readTestFile`), so the
+        // file of an entry has the index in the name of the entry, not its position in the list.
         for (Index i = 1; i < testList.tests.getCount(); i++)
         {
-            if (_readsExpectedFile(testList.tests[i].options) &&
-                !File::exists(filePath + "." + String(i) + ".expected"))
+            const TestOptions& other = testList.tests[i].options;
+            const Index otherIndex = _getTestNameIndex(other, i);
+            if (_readsExpectedFile(other) &&
+                !File::exists(filePath + "." + String(otherIndex) + ".expected"))
                 return String();
         }
     }

@@ -272,11 +272,11 @@ protected:
     SlangResult emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outArtifact);
 
     /* The input of a downstream compiler, with what the code that produced it knows about it. The
-    input is source code that the compiler compiles, or object code that it only links. With
-    pass-through, the source is the original source of the user. Otherwise it is the code that
-    Slang emitted. `extensionTracker` holds what the emitter learned about the code, such as the
-    CUDA shader model that it needs. `preprocessorDefinitions` and `includePaths` are only for
-    pass-through. */
+    input is one of three things: the original source of the user (pass-through), source code
+    that Slang emitted, or object code that the LLVM backend emitted, which the compiler only
+    links. `extensionTracker` holds what the emitter learned about the source that Slang emitted,
+    such as the CUDA shader model that it needs. `preprocessorDefinitions` and `includePaths` are
+    only for pass-through. */
     struct DownstreamCompileInput
     {
         ComPtr<IArtifact> artifact;
@@ -290,7 +290,8 @@ protected:
         can need, and `linkOnlyUsedLibraries` keeps the libraries that it does not use out of its
         dependencies. A non-empty `freestandingEntryPointName` makes the image a freestanding
         one, which starts at that function, and `symbolAliases` maps a name that the object code
-        refers to (the key) to the symbol that the linker uses for it. */
+        refers to (the key) to the symbol that the linker uses for it where no input of the link
+        defines the name. */
         List<String> systemLibraries;
         bool linkOnlyUsedLibraries = false;
         String freestandingEntryPointName;

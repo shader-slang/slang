@@ -45,7 +45,9 @@ SLANG_UNIT_TEST(llvmSharedLibraryExports, NoRenderApi)
 
     // `gBase` has an initializer that is not a constant, so `addBase` returns the right value
     // only when the library has run its global initializers while it was loaded. `scale` calls a
-    // function of the C library, which the image has to resolve without the host's help.
+    // function of the C library, which the image has to resolve without the host's help. The
+    // function is `cos`, which LLVM calls in the C library. LLVM computes a function such as
+    // `floor` with an instruction on some targets, AArch64 for one, and then calls nothing.
     // `isEmittedByLLVM` tells whether the LLVM backend emitted the library: the C++ backend
     // builds a library that passes the other checks.
     const char* source = R"(
@@ -74,7 +76,7 @@ SLANG_UNIT_TEST(llvmSharedLibraryExports, NoRenderApi)
 
         export __extern_cpp float scale(float x)
         {
-            return floor(x) * 2.0f;
+            return cos(x) * 2.0f;
         }
         )";
 
@@ -116,5 +118,5 @@ SLANG_UNIT_TEST(llvmSharedLibraryExports, NoRenderApi)
 
     SLANG_CHECK(isEmittedByLLVM() == 1);
     SLANG_CHECK(addBase(2) == 42);
-    SLANG_CHECK(scale(3.5f) == 6.0f);
+    SLANG_CHECK(scale(0.0f) == 2.0f);
 }
