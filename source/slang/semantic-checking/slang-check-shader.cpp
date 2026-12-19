@@ -1649,7 +1649,7 @@ struct StructFieldSemantics
     // struct, so "field" rather than "scalar field" is the unit. A single un-annotated field
     // makes this false, and so does a struct with no fields (it has no semantics to group);
     // the parameter then takes the auto-uniform path in `validateEntryPoint` instead. This
-    // all-fields boundary predates the varying-parameter error and is kept as it was.
+    // all-fields boundary is deliberate.
     bool allFieldsHaveSemantics = false;
     // Every one of those field semantics is a system value semantic, so the struct is a
     // group of system value inputs rather than a user-defined varying input. Only
@@ -2782,7 +2782,7 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
         // symmetric diagnostic for `in` parameters, but a varying input with a user-defined
         // semantic is exactly what this gate rejects, so inputs keep the general error. A
         // parameter without any semantic is not held here either: it keeps the auto-uniform
-        // conversion below, as before.
+        // conversion below.
         if (paramDirections[i].isOutput &&
             (stage == Stage::Intersection || stage == Stage::RayGeneration) &&
             (param->findModifier<HLSLSemantic>() || typeIsSemanticStruct))
@@ -2821,7 +2821,7 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
         // A struct parameter whose every transitive field carries a semantic is a varying
         // input in the same way; a struct with any un-annotated field instead takes the
         // auto-uniform conversion below. A fully-annotated struct of system values is a
-        // group of system value inputs and stays accepted, as before.
+        // group of system value inputs and stays accepted.
         if (typeIsSemanticStruct)
         {
             if (!structSemantics.allSemanticsAreSystemValues)
