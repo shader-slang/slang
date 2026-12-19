@@ -494,6 +494,14 @@ static int glslang_optimizeSPIRV(
             optimizer.RegisterPass(spvtools::CreateAggressiveDCEPass());
             optimizer.RegisterPass(spvtools::CreateCCPPass());
             optimizer.RegisterPass(spvtools::CreateAggressiveDCEPass());
+            // Slang emits the exit of a simple loop as an `OpBranch` trampoline
+            // block ahead of the merge block (a byproduct of the breakable-region
+            // wrap), and LoopUnroll requires the merge block's single in-loop
+            // predecessor to be the `OpBranchConditional` that closes the loop
+            // header. Merging that trampoline away first is what lets LoopUnroll
+            // honor the `[unroll]` hint on constant-trip-count loops; without it,
+            // the loop survives and the trip count never folds.
+            optimizer.RegisterPass(spvtools::CreateBlockMergePass());
             optimizer.RegisterPass(spvtools::CreateLoopUnrollPass(true));
             optimizer.RegisterPass(spvtools::CreateDeadBranchElimPass());
             optimizer.RegisterPass(spvtools::CreateRedundancyEliminationPass());
