@@ -267,6 +267,13 @@ err(
     span { loc = "location" }
 )
 
+err(
+    "downstream-linking-failed",
+    118,
+    "linking the SPIR-V modules of this compile failed: ~linkMessage",
+    span { loc = "location" }
+)
+
 warning(
     "deprecated-allow-glsl-option",
     117,

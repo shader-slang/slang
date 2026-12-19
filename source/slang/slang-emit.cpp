@@ -3914,6 +3914,29 @@ static SlangResult createArtifactFromIR(
 
             if (linkresult != SLANG_OK)
             {
+                // The linker ran and rejected the input modules (a library that could not link
+                // at all reported itself through `DownstreamLinkingUnavailable` above). Report
+                // the failure with the linker's own message, which `link` returns on the
+                // artifact's diagnostics channel. A bare `SLANG_FAIL` here would leave the
+                // sink with zero errors, and the compile's exit status is decided by the
+                // sink's error count, so the failure would stay invisible: exit 0, no
+                // output written.
+                String linkMessage;
+                if (auto diagnostics =
+                        findAssociatedRepresentation<IArtifactDiagnostics>(linkedArtifact))
+                {
+                    const TerminatedCharSlice raw = diagnostics->getRaw();
+                    linkMessage = String(UnownedStringSlice(raw.data, raw.count).trim());
+                }
+                if (linkMessage.getLength() == 0)
+                {
+                    // A `slang-glslang` predating `glslang_linkSPIRV_1_1` cannot capture linker
+                    // messages; say so rather than present an empty cause.
+                    linkMessage = "no linker output is available, because the loaded "
+                                  "'slang-glslang' library predates link-message capture";
+                }
+                codeGenContext->getSink()->diagnose(
+                    Diagnostics::DownstreamLinkingFailed{.linkMessage = linkMessage});
                 return SLANG_FAIL;
             }
 
