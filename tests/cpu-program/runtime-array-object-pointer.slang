@@ -65,6 +65,15 @@ uint readThroughUnsigned(Ptr<uint> pointer)
 static Ptr<int> gPinnedArray;
 static Ptr<uint> gPinnedTemporary;
 
+// Reads through the two pointers above. The function is not inlined into `main`, which stores
+// the pointers, so an optimizing compiler cannot replace the variables with the stored values
+// and remove them.
+[noinline]
+int sumThroughPinnedPointers()
+{
+    return sumThrough(gPinnedArray, 4) + int(readThroughUnsigned(gPinnedTemporary));
+}
+
 [noinline]
 Ptr<int> pinNewArray(int count)
 {
@@ -192,6 +201,10 @@ export __extern_cpp int main()
     let value = readThroughUnsigned(gPinnedTemporary);
     printf("pinned temporary: %d, live objects: %d\n", int(value), int(liveObjectCount()));
     // CHECK-NEXT: pinned temporary: 5, live objects: 2
+
+    // Both array objects are still pinned, and the program still has their pointers.
+    printf("still pinned: %d\n", sumThroughPinnedPointers());
+    // CHECK-NEXT: still pinned: 15
     return 0;
     // CHECK-NEXT: }
 }
