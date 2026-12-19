@@ -33,6 +33,19 @@ Slang compiler, the following options are provided:
 * `-llvm-cpu <cpu-name>` sets the target CPU, similar to Clang's `-mcpu=<cpu-name>`.
 * `-llvm-features <features>` sets the available features, similar to LLC's `-mattr=<features>`.
 
+## Capabilities
+
+The [capability](user-guide/a4-02-reference-capability-atoms.md) of the target tells a HOST target from a SHADER target:
+
+* `cpu_host_llvm` is the capability of the HOST targets above: `llvm-ir`, `host-object-code`,
+`SLANG_HOST_HOST_CALLABLE`, `exe` and `sharedlib`.
+* `cpu_kernel_llvm` is the capability of the SHADER targets above: `llvm-shader-ir`,
+`shader-object-code` and `SLANG_SHADER_HOST_CALLABLE`.
+
+The capability `llvm` covers both. The capability `cpu_host` covers `cpu_host_llvm` and
+`cpu_host_cpp`, the capability of host code that Slang emits as C++, so a declaration with
+`[require(cpu_host)]` is for host code of either backend.
+
 ## Features
 
 * Compile stand-alone programs in Slang for platforms supported by LLVM
