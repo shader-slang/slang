@@ -24235,7 +24235,10 @@ CapabilitySet getTypeConformanceCapabilityRequirements(
     // the conforming type, which include its fields, and of each declaration that satisfies a
     // requirement of the interface. An associated type's satisfying type is emitted with the
     // table too, so its requirements count as well — a `typedef DGetter G` in a conformance to
-    // an `associatedtype G` requirement links everything `DGetter` brings.
+    // an `associatedtype G` requirement links everything `DGetter` brings. The collected sets
+    // are the declarations' `inferredCapabilityRequirements`, so a body they do not cover is not
+    // seen here: property and subscript accessor bodies are outside capability inference today,
+    // on master and with this change alike.
     CapabilitySet requirements;
     auto processFunc = [&](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc loc)
     {

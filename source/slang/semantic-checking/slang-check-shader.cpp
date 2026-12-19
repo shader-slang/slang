@@ -2069,9 +2069,9 @@ bool validateTypeConformanceCapabilities(
     // The conforming type is an API-supplied reflection type. It is usually a declared type —
     // builtin vectors are `DeclRefType`s too — but `createTypeConformanceComponentType` also
     // accepts a type with no declaration of its own, such as a type parameter or a non-nominal
-    // type. Those have no declaration to report at and no declared requirements of their own,
-    // so validation stands down for them; the incompatibility, if any, is in the witness
-    // implementations, which carry no declaration to anchor a diagnostic to.
+    // type. Conformance checking builds a witness table only for a declared type — inheritance
+    // declarations, where implementations are recorded, live on declarations — so a type without
+    // one has no implementations to collect, and validation stands down.
     auto typeDecl = isDeclRefTypeOf<Decl>(witness->getSub()).getDecl();
     if (!typeDecl)
         return true;
