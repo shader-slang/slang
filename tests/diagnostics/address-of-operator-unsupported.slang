@@ -1,0 +1,26 @@
+// The unary `&` operator is removed from the language: taking an address goes
+// through `__getAddress()` (shader-slang/slang#9148). Any use of `&` — on locals
+// or struct members alike — reports a clean error on every target, unconditionally;
+// `__getAddress()` remains the supported way to take an address.
+
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
+
+struct S
+{
+    uint val;
+};
+
+[numthreads(1, 1, 1)]
+[shader("compute")]
+void main()
+{
+    uint local = 1;
+    uint* p = &local;
+//CHECK:              ^ the address-of operator '&' is not supported
+//CHECK:              ^ The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead.
+    S s;
+    s.val = 2;
+    uint* q = &s.val;
+//CHECK:              ^ the address-of operator '&' is not supported
+//CHECK:              ^ The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead.
+}
