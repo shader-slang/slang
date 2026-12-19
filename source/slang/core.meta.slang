@@ -2320,6 +2320,10 @@ __magic_type(StaticStringType)
 __intrinsic_type($(kIROp_StaticStringType))
 struct StaticString
 {
+    /// Makes the text of the empty string literal `""`, which is also the value of a
+    /// `StaticString` variable that is declared without an initial value.
+    __init() { this = ""; }
+
     /// Uses a `String` as the text that it is in code for a target that has no strings when
     /// the program runs. On a host target a `String` is a string that the program computes,
     /// which is no text of a literal, and the conversion is an error.
