@@ -2389,7 +2389,7 @@ extension<Access access> Ptr<void, access>
 /// @remarks Only a parameter that is passed by value is converted. A result and an `out`,
 /// `inout` or `ref` parameter of a conforming type are errors in a native signature. A value
 /// of a conforming type inside another type, such as a field or an array element, is not
-/// converted: the type that contains it crosses as its bytes, if they are plain data.
+/// converted either, so a type that holds one is an error in a native signature as well.
 interface __INativeMarshal
 {
     /// The type of the parameter in the native signature, which has to be a type that native

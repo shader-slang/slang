@@ -47,9 +47,9 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     if (auto convertedNativeType = findConvertedNativeType(builder, type))
         return convertedNativeType;
 
-    // Only the type of a parameter is converted. A type that contains a converted type, such
-    // as an array of `Celsius` next to a parameter of type `Celsius`, crosses as its bytes, so
-    // it is its own native type.
+    // Only the type of a parameter is converted. A type that holds a converted type, such as
+    // an array of `Celsius`, is no valid type of a signature (see
+    // `isPlainOldDataForNativeCall`), so every other type is its own native type.
     switch (type->getOp())
     {
     case kIROp_BorrowInOutParamType:
@@ -77,8 +77,8 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
 ///
 /// For example, `float3`, `NativeString`, `int*`, `Tuple<int, float>`,
 /// `struct { int a; float b[4]; }`, and `NativeRef<I>` for a `[COM]` interface `I` qualify, while
-/// `String`, a class, a resource, a reference-counted COM pointer, an unsized array, and any
-/// struct, tuple, or array containing one of them do not.
+/// `String`, a class, a resource, a reference-counted COM pointer, an unsized array, a type that
+/// the signature converts, and any struct, tuple, or array containing one of them do not.
 ///
 /// `visitedAggregates` holds every struct and tuple this classification has reached, and a
 /// revisit returns `true` without recursing. If the aggregate is still being classified, as
@@ -87,8 +87,16 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
 /// because the first non-plain element type ends the whole classification with `false`. Each
 /// aggregate is therefore classified once, even when several fields share it, as in
 /// `struct Pair { Node* a; Node* b; }`.
-static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedAggregates)
+bool NativeCallMarshallingContext::isPlainOldDataForNativeCall(
+    IRType* type,
+    HashSet<IRType*>& visitedAggregates)
 {
+    // A type that the signature converts has a native form that is not its bytes, also when
+    // its bytes are plain data, as those of `struct Celsius : __INativeMarshal { float degrees; }`
+    // are. The signature names the conformance of every such type that a parameter or the
+    // result holds, so a `Celsius` in a field or in an array element is found here as well.
+    if (findNativeMarshalWitnessTable(type))
+        return false;
     if (as<IRBasicType>(type))
         return true;
     switch (type->getOp())
@@ -144,31 +152,14 @@ static bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedA
     }
 }
 
-/// Returns whether a value of `type` is plain old data for a native call.
-static bool isPlainOldDataForNativeCall(IRType* type)
+bool NativeCallMarshallingContext::isValueTypeValidForNativeCall(IRType* type)
 {
+    // `lowerComInterfaces` has rewritten a `[COM]` interface to `ComPtr<I>` or `NativeRef<I>`
+    // by the time a signature is checked. `isComInterfaceType` accepts only interfaces with
+    // `IRComInterfaceDecoration`, so an ordinary interface such as
+    // `interface IValue { int getValue(); }` is rejected as the managed existential it is.
     HashSet<IRType*> visitedAggregates;
-    return isPlainOldDataForNativeCall(type, visitedAggregates);
-}
-
-/// Returns whether a parameter or result of `type` can cross a native boundary as a whole
-/// value: either it is plain old data, or it is a `[COM]` interface, whose ownership COM
-/// reference counting defines. `lowerComInterfaces` has rewritten a `[COM]` interface to
-/// `ComPtr<I>` or `NativeRef<I>` by the time a signature is checked.
-/// `isComInterfaceType` accepts only interfaces with `IRComInterfaceDecoration`, so an ordinary
-/// interface such as `interface IValue { int getValue(); }` is rejected as the managed
-/// existential it is.
-static bool isValueTypeValidForNativeCall(IRType* type)
-{
-    return isPlainOldDataForNativeCall(type) || isComInterfaceType(type);
-}
-
-bool NativeCallMarshallingContext::isTypeValidWithoutConversion(IRType* type)
-{
-    // A type that the signature converts has a native form that is not its bytes, also when
-    // its bytes are plain data, as those of `struct Celsius : __INativeMarshal { float degrees; }`
-    // are.
-    return !findNativeMarshalWitnessTable(type) && isValueTypeValidForNativeCall(type);
+    return isPlainOldDataForNativeCall(type, visitedAggregates) || isComInterfaceType(type);
 }
 
 bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
@@ -197,7 +188,7 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
             // `out`, `inout`, `ref`, and `__constref` pass the address of the caller's storage,
             // so native code reads and writes the pointee directly.
             auto valueType = ptrType->getValueType();
-            if (!isTypeValidWithoutConversion(valueType))
+            if (!isValueTypeValidForNativeCall(valueType))
                 diagnose(valueType, "by-reference parameter");
         }
         else if (auto convertedNativeType = findConvertedNativeType(builder, paramType))
@@ -215,7 +206,7 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     }
 
     auto resultType = funcType->getResultType();
-    if (!isTypeValidWithoutConversion(resultType))
+    if (!isValueTypeValidForNativeCall(resultType))
         diagnose(resultType, "result");
     return isSupported;
 }
@@ -333,7 +324,7 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeResultValue(
     // `isFunctionSignatureValidForNativeCall` and `isComMethodSignatureValidForNativeCall` accept
     // a result only if native code can use it as it is, so no result needs a conversion: a
     // `String`, a class and a type that conforms to `__INativeMarshal` never get here.
-    SLANG_RELEASE_ASSERT(isTypeValidWithoutConversion(originalArg->getDataType()));
+    SLANG_RELEASE_ASSERT(isValueTypeValidForNativeCall(originalArg->getDataType()));
     args.add(originalArg);
 }
 

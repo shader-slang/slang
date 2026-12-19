@@ -119,9 +119,14 @@ private:
     /// `__INativeMarshal`. Returns null for every other type, whose values cross as they are.
     IRType* findConvertedNativeType(IRBuilder& builder, IRType* type);
 
+    /// Returns whether a value of `type` is plain old data for a native call; see the
+    /// definition for what qualifies and for `visitedAggregates`.
+    bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedAggregates);
+
     /// Returns whether a value of `type` crosses a native boundary as it is, which makes it
-    /// valid in any position of a signature.
-    bool isTypeValidWithoutConversion(IRType* type);
+    /// valid in any position of a signature: it is plain old data, or a `[COM]` interface,
+    /// whose ownership COM reference counting defines.
+    bool isValueTypeValidForNativeCall(IRType* type);
 };
 
 /// Remove from every function and `[COM]` interface of `module` the decorations that name the

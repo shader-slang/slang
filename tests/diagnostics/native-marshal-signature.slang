@@ -4,9 +4,11 @@
 // input parameter that is passed by value, where the call converts it. A result and a parameter
 // that is passed by reference have no conversion in a `[DllImport]` or `[DllExport]` signature
 // or in a `[COM]` interface method implemented in Slang, and the bytes of the value are not
-// its native form. The `NativeType` of the type is what native code sees, so it has to be a
-// type that native code can use. A parameter of an interface type is not converted either,
-// because the conformance of the object that it holds is known only when the program runs.
+// its native form. For the same reason a type that holds such a value, in a field, in an
+// element of an array or a tuple, or behind a pointer, is no plain data. The `NativeType` of
+// the type is what native code sees, so it has to be a type that native code can use. A
+// parameter of an interface type is not converted either, because the conformance of the
+// object that it holds is known only when the program runs.
 // `native-marshal-interface.slang` covers the accepted forms.
 
 struct Celsius : __INativeMarshal
@@ -38,6 +40,49 @@ struct Title : __INativeMarshal
     {
         Title result;
         result.id = nativeValue.length;
+        return result;
+    }
+}
+
+// A struct that holds a `Celsius` and is plain data otherwise.
+struct Reading
+{
+    Celsius temperature;
+    int id;
+}
+
+// A struct that holds a `Celsius` through the struct that it inherits from.
+struct TimedReading : Reading
+{
+    int time;
+}
+
+// A generic struct, which holds two `Celsius` values as `Pair<Celsius>`.
+struct Pair<T>
+{
+    T first;
+    T second;
+}
+
+// A struct whose native type holds a `Celsius`.
+struct Sample : __INativeMarshal
+{
+    int id;
+
+    typealias NativeType = Reading;
+    typealias NativeOwner = Sample;
+    Sample getNativeOwner() { return this; }
+    static Reading getNativeValue(Sample owner)
+    {
+        Reading result;
+        result.temperature = Celsius.fromNativeValue(0);
+        result.id = owner.id;
+        return result;
+    }
+    static Sample fromNativeValue(Reading nativeValue)
+    {
+        Sample result;
+        result.id = nativeValue.id;
         return result;
     }
 }
@@ -116,6 +161,43 @@ Celsius importCelsius();
 void importOutCelsius(out Celsius temperature);
 
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importReading' cannot use 'Reading' as a parameter;
+[DllImport("native", "importReading")]
+void importReading(Reading reading);
+
+// CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importTimedReading' cannot use 'TimedReading' as a parameter;
+[DllImport("native", "importTimedReading")]
+void importTimedReading(TimedReading reading);
+
+// CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importCelsiusArray' cannot use 'array<Celsius,2>' as a parameter;
+[DllImport("native", "importCelsiusArray")]
+void importCelsiusArray(Celsius temperatures[2]);
+
+// CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importCelsiusPointer' cannot use '{{.*}}' as a parameter;
+[DllImport("native", "importCelsiusPointer")]
+void importCelsiusPointer(Ptr<Celsius> temperature);
+
+// CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importCelsiusTuple' cannot use '{{.*}}' as a parameter;
+[DllImport("native", "importCelsiusTuple")]
+void importCelsiusTuple(Tuple<Celsius, int> labelled);
+
+// CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importCelsiusPair' cannot use 'Pair' as a parameter;
+[DllImport("native", "importCelsiusPair")]
+void importCelsiusPair(Pair<Celsius> range);
+
+// The native type of a `Sample` is a `Reading`, which is what the signature cannot use.
+//
+// CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importSample' cannot use 'Reading' as a parameter;
+[DllImport("native", "importSample")]
+void importSample(Sample sample);
+
+// CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'importTitle' cannot use 'string' as a parameter;
 [DllImport("native", "importTitle")]
 void importTitle(Title title);
@@ -135,6 +217,26 @@ export __extern_cpp int main()
 {
     Celsius temperature = importCelsius();
     importOutCelsius(temperature);
+    Reading reading;
+    reading.temperature = temperature;
+    reading.id = 7;
+    importReading(reading);
+    TimedReading timedReading;
+    timedReading.temperature = temperature;
+    timedReading.id = 7;
+    timedReading.time = 9;
+    importTimedReading(timedReading);
+    Celsius temperatures[2] = { temperature, temperature };
+    importCelsiusArray(temperatures);
+    importCelsiusPointer(nullptr);
+    importCelsiusTuple(makeTuple(temperature, 7));
+    Pair<Celsius> range;
+    range.first = temperature;
+    range.second = temperature;
+    importCelsiusPair(range);
+    Sample sample;
+    sample.id = 7;
+    importSample(sample);
     importTitle(Title.fromNativeValue("title"));
     Kelvin kelvin = Kelvin.fromNativeValue(3);
     importMarshalled(kelvin);
