@@ -818,10 +818,14 @@ bool isCoreModuleMemberFuncDecl(Decl* decl);
 // Ensure that a version of the given declaration has been emitted to the IR
 LoweredValInfo ensureDecl(IRGenContext* context, Decl* decl);
 
-LoweredValInfo emitDeclRef(IRGenContext* context, Decl* decl, DeclRefBase* subst, IRType* type);
-
 // Emit code as needed to construct a reference to the given declaration with
 // any needed specializations in place.
+//
+// `type` is the lowered IR type of the value produced by this reference. It may be
+// null only on the trivial `ensureDecl` path (no specialization or interface lookup);
+// whenever `emitDeclRef` emits `IRSpecialize` or `IRLookupWitnessMethod`, the caller
+// must supply a non-null `type` (enforced by `SLANG_RELEASE_ASSERT(type)`).
+LoweredValInfo emitDeclRef(IRGenContext* context, Decl* decl, DeclRefBase* subst, IRType* type);
 LoweredValInfo emitDeclRef(IRGenContext* context, DeclRef<Decl> declRef, IRType* type);
 
 static bool doesDeclRefLowerToAGeneric(DeclRef<Decl> declRef);
@@ -10988,12 +10992,10 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         return nullptr;
     }
 
-    // Lower the IR result type of a declaration referenced by a witness-table entry
-    // (`RequirementWitness::Flavor::declRef`).
+    // Compute the IR type to attach to the `IRSpecialize` or `IRLookupWitnessMethod` that
+    // `emitDeclRef` creates for a `RequirementWitness::Flavor::declRef` witness-table entry.
     //
-    // `emitDeclRef` attaches this type to any `IRSpecialize` or `IRLookupWitnessMethod` it
-    // creates when the satisfying declaration lives in a generic container, generic extension,
-    // or interface lookup. Consider this example:
+    // Consider this example:
     //
     //     enum MaskEnum : uint { None = 0, A = 1 }
     //     interface IMasked { static const MaskEnum Mask; }
@@ -11010,13 +11012,26 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
     // extension member rather than a folded `Val`. Pre-linking `peepholeOptimize` then
     // replaces `lookupWitness` at `MyStruct.Mask` with that witness-table entry value
     // (`IRSpecialize`), and `lowerEnumType` (which runs before `specializeModule`) inspects
-    // `value->getDataType()` on `CastEnumToInt`. Computing the concrete IR type here keeps
-    // every specialized witness-table entry properly typed.
+    // `value->getDataType()` on `CastEnumToInt`. The same untyped `IRSpecialize` also affects
+    // function-typed witness entries (such as interface property accessors fulfilled by a
+    // generic extension), breaking pre-specialization consumers like `checkAutoDiffUsages` and
+    // `checkForUsingUninitializedValues`.
+    //
+    // Conformance checking only installs `VarDeclBase` (non-folded `static const`),
+    // `FunctionDeclBase` (methods, constructors, accessors, synthesized functions), and
+    // `AggTypeDecl` (e.g., synthesized autodiff context structs) as reachable `Flavor::declRef`
+    // entries: `PropertyDecl`/`SubscriptDecl` are filtered out by `getInterfaceRequirementKey`,
+    // `GenericDecl` is unwrapped by `doesGenericSignatureMatchRequirement`, `FuncAliasDecl` is
+    // unwrapped by `doesSignatureMatchRequirement`, and associated types use `Flavor::val`.
     IRType* lowerWitnessDeclRefType(IRGenContext* witnessContext, DeclRef<Decl> satisfyingDeclRef)
     {
         auto witnessBuilder = witnessContext->irBuilder;
         auto astBuilder = witnessContext->astBuilder;
 
+        // Must precede the `FunctionDeclBase` branch: for an unapplied member-level generic
+        // (e.g., `U f<U>(U u)` or `__subscript<TIndex>`), calling `_lowerFuncDeclBaseTypeInfo`
+        // would attempt to lower unbound generic parameters and abort during core-module
+        // lowering.
         if (doesDeclRefLowerToAGeneric(satisfyingDeclRef))
             return witnessBuilder->getGenericKind();
 
@@ -11031,8 +11046,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         }
 
         // Synthesized context structs (e.g., `SynthesizedStructDecl` for autodiff) can appear as
-        // `declRef` witness entries and lower to IR type values.
-        if (as<AggTypeDecl>(satisfyingDeclRef.getDecl()))
+        // `declRef` witness entries and lower to IR type values (`TypeKind` is independent of
+        // any substitutions carried by `satisfyingDeclRef`).
+        if (satisfyingDeclRef.as<AggTypeDecl>())
             return witnessBuilder->getTypeKind();
 
         SLANG_UNEXPECTED("unhandled declaration kind in witness table entry");
@@ -15438,9 +15454,10 @@ bool canDeclLowerToAGeneric(Decl* decl)
 // `emitDeclRef` remains an `IRGeneric`.
 //
 // Unlike `isUnspecializedGenericFuncDeclRef` (which is used for entry-point layout generation and
-// treats a generic applied to its own parameters as unspecialized), a `GenericAppDeclRef` whose
-// arguments are still generic parameters (e.g., `S<T>.f` inside `S<T>`'s generic witness table)
-// still emits `specialize` and therefore peels that `IRGeneric` layer.
+// treats a generic applied to its own parameters as unspecialized), `doesDeclRefLowerToAGeneric`
+// returns `false` for a `GenericAppDeclRef` applied to its own parameters (e.g., `S<T>.f` inside
+// `S<T>`'s generic witness table), because `emitDeclRef` still emits `specialize(..., %T)` and
+// therefore peels that `IRGeneric` layer.
 static bool doesDeclRefLowerToAGeneric(DeclRef<Decl> declRef)
 {
     auto decl = declRef.getDecl();
@@ -15457,9 +15474,11 @@ static bool doesDeclRefLowerToAGeneric(DeclRef<Decl> declRef)
         }
         else if (auto extensionAncestor = as<ExtensionDecl>(pp))
         {
-            // `emitOuterInterfaceGeneric` wraps concrete members of `extension IFoo` in a
-            // `ThisType` `IRGeneric`, which `emitDeclRef` peels via a `LookupDeclRef` rather than
-            // a `GenericAppDeclRef`.
+            // `_validateExtensionDeclTargetType` currently rejects user-written `extension IFoo`
+            // (E30852) and synthesized extensions target functions or structs, so no live
+            // witness-table producer reaches this branch today. Keep it to stay in 1:1
+            // correspondence with `emitOuterGenerics` (`emitOuterInterfaceGeneric`), which wraps
+            // `extension IFoo` members in a `ThisType` `IRGeneric` peeled via `LookupDeclRef`.
             if (auto targetDeclRefType = as<DeclRefType>(extensionAncestor->targetType))
             {
                 if (targetDeclRefType->getDeclRef().as<InterfaceDecl>() &&
@@ -15475,7 +15494,10 @@ static bool doesDeclRefLowerToAGeneric(DeclRef<Decl> declRef)
             // `emitDeclRef` lowers an interface requirement lookup as a single `lookupWitness`
             // and ignores any outer `GenericDecl` enclosing the interface (e.g.,
             // `interface IBase<A>`), because the interface arguments are already baked into the
-            // witness table.
+            // witness table. Conformance checking uses `LookupOptions::IgnoreBaseInterfaces`
+            // (and encodes inherited interfaces via nested `Flavor::witnessTable` entries), so
+            // witness-table lowering does not install interface-requirement `LookupDeclRef`
+            // entries today; this `break` keeps the general helper aligned with `emitDeclRef`.
             break;
         }
     }
@@ -15650,6 +15672,9 @@ LoweredValInfo emitDeclRef(IRGenContext* context, Decl* decl, DeclRefBase* subst
         // Once we have both the generic and its arguments,
         // we can emit a `specialize` instruction and use
         // its value as the result.
+        // Every `IRSpecialize` / `IRLookupWitnessMethod` emitted by `emitDeclRef` must carry a
+        // non-null IR type; `lowerWitnessEntryValue`'s `declRef` path was the sole caller
+        // previously passing `nullptr`.
         SLANG_RELEASE_ASSERT(type);
         if (genericVal.flavor == LoweredValInfo::Flavor::Ptr)
             type = context->irBuilder->getPtrType(type);
