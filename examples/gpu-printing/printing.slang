@@ -200,7 +200,11 @@ extension uint : IPrintable // <-- Note: we are adding a conformance to `IPrinta
     }
 }
 
-extension String : IPrintable
+// A string literal such as `"hello"` has the type `StaticString`,
+// so that is the type we make printable. We write the hash code
+// of the string, and the CPU code looks up the text for it.
+//
+extension StaticString : IPrintable
 {
     uint getPrintWordCount() { return 2; }
 
@@ -289,7 +293,7 @@ void println<A : IPrintable, B : IPrintable, C : IPrintable>(
 // HLSL's printf.
 //
 
-uint _beginPrintf(String format, uint wordCount)
+uint _beginPrintf(StaticString format, uint wordCount)
 {
     // A printf command will start with the usual command header word,
     // along with a word for the (hashed) format string. These
@@ -332,7 +336,7 @@ extension uint : IPrintf
     }
 }
 
-extension String : IPrintf
+extension StaticString : IPrintf
 {
     uint getPrintfWordCount() { return 1; }
 
@@ -344,14 +348,14 @@ extension String : IPrintf
 
 
 // A `printf()` with no format arguments can just call back to `_beginPrintf()`
-void printf_(String format)
+void printf_(StaticString format)
 {
     _beginPrintf(format, 0);
 }
 
 // The `printf()` cases with one or more format arguments are all quite similar.
 
-void printf_<A : IPrintf>(String format, A a)
+void printf_<A : IPrintf>(StaticString format, A a)
 {
     // We need to compute the words required by each format argument
     // and sum them up.
@@ -370,7 +374,7 @@ void printf_<A : IPrintf>(String format, A a)
     a.writePrintfWords(gPrintBuffer, wordOffset); wordOffset += aCount;
 }
 
-void printf_<A : IPrintf, B : IPrintf>(String format, A a, B b)
+void printf_<A : IPrintf, B : IPrintf>(StaticString format, A a, B b)
 {
     uint wordCount = 0;
     uint aCount = a.getPrintfWordCount(); wordCount += aCount;
