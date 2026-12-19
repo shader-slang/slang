@@ -37,13 +37,13 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=GATED, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=14
 //DIAGNOSTIC_TEST:SIMPLE(diag=ASSOC, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=18
 //DIAGNOSTIC_TEST:SIMPLE(diag=ASSOC, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=18
-//DIAGNOSTIC_TEST:SIMPLE(diag=EXPLICIT): -target wgsl -entry computeMain -stage compute -DCASE=15
-//DIAGNOSTIC_TEST:SIMPLE(diag=EXPLICIT): -target metal -entry computeMain -stage compute -DCASE=15
-//DIAGNOSTIC_TEST:SIMPLE(diag=RESOURCE): -target wgsl -entry computeMain -stage compute -DCASE=16
-//DIAGNOSTIC_TEST:SIMPLE(diag=RESOURCE): -target metal -entry computeMain -stage compute -DCASE=16
-//DIAGNOSTIC_TEST:SIMPLE(diag=RESOURCE): -target cuda -entry computeMain -stage compute -DCASE=16
-//DIAGNOSTIC_TEST:SIMPLE(diag=QUALIFIER): -target wgsl -entry computeMain -stage compute -DCASE=17
-//DIAGNOSTIC_TEST:SIMPLE(diag=QUALIFIER): -target metal -entry computeMain -stage compute -DCASE=17
+//DIAGNOSTIC_TEST:SIMPLE(diag=EXPLICIT, exit-code=0): -target wgsl -entry computeMain -stage compute -DCASE=15
+//DIAGNOSTIC_TEST:SIMPLE(diag=EXPLICIT, exit-code=0): -target metal -entry computeMain -stage compute -DCASE=15
+//DIAGNOSTIC_TEST:SIMPLE(diag=RESOURCE, exit-code=0): -target wgsl -entry computeMain -stage compute -DCASE=16
+//DIAGNOSTIC_TEST:SIMPLE(diag=RESOURCE, exit-code=0): -target metal -entry computeMain -stage compute -DCASE=16
+//DIAGNOSTIC_TEST:SIMPLE(diag=RESOURCE, exit-code=0): -target cuda -entry computeMain -stage compute -DCASE=16
+//DIAGNOSTIC_TEST:SIMPLE(diag=QUALIFIER, exit-code=0): -target wgsl -entry computeMain -stage compute -DCASE=17
+//DIAGNOSTIC_TEST:SIMPLE(diag=QUALIFIER, exit-code=0): -target metal -entry computeMain -stage compute -DCASE=17
 
 #if (CASE == 0)
 

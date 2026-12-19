@@ -23420,6 +23420,27 @@ struct CapabilityDeclReferenceVisitor
         if (auto structDeclRef = type->getDeclRef().template as<StructDecl>())
             joinStructFieldRequirements(structDeclRef);
     }
+    // Visit a type that an expression names as a type rather than as the type of a value, such
+    // as the base `Outer<float>` of the static call `Outer<float>.one()`. No value of the named
+    // type is declared, so a struct's fields add nothing here; its generic arguments still count,
+    // as they do wherever the type is named. The named type itself is not recorded as visited, so
+    // a later use of a value of that type still joins its fields.
+    void visitTypeType(TypeType* type)
+    {
+        if (!this->visitedVals.add(type))
+            return;
+        auto namedType = as<DeclRefType>(type->getType());
+        if (!namedType)
+        {
+            this->dispatchIfNotNull(type->getType());
+            return;
+        }
+        for (Index i = 0; i < namedType->getOperandCount(); i++)
+        {
+            if (namedType->m_operands[i].kind == ValNodeOperandKind::ValNode)
+                this->dispatchIfNotNull(namedType->getOperand(i));
+        }
+    }
     // Visit the specialized type of each instance field of `structDeclRef` and of its base struct.
     //
     // A field whose type is a resource, sampler or other opaque handle is skipped: type
