@@ -20,6 +20,7 @@
         glslang_freeDisassembly;
         glslang_freeLinkResult;
         glslang_linkSPIRV;
+        glslang_linkSPIRV_1_1;
         glslang_validateSPIRV;
     local:
         *;

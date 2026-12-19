@@ -17,6 +17,7 @@
 #endif
 
 #include <cassert>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -1116,15 +1117,13 @@ extern "C"
     return glslang_compile_1_1(&request);
 }
 
-// Link the given SPIR-V modules into one. On success the caller owns request->linkResult and must
-// release it with glslang_freeLinkResult().
-extern "C"
-#ifdef _MSC_VER
-    _declspec(dllexport)
-#else
-    __attribute__((__visibility__("default")))
-#endif
-        int glslang_linkSPIRV(glslang_LinkRequest* request)
+// Link the given SPIR-V modules into one, handing each linker message text to `deliver`. On
+// success the caller owns request->linkResult and must release it with glslang_freeLinkResult().
+// A null `deliver` prints the messages to stdout in the format glslang_linkSPIRV always used, so
+// that export's behavior is unchanged.
+static int _linkSPIRV(
+    glslang_LinkRequest* request,
+    const std::function<void(const char* message)>& deliver)
 {
     if (!request || !request->modules || request->linkResult)
         return false;
@@ -1136,14 +1135,23 @@ extern "C"
 
         options.SetUseHighestVersion(true);
 
-        spvtools::MessageConsumer consumer = [](spv_message_level_t level,
-                                                const char* source,
-                                                const spv_position_t& position,
-                                                const char* message)
+        spvtools::MessageConsumer consumer = [&deliver](
+                                                 spv_message_level_t level,
+                                                 const char* source,
+                                                 const spv_position_t& position,
+                                                 const char* message)
         {
-            printf("SPIRV-TOOLS: %s\n", message);
-            printf("SPIRV-TOOLS: %s\n", source);
-            printf("SPIRV-TOOLS: %zu:%zu\n", position.index, position.column);
+            SLANG_UNUSED(level);
+            if (deliver)
+            {
+                deliver(message);
+            }
+            else
+            {
+                printf("SPIRV-TOOLS: %s\n", message);
+                printf("SPIRV-TOOLS: %s\n", source);
+                printf("SPIRV-TOOLS: %zu:%zu\n", position.index, position.column);
+            }
         };
         context.SetMessageConsumer(consumer);
 
@@ -1184,6 +1192,52 @@ extern "C"
         return false;
     }
 #endif
+}
+
+// Link the given SPIR-V modules into one. On success the caller owns request->linkResult and must
+// release it with glslang_freeLinkResult().
+extern "C"
+#ifdef _MSC_VER
+    _declspec(dllexport)
+#else
+    __attribute__((__visibility__("default")))
+#endif
+        int glslang_linkSPIRV(glslang_LinkRequest* request)
+{
+    return _linkSPIRV(request, nullptr);
+}
+
+extern "C"
+#ifdef _MSC_VER
+    _declspec(dllexport)
+#else
+    __attribute__((__visibility__("default")))
+#endif
+        int glslang_linkSPIRV_1_1(glslang_LinkRequest_1_1* request)
+{
+    if (!request || !request->modules || request->linkResult)
+        return false;
+
+    // Exported entry point that a client may load by name, so `request` crosses the library
+    // boundary. Every client that can name `glslang_linkSPIRV_1_1` was built against a header at
+    // least as new as `_1_1` and passes a struct that carries its tail, but a declared
+    // `sizeInBytes` below `sizeof(_1_1)` means the tail fields must not be read: fall back to the
+    // stdout-only behavior rather than read past the caller's allocation. A larger size (a future
+    // request version) is fine -- the extra tail is irrelevant to the fields read here.
+    if (request->sizeInBytes < sizeof(glslang_LinkRequest_1_1))
+    {
+        return _linkSPIRV(request, nullptr);
+    }
+
+    const glslang_OutputFunc diagnosticFunc = request->diagnosticFunc;
+    void* const diagnosticUserData = request->diagnosticUserData;
+    auto deliver = [diagnosticFunc, diagnosticUserData](const char* message)
+    {
+        std::string line(message);
+        line += "\n";
+        diagnosticFunc(line.c_str(), line.size(), diagnosticUserData);
+    };
+    return _linkSPIRV(request, deliver);
 }
 
 // Free a link result returned by glslang_linkSPIRV. A null pointer is accepted and ignored.
