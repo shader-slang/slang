@@ -1617,7 +1617,57 @@ static bool validateVaryingType(VaryingTypeValidationContext& ctx, Type* type)
     return false;
 }
 
-bool doStructFieldsHaveSemanticImpl(Type* type, HashSet<Type*>& seenTypes)
+// Returns true if `decl` carries a system value semantic (e.g. `SV_DispatchThreadID`),
+// recognized by the `sv_` and `nv_` name prefixes. Parameter binding names a declaration
+// from its first `HLSLSimpleSemantic` and applies those prefixes to that one name, so this
+// classification looks at the same first semantic: a declaration carrying several simple
+// semantics is classified by the first, and a user-defined first semantic makes the
+// parameter a varying input even when a later semantic is sv_- or nv_-prefixed.
+// `validateSystemValueSemanticForType` tests `sv_` only, because it gates the validation of
+// a semantic's type, which nv_-prefixed spellings do not go through — the divergence is
+// intentional. Only `HLSLSimpleSemantic` modifiers are considered: the other
+// `HLSLSemantic` subclasses (the layout semantics `register` and `packoffset`, and the
+// ray-payload access semantics) have no free-form name that could carry the prefixes. The
+// lookup is shallow — it sees only the declaration's own modifiers, never the fields of a
+// struct type, which the struct walk below classifies instead.
+static bool declHasSystemValueSemantic(Decl* decl)
+{
+    auto semantic = decl->findModifier<HLSLSimpleSemantic>();
+    if (!semantic)
+        return false;
+    auto name = semantic->name.getLogicalSpelling();
+    return name.startsWithCaseInsensitive(toSlice("sv_")) ||
+           name.startsWithCaseInsensitive(toSlice("nv_"));
+}
+
+// The result of classifying the semantics on the transitive fields of a struct type.
+struct StructFieldSemantics
+{
+    // Every transitive field of the struct carries a semantic. An annotated field counts as
+    // covered and ends the walk at that field, even when the field's type is itself a
+    // struct, so "field" rather than "scalar field" is the unit. A single un-annotated field
+    // makes this false, and so does a struct with no fields (it has no semantics to group);
+    // the parameter then takes the auto-uniform path in `validateEntryPoint` instead. This
+    // all-fields boundary is deliberate.
+    bool allFieldsHaveSemantics = false;
+    // Every one of those field semantics is a system value semantic, so the struct is a
+    // group of system value inputs rather than a user-defined varying input. Only
+    // meaningful when `allFieldsHaveSemantics` is true.
+    bool allSemanticsAreSystemValues = false;
+};
+
+// Walks the transitive fields of `type`. Returns true when `type` is a struct whose every
+// transitive field carries a semantic, recording in `out` whether all of those semantics are
+// system values; any other shape returns false and leaves `out.allSemanticsAreSystemValues`
+// meaningless (it is read only for a type that returned true at the outermost level). A type
+// that is already in `seenTypes` contributes its classification through that first visit:
+// an all-system-values `false` verdict from a nested walk propagates up every level of its
+// first-visit ancestor chain, so skipping a repeated type cannot lose a "not all system
+// values" conclusion, and a false return anywhere aborts the whole walk.
+static bool collectStructFieldSemanticsImpl(
+    Type* type,
+    HashSet<Type*>& seenTypes,
+    StructFieldSemantics& out)
 {
     auto declRefType = as<DeclRefType>(type);
     if (!declRefType)
@@ -1627,25 +1677,39 @@ bool doStructFieldsHaveSemanticImpl(Type* type, HashSet<Type*>& seenTypes)
         return false;
     seenTypes.add(type);
     bool hasFields = false;
+    bool allSystemValues = true;
     for (auto field : structDecl->getFields())
     {
         hasFields = true;
-        if (!field->findModifier<HLSLSemantic>())
+        if (field->findModifier<HLSLSemantic>())
         {
-            if (!seenTypes.contains(field->getType()))
-            {
-                if (!doStructFieldsHaveSemanticImpl(field->getType(), seenTypes))
-                    return false;
-            }
+            if (!declHasSystemValueSemantic(field))
+                allSystemValues = false;
+            continue;
+        }
+        if (!seenTypes.contains(field->getType()))
+        {
+            StructFieldSemantics nested{};
+            if (!collectStructFieldSemanticsImpl(field->getType(), seenTypes, nested))
+                return false;
+            if (!nested.allSemanticsAreSystemValues)
+                allSystemValues = false;
         }
     }
+    out.allSemanticsAreSystemValues = allSystemValues;
     return hasFields;
 }
 
-bool doStructFieldsHaveSemantic(Type* type)
+// Classifies the semantics on the transitive fields of a struct type: the returned
+// `allFieldsHaveSemantics` is true only when every transitive field carries a semantic, and
+// only then does `allSemanticsAreSystemValues` say whether the struct is a group of system
+// value inputs rather than a user-defined varying input.
+StructFieldSemantics collectStructFieldSemantics(Type* type)
 {
+    StructFieldSemantics out{};
     HashSet<Type*> seenTypes;
-    return doStructFieldsHaveSemanticImpl(type, seenTypes);
+    out.allFieldsHaveSemantics = collectStructFieldSemanticsImpl(type, seenTypes, out);
+    return out;
 }
 
 // Returns the base portion of a semantic name with any trailing decimal
@@ -2051,6 +2115,25 @@ static void validateEntryPointCapabilities(
             }
         }
     }
+}
+
+// Returns whether `param` is a `Conditional<T, false>` that carries a semantic: the varying
+// layout rules allocate no pipeline input for such a parameter, so its semantic describes
+// nothing and the parameter is exempt from the varying-input classification. The semantic is
+// required for the exemption, because a semantic-less conditional reaches the auto-uniform
+// conversion like any other parameter; only the parameter's own type is examined, so an
+// array or other wrapper of `Conditional<T, false>` is not exempt; and only a condition that
+// resolves to false is exempt — an unresolved or true condition may describe an input that
+// exists.
+static bool isCompileTimeAbsentConditionalParameter(ParamDecl* param)
+{
+    if (!param->findModifier<HLSLSemantic>())
+        return false;
+    auto conditionalType = as<ConditionalType>(param->getType());
+    if (!conditionalType)
+        return false;
+    auto hasValue = as<ConstantIntVal>(conditionalType->getHasValue());
+    return hasValue != nullptr && hasValue->getValue() == 0;
 }
 
 // Validate that an entry point function conforms to any additional
@@ -2636,8 +2719,12 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
         break;
     }
 
-    for (const auto& param : entryPointFuncDecl->getParameters())
+    // This loop walks the parallel `params`/`paramDirections` lists built above — both are
+    // appended together in that building loop, so they have equal counts — because the
+    // out/inout exemption below reads the parameter's direction from `paramDirections`.
+    for (Index i = 0; i < params.getCount(); ++i)
     {
+        const auto param = params[i];
         if (auto allowSparseNodesAttr = param->findModifier<AllowSparseNodesAttribute>())
         {
             // `[AllowSparseNodes]` is valid on node output arrays, e.g.
@@ -2665,19 +2752,86 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
         if (canHaveVaryingInput)
             continue;
 
-        // If the stage doesn't allow varying input/output,
-        // we require the parameter to be associated with a system value semantic.
+        // A stage with no varying inputs (compute, ray generation, intersection,
+        // amplification, and the dispatch stage) can only receive a parameter that is
+        // uniform, a resource type, or a system value input. This block classifies each
+        // remaining parameter accordingly: system value semantics and all-system-value
+        // structs stay accepted as system value inputs (no `uniform` modifier is added;
+        // parameter binding processes them through its system value path), a parameter that
+        // a user-defined semantic makes a varying input is rejected with an error, and a
+        // parameter with no semantic at all falls through to the auto-uniform conversion
+        // below. The list of outcomes is not exhaustive: the `Conditional<T, false>`
+        // exemption and the intersection/ray-generation out/inout delegation carry their
+        // own comments below.
         if (param->hasModifier<HLSLUniformModifier>())
             continue;
+        if (declHasSystemValueSemantic(param))
+            continue;
+
+        if (isCompileTimeAbsentConditionalParameter(param))
+            continue;
+
+        StructFieldSemantics structSemantics = collectStructFieldSemantics(param->getType());
+        bool typeIsSemanticStruct = structSemantics.allFieldsHaveSemantics;
+
+        // Parameter binding rejects an `out`/`inout` parameter of the intersection and
+        // ray-generation stages with `DontExpectOutParametersForStage`, a diagnostic specific
+        // to the passing mode, so a semantic-carrying output parameter of those two stages is
+        // left to it instead of the general varying-parameter error. The same phase has a
+        // symmetric diagnostic for `in` parameters, but a varying input with a user-defined
+        // semantic is exactly what this gate rejects, so inputs keep the general error. A
+        // parameter without any semantic is not held here either: it keeps the auto-uniform
+        // conversion below.
+        if (paramDirections[i].isOutput &&
+            (stage == Stage::Intersection || stage == Stage::RayGeneration) &&
+            (param->findModifier<HLSLSemantic>() || typeIsSemanticStruct))
+            continue;
+
+        // Consider this example:
+        //     [shader("compute")]
+        //     [numthreads(1, 1, 1)]
+        //     void computeMain(float test4 : packoffset(c4), RWStructuredBuffer<float> output)
+        // `test4` would be a varying input, but the stage has no varying inputs to receive
+        // it, and no target can give the parameter a meaningful encoding — Metal packs it
+        // into a `[[stage_in]]` struct on a `[[kernel]]`, which the Metal compiler rejects,
+        // and the targets that accept the emitted code drop the semantic — so the front end
+        // rejects the input here, giving every target one uniform behavior. Every semantic
+        // that reaches this point is a user-defined semantic, because the system value
+        // spellings were matched above; a builtin parameter type is no exception, since a
+        // builtin type with a user-defined semantic (e.g. `Optional<float> x : TEXCOORD0`)
+        // is just as much a varying input.
         if (param->findModifier<HLSLSemantic>())
+        {
+            sink->diagnose(Diagnostics::EntryPointParameterCannotBeVarying{
+                .stage = getStageName(stage),
+                .param = param,
+            });
+            // The parameter is deliberately left without a `uniform` modifier: the error
+            // above aborts compilation before layout and binding run. The varying-type
+            // validation below this loop still runs in the meantime and can add its own
+            // diagnostic when the parameter's type is also an invalid varying type — two
+            // accurate reports of two distinct problems, not a defect.
+            continue;
+        }
+
+        if (isBuiltinParameterType(param->getType()))
             continue;
 
-        bool isBuiltinType = isBuiltinParameterType(param->getType());
-        if (isBuiltinType)
+        // A struct parameter whose every transitive field carries a semantic is a varying
+        // input in the same way; a struct with any un-annotated field instead takes the
+        // auto-uniform conversion below. A fully-annotated struct of system values is a
+        // group of system value inputs and stays accepted.
+        if (typeIsSemanticStruct)
+        {
+            if (!structSemantics.allSemanticsAreSystemValues)
+            {
+                sink->diagnose(Diagnostics::EntryPointParameterCannotBeVarying{
+                    .stage = getStageName(stage),
+                    .param = param,
+                });
+            }
             continue;
-
-        if (doStructFieldsHaveSemantic(param->getType()))
-            continue;
+        }
 
         // The user is defining a parameter with no 'uniform' modifier for a stage that doesn't
         // support varying input/output. We will automatically convert it to a 'uniform' parameter,
