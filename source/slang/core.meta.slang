@@ -2455,8 +2455,10 @@ interface __INativeMarshal
 
     /// Returns the value that native code passed as `nativeValue`. Native code keeps the
     /// memory that `nativeValue` refers to valid until `fromNativeValue` has returned, and may
-    /// free or change it afterwards, so the result keeps a copy of what it needs. The
-    /// requirement is a static method and not an initializer, so that it is distinct from an
+    /// free or change it afterwards, so the result keeps a copy of what it needs. A native
+    /// function can return without writing an `out` parameter, and `nativeValue` is then the
+    /// default value of `NativeType`, such as a null pointer, which the method has to accept.
+    /// The requirement is a static method and not an initializer, so that it is distinct from an
     /// initializer that the type declares for its own users with a parameter of the same type.
     __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalFromNativeValue))
     static This fromNativeValue(NativeType nativeValue);

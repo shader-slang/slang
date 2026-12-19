@@ -254,6 +254,10 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
             reject(type, position);
     };
 
+    // A parameter that is passed by value is converted in both directions, because the caller
+    // keeps what it passes valid until the callee has returned.
+    const bool convertsInputs = true;
+
     // A call of native code converts what native code gives back while that is still valid.
     // Slang code that native code calls has returned by the time native code reads what it got,
     // and the native value of a `String` points into the string that the function has released.
@@ -267,7 +271,7 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
         else if (auto valueType = getValueTypeOfReferenceParam(paramType))
             check(valueType, "by-reference parameter", convertsOutputs);
         else
-            check(paramType, "parameter", true);
+            check(paramType, "parameter", convertsInputs);
     }
     check(funcType->getResultType(), "result", convertsOutputs);
     return isSupported;
@@ -295,11 +299,19 @@ bool NativeCallMarshallingContext::isComMethodDeclValidForNativeCall(
     IRInst* method,
     IRFuncType* methodType)
 {
-    // A method takes its receiver, a value of the `ThisType` of the interface, as its first
-    // parameter, which native code gets as the interface pointer. A static method has none.
+    // A method takes its receiver as its first parameter: a value of the `ThisType` of the
+    // interface, or the address of one for a `[mutating]` method. The receiver is the object
+    // that the method is called on and no parameter that the method declares, so the check
+    // starts behind it. A static method has none.
     UInt firstCheckedParamIndex = 0;
-    if (methodType->getParamCount() != 0 && as<IRThisType>(methodType->getParamType(0)))
-        firstCheckedParamIndex = 1;
+    if (methodType->getParamCount() != 0)
+    {
+        auto receiverType = methodType->getParamType(0);
+        if (auto valueType = getValueTypeOfReferenceParam(receiverType))
+            receiverType = valueType;
+        if (as<IRThisType>(receiverType))
+            firstCheckedParamIndex = 1;
+    }
     return areParamsAndResultValidForNativeCall(
         method,
         methodType,

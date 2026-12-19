@@ -56,17 +56,62 @@ struct Text : __INativeMarshal
         return reinterpret<NativeString>(pointer);
     }
 
-    // Makes a text with a copy of the bytes that `text` points to.
+    // Makes a text with a copy of the bytes that `text` points to. A null pointer makes a text
+    // without bytes.
     __init(NativeString text)
     {
-        let count = text.length;
-        bytes = new RuntimeArrayObject<uint8_t>(count + 1);
         let source = reinterpret<Ptr<uint8_t>>(text);
+        let count = (source == nullptr) ? 0 : text.length;
+        bytes = new RuntimeArrayObject<uint8_t>(count + 1);
         for (int i = 0; i < count; i++)
             bytes[i] = source[i];
     }
 
+    // The native value is a null pointer when it comes from an `out` parameter that the native
+    // function did not write, which is the default value of the native type.
     static Text fromNativeValue(NativeString nativeValue) { return Text(nativeValue); }
+}
+
+// A pair of bounds that native code sees as a pointer to two numbers. A range holds no array,
+// so its owner is an array object with a copy of the bounds, which exists for one call.
+struct Range : __INativeMarshal
+{
+    int low;
+    int high;
+
+    __init(int low, int high)
+    {
+        this.low = low;
+        this.high = high;
+    }
+
+    typealias NativeType = Ptr<int>;
+    typealias NativeOwner = RuntimeArrayObject<int>;
+
+    RuntimeArrayObject<int> getNativeOwner()
+    {
+        let owner = new RuntimeArrayObject<int>(2);
+        owner[0] = low;
+        owner[1] = high;
+        return owner;
+    }
+
+    // The pointer is valid for as long as `owner` is alive, although the array object is no
+    // longer pinned when the function returns.
+    static Ptr<int> getNativeValue(RuntimeArrayObject<int> owner)
+    {
+        let pointer = owner.pin();
+        owner.unpin();
+        return pointer;
+    }
+
+    // Prints the live count, which shows whether the owner that `nativeValue` can point into is
+    // alive while the call makes a range of what native code gave back.
+    static Range fromNativeValue(Ptr<int> nativeValue)
+    {
+        printf("converting (live %d)\n", int(liveObjectCount()));
+        return Range(nativeValue[0], nativeValue[1]);
+    }
 }
 
 // Returns a new string, so each call adds one array object until its result is released.
@@ -172,6 +217,9 @@ void renameText(inout Text text);
 [DllImport("", "nativeEcho")]
 Text echoText(Text text);
 
+[DllImport("", "nativeLeaveName")]
+void leaveText(out Text text);
+
 // Native code that prints the bytes it is given and the live count.
 [DllExport]
 export void nativeShow(NativeString text)
@@ -179,8 +227,47 @@ export void nativeShow(NativeString text)
     printf("%s (live %d)\n", text, int(liveObjectCount()));
 }
 
+// Prints the bytes between brackets, which shows a text without bytes.
+[DllExport]
+export void nativeShowBracketed(NativeString text)
+{
+    printf("[%s] (live %d)\n", text, int(liveObjectCount()));
+}
+
 [DllImport("", "nativeShow")]
 void showText(Text text);
+
+[DllImport("", "nativeShowBracketed")]
+void showBracketedText(Text text);
+
+// Native code that reads the bounds through the pointer and leaves the pointer in place, so
+// what the call converts afterwards points into the owner of the argument.
+[DllExport]
+export void nativeInspectBounds(inout Ptr<int> bounds)
+{
+    printf("inspecting %d..%d (live %d)\n", bounds[0], bounds[1], int(liveObjectCount()));
+}
+
+[DllImport("", "nativeInspectBounds")]
+void inspectRange(inout Range range);
+
+// The error of a native function that fails.
+enum StationError
+{
+    Offline = 1,
+}
+
+// Native code that fails without writing its parameter when the station is offline.
+[DllExport]
+export void nativeReadNameOrFail(bool offline, out NativeString name) throws StationError
+{
+    if (offline)
+        throw StationError.Offline;
+    name = "online";
+}
+
+[DllImport("", "nativeReadNameOrFail")]
+void readNameOrFail(bool offline, out String name) throws StationError;
 
 // A COM interface as native code declares it, and a class that stands for a native
 // implementation of it.
@@ -191,6 +278,8 @@ interface INativeStation
     void rename(inout NativeString name);
     void readName(out NativeString name);
     NativeString getSite();
+    int getRecordTenths();
+    int doubleTenths(__constref int tenths);
 }
 
 class NativeStation : INativeStation
@@ -203,6 +292,8 @@ class NativeStation : INativeStation
     }
     void readName(out NativeString name) { name = "south"; }
     NativeString getSite() { return "roof"; }
+    int getRecordTenths() { return 385; }
+    int doubleTenths(__constref int tenths) { return tenths * 2; }
 }
 
 [DllExport]
@@ -220,6 +311,8 @@ interface IStation
     void rename(inout String name);
     void readName(out String name);
     String getSite();
+    Celsius getRecord();
+    int doubledTenths(__constref Celsius temperature);
 }
 
 [DllImport("", "nativeMakeStation")]
@@ -284,8 +377,44 @@ void testOwningStruct()
     showText(text);
     renameText(text);
     showText(text);
+
+    // A native function that does not write an `out` parameter leaves the default value of the
+    // native type, and `fromNativeValue` makes a text without bytes of that null pointer.
+    leaveText(text);
+    showBracketedText(text);
+
     Text echoed = echoText(Text("echoed"));
     showText(echoed);
+}
+
+// The owner of a range is an array object that only the call holds. The native function leaves
+// the pointer to that array in place, so `fromNativeValue` reads the bounds from the owner,
+// which is alive then and is released when the call has made the range.
+void testSeparateOwner()
+{
+    Range range = Range(3, 8);
+    inspectRange(range);
+    printf("%d..%d (live %d)\n", range.low, range.high, int(liveObjectCount()));
+}
+
+// A function that `throws` returns its value and its error in one struct, which crosses as it
+// is, and its by-reference parameters are converted as those of any other call. The native
+// function fails before it writes its `out` parameter, so the argument is the string of the
+// default native value when the error is caught.
+void testThrows()
+{
+    String name = makeName();
+    do
+    {
+        try readNameOrFail(false, name);
+        printf("%s (live %d)\n", name, int(liveObjectCount()));
+        try readNameOrFail(true, name);
+        printf("not reached\n");
+    }
+    catch (error: StationError)
+    {
+        printf("error %d: [%s] (live %d)\n", int(error), name, int(liveObjectCount()));
+    }
 }
 
 // A call of a method of a COM interface converts in the same way.
@@ -301,6 +430,12 @@ void testCom()
     station.readName(name);
     printf("%s (live %d)\n", name, int(liveObjectCount()));
     printf("%s\n", station.getSite());
+    printf("%.1f\n", station.getRecord().degrees);
+
+    // The method only reads its `__constref` parameter, so `precise` keeps its hundredths.
+    Celsius precise = Celsius(23.57f);
+    printf("%d\n", station.doubledTenths(precise));
+    printf("%.2f\n", precise.degrees);
 }
 
 export __extern_cpp int main()
@@ -333,9 +468,21 @@ export __extern_cpp int main()
     // CHECK-NEXT: station (live 1)
     // CHECK-NEXT: renaming station (live 1)
     // CHECK-NEXT: renamed (live 1)
+    // CHECK-NEXT: [] (live 1)
     // CHECK-NEXT: echoed (live 1)
     // CHECK-NEXT: live 0
     testOwningStruct();
+    printf("live %d\n", int(liveObjectCount()));
+
+    // CHECK-NEXT: inspecting 3..8 (live 1)
+    // CHECK-NEXT: converting (live 1)
+    // CHECK-NEXT: 3..8 (live 0)
+    testSeparateOwner();
+
+    // CHECK-NEXT: online (live 1)
+    // CHECK-NEXT: error 1: [] (live 0)
+    // CHECK-NEXT: live 0
+    testThrows();
     printf("live %d\n", int(liveObjectCount()));
 
     // CHECK-NEXT: -4.5
@@ -343,6 +490,9 @@ export __extern_cpp int main()
     // CHECK-NEXT: north (live 2)
     // CHECK-NEXT: south (live 2)
     // CHECK-NEXT: roof
+    // CHECK-NEXT: 38.5
+    // CHECK-NEXT: 470
+    // CHECK-NEXT: 23.57
     // CHECK-NEXT: live 0
     testCom();
     printf("live %d\n", int(liveObjectCount()));

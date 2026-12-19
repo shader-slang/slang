@@ -52,6 +52,11 @@ struct ThingHolder
     int id;
 }
 
+enum ImportError
+{
+    Missing = 1,
+}
+
 [COM("7A2C3D4E-5F60-4B7C-9D8E-0F1A2B3C4D5E")]
 interface INamed
 {
@@ -123,6 +128,24 @@ void importStringPointer(String* text);
 [DllImport("native", "importRefString")]
 void importRefString(__ref String text);
 
+// The direction of the call makes no difference to a `ref` parameter.
+//
+// CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'exportRefString' cannot use 'string' as a 'ref' parameter;
+[DllExport]
+export void exportRefString(__ref String text)
+{
+    text = "x";
+}
+
+// A function that `throws` returns its value and its error in one struct, so its `String`
+// result is a `String` inside another type, which no call converts.
+//
+// CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importStringOrThrow' cannot use '{{.*}}' as a result;
+[DllImport("native", "importStringOrThrow")]
+String importStringOrThrow() throws ImportError;
+
 // CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'importBuffer' cannot use '{{.*}}StructuredBuffer{{.*}}' as a parameter;
 [DllImport("native", "importBuffer")]
@@ -169,6 +192,13 @@ export __extern_cpp int main()
     importClass(new Node());
     importStringPointer(&text);
     importRefString(text);
+    do
+    {
+        text = try importStringOrThrow();
+    }
+    catch (error: ImportError)
+    {
+    }
     importBuffer(gBuffer);
     importNamedTuple(makeTuple(1, values[0]));
     importUnsized(unsized);

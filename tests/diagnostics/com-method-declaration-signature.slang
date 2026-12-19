@@ -50,6 +50,10 @@ interface ILog
     void compare(__constref Celsius temperature);
     property Celsius lowest { get; }
 
+    // A `[mutating]` method takes the address of its receiver. The receiver is the object that
+    // the method is called on and no parameter that the method declares, so it is not checked.
+    [mutating] void reset();
+
     // A struct that holds a converted type is no plain data, in any position.
     void record(Reading reading);
 //CHECK: ^^^^^^ E41037
