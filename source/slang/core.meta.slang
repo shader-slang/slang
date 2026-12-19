@@ -2397,6 +2397,71 @@ extension<Access access> Ptr<void, access>
 }
 
 //@hidden:
+
+/// A value of a type that conforms to `__INativeMarshal` crosses the boundary to native code as
+/// a value of the type's `NativeType`, as a `String` crosses as a `NativeString`. The compiler
+/// converts a parameter of such a type in the signature of a `[DllImport]` function, a
+/// `[DllExport]` function or a method of a `[COM]` interface. The conformance is stated in the
+/// declaration of the type or in an extension, and the type can be generic.
+///
+/// A call of native code converts its argument in two steps, because a native value can point
+/// to memory that has to stay alive while native code runs. `getNativeOwner` returns the
+/// *owner* of the argument: a value that holds all the memory that the native value points to.
+/// `getNativeValue` returns the native value of that owner. The call keeps the owner alive
+/// until native code has returned and the call has converted what native code gave back,
+/// which can point into the same memory, and releases it then.
+///
+/// For example, a string crosses as a pointer to its bytes, and its owner is the string. A
+/// list of strings crosses as a pointer to an array of `NativeString` and a count. No such
+/// array exists before the call, so `getNativeOwner` makes one, and the owner holds that array
+/// together with the strings that its elements point into.
+///
+/// Native code must not write to the memory that a native value points to, and it must not use
+/// such a pointer after it has returned: a list shares its elements with its copies, and the
+/// memory can be freed once the call has returned.
+///
+/// @remarks A parameter that is passed by value is converted in every native signature. A call
+/// of native code, which is a call of a `[DllImport]` function or of a method of a `[COM]`
+/// interface, also converts its result and its `out`, `inout` and `__constref` parameters:
+/// native code gets the address of a native value, and for an `out` or `inout` parameter the
+/// call stores what `fromNativeValue` makes of that value when the native function has
+/// returned. In the signature of code that native code calls, which is a `[DllExport]`
+/// function or a method that Slang code implements for a `[COM]` interface, a result and such
+/// a parameter are errors. A `ref` parameter is the variable of the caller itself, which a
+/// conversion cannot give native code, so it is an error in every native signature. A value of
+/// a conforming type inside another type, such as a field or an array element, is not
+/// converted either, so a type that holds one is an error in a native signature as well.
+interface __INativeMarshal
+{
+    /// The type of the parameter in the native signature, which has to be a type that native
+    /// code can use as it is, such as a scalar, a pointer, `NativeString`, or a struct of
+    /// them.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalNativeType))
+    associatedtype NativeType;
+
+    /// The type of the owner of an argument. It is the conforming type itself when a value
+    /// holds the memory that its native value points to, and a type that holds more when the
+    /// native value needs memory that the value does not have.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalNativeOwner))
+    associatedtype NativeOwner;
+
+    /// Returns the owner of this value for one call of native code.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalGetNativeOwner))
+    NativeOwner getNativeOwner();
+
+    /// Returns the native value of `owner`, which may point to memory that `owner` holds.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalGetNativeValue))
+    static NativeType getNativeValue(NativeOwner owner);
+
+    /// Returns the value that native code passed as `nativeValue`. Native code keeps the
+    /// memory that `nativeValue` refers to valid until `fromNativeValue` has returned, and may
+    /// free or change it afterwards, so the result keeps a copy of what it needs. The
+    /// requirement is a static method and not an initializer, so that it is distinct from an
+    /// initializer that the type declares for its own users with a parameter of the same type.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalFromNativeValue))
+    static This fromNativeValue(NativeType nativeValue);
+}
+
 __magic_type(DynamicType)
 __intrinsic_type($(kIROp_DynamicType))
 struct __Dynamic
