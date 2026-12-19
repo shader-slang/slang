@@ -158,7 +158,7 @@ void testBuiltinTypes()
     printf(", string:");
     report("abc", "abc");
     report("abc", "abd");
-    report(String(12), "12");
+    report(String(NativeString("12")), "12");
     report("", "a");
     printf("\n");
 }
