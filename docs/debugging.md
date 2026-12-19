@@ -109,9 +109,6 @@ In a release build the `SLANG_ASSERT` macro itself compiles away to an
 optimizer hint, so there the variable governs only the asserts that still
 reach the handler: `SLANG_ASSERT_FAILURE` and `SLANG_RELEASE_ASSERT`.
 
-A verbatim copy of this reference lives in the repository's `CLAUDE.md` for
-agent-facing use; the two are updated together.
-
 On Windows, the `SLANG_IGNORE_ABORT_MSG` CMake option, which is ON by
 default, makes CRT assertions and `abort()` print a message to stderr and
 exit, and makes crashes (such as access violations) exit with their
