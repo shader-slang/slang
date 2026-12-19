@@ -7,15 +7,19 @@
 // Edge cases for `[noinline]` on the CUDA target. The decoration must survive the shapes an
 // ordinary `__device__` function can take (generic specializations, struct methods, interface
 // requirement implementations) and must stay off functions the emitter classifies as something
-// other than an ordinary device function (call-graph roots).
+// other than an ordinary device function (call-graph roots). The rest of the classification
+// matrix is pinned by the sibling tests: `noinline.slang` covers `[CudaKernel]`, entry points
+// and `[CudaDeviceExport]`; `noinline-cuda-host.slang` covers `[CudaHost]`. Every helper below
+// is called more than once, matching `noinline.slang`: a single call site lets the downstream
+// compiler inline the body away, which would drop the function from the ptx arm's output.
 
 RWStructuredBuffer<int> outputBuffer;
 
 // Every specialization of a generic function carries its own copy of the decorations, so each
-// instantiated body must keep the specifier. The call sites below produce two distinct
-// specializations (float and double) with runtime values as arguments, so neither the Slang
-// inliner nor the downstream NVVM path can fold the calls away and drop the function from the
-// output — the ptx arm below relies on that to witness the specifier taking effect.
+// instantiated body must keep the specifier. The call sites use runtime (non-constant)
+// arguments because the downstream NVVM path folds constant-argument calls away entirely: with
+// constants the specializations disappear from the PTX and the ptx arm's witness would pass
+// while checking nothing.
 [noinline]
 T genHelper<T:IFloat>(T x)
 {
@@ -50,9 +54,11 @@ struct Impl : IHelper
 };
 // CHECK-DAG: {{^}}static __device__ __noinline__ int Impl_help
 
-// `[ForceInline]` wins over `[noinline]`: the body is inlined into both call sites below and
-// the function is not emitted at all, so the `[noinline]` request never becomes observable.
-// The CHECK_NOCONFLICT arm pins that no `__noinline__` specifier ever lands on it.
+// `[ForceInline]` wins over `[noinline]`: the body is inlined into both call sites below, so the
+// `[noinline]` request never becomes observable. What the CHECK_NOCONFLICT arm pins is the
+// attribute contract — that no `__noinline__` specifier lands on this function — and
+// deliberately not the body's fate, since whether the inliner keeps or drops a force-inlined
+// body is an implementation detail this test should not pin.
 [noinline]
 [ForceInline]
 int conflicting(int x)
