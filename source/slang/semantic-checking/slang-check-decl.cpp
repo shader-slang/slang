@@ -9705,6 +9705,16 @@ bool SemanticsVisitor::trySynthesizeRequirementWitness(
                     requiredFuncDeclRef,
                     witnessTable,
                     builtinAttr->kind);
+            case BuiltinRequirementKind::HashableIsIdenticalTo:
+            case BuiltinRequirementKind::HashableGetHashCode:
+                // A struct that declares a member of the name keeps its own method.
+                if (!lookupResult.isValid())
+                    return trySynthesizeHashableMethodRequirementWitness(
+                        context,
+                        requiredFuncDeclRef,
+                        witnessTable,
+                        builtinAttr->kind);
+                break;
             }
         }
         return false;
@@ -10784,9 +10794,19 @@ bool SemanticsVisitor::trySynthesizeDifferentialMethodRequirementWitness(
     seqStmt->stmts.add(synReturn);
 
     Decl* witnessDecl = synGeneric ? (Decl*)synGeneric : synFunc;
-    SLANG_ASSERT(context->parentDecl == witnessDecl->parentDecl);
 
     addModifier(synFunc, m_astBuilder->create<SynthesizedModifier>());
+
+    return installSynthesizedMethodWitness(context, requirementDeclRef, witnessTable, witnessDecl);
+}
+
+bool SemanticsVisitor::installSynthesizedMethodWitness(
+    ConformanceCheckingContext* context,
+    DeclRef<Decl> requirementDeclRef,
+    RefPtr<WitnessTable> witnessTable,
+    Decl* witnessDecl)
+{
+    SLANG_ASSERT(context->parentDecl == witnessDecl->parentDecl);
 
     // If `This` is nested inside a generic, we need to form a complete declref type to the
     // newly synthesized method here in order to fill into the witness table.
@@ -10845,6 +10865,222 @@ bool SemanticsVisitor::trySynthesizeDifferentialMethodRequirementWitness(
     getShared()->registerSynthesizedDeclRoot(_getSynthesizedDeclRoot(witnessDecl));
 
     return true;
+}
+
+/// Return the function named `name` that the core module declares next to the interface
+/// `hashableInterfaceDecl`, or the generic that declares it. The synthesized methods of a
+/// struct call these functions.
+static Decl* findHashableHelperDecl(InterfaceDecl* hashableInterfaceDecl, Name* name)
+{
+    // The core module loads its declarations on demand, and a lookup by name loads the one
+    // declaration where a walk of the members would load them all.
+    auto helperDecl = hashableInterfaceDecl->parentDecl->findLastDirectMemberDeclOfName(name);
+    SLANG_RELEASE_ASSERT(helperDecl);
+    return helperDecl;
+}
+
+/// Return the non-static fields of the struct `structDeclRef`, in the order of their
+/// declarations, with one difference: the result has each bit field, which is a property, and
+/// leaves out the backing field that holds the bits of the bit fields.
+static List<DeclRef<Decl>> getMembersThatHoldValue(
+    ASTBuilder* astBuilder,
+    DeclRef<StructDecl> structDeclRef)
+{
+    // Consider `struct Flags { uint visible : 1; uint layer : 7; }`. Each bit field is a
+    // property, and its accessors read and write a part of a backing field that we add to
+    // the struct. The bit fields are what the program declared, so they are the members that
+    // we compare and hash, and the backing field, which holds the same bits, is left out.
+    HashSet<Decl*> backingDecls;
+    auto members = getMembersOfType<Decl>(astBuilder, structDeclRef, MemberFilterStyle::Instance);
+    for (auto memberDeclRef : members)
+    {
+        if (auto bitFieldModifier = memberDeclRef.getDecl()->findModifier<BitFieldModifier>())
+            backingDecls.add(bitFieldModifier->backingDeclRef.getDecl());
+    }
+
+    List<DeclRef<Decl>> result;
+    for (auto memberDeclRef : members)
+    {
+        auto memberDecl = memberDeclRef.getDecl();
+        if (as<VarDecl>(memberDecl) && !backingDecls.contains(memberDecl))
+            result.add(memberDeclRef);
+        else if (as<PropertyDecl>(memberDecl) && memberDecl->hasModifier<BitFieldModifier>())
+            result.add(memberDeclRef);
+    }
+    return result;
+}
+
+/// Return the type of `memberDeclRef`, which `getMembersThatHoldValue` returned.
+static Type* getTypeOfMemberThatHoldsValue(ASTBuilder* astBuilder, DeclRef<Decl> memberDeclRef)
+{
+    if (auto propertyDeclRef = memberDeclRef.as<PropertyDecl>())
+        return getType(astBuilder, propertyDeclRef);
+    return getType(astBuilder, memberDeclRef.as<VarDecl>());
+}
+
+bool SemanticsVisitor::trySynthesizeHashableMethodRequirementWitness(
+    ConformanceCheckingContext* context,
+    DeclRef<FuncDecl> requirementDeclRef,
+    RefPtr<WitnessTable> witnessTable,
+    BuiltinRequirementKind requirementKind)
+{
+    // Consider this example:
+    //
+    //     struct Cell : IHashable { int column; String name; }
+    //
+    // `IHashable` of `slang.collections` is an alias of `__IHashable` in the core module.
+    // `Cell` declares neither method of the interface, so we give it these two:
+    //
+    //     bool isIdenticalTo(Cell other)
+    //     {
+    //         return identical(this.column, other.column) && identical(this.name, other.name);
+    //     }
+    //     uint getHashCode()
+    //     {
+    //         return __combineHash(hashCodeOf(this.column), hashCodeOf(this.name));
+    //     }
+    //
+    // `identical` and `hashCodeOf` stand for `__isIdenticalByConformance` and
+    // `__hashCodeByConformance`, generic functions next to `__IHashable` that call the method
+    // of the interface on a value of a conforming type. A direct `this.name.getHashCode()`
+    // would be looked up by name in the type of the field, and a class that declares a method
+    // `getHashCode` of its own would have that method called in place of its conformance.
+    //
+    // The bodies are unchecked syntax, and the checking of the members of `Cell` infers the
+    // type argument of each call from the type of the field.
+    auto structDeclRef = isDeclRefTypeOf<StructDecl>(context->conformingType);
+    if (!structDeclRef)
+        return false;
+
+    // The fields of a builtin type such as `SamplerState` do not make up its value, so a
+    // conformance of such a type has to declare the methods.
+    auto structDecl = structDeclRef.getDecl();
+    if (structDecl->hasModifier<MagicTypeModifier>() ||
+        structDecl->hasModifier<IntrinsicTypeModifier>())
+        return false;
+
+    bool isHashCode = requirementKind == BuiltinRequirementKind::HashableGetHashCode;
+    SLANG_ASSERT(isHashCode || requirementKind == BuiltinRequirementKind::HashableIsIdenticalTo);
+
+    auto interfaceDecl = as<InterfaceDecl>(requirementDeclRef.getDecl()->parentDecl);
+    SLANG_RELEASE_ASSERT(interfaceDecl);
+    auto interfaceType = DeclRefType::create(m_astBuilder, makeDeclRef(interfaceDecl));
+    auto methodName = requirementDeclRef.getName();
+
+    // The base of a struct is not one of its fields, so methods that we made from the fields
+    // alone would ignore what the struct inherits.
+    if (auto baseStructType = findBaseStructType(m_astBuilder, structDeclRef))
+    {
+        getSink()->diagnose(Diagnostics::CannotSynthesizeHashableMethodForDerivedStruct{
+            .methodName = methodName,
+            .baseType = baseStructType,
+            .typeDecl = structDeclRef.getDecl()});
+    }
+
+    List<Expr*> synArgs;
+    ThisExpr* synThis = nullptr;
+    auto synFunc = as<FuncDecl>(synthesizeMethodSignatureForRequirementWitness(
+        context,
+        requirementDeclRef,
+        synArgs,
+        synThis));
+    SLANG_ASSERT(synFunc && synThis);
+    synFunc->loc = context->parentDecl->loc;
+    synFunc->nameAndLoc.loc = synFunc->loc;
+
+    ASTSynthesizer synth(m_astBuilder, getNamePool());
+    synth.pushContainerScope(synFunc);
+    auto blockStmt = m_astBuilder->create<BlockStmt>();
+    synFunc->body = blockStmt;
+    blockStmt->body = synth.pushSeqStmtScope();
+
+    auto fieldHelperDecl = findHashableHelperDecl(
+        interfaceDecl,
+        getName(isHashCode ? "__hashCodeByConformance" : "__isIdenticalByConformance"));
+
+    Decl* combineHashDecl = nullptr;
+    if (isHashCode)
+        combineHashDecl = findHashableHelperDecl(interfaceDecl, getName("__combineHash"));
+
+    Expr* resultExpr = nullptr;
+    for (auto fieldDeclRef : getMembersThatHoldValue(m_astBuilder, structDeclRef))
+    {
+        auto fieldDecl = fieldDeclRef.getDecl();
+        ensureDecl(fieldDecl, DeclCheckState::CanUseTypeOfValueDecl);
+        auto fieldType = getTypeOfMemberThatHoldsValue(m_astBuilder, fieldDeclRef);
+        if (!isSubtype(fieldType, interfaceType, IsSubTypeOptions::None))
+        {
+            getSink()->diagnose(Diagnostics::CannotSynthesizeHashableMethodForField{
+                .methodName = methodName,
+                .type = context->conformingType,
+                .interfaceType = interfaceType,
+                .fieldType = fieldType,
+                .field = fieldDecl});
+            continue;
+        }
+
+        // The call for a field is `helper(this.field, ...)`, with the same field of each
+        // parameter as a further argument.
+        List<Expr*> fieldArgs;
+        auto thisField = synth.emitMemberExpr(synThis, fieldDecl->getName());
+        thisField->loc = fieldDecl->loc;
+        fieldArgs.add(thisField);
+        for (auto arg : synArgs)
+        {
+            auto argField = synth.emitMemberExpr(arg, fieldDecl->getName());
+            argField->loc = fieldDecl->loc;
+            fieldArgs.add(argField);
+        }
+        auto fieldHelperExpr = m_astBuilder->create<VarExpr>();
+        fieldHelperExpr->declRef = makeDeclRef<Decl>(fieldHelperDecl);
+        fieldHelperExpr->name = fieldHelperDecl->getName();
+        fieldHelperExpr->loc = fieldDecl->loc;
+        auto fieldResult = synth.emitInvokeExpr(fieldHelperExpr, _Move(fieldArgs));
+        fieldResult->loc = fieldDecl->loc;
+
+        if (!resultExpr)
+        {
+            resultExpr = fieldResult;
+        }
+        else if (isHashCode)
+        {
+            auto combineHashExpr = m_astBuilder->create<VarExpr>();
+            combineHashExpr->declRef = makeDeclRef<Decl>(combineHashDecl);
+            combineHashExpr->name = combineHashDecl->getName();
+            combineHashExpr->loc = fieldDecl->loc;
+            List<Expr*> combineArgs;
+            combineArgs.add(resultExpr);
+            combineArgs.add(fieldResult);
+            resultExpr = synth.emitInvokeExpr(combineHashExpr, _Move(combineArgs));
+            resultExpr->loc = fieldDecl->loc;
+        }
+        else
+        {
+            resultExpr = synth.emitBinaryExpr(toSlice("&&"), resultExpr, fieldResult);
+            resultExpr->loc = fieldDecl->loc;
+        }
+    }
+
+    // Two values of a struct without fields are identical, and they have the same hash code.
+    if (!resultExpr)
+    {
+        if (isHashCode)
+        {
+            resultExpr = synth.emitIntConst(0);
+        }
+        else
+        {
+            auto trueExpr = m_astBuilder->create<BoolLiteralExpr>();
+            trueExpr->type = m_astBuilder->getBoolType();
+            trueExpr->value = true;
+            resultExpr = trueExpr;
+        }
+    }
+    synth.emitReturnStmt(resultExpr);
+
+    addModifier(synFunc, m_astBuilder->create<SynthesizedModifier>());
+
+    return installSynthesizedMethodWitness(context, requirementDeclRef, witnessTable, synFunc);
 }
 
 bool SemanticsVisitor::findDefaultInterfaceImpl(
@@ -13523,6 +13759,41 @@ void SemanticsDeclBasesVisitor::visitStructDecl(StructDecl* decl)
     }
 }
 
+/// Diagnose `inheritanceDecl`, which a class or an extension of a class type lists, when its
+/// base is an interface that is marked `[ValueTypeOnly]` or that inherits from such an
+/// interface.
+static void diagnoseValueTypeOnlyConformanceOfClass(
+    SemanticsVisitor* visitor,
+    InheritanceDecl* inheritanceDecl)
+{
+    auto baseType = inheritanceDecl->base.type;
+    if (!isDeclRefTypeOf<InterfaceDecl>(baseType))
+        return;
+
+    // Consider:
+    //
+    //     [ValueTypeOnly] interface IHashable { ... }
+    //     interface IKey : IHashable {}
+    //     class Node : IKey { ... }
+    //
+    // The facets of the base interface `IKey` are the interface itself and every interface
+    // that it inherits from, so we find `IHashable` for `Node` as we do for a class that
+    // lists `IHashable` directly.
+    auto inheritanceInfo = visitor->getShared()->getInheritanceInfo(baseType);
+    for (auto facet : inheritanceInfo.facets)
+    {
+        auto interfaceDeclRef = facet->getDeclRef().as<InterfaceDecl>();
+        if (!interfaceDeclRef)
+            continue;
+        if (!interfaceDeclRef.getDecl()->hasModifier<ValueTypeOnlyAttribute>())
+            continue;
+        visitor->getSink()->diagnose(Diagnostics::ClassCannotConformToValueTypeOnlyInterface{
+            .interfaceType = facet->getType(),
+            .inheritanceDecl = inheritanceDecl});
+        return;
+    }
+}
+
 void SemanticsDeclBasesVisitor::visitClassDecl(ClassDecl* decl)
 {
     // A `class` type can only inherit from `class` or `interface` types.
@@ -13561,6 +13832,7 @@ void SemanticsDeclBasesVisitor::visitClassDecl(ClassDecl* decl)
         auto baseDeclRef = baseDeclRefType->getDeclRef();
         if (auto baseInterfaceDeclRef = baseDeclRef.as<InterfaceDecl>())
         {
+            diagnoseValueTypeOnlyConformanceOfClass(this, inheritanceDecl);
         }
         else if (auto baseStructDeclRef = baseDeclRef.as<ClassDecl>())
         {
@@ -18423,6 +18695,9 @@ void SemanticsDeclBasesVisitor::visitExtensionDecl(ExtensionDecl* decl)
                 .inheritanceDecl = inheritanceDecl});
             continue;
         }
+
+        if (isDeclRefTypeOf<ClassDecl>(decl->targetType.type))
+            diagnoseValueTypeOnlyConformanceOfClass(this, inheritanceDecl);
 
         // TODO: At this point we have the `baseInterfaceDeclRef`
         // and could use it to perform further validity checks,

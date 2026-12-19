@@ -33,6 +33,10 @@ static const Optional<ArrayList<int>> gSpare = none;
 //KNOWN:                              ^^^^^^ a static const variable cannot hold a class reference
 //KNOWN:                              ^^^^^^ static const variable 'gSpare' of type 'Optional<ArrayList<int>>' holds a class reference; an object is created when the program runs, so it cannot be the value of a constant. Declare the variable 'static' without 'const'
 
+static const Dictionary<int, float> gSquares = Dictionary<int, float>();
+//KNOWN:                            ^^^^^^^^ a static const variable cannot hold a class reference
+//KNOWN:                            ^^^^^^^^ static const variable 'gSquares' of type 'Dictionary<int, float>' holds a class reference; an object is created when the program runs, so it cannot be the value of a constant. Declare the variable 'static' without 'const'
+
 int readLocal()
 {
     static const ArrayList<int> local = ArrayList<int>();
@@ -43,7 +47,7 @@ int readLocal()
 
 void computeMain()
 {
-    gShared.append(gPrimes.count + gTable.id + readLocal());
+    gShared.append(gPrimes.count + gTable.id + gSquares.count + readLocal());
     if (let spare = gSpare)
         gShared.append(spare.count);
 }
