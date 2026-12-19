@@ -5719,10 +5719,15 @@ public mat4x3 rayQueryGetIntersectionWorldToObjectEXT(rayQueryEXT q, bool commit
 }
 
 /// GL_NV_shader_invocation_reorder
+///
+/// These declarations also enable GL_EXT_buffer_reference_uvec2: the hit-object
+/// SBT handle accessors return the 64-bit shader record buffer address as a
+/// uvec2, the form that extension defines, so any shader touching a hit object
+/// needs both extensions present.
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public void hitObjectTraceRayNV(
@@ -5753,7 +5758,7 @@ public void hitObjectTraceRayNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 __glsl_extension(GL_NV_ray_tracing_motion_blur)
 [ForceInline]
 [require(glsl_spirv, ser_nv_motion_raygen_closesthit_miss)]
@@ -5820,7 +5825,7 @@ public void hitObjectTraceRayMotionNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public void hitObjectRecordHitNV(
@@ -5884,7 +5889,7 @@ public void hitObjectRecordHitNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 __glsl_extension(GL_NV_ray_tracing_motion_blur)
 [ForceInline]
 [require(glsl_spirv, ser_nv_motion_raygen_closesthit_miss)]
@@ -5954,7 +5959,7 @@ public void hitObjectRecordHitMotionNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public void hitObjectRecordHitWithIndexNV(
@@ -6015,7 +6020,7 @@ public void hitObjectRecordHitWithIndexNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 __glsl_extension(GL_NV_ray_tracing_motion_blur)
 [ForceInline]
 [require(glsl_spirv, ser_nv_motion_raygen_closesthit_miss)]
@@ -6082,7 +6087,7 @@ public void hitObjectRecordHitWithIndexMotionNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public void hitObjectRecordMissNV(
@@ -6101,7 +6106,7 @@ public void hitObjectRecordMissNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 __glsl_extension(GL_NV_ray_tracing_motion_blur)
 [ForceInline]
 [require(glsl_spirv, ser_nv_motion_raygen_closesthit_miss)]
@@ -6123,7 +6128,7 @@ public void hitObjectRecordMissMotionNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public void hitObjectRecordEmptyNV(inout hitObjectNV hitObject)
@@ -6133,7 +6138,7 @@ public void hitObjectRecordEmptyNV(inout hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public void hitObjectExecuteShaderNV(
@@ -6160,7 +6165,7 @@ public void hitObjectExecuteShaderNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public bool hitObjectIsEmptyNV(hitObjectNV hitObject)
@@ -6170,7 +6175,7 @@ public bool hitObjectIsEmptyNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public bool hitObjectIsMissNV(hitObjectNV hitObject)
@@ -6180,7 +6185,7 @@ public bool hitObjectIsMissNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public bool hitObjectIsHitNV(hitObjectNV hitObject)
@@ -6190,7 +6195,7 @@ public bool hitObjectIsHitNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public float hitObjectGetRayTMinNV(hitObjectNV hitObject)
@@ -6200,7 +6205,7 @@ public float hitObjectGetRayTMinNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public float hitObjectGetRayTMaxNV(hitObjectNV hitObject)
@@ -6210,7 +6215,7 @@ public float hitObjectGetRayTMaxNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public vec3 hitObjectGetWorldRayOriginNV(hitObjectNV hitObject)
@@ -6220,7 +6225,7 @@ public vec3 hitObjectGetWorldRayOriginNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public vec3 hitObjectGetWorldRayDirectionNV(hitObjectNV hitObject)
@@ -6230,7 +6235,7 @@ public vec3 hitObjectGetWorldRayDirectionNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public vec3 hitObjectGetObjectRayOriginNV(hitObjectNV hitObject)
@@ -6240,7 +6245,7 @@ public vec3 hitObjectGetObjectRayOriginNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public vec3 hitObjectGetObjectRayDirectionNV(hitObjectNV hitObject)
@@ -6250,7 +6255,7 @@ public vec3 hitObjectGetObjectRayDirectionNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public mat4x3 hitObjectGetObjectToWorldNV(hitObjectNV hitObject)
@@ -6260,7 +6265,7 @@ public mat4x3 hitObjectGetObjectToWorldNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public mat4x3 hitObjectGetWorldToObjectNV(hitObjectNV hitObject)
@@ -6270,7 +6275,7 @@ public mat4x3 hitObjectGetWorldToObjectNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public int hitObjectGetInstanceCustomIndexNV(hitObjectNV hitObject)
@@ -6280,7 +6285,7 @@ public int hitObjectGetInstanceCustomIndexNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public int hitObjectGetInstanceIdNV(hitObjectNV hitObject)
@@ -6290,7 +6295,7 @@ public int hitObjectGetInstanceIdNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public int hitObjectGetGeometryIndexNV(hitObjectNV hitObject)
@@ -6300,7 +6305,7 @@ public int hitObjectGetGeometryIndexNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public int hitObjectGetPrimitiveIndexNV(hitObjectNV hitObject)
@@ -6310,7 +6315,7 @@ public int hitObjectGetPrimitiveIndexNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public uint hitObjectGetHitKindNV(hitObjectNV hitObject)
@@ -6320,7 +6325,7 @@ public uint hitObjectGetHitKindNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public void hitObjectGetAttributesNV(
@@ -6346,7 +6351,7 @@ public void hitObjectGetAttributesNV(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public uvec2 hitObjectGetShaderRecordBufferHandleNV(hitObjectNV hitObject)
@@ -6356,7 +6361,7 @@ public uvec2 hitObjectGetShaderRecordBufferHandleNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public uint hitObjectGetShaderBindingTableRecordIndexNV(hitObjectNV hitObject)
@@ -6366,7 +6371,7 @@ public uint hitObjectGetShaderBindingTableRecordIndexNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen_closesthit_miss)]
 public float hitObjectGetCurrentTimeNV(hitObjectNV hitObject)
@@ -6376,7 +6381,7 @@ public float hitObjectGetCurrentTimeNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen)]
 public void reorderThreadNV(uint hint, uint bits)
@@ -6386,7 +6391,7 @@ public void reorderThreadNV(uint hint, uint bits)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen)]
 public void reorderThreadNV(hitObjectNV hitObject)
@@ -6396,7 +6401,7 @@ public void reorderThreadNV(hitObjectNV hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_NV_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl_spirv, ser_nv_raygen)]
 public void reorderThreadNV(hitObjectNV hitObject, uint hint, uint bits)
@@ -6407,10 +6412,15 @@ public void reorderThreadNV(hitObjectNV hitObject, uint hint, uint bits)
 //
 // GL_EXT_shader_invocation_reorder - Cross-vendor standard SER functions
 //
+// These declarations also enable GL_EXT_buffer_reference_uvec2: the hit-object
+// SBT handle accessors return the 64-bit shader record buffer address as a
+// uvec2, the form that extension defines, so any shader touching a hit object
+// needs both extensions present.
+//
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6443,7 +6453,7 @@ public void hitObjectTraceRayEXT(
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
 __glsl_extension(GL_NV_ray_tracing_motion_blur)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_motion_raygen_closesthit_miss)]
 [require(spirv, ser_motion_raygen_closesthit_miss)]
@@ -6477,7 +6487,7 @@ public void hitObjectTraceRayMotionEXT(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6502,7 +6512,7 @@ public void hitObjectRecordMissEXT(
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
 __glsl_extension(GL_NV_ray_tracing_motion_blur)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_motion_raygen_closesthit_miss)]
 [require(spirv, ser_motion_raygen_closesthit_miss)]
@@ -6527,7 +6537,7 @@ public void hitObjectRecordMissMotionEXT(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6544,7 +6554,7 @@ public void hitObjectRecordEmptyEXT(inout hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen)]
 [require(spirv, ser_raygen)]
@@ -6561,7 +6571,7 @@ public void hitObjectExecuteShaderEXT(hitObjectEXT hitObject, int payload)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6572,7 +6582,7 @@ public bool hitObjectIsEmptyEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6583,7 +6593,7 @@ public bool hitObjectIsMissEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6594,7 +6604,7 @@ public bool hitObjectIsHitEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6616,7 +6626,7 @@ public float hitObjectGetRayTMinEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6638,7 +6648,7 @@ public float hitObjectGetRayTMaxEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6660,7 +6670,7 @@ public uint hitObjectGetRayFlagsEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6682,7 +6692,7 @@ public vec3 hitObjectGetWorldRayOriginEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6704,7 +6714,7 @@ public vec3 hitObjectGetWorldRayDirectionEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6715,7 +6725,7 @@ public vec3 hitObjectGetObjectRayOriginEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6726,7 +6736,7 @@ public vec3 hitObjectGetObjectRayDirectionEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6737,7 +6747,7 @@ public matrix<float, 4, 3> hitObjectGetObjectToWorldEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6748,7 +6758,7 @@ public matrix<float, 4, 3> hitObjectGetWorldToObjectEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6759,7 +6769,7 @@ public int hitObjectGetInstanceIdEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6770,7 +6780,7 @@ public int hitObjectGetInstanceCustomIndexEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6781,7 +6791,7 @@ public int hitObjectGetGeometryIndexEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6792,7 +6802,7 @@ public int hitObjectGetPrimitiveIndexEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6803,7 +6813,7 @@ public uint hitObjectGetHitKindEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6814,7 +6824,7 @@ public float hitObjectGetCurrentTimeEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6844,7 +6854,7 @@ public void hitObjectGetAttributesEXT<attr_t>(hitObjectEXT hitObject, out attr_t
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6855,7 +6865,7 @@ public uint hitObjectGetShaderBindingTableRecordIndexEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6872,7 +6882,7 @@ public void hitObjectSetShaderBindingTableRecordIndexEXT(inout hitObjectEXT hitO
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6883,7 +6893,7 @@ public uint2 hitObjectGetShaderRecordBufferHandleEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen)]
 [require(spirv, ser_raygen)]
@@ -6892,7 +6902,7 @@ public void reorderThreadEXT(uint coherenceHint, uint numCoherenceHintBitsFromLS
     __target_switch
     {
     case _GL_EXT_shader_invocation_reorder:
-        __intrinsic_asm "reorderThreadWithHintEXT($0, $1)";
+        __intrinsic_asm "reorderThreadEXT($0, $1)";
     case spirv:
         HitObject::__spirvReorderThreadWithHintEXT(coherenceHint, numCoherenceHintBitsFromLSB);
     }
@@ -6900,7 +6910,7 @@ public void reorderThreadEXT(uint coherenceHint, uint numCoherenceHintBitsFromLS
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen)]
 [require(spirv, ser_raygen)]
@@ -6909,7 +6919,7 @@ public void reorderThreadEXT(hitObjectEXT hitObject)
     __target_switch
     {
     case _GL_EXT_shader_invocation_reorder:
-        __intrinsic_asm "reorderThreadWithHitObjectEXT($0)";
+        __intrinsic_asm "reorderThreadEXT($0)";
     case spirv:
         HitObject::__spirvReorderThreadWithHitObjectEXT(hitObject);
     }
@@ -6917,7 +6927,7 @@ public void reorderThreadEXT(hitObjectEXT hitObject)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen)]
 [require(spirv, ser_raygen)]
@@ -6926,7 +6936,7 @@ public void reorderThreadEXT(hitObjectEXT hitObject, uint coherenceHint, uint nu
     __target_switch
     {
     case _GL_EXT_shader_invocation_reorder:
-        __intrinsic_asm "reorderThreadWithHitObjectAndHintEXT($0, $1, $2)";
+        __intrinsic_asm "reorderThreadEXT($0, $1, $2)";
     case spirv:
         HitObject::__spirvReorderThreadWithHitObjectAndHintEXT(hitObject, coherenceHint, numCoherenceHintBitsFromLSB);
     }
@@ -6934,7 +6944,7 @@ public void reorderThreadEXT(hitObjectEXT hitObject, uint coherenceHint, uint nu
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen_closesthit_miss)]
 [require(spirv, ser_raygen_closesthit_miss)]
@@ -6952,7 +6962,7 @@ public void hitObjectRecordFromQueryEXT(inout hitObjectEXT hitObject, rayQueryEX
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
 __glsl_extension(GL_EXT_ray_tracing_position_fetch)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_position_raygen_closesthit_miss)]
 [require(spirv, ser_position_raygen_closesthit_miss)]
@@ -6977,7 +6987,7 @@ public void hitObjectGetIntersectionTriangleVertexPositionsEXT(hitObjectEXT hitO
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen)]
 [require(spirv, ser_raygen)]
@@ -7001,7 +7011,7 @@ public void hitObjectReorderExecuteEXT(hitObjectEXT hitObject, int payload)
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen)]
 [require(spirv, ser_raygen)]
@@ -7027,7 +7037,7 @@ public void hitObjectReorderExecuteEXT(hitObjectEXT hitObject, uint coherenceHin
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen)]
 [require(spirv, ser_raygen)]
@@ -7075,7 +7085,7 @@ public void hitObjectTraceReorderExecuteEXT(
 
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_raygen)]
 [require(spirv, ser_raygen)]
@@ -7128,7 +7138,7 @@ public void hitObjectTraceReorderExecuteEXT(
 __glsl_extension(GL_EXT_ray_tracing)
 __glsl_extension(GL_EXT_shader_invocation_reorder)
 __glsl_extension(GL_NV_ray_tracing_motion_blur)
-__glsl_extension(GLSL_EXT_buffer_reference_uvec2)
+__glsl_extension(GL_EXT_buffer_reference_uvec2)
 [ForceInline]
 [require(glsl, ser_motion_raygen_closesthit_miss)]
 [require(spirv, ser_motion_raygen_closesthit_miss)]
