@@ -684,6 +684,8 @@ void computeMain()
 // An associated type is satisfied through a val witness, which links the satisfying type — and,
 // when the type has a constraint, the methods of the type satisfying the constraint. No entry
 // point names `DGetter`, `DBoxG` or the `double` of `DBoxT`.
+//CONFVAL: dependencies not compatible on target
+//CONFVAL: see using of 'double'
 interface IGetter
 {
     float get();
@@ -726,6 +728,8 @@ void computeMain()
 #elif (CASE == 29)
 
 // A static requirement's implementation is in the linked witness table like any other.
+//CONFSTATIC: dependencies not compatible on target
+//CONFSTATIC: see using of 'double'
 interface IStatic
 {
     static float make();
@@ -748,6 +752,8 @@ void computeMain()
 
 // A requirement declared inside a generic wrapper is keyed by its inner declaration; the
 // implementation is a plain declaration and its requirements count like any other.
+//CONFGEN: dependencies not compatible on target
+//CONFGEN: see using of 'double'
 interface ICalc
 {
     static float calc<let N : uint>();
@@ -770,6 +776,8 @@ void computeMain()
 
 // Two associated types constrained to different specializations of one generic interface are
 // walked separately; the visited set is keyed by specialization, not by declaration.
+//CONFSPEC: dependencies not compatible on target
+//CONFSPEC: see using of 'double'
 interface IFoo<T>
 {
     float get();
