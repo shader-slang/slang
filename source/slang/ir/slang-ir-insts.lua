@@ -1235,6 +1235,15 @@ local insts = {
 	-- instances removes the instruction right after linking (`removeLifetimeMarkers`), so no
 	-- back end sees it.
 	{ keepAliveUntilHere = { operands = { { "value" } } } },
+	-- `keepPinnedUntilHere(value)` marks the earliest point at which the references that `value`
+	-- holds may be released, like `keepAliveUntilHere`, but for a different reason: native code
+	-- or a raw pointer uses the memory of the objects until here. The pointer of a
+	-- `NativeString` that was converted from a `String` is the example: it points into the
+	-- string's array of bytes. Whether the program can observe the release does not matter for
+	-- such a use, so the marker of a value of any type stays until the ownership pass has
+	-- treated it as a use of `value`, which then removes it. A target that cannot represent
+	-- class instances removes the instruction right after linking (`removeLifetimeMarkers`).
+	{ keepPinnedUntilHere = { operands = { { "value" } } } },
 	-- A temp scope keeps the temporaries of one full expression alive until the expression has
 	-- been evaluated: in `useHandle(makeFile().handle)` the file is closed after `useHandle` has
 	-- returned. Lowering emits `beginTempScope` where a full expression begins,
@@ -1251,8 +1260,15 @@ local insts = {
 	-- reference a variable of its own that starts out null, and removes the three instructions.
 	-- A target that cannot represent class instances removes them right after linking
 	-- (`removeLifetimeMarkers`). No back end sees them either way.
+	--
+	-- `pinInTempScope(scope, value)` is a hold for the sake of a pointer into the memory of the
+	-- objects that `value` refers to, which lowering emits where a `String` is converted to a
+	-- `NativeString`. The pointer has to stay valid until the full expression has been
+	-- evaluated, whatever the type of `value` is, so `materializeTempScopes` gives every counted
+	-- reference of a pinned `value` a variable, and marks it with `keepPinnedUntilHere`.
 	{ beginTempScope = {} },
 	{ holdLifetimeInTempScope = { operands = { { "scope" }, { "value" } } } },
+	{ pinInTempScope = { operands = { { "scope" }, { "value" } } } },
 	{ endTempScope = { operands = { { "scope" } } } },
 	{ globalValueRef = { operands = { { "value" } } } },
 	{ makeUInt64 = { operands = { { "low" }, { "high" } } } },
@@ -1494,6 +1510,8 @@ local insts = {
 	{ getNativeStr = { operands = { { "stringValue" } } } },
 	-- Make String from a NativeString.
 	{ makeString = { operands = { { "nativeStringValue" } } } },
+	-- Get the number of bytes of a String, as a value of the integer type of the instruction.
+	{ getStringLength = { operands = { { "stringValue" } } } },
 	-- "Subscript" an image at a pixel coordinate to get pointer
 	{ imageSubscript = { operands = { { "image" }, { "coord" }, { "sampleCoord", optional = true } } } },
 	-- Load from an Image.

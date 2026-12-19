@@ -3393,7 +3393,16 @@ public:
     IRInst* getIntValue(IRType* type, IRIntegerValue value);
 
     IRInst* getFloatValue(IRType* type, IRFloatingPointValue value);
+    /// Return the string literal with the text `slice` whose type is `String`.
     IRStringLit* getStringValue(const UnownedStringSlice& slice);
+
+    /// Return the string literal with the text `slice` whose type is `NativeString`: a pointer
+    /// to constant bytes that end with a zero byte.
+    IRStringLit* getNativeStringValue(const UnownedStringSlice& slice);
+
+    /// Return the string literal with the text `slice` whose type is `type`, which is `String`
+    /// or `NativeString`.
+    IRStringLit* getStringValue(IRType* type, const UnownedStringSlice& slice);
     IRBlobLit* getBlobValue(ISlangBlob* blob);
     IRPtrLit* getPtrValue(IRType* type, void* ptr);
     IRPtrLit* getNullPtrValue(IRType* type);
@@ -4244,7 +4253,8 @@ $(type_info.return_type) $(type_info.method_name)(
     IRInst* emitAllocObj(IRType* type);
 
     /// Emit `allocRuntimeArrayObject(count, destroyFunc)`, which allocates an array object with
-    /// `count` zeroed elements. `type` is the `RuntimeArrayObject` type of the result.
+    /// `count` zeroed elements. `type` is the `RuntimeArrayObject` type of the result. A null
+    /// `destroyFunc` gives the form without that operand, which the ownership pass completes.
     IRInst* emitAllocRuntimeArrayObject(IRType* type, IRInst* count, IRInst* destroyFunc);
 
     /// Emit `getRuntimeArrayObjectCount(array)`, the element count of an array object, as a
@@ -4280,6 +4290,10 @@ $(type_info.return_type) $(type_info.method_name)(
     /// being released before this point.
     IRInst* emitKeepAliveUntilHere(IRInst* value);
 
+    /// Emit `keepPinnedUntilHere(value)`, which keeps the references that `value` holds from
+    /// being released before this point, because a raw pointer uses their objects until here.
+    IRInst* emitKeepPinnedUntilHere(IRInst* value);
+
     /// Emit `beginTempScope()`, which begins the temp scope of a full expression, and return
     /// the instruction, which stands for the scope.
     IRInst* emitBeginTempScope();
@@ -4287,6 +4301,10 @@ $(type_info.return_type) $(type_info.method_name)(
     /// Emit `holdLifetimeInTempScope(scope, value)`, which keeps the references that `value`
     /// holds alive until `scope` ends. `value` may have any type.
     IRInst* emitHoldLifetimeInTempScope(IRInst* scope, IRInst* value);
+
+    /// Emit `pinInTempScope(scope, value)`, which keeps every reference that `value` holds
+    /// alive until `scope` ends, for a raw pointer into their objects.
+    IRInst* emitPinInTempScope(IRInst* scope, IRInst* value);
 
     /// Emit `endTempScope(scope)`, which releases what `scope` holds.
     IRInst* emitEndTempScope(IRInst* scope);

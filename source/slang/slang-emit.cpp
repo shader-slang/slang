@@ -106,6 +106,7 @@
 #include "slang/ir-passes/slang-ir-lower-optional-type.h"
 #include "slang/ir-passes/slang-ir-lower-reinterpret.h"
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
+#include "slang/ir-passes/slang-ir-lower-string-type.h"
 #include "slang/ir-passes/slang-ir-lower-tuple-types.h"
 #include "slang/ir-passes/slang-ir-metadata.h"
 #include "slang/ir-passes/slang-ir-metal-legalize.h"
@@ -1218,6 +1219,16 @@ Result linkAndOptimizeIR(
     if (target != CodeGenTarget::PyTorchCppBinding)
         SLANG_PASS(translateEntryPointInParamToBorrow, sink);
 
+    // On a target that counts references a `String` is an object, which a constant cannot
+    // hold. The check comes before the constants are replaced, because a use of a constant is
+    // a use of its value afterwards.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(checkStringConstants, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
     // Replace any global constants with their values.
     //
     SLANG_PASS(replaceGlobalConstants);
@@ -1818,6 +1829,18 @@ Result linkAndOptimizeIR(
         }
     default:
         break;
+    }
+
+    // A target that counts references represents a `String` as a reference to an array object
+    // of bytes, so that strings are counted like every other reference. The passes above give
+    // native calls their signatures, in which a `String` parameter is still a `String`, and
+    // `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
+    // variable, so the lowering sits between them.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(lowerStringType, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
     }
 
     // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a

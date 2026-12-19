@@ -409,7 +409,7 @@ void testStringKeys()
     dictionary["three"] = 3;
     dictionary["12"] = 12;
     dictionary["two"] = 22;
-    let built = String(12);
+    let built = String(NativeString("12"));
     let removed = dictionary.remove("one");
     printf("  count: %d, two: %d, three: %d, built: %d, contains: %d %d %d, removed: %d\n",
         dictionary.count, dictionary["two"].value, dictionary["three"].value,

@@ -925,5 +925,8 @@ return {
 	["takeRuntimeArrayObjectElement"] = 953,
 	["IsDouble"] = 954,
 	["IsFloat"] = 955,
-	["IsDebugInfoEnabled"] = 956
+	["keepPinnedUntilHere"] = 956,
+	["pinInTempScope"] = 957,
+	["getStringLength"] = 958,
+	["IsDebugInfoEnabled"] = 959
 }

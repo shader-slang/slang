@@ -128,6 +128,21 @@
 // interface does (see `canReleaseRunUserCode`). The pass ignores a marker whose operand has no
 // such type, so a value of any other type is still released after its last use.
 //
+// ## Pinned references
+//
+// A raw pointer into the memory of an object is valid only while the object is alive, and the
+// IR does not track where such a pointer goes. Two places create one from a reference that
+// would otherwise be released after its last use, and both state how long the object has to
+// stay alive. The conversion of a `String` to a `NativeString` gives a pointer into the string's
+// array of bytes, which the language keeps valid until the full expression that contains the
+// conversion has been evaluated: lowering pins the string in the temp scope of the expression
+// with `pinInTempScope`, and `materializeTempScopes` gives the pinned reference a variable that
+// is marked with `keepPinnedUntilHere` where the scope ends. The call of a native function
+// passes a `String` argument as such a pointer, and the pass that makes the call marks the
+// argument with `keepPinnedUntilHere` behind the call. The pass treats a `keepPinnedUntilHere`
+// marker as a use of its operand whatever the type of the operand is, and removes the markers
+// when it is done.
+//
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
 // and before `eliminatePhis`. Every later pass has to keep three properties of the result: a
 // reference-holding value is not used after the `release` that ends its lifetime, a copy of a
@@ -167,15 +182,17 @@ struct ExplicitOwnershipContext
 /// Add explicit `retain` and `release` instructions for every counted reference in `module`.
 void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context);
 
-/// Remove every `keepAliveUntilHere` marker and every temp scope from `module`. A target that
-/// cannot represent class instances has no reference whose release they could delay, so it
-/// removes them right after linking instead of running `insertExplicitOwnership`.
+/// Remove every `keepAliveUntilHere` and `keepPinnedUntilHere` marker and every temp scope from
+/// `module`. A target that cannot represent class instances has no reference whose release they
+/// could delay, so it removes them right after linking instead of running
+/// `insertExplicitOwnership`.
 void removeLifetimeMarkers(IRModule* module);
 
 /// Replace the temp scopes of `module` with local variables that hold the references whose
-/// release the program can observe, and that are marked with `keepAliveUntilHere` where their
-/// scope ends. A target runs this as soon as `Optional`, interface and tuple values are
-/// lowered to structs, which is when it can tell the references that a held value contains.
+/// release the program can observe and the references that the scopes pin, and that are marked
+/// with `keepAliveUntilHere` or `keepPinnedUntilHere` where their scope ends. A target runs this
+/// as soon as `Optional`, interface and tuple values are lowered to structs, which is when it
+/// can tell the references that a held value contains.
 void materializeTempScopes(IRModule* module);
 
 /// Remove the `keepAliveUntilHere` markers of `module` that `insertExplicitOwnership` ignores:

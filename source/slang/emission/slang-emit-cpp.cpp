@@ -361,11 +361,6 @@ SlangResult CPPSourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, S
             out << "const char*";
             return SLANG_OK;
         }
-    case kIROp_StringType:
-        {
-            out << "String";
-            return SLANG_OK;
-        }
     case kIROp_ComPtrType:
         {
             // A reference to a COM interface is a raw pointer to the interface, and its
@@ -631,12 +626,6 @@ CPPSourceEmitter::CPPSourceEmitter(const Desc& desc)
     m_semanticUsedFlags = 0;
     // m_semanticUsedFlags = SemanticUsedFlag::GroupID | SemanticUsedFlag::GroupThreadID |
     // SemanticUsedFlag::DispatchThreadID;
-
-
-    const auto artifactDesc = ArtifactDescUtil::makeDescForCompileTarget(asExternal(getTarget()));
-
-    // If we have runtime library we can convert to a terminated string slice
-    m_hasString = (artifactDesc.style == ArtifactStyle::Host);
 }
 
 void CPPSourceEmitter::emitParamTypeImpl(IRType* type, String const& name)
@@ -2051,21 +2040,13 @@ bool CPPSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOut
         {
             auto handler = StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp);
 
+            // A string literal that reaches the emitter is a `NativeString`: `lowerStringType`
+            // has replaced each literal that a host target uses as a `String` value with a call
+            // that makes the string, and a kernel target has no `String` values.
             StringBuilder buf;
             const auto slice = as<IRStringLit>(inst)->getStringSlice();
             StringEscapeUtil::appendQuoted(handler, slice, buf);
-
-            if (m_hasString)
-            {
-                m_writer->emit("Slang::toTerminatedSlice(");
-                m_writer->emit(buf);
-                m_writer->emit(")");
-            }
-            else
-            {
-                m_writer->emit(buf);
-            }
-
+            m_writer->emit(buf);
             return true;
         }
     case kIROp_PtrLit:

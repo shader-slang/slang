@@ -2908,25 +2908,6 @@ void CLikeSourceEmitter::defaultEmitInstExpr(IRInst* inst, const EmitOpInfo& inO
             outerPrec); // Directly emit NonUniformResourceIndex Operand0;
         break;
 
-    case kIROp_GetNativeStr:
-        {
-            auto prec = getInfo(EmitOp::Postfix);
-            needClose = maybeEmitParens(outerPrec, prec);
-            emitOperand(inst->getOperand(0), leftSide(outerPrec, prec));
-            if (as<IRPtrTypeBase>(inst->getOperand(0)->getDataType()))
-                m_writer->emit("->");
-            else
-                m_writer->emit(".");
-            m_writer->emit("getBuffer()");
-            break;
-        }
-    case kIROp_MakeString:
-        {
-            m_writer->emit("String(");
-            emitOperand(inst->getOperand(0), EmitOpInfo());
-            m_writer->emit(")");
-            break;
-        }
     case kIROp_GetOffsetPtr:
         {
             auto prec = getInfo(EmitOp::Add);
