@@ -19821,128 +19821,61 @@ void SemanticsDeclScopeWiringVisitor::visitNamespaceDecl(NamespaceDecl* decl)
     }
 }
 
-/// Get a reference to the candidate extension list for `typeDecl` in the given dictionary
-///
-/// Note: this function creates an empty list of candidates for the given type if
-/// a matching entry doesn't exist already.
-///
-static List<ExtensionDecl*>& _getCandidateExtensionList(
-    Decl* decl,
-    Dictionary<Decl*, RefPtr<CandidateExtensionList>>& mapDeclToCandidateExtensions)
+/// Return the list for `typeDecl`, creating an empty one if needed. Both the
+/// module's own list and the context's list of visible extensions start this way.
+template<typename T>
+static T* _getOrCreateExtensionList(Dictionary<Decl*, RefPtr<T>>& lists, Decl* typeDecl)
 {
-    RefPtr<CandidateExtensionList> entry;
-    if (!mapDeclToCandidateExtensions.tryGetValue(decl, entry))
-    {
-        entry = new CandidateExtensionList();
-        mapDeclToCandidateExtensions.add(decl, entry);
-    }
-    return entry->candidateExtensions;
+    auto& list = lists[typeDecl];
+    if (!list)
+        list = new T();
+    return list;
 }
 
 List<ExtensionDecl*> const& SharedSemanticsContext::getCandidateExtensionsForTypeDecl(Decl* decl)
 {
-    // We are caching the lists of candidate extensions on the shared
-    // context, so we will only build the lists if they either have
-    // not been built before, or if some code caused the lists to
-    // be invalidated.
-    //
-    // For API/reflection contexts (when m_module is null), we use an
-    // incremental update strategy similar to ContainerDecl's lookup
-    // accelerators: we track how many modules we've processed and only
-    // add extensions from newly-loaded modules.
-    //
-    // For module-scoped contexts (when m_module is set), we don't need this
-    // check because all imports are processed upfront before the cache is built.
-    //
-    if (!m_candidateExtensionListsBuilt)
-    {
-        m_candidateExtensionListsBuilt = true;
+    m_hasStartedExtensionLookup = true;
+    auto entry = _getOrCreateExtensionList(m_mapDeclToCandidateExtensions, decl);
+    auto& list = entry->candidateExtensions;
 
-        // We need to make sure that all extensions that were declared
-        // as parts of our core module are always visible,
-        // even if they are not explicit `import`ed into user code.
-        //
+    // Ask each visible module only about this type. For example, looking up
+    // vector extensions should not deserialize all the texture extensions.
+    if (entry->processedModuleCount < 0)
+    {
+        // Core extensions are visible without an import. Their modules belong
+        // to the global session, separate from this linkage's loaded modules.
         for (auto module : getSession()->coreModules)
         {
-            _addCandidateExtensionsFromModule(module->getModuleDecl());
+            if (auto extensions = module->getModuleDecl()->findCandidateExtensions(decl))
+                list.addRange(extensions->candidateExtensions);
         }
 
-        // There are two primary modes in which the `SharedSemanticsContext`
-        // gets used.
-        //
-        // In the first mode, we are checking an entire `ModuleDecl`, and we
-        // need to always check things from the "point of view" of that module
-        // (so that the extensions that should be visible are based on what
-        // that module can access via `import`s).
-        //
-        // In the second mode, we are checking code related to API interactions
-        // by the user (e.g., parsing a type from a string, specializing an
-        // entry point to type arguments, etc.). In these cases there is no
-        // clear module that should determine the point of view for looking
-        // up extensions, and we instead need/want to consider any extensions
-        // from all modules loaded into the linkage.
-        //
-        // We differentiate these cases based on whether a "primary" module
-        // was set at the time the `SharedSemanticsContext` was constructed.
-        //
+        // While checking a module, we register its own extensions as we go.
+        // Its imports are already known when lookup begins.
         if (m_module)
         {
-            // We have a "primary" module that is being checked, and we should
-            // look up extensions based on what would be visible to that
-            // module.
-            //
-            // Extensions declared in the module itself should have already
-            // been registered when we check them, but we still need to bring
-            // along with everything the module imported.
-            //
-            // Note: there is an implicit assumption here that the `importedModules`
-            // member on the `SharedSemanticsContext` is accurate in this case.
-            //
-            for (auto moduleDecl : this->importedModulesList)
+            for (auto module : importedModulesList)
             {
-                _addCandidateExtensionsFromModule(moduleDecl);
+                if (auto extensions = module->findCandidateExtensions(decl))
+                    list.addRange(extensions->candidateExtensions);
             }
         }
-        else
-        {
-            // We are in one of the many ad hoc checking modes where we really
-            // want to resolve things based on the totality of what is
-            // available/defined within the current linkage.
-            //
-            for (auto module : m_linkage->loadedModulesList)
-            {
-                _addCandidateExtensionsFromModule(module->getModuleDecl());
-            }
-            m_candidateExtensionListsBuiltForModuleCount = m_linkage->loadedModulesList.getCount();
-        }
+        entry->processedModuleCount = 0;
     }
-    else if (!m_module)
+
+    // A reflection client can load more modules between two queries for the
+    // same type. Append only the contributions we have not seen yet.
+    if (!m_module)
     {
-        // For ad hoc contexts without a primary module, incrementally add
-        // extensions from any modules that have been loaded since we last
-        // updated the cache. This follows the same pattern as ContainerDecl's
-        // lookup accelerators.
-        //
-        Index currentModuleCount = m_linkage->loadedModulesList.getCount();
-        Index processedModuleCount = m_candidateExtensionListsBuiltForModuleCount;
-
-        SLANG_ASSERT(processedModuleCount >= 0 && processedModuleCount <= currentModuleCount);
-
-        // Only process NEW modules (incremental update)
-        for (Index i = processedModuleCount; i < currentModuleCount; ++i)
+        auto& modules = m_linkage->loadedModulesList;
+        for (; entry->processedModuleCount < modules.getCount(); ++entry->processedModuleCount)
         {
-            auto module = m_linkage->loadedModulesList[i];
-            _addCandidateExtensionsFromModule(module->getModuleDecl());
+            auto module = modules[entry->processedModuleCount]->getModuleDecl();
+            if (auto extensions = module->findCandidateExtensions(decl))
+                list.addRange(extensions->candidateExtensions);
         }
-
-        m_candidateExtensionListsBuiltForModuleCount = currentModuleCount;
     }
-
-    // Once we are sure that the dictionary-of-arrays of extensions
-    // has been populated, we return to the user the entry they
-    // asked for.
-    //
-    return _getCandidateExtensionList(decl, m_mapDeclToCandidateExtensions);
+    return list;
 }
 
 void SharedSemanticsContext::invalidateInheritanceInfo(Type* type)
@@ -19959,23 +19892,24 @@ void SharedSemanticsContext::invalidateInheritanceInfo(Type* type)
 
 void SharedSemanticsContext::registerCandidateExtension(Decl* typeDecl, ExtensionDecl* extDecl)
 {
-    // The primary cache of extension declarations is on the `ModuleDecl`.
-    // We will add the `extDecl` to the cache for the module it belongs to.
-    //
-    // We can be sure that the resulting cache won't have lifetime issues,
-    // because all the extensions it contains are owned by the module itself,
-    // and the types used as keys had to be reachable/referenceable from the
-    // code inside the module for the given `extDecl` to extend them.
+    // We are checking the module that declares the extension, so its map
+    // is built here as we go. Only the embedded core can have entries that
+    // still need to be read from a file. The module owns the extension and
+    // already depends on the declaration of the type it extends.
     //
     auto moduleDecl = getModuleDecl(extDecl);
-    _getCandidateExtensionList(typeDecl, moduleDecl->mapDeclToCandidateExtensions).add(extDecl);
 
-    // Because we've loaded a new extension, we need to invalidate whatever
-    // information the `SharedSemanticsContext` had cached about loaded
-    // extensions, and force it to rebuild its cache to include the
-    // new extension we just added.
-    //
-    _getCandidateExtensionList(typeDecl, m_mapDeclToCandidateExtensions).add(extDecl);
+    // Preserve the order we would get by collecting imports for all types at
+    // the first lookup. For example, if we query A and then register an extension
+    // of B, imported extensions of B must precede the new one even if nobody
+    // has queried B yet.
+    if (m_hasStartedExtensionLookup)
+        getCandidateExtensionsForTypeDecl(typeDecl);
+
+    auto local = _getOrCreateExtensionList(moduleDecl->mapDeclToCandidateExtensions, typeDecl);
+    auto visible = _getOrCreateExtensionList(m_mapDeclToCandidateExtensions, typeDecl);
+    local->candidateExtensions.add(extDecl);
+    visible->candidateExtensions.add(extDecl);
 
     bool hasImplicitCastMember = false;
     for (auto member : extDecl->getDirectMemberDecls())
@@ -20034,42 +19968,6 @@ void SharedSemanticsContext::registerSynthesizedDeclRoot(Decl* decl)
         m_synthesizedDeclRoots.add(decl);
 }
 
-void SharedSemanticsContext::_addCandidateExtensionsFromModule(ModuleDecl* moduleDecl)
-{
-    for (auto& [entryKey, entryValue] : moduleDecl->mapDeclToCandidateExtensions)
-    {
-        auto& list = _getCandidateExtensionList(entryKey, m_mapDeclToCandidateExtensions);
-        list.addRange(entryValue->candidateExtensions);
-    }
-}
-
-/// Get a reference to the associated decl list for `decl` in the given dictionary
-///
-/// Note: this function creates an empty list of candidates for the given type if
-/// a matching entry doesn't exist already.
-///
-static List<RefPtr<DeclAssociation>>& _getDeclAssociationList(
-    Decl* decl,
-    OrderedDictionary<Decl*, RefPtr<DeclAssociationList>>& mapDeclToDeclarations)
-{
-    RefPtr<DeclAssociationList> entry;
-    if (!mapDeclToDeclarations.tryGetValue(decl, entry))
-    {
-        entry = new DeclAssociationList();
-        mapDeclToDeclarations.add(decl, entry);
-    }
-    return entry->associations;
-}
-
-void SharedSemanticsContext::_addDeclAssociationsFromModule(ModuleDecl* moduleDecl)
-{
-    for (auto& entry : moduleDecl->mapDeclToAssociatedDecls)
-    {
-        auto& list = _getDeclAssociationList(entry.key, m_mapDeclToAssociatedDecls);
-        list.addRange(entry.value->associations);
-    }
-}
-
 void SharedSemanticsContext::registerAssociatedDecl(
     Decl* original,
     DeclAssociationKind kind,
@@ -20079,42 +19977,53 @@ void SharedSemanticsContext::registerAssociatedDecl(
     RefPtr<DeclAssociation> assoc = new DeclAssociation();
     assoc->kind = kind;
     assoc->decl = associated;
-    _getDeclAssociationList(original, moduleDecl->mapDeclToAssociatedDecls).add(assoc);
+    auto list = moduleDecl->findDeclAssociations(original);
+    if (!list)
+    {
+        list = new DeclAssociationList();
+        moduleDecl->mapDeclToAssociatedDecls.add(original, list);
+    }
+    list->associations.add(assoc);
 
-    m_associatedDeclListsBuilt = false;
     m_mapDeclToAssociatedDecls.clear();
 }
 
 List<RefPtr<DeclAssociation>> const& SharedSemanticsContext::getAssociatedDeclsForDecl(Decl* decl)
 {
-    // This duplicates the exact same logic from `getCandidateExtensionsForTypeDecl`.
-    // Consider refactoring them into the same framework.
-    if (!m_associatedDeclListsBuilt)
+    if (auto entry = m_mapDeclToAssociatedDecls.tryGetValue(decl))
+        return (*entry)->associations;
+
+    // Registration appends extensions directly to the visible list. Registering
+    // a derivative instead clears the association cache, so we need to collect
+    // the current module's own associations again along with its imports.
+    auto entry = new DeclAssociationList();
+    m_mapDeclToAssociatedDecls.add(decl, entry);
+    auto& list = entry->associations;
+    for (auto module : getSession()->coreModules)
     {
-        m_associatedDeclListsBuilt = true;
+        if (auto associations = module->getModuleDecl()->findDeclAssociations(decl))
+            list.addRange(associations->associations);
+    }
 
-        for (auto module : getSession()->coreModules)
+    if (m_module)
+    {
+        if (auto associations = m_module->getModuleDecl()->findDeclAssociations(decl))
+            list.addRange(associations->associations);
+        for (auto module : importedModulesList)
         {
-            _addDeclAssociationsFromModule(module->getModuleDecl());
-        }
-
-        if (m_module)
-        {
-            _addDeclAssociationsFromModule(m_module->getModuleDecl());
-            for (auto moduleDecl : this->importedModulesList)
-            {
-                _addDeclAssociationsFromModule(moduleDecl);
-            }
-        }
-        else
-        {
-            for (auto module : m_linkage->loadedModulesList)
-            {
-                _addDeclAssociationsFromModule(module->getModuleDecl());
-            }
+            if (auto associations = module->findDeclAssociations(decl))
+                list.addRange(associations->associations);
         }
     }
-    return _getDeclAssociationList(decl, m_mapDeclToAssociatedDecls);
+    else
+    {
+        for (auto module : m_linkage->loadedModulesList)
+        {
+            if (auto associations = module->getModuleDecl()->findDeclAssociations(decl))
+                list.addRange(associations->associations);
+        }
+    }
+    return list;
 }
 
 FunctionDifferentiableLevel SharedSemanticsContext::getFuncDifferentiableLevel(
