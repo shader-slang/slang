@@ -1152,10 +1152,10 @@ struct LLVMEmitter
         {
             // A call at module scope is the initializer of a constant. If the call can have an
             // effect, it runs once, and the global constructor computes its result. A call
-            // without an effect is computed where the constant is used, like the other
-            // instructions at module scope, so it reads the global variables as they are at
-            // that point. The C-like emitters make the same split
-            // (`CLikeSourceEmitter::getFoldPolicy`).
+            // without an effect is handled like the other instructions at module scope: unless
+            // its type is an aggregate, it is computed where the constant is used, so it reads
+            // the global variables as they are at that point. The C-like emitters split the
+            // calls by effect in the same way (`CLikeSourceEmitter::getFoldPolicy`).
             const bool runsOnce = op == kIROp_Call && inst->mightHaveSideEffects();
             if (inlineGlobalInstructions)
             {
