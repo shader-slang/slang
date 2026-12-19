@@ -5357,7 +5357,7 @@ Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
     //     uint local = 1;
     //     uint* p = &local;
     //
-    // The unary `&` operator is removed from the language as an operator *name*: the
+    // The unary `&` operator is removed as an operator *name*: the
     // prefix form parses to a `PrefixExpr` whose function is a `VarExpr` named `&`, and
     // the explicit call form — `operator&(x)`, including the generic and parenthesized
     // spellings `operator&<uint>(x)` and `(operator&)(x)` — parses to a one-argument
