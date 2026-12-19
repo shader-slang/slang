@@ -3799,31 +3799,20 @@ RefPtr<ComponentType::SpecializationInfo> Module::_validateSpecializationArgsImp
                         .type = paramDecl->getType(),
                         .param = paramDecl->getName()->text,
                         .location = param.loc});
-                    intVal =
-                        getLinkage()->getASTBuilder()->getIntVal(m_astBuilder->getIntType(), 0);
+                    intVal = m_astBuilder->getIntVal(m_astBuilder->getIntType(), 0);
                 }
-                else if (intVal->getType() != paramDecl->getType())
+
+                // The argument `Val` may have been folded from an expression whose
+                // own type differs from the parameter's declared type (an unsuffixed
+                // integer literal folds with its `Int` type). Coerce the folded value
+                // to the declared type here, so an API/CLI specialization records
+                // the same canonical value an in-source specialization of the
+                // parameter produces, and the two compare equal under `Val::equals`.
+                // The coercion also covers the error-recovery value substituted
+                // above, so every recorded `argVal` keeps the one canonical form.
+                if (intVal->getType() != paramDecl->getType())
                 {
-                    // The argument `Val` may have been folded from an expression whose
-                    // own type differs from the parameter's declared type (an unsuffixed
-                    // integer literal folds with its `Int` type). Coerce the folded value
-                    // to the declared type here, so an API/CLI specialization records
-                    // the same canonical value an in-source specialization of the
-                    // parameter produces, and the two compare equal under `Val::equals`.
-                    auto astBuilder = getLinkage()->getASTBuilder();
-                    if (auto folded = as<IntVal>(TypeCastIntVal::tryFoldImpl(
-                            astBuilder,
-                            paramDecl->getType(),
-                            intVal,
-                            sink)))
-                    {
-                        intVal = folded;
-                    }
-                    else
-                    {
-                        intVal =
-                            as<IntVal>(astBuilder->getTypeCastIntVal(paramDecl->getType(), intVal));
-                    }
+                    intVal = m_astBuilder->getTypeCastIntVal(paramDecl->getType(), intVal);
                 }
 
                 ModuleSpecializationInfo::GenericArgInfo expandedArg;
@@ -3863,6 +3852,9 @@ static void _extractSpecializationArgs(
         auto argExpr = argExprs[ii];
 
         SpecializationArg arg;
+        // Fold without an expected type: which parameter an argument fills is
+        // not known until validation, where `Module::_validateSpecializationArgsImpl`
+        // coerces the folded value to that parameter's declared type.
         arg.val = semanticsVisitor.ExtractGenericArgVal(argExpr, nullptr, nullptr);
         outArgs.add(arg);
     }

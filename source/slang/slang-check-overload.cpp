@@ -544,9 +544,10 @@ bool SemanticsVisitor::TryCheckGenericOverloadCandidateTypes(
                     // omitted argument records the one canonical `IntVal`. This
                     // is the only default fold left in play for a nested generic
                     // application: the constraint solver that re-folds defaults
-                    // with their types only runs for outermost generics, so an
-                    // untyped fold here would survive into the candidate's
-                    // substitution.
+                    // with their types only runs for outermost generics (the
+                    // `genericIsOutermost` gate in `TryCheckOverloadCandidateConstraints`
+                    // guards its invocation), so an untyped fold here would survive
+                    // into the candidate's substitution.
                     ensureDecl(valParamRef, DeclCheckState::DefinitionChecked);
                     ConstantFoldingCircularityInfo newCircularityInfo(valParamRef, nullptr);
                     auto defaultVal = tryConstantFoldExpr(
@@ -558,22 +559,14 @@ bool SemanticsVisitor::TryCheckGenericOverloadCandidateTypes(
                         maybeReportGeneralError();
                         return false;
                     }
+                    // Coerce the folded default to the parameter's declared type
+                    // — the same canonical form an explicitly written argument
+                    // produces (see `TryUnifyIntParam` for the same coercion).
+                    SLANG_ASSERT(as<IntVal>(defaultVal));
                     auto paramType = getType(m_astBuilder, valParamRef);
                     if (defaultVal->getType() != paramType)
                     {
-                        if (auto folded = as<IntVal>(TypeCastIntVal::tryFoldImpl(
-                                m_astBuilder,
-                                paramType,
-                                defaultVal,
-                                nullptr)))
-                        {
-                            defaultVal = folded;
-                        }
-                        else
-                        {
-                            defaultVal =
-                                as<IntVal>(m_astBuilder->getTypeCastIntVal(paramType, defaultVal));
-                        }
+                        defaultVal = m_astBuilder->getTypeCastIntVal(paramType, defaultVal);
                     }
                     checkedArgs.add(defaultVal);
                     continue;
