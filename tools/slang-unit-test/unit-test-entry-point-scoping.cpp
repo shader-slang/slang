@@ -71,12 +71,12 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
     SLANG_CHECK_ABORT(mainEntryPoint != nullptr);
 
     // A module does not find entry points defined in a module it imports. The out parameter
-    // is not set on failure, so a caller-provided pointer keeps its value.
-    ComPtr<slang::IEntryPoint> importedEntryPoint;
+    // is left unchanged on failure rather than cleared, which the pre-filled pointer pins:
+    // a caller-provided value survives the failed call as-is.
+    slang::IEntryPoint* outEntryPoint = mainEntryPoint.get();
     SLANG_CHECK_ABORT(
-        mainModule->findEntryPointByName("clear_nested0", importedEntryPoint.writeRef()) ==
-        SLANG_FAIL);
-    SLANG_CHECK_ABORT(importedEntryPoint == nullptr);
+        mainModule->findEntryPointByName("clear_nested0", &outEntryPoint) == SLANG_FAIL);
+    SLANG_CHECK_ABORT(outEntryPoint == mainEntryPoint.get());
 
     // The same entry point is found on the module that defines it.
     ComPtr<slang::IEntryPoint> nestedEntryPoint;
@@ -85,8 +85,10 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
         SLANG_OK);
     SLANG_CHECK_ABORT(nestedEntryPoint != nullptr);
 
-    // `findAndCheckEntryPoint` applies the same module scoping when it looks up a function
-    // that is not already a discovered entry point.
+    // `findAndCheckEntryPoint` applies the same module scoping. The failing call on the
+    // importing module goes through the fallback lookup and is rejected by its module
+    // guard; the succeeding call on the defining module takes the already-discovered fast
+    // path.
     ComPtr<slang::IEntryPoint> checkedEntryPoint;
     SLANG_CHECK_ABORT(SLANG_FAILED(mainModule->findAndCheckEntryPoint(
         "clear_nested0",
@@ -110,6 +112,7 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
     SLANG_CHECK_ABORT(
         mainModule->getDefinedEntryPoint(0, definedEntryPoint.writeRef()) == SLANG_OK);
     SLANG_CHECK_ABORT(definedEntryPoint != nullptr);
+    SLANG_CHECK_ABORT(definedEntryPoint.get() == mainEntryPoint.get());
     ComPtr<slang::IEntryPoint> outOfRangeEntryPoint;
     SLANG_CHECK_ABORT(
         mainModule->getDefinedEntryPoint(1, outOfRangeEntryPoint.writeRef()) ==
@@ -117,6 +120,10 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
     SLANG_CHECK_ABORT(
         mainModule->getDefinedEntryPoint(-1, outOfRangeEntryPoint.writeRef()) ==
         SLANG_E_INVALID_ARG);
+    // The out-of-range failure leaves the out parameter unchanged as well.
+    slang::IEntryPoint* outOfRangeRaw = definedEntryPoint.get();
+    SLANG_CHECK_ABORT(mainModule->getDefinedEntryPoint(1, &outOfRangeRaw) == SLANG_E_INVALID_ARG);
+    SLANG_CHECK_ABORT(outOfRangeRaw == definedEntryPoint.get());
     // A linked program contains only the entry points explicitly composed into it, so linking
     // a module by itself exposes none, even though the module (and everything it imports) is
     // part of the linked program's dependency graph.

@@ -5862,6 +5862,14 @@ module dependencies, and all modules in the graph must belong to the
 same session (`ISession`).
 
 A module establishes a namespace for looking up types, functions, etc.
+
+A module's entry points — functions marked with `[shader("...")]` — are defined
+in the module itself, but are not part of a linked program by default. An entry
+point becomes part of a program only when it is composed in explicitly as an
+`IEntryPoint` component, found with `findEntryPointByName`, `findAndCheckEntryPoint`,
+or `getDefinedEntryPoint`; a linked program's entry points can then be enumerated
+through its reflection (see `IComponentType::getLayout` and
+`ProgramLayout::getEntryPointCount`).
 */
 struct IModule : public IComponentType
 {
@@ -5869,8 +5877,8 @@ struct IModule : public IComponentType
 
     /// Find an entry point defined in this module by name. The search covers only this
     /// module's own entry points; an entry point defined in a module that this module
-    /// imports is *not* found — look it up on the module that defines it. A name that is
-    /// not found returns a failure result and does not set `*outEntryPoint`.
+    /// imports is *not* found — look it up on the module that defines it. If `name` is
+    /// not found, the call returns `SLANG_FAIL` and leaves `*outEntryPoint` unchanged.
     ///
     /// Note that this does not work in case the function is not explicitly designated as an entry
     /// point, e.g. using a `[shader("...")]` attribute. In such cases, consider using
@@ -5879,19 +5887,12 @@ struct IModule : public IComponentType
     findEntryPointByName(char const* name, IEntryPoint** outEntryPoint) = 0;
 
     /// Get the number of entry points defined in the module, counting only this module's own
-    /// entry points and not those of modules it imports.
-    ///
-    /// An entry point defined in a module is by default not included in the linkage: an entry
-    /// point becomes part of a program only when it is composed in explicitly as an
-    /// `IEntryPoint` component, found with `IModule::findEntryPointByName`,
-    /// `IModule::findAndCheckEntryPoint`, or `IModule::getDefinedEntryPoint`. A linked
-    /// program's entry points can then be enumerated
-    /// through its reflection (see `IComponentType::getLayout` and
-    /// `ProgramLayout::getEntryPointCount`).
+    /// entry points and not those of modules it imports. Defined entry points do not join a
+    /// linked program automatically; see the `IModule` overview for the composition rule.
     virtual SLANG_NO_THROW SlangInt32 SLANG_MCALL getDefinedEntryPointCount() = 0;
     /// Get an entry point defined in the module by index. `index` must be in
     /// `[0, getDefinedEntryPointCount())`; an out-of-range index fails with
-    /// `SLANG_E_INVALID_ARG`.
+    /// `SLANG_E_INVALID_ARG` and leaves `*outEntryPoint` unchanged.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     getDefinedEntryPoint(SlangInt32 index, IEntryPoint** outEntryPoint) = 0;
 
@@ -5911,7 +5912,9 @@ struct IModule : public IComponentType
     virtual SLANG_NO_THROW const char* SLANG_MCALL getUniqueIdentity() = 0;
 
     /// Find and validate an entry point by name, even if the function is
-    /// not marked with the `[shader("...")]` attribute.
+    /// not marked with the `[shader("...")]` attribute. The search is scoped
+    /// to this module's own functions; an entry point defined in a module
+    /// that this module imports is *not* found.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL findAndCheckEntryPoint(
         char const* name,
         SlangStage stage,

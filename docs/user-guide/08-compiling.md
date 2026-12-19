@@ -950,7 +950,7 @@ Slang::ComPtr<IEntryPoint> computeEntryPoint;
 module->findEntryPointByName("myComputeMain", computeEntryPoint.writeRef());
 ```
 
-Entry-point lookup is scoped to the module it is called on: `findEntryPointByName()` finds only the entry points defined in that module itself, because a module does not include the modules it `import`s.
+Entry-point lookup is scoped to the module it is called on: `IModule::findEntryPointByName()` finds only the entry points defined in that module itself, because a module does not include the modules it `import`s.
 Even if `MyShaders` imports other modules, entry points defined in those imported modules will not be found by a `findEntryPointByName()` call on `MyShaders`.
 To look up an imported module's entry point, load that module with `ISession::loadModule()` (it will be loaded from the session's cache if it was already imported) and call `findEntryPointByName()` on it — the module that *defines* an entry point is always the module that finds it.
 
@@ -972,10 +972,9 @@ As discussed earlier in this chapter, the composition operation serves two impor
 First, it establishes which code is part of a compiled shader program and which is not.
 Second, it establishes an ordering for the code in a program, which can be used for layout.
 
-A module's entry points do not automatically become part of a program that the module is composed into.
-An entry point becomes part of a program only when it is composed in explicitly, as an `IEntryPoint` component found with one of the module's discovery methods — `IModule::findEntryPointByName()`, `IModule::findAndCheckEntryPoint()`, or `IModule::getDefinedEntryPoint()`.
-A linked program's entry points can be enumerated through its reflection (see [Layout and Reflection](#layout-and-reflection) below).
-A linked program that did not compose any `IEntryPoint` components has none — composing a module by itself exposes its code and parameters, but not its entry points.
+A module's entry points do not automatically become part of a program that the module is composed into — composing a module by itself exposes its code and parameters, but not its entry points.
+An entry point becomes part of a program only when it is composed in explicitly, as an `IEntryPoint` component found with `IModule::findEntryPointByName()`, `IModule::findAndCheckEntryPoint()`, or `IModule::getDefinedEntryPoint()`.
+A linked program's entry points can then be enumerated through its reflection, for example with `ProgramLayout::getEntryPointCount()` and `ProgramLayout::findEntryPointByName()` (see [Using the Reflection API](reflection)).
 
 ### Layout and Reflection
 
