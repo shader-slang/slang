@@ -87,6 +87,9 @@ enum LLVMAttribute : uint32_t
     SLANG_LLVM_ATTR_WRITEONLY = 1 << 3,
 };
 
+// The attributes of a function, which `declareFunction` takes as a set of bits. Linkage and
+// export are separate: `EXTERNALLYVISIBLE` lets other object files of the same image refer to
+// the function, and `EXPORTED` also makes it visible to the users of a shared library.
 enum LLVMFuncAttribute : uint32_t
 {
     SLANG_LLVM_FUNC_ATTR_NONE = 0,

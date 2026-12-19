@@ -14,12 +14,15 @@ int makeValue(int value)
     return value;
 }
 
+// `Pair` is the aggregate type of the constants below. The LLVM backend passes an aggregate by
+// address, so it stores an aggregate constant in a global variable in any case.
 struct Pair
 {
     int a;
     int b;
 }
 
+// `makePair` returns the pair `(a, b)`, and counts its calls like `makeValue`.
 Pair makePair(int a, int b)
 {
     gCallCount++;
@@ -29,6 +32,8 @@ Pair makePair(int a, int b)
     return pair;
 }
 
+// `Holder` has the constants of the test. They differ in what uses them: only the initializer
+// of a global variable, or also a function and another constant.
 struct Holder
 {
     // Only the initializer of the global variable `gSum` uses this aggregate constant.
@@ -50,6 +55,18 @@ int readShared()
     return Holder.kShared + Holder.kUsesShared.a + Holder.kUsesShared.b;
 }
 
+static int gSeenByInitializer = -1;
+
+// `initSelfReader` is the initializer of `gSelfReader`, and it reads that variable. A global
+// variable is zero until its initializer has run.
+int initSelfReader()
+{
+    gSeenByInitializer = gSelfReader;
+    return 5;
+}
+
+static int gSelfReader = initSelfReader();
+
 export __extern_cpp int main()
 {
     // CHECK: sum 7
@@ -62,5 +79,8 @@ export __extern_cpp int main()
     // Each of the four initializers ran once.
     // CHECK: calls 4
     printf("calls %d\n", gCallCount);
+
+    // CHECK: self 0 5
+    printf("self %d %d\n", gSeenByInitializer, gSelfReader);
     return 0;
 }

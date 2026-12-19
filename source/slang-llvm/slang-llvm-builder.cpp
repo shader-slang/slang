@@ -1024,7 +1024,10 @@ LLVMInst* LLVMBuilder::declareGlobalVariable(
         llvmType,
         false,
         externallyVisible ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::PrivateLinkage);
-    llvmVar->setInitializer(llvm::PoisonValue::get(llvmType));
+    // A global variable without a constant initializer is zero until code stores its value, as
+    // an object with static storage is in C++. Code that runs during global initialization can
+    // read the variable before its own initializer has run.
+    llvmVar->setInitializer(llvm::Constant::getNullValue(llvmType));
     llvmVar->setAlignment(llvm::Align(alignment));
     llvmModule->insertGlobalVariable(llvmVar);
     return llvmVar;
