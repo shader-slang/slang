@@ -531,9 +531,10 @@ IRGlobalVar* cloneGlobalVarImpl(
 ///
 /// A redeclaration family is another source of split information. A prototype and its
 /// definition each lower to their own IR function with the same mangled name, and the checker
-/// never merges their modifiers, so attributes such as `[numthreads]` or `[ForceInline]` on the
-/// prototype exist only on the non-best declaration's IR function. Copying them over here keeps
-/// the linked function faithful to what the user declared.
+/// never merges their modifiers, so an attribute a user writes only on the prototype exists only
+/// on the non-best declaration's IR function. Today only `[numthreads]` and `[ForceInline]` are
+/// recovered here; other prototype-carried attributes (e.g. `[WaveSize]`) are still dropped, and
+/// should join this list only together with a test that shows the loss.
 ///
 /// This function scans through all the `originalValues` that were considered for `clonedInst`,
 /// and copies over any decorations that are allowed to come from a non-"best" definition.
@@ -541,6 +542,34 @@ IRGlobalVar* cloneGlobalVarImpl(
 /// capability requirements are merged by atom so distinct requirements are all preserved.
 /// Nothing is copied if the instruction already has a matching decoration.
 ///
+static CapabilitySet _getBestSpecializationCaps(IRInst* inVal, CapabilitySet const& targetCaps);
+
+/// Can a decoration carried by `originalInst` be inherited for the target being linked?
+///
+/// Decorations that shape the generated code for one specific target (inline control,
+/// entry-point execution modes) must only be inherited from a sibling declaration that could
+/// have been selected for that target. Consider:
+///
+///     __specialized_for_target(glsl)
+///     [ForceInline]
+///     int helper(int x) { return x + 2; }
+///
+///     [noinline]
+///     int helper(int x) { return x + 3; }
+///
+/// When compiling for HLSL, the fallback definition is selected and the GLSL-specific one is
+/// inapplicable, so its `[ForceInline]` must not reach the linked function. A declaration with
+/// no target-related decorations (a plain prototype) is applicable to every target, and so is
+/// anything when no target requirement is in play.
+static bool canInheritDecorationForTarget(IRSpecContextBase* context, IRInst* originalInst)
+{
+    auto targetReq = context->getShared()->targetReq;
+    if (!targetReq)
+        return true;
+    auto caps = _getBestSpecializationCaps(originalInst, targetReq->getTargetCaps());
+    return !caps.isInvalid();
+}
+
 static void cloneExtraDecorationsFromInst(
     IRSpecContextBase* context,
     IRBuilder* builder,
@@ -579,13 +608,30 @@ static void cloneExtraDecorationsFromInst(
         case kIROp_NonCopyableTypeDecoration:
         case kIROp_DynamicDispatchWitnessDecoration:
         case kIROp_Shader64BitIndexingDecoration:
-        case kIROp_NumThreadsDecoration:
-        case kIROp_ForceInlineDecoration:
             if (!clonedInst->findDecorationImpl(decoration->getOp()))
             {
                 cloneInst(context, builder, decoration);
             }
             break;
+        case kIROp_NumThreadsDecoration:
+        case kIROp_ForceInlineDecoration:
+            {
+                // These decorations shape code generation for the chosen target,
+                // so inherit one only from a sibling that applies to that target.
+                if (!canInheritDecorationForTarget(context, originalInst))
+                    break;
+                // The linked function's own inline control wins in both polarities:
+                // a `[ForceInline]` on a prototype must not override an explicit
+                // `[noinline]` on the definition.
+                if (decoration->getOp() == kIROp_ForceInlineDecoration &&
+                    clonedInst->findDecorationImpl(kIROp_NoInlineDecoration))
+                    break;
+                if (!clonedInst->findDecorationImpl(decoration->getOp()))
+                {
+                    cloneInst(context, builder, decoration);
+                }
+                break;
+            }
         }
     }
 

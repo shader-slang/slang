@@ -16,7 +16,10 @@ void F(uint3 t : SV_DispatchThreadID)
     b[t.x] = t.x;
 }
 
-// When both declarations carry `[numthreads]`, the definition's value wins.
+// When both declarations carry `[numthreads]`, the definition's value wins in the generated
+// code. Reflection still reports the prototype's value for G: it reads the `[numthreads]`
+// attribute off the entry-point declaration's AST node, so when a redeclaration family
+// disagrees, reflection and codegen report different values.
 [shader("compute")]
 [numthreads(8, 1, 1)]
 void G(uint3 t : SV_DispatchThreadID);
