@@ -17,14 +17,10 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     HashSet<IRFunc*> functionsToConsiderRemoving;
     DiagnosticSink* sink = nullptr;
 
-    // Reconciled contained address space of each local pointer slot (`Var`/`DebugVar`). A
-    // load of one slot stored into another resolves to the source slot's *reconciled* space
-    // (see `getStoredValueAddrSpace`), so the slot-reconciliation fixpoint converges
-    // regardless of the order slots are visited rather than depending on declaration order.
-    Dictionary<IRInst*, AddressSpace> reconciledSlotAddrSpace;
-
-    // Local pointer slots (`Var`) already reported for holding two different concrete address
-    // spaces, so the fixpoint diagnoses each exactly once.
+    // Key results by the actual specialization. A missing entry means its return
+    // instructions haven't supplied a concrete space yet, even if its signature has one.
+    Dictionary<IRFunc*, AddressSpace> resultAddrSpaces;
+    HashSet<IRFunc*> scheduledCallees;
     HashSet<IRInst*> diagnosedAddrSpaceConflicts;
 
     AddressSpaceContext(
@@ -105,10 +101,7 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // `getUnspecializedFunc`), and one lookup is enough.
     //
     // A call can already target a specialization when its caller is processed because:
-    // - the work list holds a callee once per call site without pointer arguments, so a caller
-    //   is processed again after its calls were rewritten (e.g. `f` called three times in
-    //   tests/wgsl/address-space-specialization-dedup.slang);
-    // - a caller is processed again when a callee's result address space changes;
+    // - a caller is processed again when a callee's result address space becomes known;
     // - a function that was processed before it is cloned passes its rewritten calls on to the
     //   clone.
     // Keying such a call on the unspecialized function finds the existing specialization
@@ -171,227 +164,227 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         return specializedFunc;
     }
 
-    AddressSpace getFuncResultAddrSpace(IRFunc* callee)
+    bool updateAddrSpace(IRInst* inst, AddressSpace space)
     {
-        auto funcType = as<IRFuncType>(callee->getDataType());
-        return getAddressSpaceFromVarType(funcType->getResultType());
+        if (space == AddressSpace::Generic || getAddrSpace(inst) == space)
+            return false;
+        mapInstToAddrSpace[inst] = space;
+        return true;
     }
 
-    // Join the address spaces flowing into a phi (a non-entry block parameter) and return the
-    // joined concrete address space, or `Generic` if no predecessor has been resolved yet.
-    // Called both when the phi is first resolved and when it is revisited, so a predecessor
-    // resolved on a later fixpoint iteration can still refine the mapping.
-    //
-    // This does not diagnose a phi that merges two *different* concrete address spaces:
-    // `SPIRVLegalizationContext::processParam` (slang-ir-spirv-legalize.cpp) already reports
-    // that, and it runs while phis still exist — by the time this pass runs on the only
-    // sink-carrying path (SPIR-V) phis have been eliminated, so a phi conflict never reaches
-    // here with a sink. Diagnosing it here would be dead on every path (no other caller passes a
-    // sink) and would double-report with `processParam`. A conflicting phi therefore just joins
-    // to its last concrete arg here; compilation has already failed via `processParam`.
+    // A function's return paths must agree on the pointer address space for this target.
+    // The same rule applies to block arguments and writes to a local pointer variable.
+    struct PointerJoin
+    {
+        AddressSpace space = AddressSpace::Generic;
+        bool conflict = false;
+    };
+
+    // Normalize even the first concrete input. For example, a Metal function returning a
+    // user pointer on one path and a buffer element on another must infer Global in either
+    // order, even when one of the two paths is still waiting for a callee to resolve.
+    void addToJoin(PointerJoin& joined, AddressSpace incoming)
+    {
+        if (joined.conflict || incoming == AddressSpace::Generic)
+            return;
+
+        auto space = addrSpaceAssigner->getAddressSpaceForJoin(incoming);
+        if (joined.space == AddressSpace::Generic)
+            joined.space = space;
+        else if (joined.space != space)
+        {
+            joined.space = AddressSpace::Generic;
+            joined.conflict = true;
+        }
+    }
+
+    // We need at least one concrete address space to propagate the result.
+    // Other inputs may still be unresolved.
+    bool canUseJoinedAddressSpace(IRInst* owner, const PointerJoin& joined)
+    {
+        if (!joined.conflict)
+            return joined.space != AddressSpace::Generic;
+
+        // A diagnostic sink controls reporting only. A debug variable mirrors a real
+        // variable and must never reject a program or duplicate a diagnostic.
+        if (sink && owner->getOp() != kIROp_DebugVar && diagnosedAddrSpaceConflicts.add(owner))
+            sink->diagnose(Diagnostics::InconsistentPointerAddressSpace{
+                .inst = owner,
+                .location = owner->sourceLoc});
+        return false;
+    }
+
+    // A predecessor may resolve in a later iteration, so recheck all incoming values.
     AddressSpace resolvePhiAddrSpace(IRInst* param)
     {
-        AddressSpace joined = AddressSpace::Generic;
+        PointerJoin joined;
         for (auto arg : getPhiArgs(param))
-        {
-            auto argAddrSpace = getAddrSpace(arg);
-            if (argAddrSpace != AddressSpace::Generic)
-                joined = argAddrSpace;
-        }
-        return joined;
+            addToJoin(joined, getAddrSpace(arg));
+        return canUseJoinedAddressSpace(param, joined) ? joined.space : AddressSpace::Generic;
     }
 
-    // Return true if the address space of the function return type is changed.
+    // Only form the key once the pointer arguments have resolved. A genuinely generic
+    // argument can still participate alongside a concrete one on other targets.
+    bool processCall(IRCall* call, IRFunc* callee)
+    {
+        List<AddressSpace> argSpaces;
+        bool specialize = false;
+        for (UInt i = 0; i < call->getArgCount(); ++i)
+        {
+            auto arg = call->getArg(i);
+            auto space = getAddrSpace(arg);
+            if (space == AddressSpace::Generic && as<IRPtrTypeBase>(arg->getDataType()) &&
+                getAddressSpaceFromVarType(arg->getDataType()) != AddressSpace::Generic)
+                return false;
+            argSpaces.add(space);
+            specialize |= space != AddressSpace::Generic;
+        }
+
+        if (specialize)
+        {
+            FuncSpecializationKey key(getUnspecializedFunc(callee), argSpaces);
+            auto existing = functionSpecializations.tryGetValue(key);
+            auto target = existing ? *existing : specializeFunc(key);
+            if (target != callee)
+            {
+                IRBuilder builder(call);
+                builder.setInsertBefore(call);
+                call = as<IRCall>(builder.replaceOperand(call->getOperands(), target));
+                functionsToConsiderRemoving.add(callee);
+                callee = target;
+            }
+        }
+        if (scheduledCallees.add(callee))
+            workList.add(callee);
+
+        if (as<IRPtrTypeBase>(callee->getResultType()))
+        {
+            if (auto resolved = resultAddrSpaces.tryGetValue(callee))
+                return updateAddrSpace(call, *resolved);
+            return false;
+        }
+        return updateAddrSpace(call, getAddressSpaceFromVarType(call->getDataType()));
+    }
+
+    // Process the body until its local facts stabilize, then publish one result for all
+    // returns. Callers only consume published results, so in read(bar(&buf[i])) we never
+    // specialize read for the provisional Device type of bar's result.
     bool processFunction(IRFunc* func)
     {
-        bool retValAddrSpaceChanged = false;
+        PointerJoin result;
         bool changed = true;
         while (changed)
         {
             changed = false;
+            result = {};
             for (auto block : func->getBlocks())
             {
                 bool isFirstBlock = block == func->getFirstBlock();
-
                 for (auto inst : block->getChildren())
                 {
-                    // If we have already assigned an address space to this instruction, then skip
-                    // it -- except for a phi, whose predecessors may resolve on different fixpoint
-                    // iterations: re-join its arguments so a later-resolved predecessor can refine
-                    // the mapping.
-                    if (mapInstToAddrSpace.containsKey(inst))
-                    {
-                        // A phi may have been mapped from its (possibly stale) declared type
-                        // before its predecessors resolved. Re-join its arguments; if they now
-                        // agree on a different concrete address space, adopt it and keep the
-                        // fixpoint going, so a consistent set of incoming values corrects the
-                        // mapping.
-                        if (inst->getOp() == kIROp_Param && !isFirstBlock)
-                        {
-                            auto joined = resolvePhiAddrSpace(inst);
-                            if (joined != AddressSpace::Generic &&
-                                mapInstToAddrSpace[inst] != joined)
-                            {
-                                mapInstToAddrSpace[inst] = joined;
-                                changed = true;
-                            }
-                        }
-                        continue;
-                    }
-
-                    // If the inst already has a pointer/pointer-like type with explicit address
-                    // space, then use it.
-                    auto addrSpaceFromType =
-                        addrSpaceAssigner->getAddressSpaceFromVarType(inst->getDataType());
-                    if (addrSpaceFromType != AddressSpace::Generic)
-                    {
-                        mapInstToAddrSpace[inst] = addrSpaceFromType;
-                        changed = true;
-
-                        // Don't return early if the inst itself is a call, as we may still need to
-                        // specialize it down below.
-                        if (inst->getOp() != kIROp_Call)
-                            continue;
-                    }
-
-                    // Try to assign an address space based on the instruction type, and specialize
-                    // calls.
+                    // Use declared spaces for leaves. A call, a derived address or a load
+                    // of a local pointer slot gets its space from its producer instead.
                     switch (inst->getOp())
                     {
-                    case kIROp_Var:
-                    case kIROp_RWStructuredBufferGetElementPtr:
-                    case kIROp_Load:
-                        {
-                            // The address space of these insts should be assigned by the initial
-                            // address space assigner.
-                            AddressSpace addrSpace = AddressSpace::Generic;
-                            if (addrSpaceAssigner->tryAssignAddressSpace(inst, addrSpace))
-                            {
-                                mapInstToAddrSpace[inst] = addrSpace;
-                                changed = true;
-                            }
-                            break;
-                        }
-                    case kIROp_GetElementPtr:
-                    case kIROp_FieldAddress:
-                    case kIROp_GetOffsetPtr:
-                    case kIROp_BitCast:
-                        if (!mapInstToAddrSpace.containsKey(inst))
-                        {
-                            auto addrSpace = getAddrSpace(inst->getOperand(0));
-                            if (addrSpace != AddressSpace::Generic)
-                            {
-                                mapInstToAddrSpace[inst] = addrSpace;
-                                changed = true;
-                            }
-                        }
-                        break;
-                    case kIROp_Store:
-                        break;
                     case kIROp_Param:
                         if (!isFirstBlock)
                         {
-                            auto addrSpace = resolvePhiAddrSpace(inst);
-                            if (addrSpace != AddressSpace::Generic)
-                            {
-                                mapInstToAddrSpace[inst] = addrSpace;
-                                changed = true;
-                            }
+                            changed |= updateAddrSpace(inst, resolvePhiAddrSpace(inst));
+                            continue;
                         }
                         break;
-                    case kIROp_Call:
-                        {
-                            auto callInst = as<IRCall>(inst);
-                            auto callee = as<IRFunc>(inst->getOperand(0));
-                            if (callee)
-                            {
-                                List<AddressSpace> argAddrSpaces;
-                                bool hasSpecializableArg = false;
-                                for (UInt i = 0; i < callInst->getArgCount(); i++)
-                                {
-                                    auto arg = callInst->getArg(i);
-                                    auto addrSpace = getAddrSpace(arg);
-                                    argAddrSpaces.add(addrSpace);
-                                    if (addrSpace != AddressSpace::Generic)
-                                    {
-                                        hasSpecializableArg = true;
-                                    }
-                                }
-                                if (!hasSpecializableArg)
-                                {
-                                    workList.add(callee);
-                                    break;
-                                }
-                                // If callee doesn't have a body, don't specialize.
-                                if (!callee->getFirstBlock())
-                                    break;
-                                // `callee` can already be a specialization (see
-                                // `specializationOrigin`).
-                                FuncSpecializationKey key(
-                                    getUnspecializedFunc(callee),
-                                    argAddrSpaces);
-                                IRFunc* specializedCallee = nullptr;
-                                if (IRFunc** specializedFunc =
-                                        functionSpecializations.tryGetValue(key))
-                                {
-                                    specializedCallee = *specializedFunc;
-                                }
-                                else
-                                {
-                                    specializedCallee = specializeFunc(key);
-                                    workList.add(specializedCallee);
-                                }
-                                IRBuilder builder(callInst);
-                                builder.setInsertBefore(callInst);
-                                if (specializedCallee != callInst->getCallee())
-                                {
-                                    callInst = as<IRCall>(builder.replaceOperand(
-                                        callInst->getOperands(),
-                                        specializedCallee));
-                                    // At this point, the previous callee may be left without uses.
-                                    functionsToConsiderRemoving.add(callee);
-                                }
-                                auto callResultAddrSpace =
-                                    getFuncResultAddrSpace(specializedCallee);
-                                if (callResultAddrSpace != AddressSpace::Generic)
-                                {
-                                    mapInstToAddrSpace[callInst] = callResultAddrSpace;
-                                    changed = true;
-                                }
-                            }
-                        }
+                    case kIROp_GetElementPtr:
+                    case kIROp_FieldAddress:
+                    case kIROp_GetOffsetPtr:
+                        changed |= updateAddrSpace(inst, getAddrSpace(inst->getOperand(0)));
+                        continue;
+                    case kIROp_Var:
+                    case kIROp_DebugVar:
+                        changed |= reconcilePointerSlotWithStoredValue(inst);
+                        break;
+                    case kIROp_Load:
+                        // A pointer loaded from a local slot follows the values stored there.
+                        if (as<IRPtrTypeBase>(inst->getDataType()) &&
+                            as<IRVar>(as<IRLoad>(inst)->getPtr()))
+                            continue;
                         break;
                     case kIROp_Return:
+                        // A function can have several return paths but only one result type.
+                        // Collect their address spaces here. Defer updating the signature until
+                        // we've processed the whole body and checked for conflicts.
+                        if (as<IRPtrTypeBase>(func->getResultType()))
+                            addToJoin(result, getAddrSpace(inst->getOperand(0)));
+                        continue;
+                    case kIROp_Call:
                         {
-                            auto retVal = inst->getOperand(0);
-                            auto addrSpace = getAddrSpace(retVal);
-                            if (addrSpace != AddressSpace::Generic)
+                            auto call = as<IRCall>(inst);
+                            auto callee = as<IRFunc>(call->getCallee());
+                            if (callee && callee->getFirstBlock())
                             {
-                                auto funcType = as<IRFuncType>(func->getDataType());
-                                AddressSpace resultAddrSpace = getFuncResultAddrSpace(func);
-                                if (resultAddrSpace != addrSpace)
-                                {
-                                    auto ptrResultType =
-                                        as<IRPtrTypeBase>(funcType->getResultType());
-                                    SLANG_ASSERT(ptrResultType);
-                                    IRBuilder builder(func);
-                                    auto newResultType = builder.getPtrType(
-                                        ptrResultType->getOp(),
-                                        ptrResultType->getValueType(),
-                                        ptrResultType->getAccessQualifier(),
-                                        addrSpace,
-                                        ptrResultType->getDataLayout());
-                                    fixUpFuncType(func, newResultType);
-                                    retValAddrSpaceChanged = true;
-                                }
+                                changed |= processCall(call, callee);
+                                continue;
                             }
+                            // A declaration has no returns to inspect. Trust its signature.
+                            break;
                         }
-                        break;
                     }
+
+                    if (mapInstToAddrSpace.containsKey(inst))
+                        continue;
+                    auto space = getAddressSpaceFromVarType(inst->getDataType());
+                    if (space == AddressSpace::Generic)
+                    {
+                        if (inst->getOp() == kIROp_BitCast)
+                            space = getAddrSpace(inst->getOperand(0));
+                        else if (
+                            inst->getOp() == kIROp_Var || inst->getOp() == kIROp_Load ||
+                            inst->getOp() == kIROp_RWStructuredBufferGetElementPtr)
+                            addrSpaceAssigner->tryAssignAddressSpace(inst, space);
+                    }
+                    changed |= updateAddrSpace(inst, space);
                 }
             }
         }
-        return retValAddrSpaceChanged;
+
+        // A newly resolved callee may reveal a conflict on a different return path.
+        // Check the previously inferred space along with this visit's returns. If they
+        // agree, callers already have the result and need no further work.
+        auto previous = resultAddrSpaces.tryGetValue(func);
+        if (previous)
+            addToJoin(result, *previous);
+        if (!canUseJoinedAddressSpace(func, result) || previous)
+            return false;
+
+        // Save the first known return address space and update the signature if needed.
+        resultAddrSpaces[func] = result.space;
+        auto ptr = as<IRPtrTypeBase>(func->getResultType());
+        if (!ptr->hasAddressSpace() || ptr->getAddressSpace() != result.space)
+        {
+            IRBuilder builder(func);
+            fixUpFuncType(
+                func,
+                builder.getPtrType(
+                    ptr->getOp(),
+                    ptr->getValueType(),
+                    ptr->getAccessQualifier(),
+                    result.space,
+                    ptr->getDataLayout()));
+        }
+
+        // Return true so processModule() puts each caller back on the work list.
+        // For example, suppose we are processing `foo` and `bar` calls it.
+        //
+        //     void bar() { int* x = foo(); }
+        //
+        // When we first visited `bar`, `foo` had no entry in resultAddrSpaces.
+        // So processCall() left the address space of `%x` unknown.
+        //
+        // Now processModule() finds the call instruction `%x = call foo()` and adds
+        // its parent function, `bar`, to the work list for the next round.
+        // When we visit `bar` again, processCall() uses the result we just saved
+        // for `foo` to set the address space of `%x`. We need this second visit
+        // even if the signature of `foo` stayed the same.
+        return true;
     }
 
     static void setDataType(IRInst* inst, IRType* dataType)
@@ -431,239 +424,62 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         }
     }
 
-    // Returns the concrete address space of a pointer-typed value once specialization has
-    // resolved it, or `Generic` if the value is not a pointer or its address space is still
-    // unknown.
-    AddressSpace getPointerValueAddrSpace(IRInst* value)
+    // Infer the contained pointer space from the stored values, including results
+    // arriving in later rounds. Preserve the address space of the slot itself.
+    bool reconcilePointerSlotWithStoredValue(IRInst* slot)
     {
-        if (auto mapped = mapInstToAddrSpace.tryGetValue(value))
-            if (*mapped != AddressSpace::Generic)
-                return *mapped;
-        if (auto ptrType = as<IRPtrTypeBase>(value->getDataType()))
-            if (ptrType->hasAddressSpace())
-                return ptrType->getAddressSpace();
-        return AddressSpace::Generic;
-    }
-
-    // Return the address space a *stored* pointer value contributes to the slot it is written
-    // into. A load of another local pointer slot contributes that source slot's reconciled
-    // address space (`Generic` until the source slot has itself been reconciled), rather than
-    // the load's stale surface-default pointee -- so `reconcilePointerSlots` reaches the same
-    // fixpoint whatever order it visits slots, and never mistakes an unresolved `Ptr<T>`
-    // default for a deliberate physical (`Device`) annotation. For any other value (a
-    // descriptor-backed element pointer, a physical pointer built by a cast, etc.) the value's
-    // own resolved address space is authoritative.
-    AddressSpace getStoredValueAddrSpace(IRInst* value)
-    {
-        if (auto load = as<IRLoad>(value))
-        {
-            auto ptr = load->getPtr();
-            if (ptr->getOp() == kIROp_Var || ptr->getOp() == kIROp_DebugVar)
-            {
-                if (auto slotAddrSpace = reconciledSlotAddrSpace.tryGetValue(ptr))
-                    return *slotAddrSpace;
-                return AddressSpace::Generic;
-            }
-        }
-        // An address-computation op (`p + 1`, `&p->field`, `&p[i]`) inherits its base pointer's
-        // address space, so resolve through to the base rather than reading the derived inst's
-        // own type. The derived inst is not retyped until `propagateAddressSpaceFromInsts` runs
-        // *after* this pre-pass, so its own type is still the stale surface default here;
-        // recursing lets a slot fed e.g. `s + 1` (where `s` is another slot whose load is not
-        // yet retyped) resolve to `s`'s reconciled space once the fixpoint reaches it. A pointer
-        // bitcast is deliberately *not* resolved through: it reinterprets its operand, and its
-        // declared result type is authoritative (an `(int*)0x1000` physical pointer must stay
-        // physical; reinterpreting a logical pointer is unsupported by SPIR-V regardless).
-        switch (value->getOp())
-        {
-        case kIROp_GetOffsetPtr:
-        case kIROp_GetElementPtr:
-        case kIROp_FieldAddress:
-            return getStoredValueAddrSpace(value->getOperand(0));
-        case kIROp_Param:
-            // A parameter's contained address space is not yet known at this pre-pass. A *phi*
-            // (a non-entry block parameter) is resolved later by the propagation fixpoint; a
-            // *function* parameter (an entry-block parameter) is rewritten by `specializeFunc`
-            // from the actual argument's address space when its callers are specialized, which
-            // runs *after* this pre-pass. Its declared surface pointee (`int*` → `Device`) is
-            // therefore only provisional — reading it here would both miss real cases and, worse,
-            // wrongly reject valid ones (a helper whose `int*` argument is a descriptor-backed
-            // `StorageBuffer` element pointer would be specialized to `StorageBuffer`, so merging
-            // it with another such pointer is consistent, not a conflict). So treat any
-            // unresolved parameter as unknown; a slot's other, concrete writes still drive its
-            // reconciliation via the join. As a consequence the pre-pass does not reason about a
-            // parameter's address space at all: the cross-function parameter cases — a genuine
-            // conflict through a physical parameter, and a specialized pointer parameter's `-g`
-            // debug backing variable — are out of scope here and require reconciliation after call
-            // specialization (tracked in #13039); until then they can emit ill-typed SPIR-V that
-            // is only caught when validation is enabled.
-            if (!mapInstToAddrSpace.containsKey(value))
-                return AddressSpace::Generic;
-            break;
-        }
-        return getPointerValueAddrSpace(value);
-    }
-
-    // Reconcile a local pointer *slot* — an ordinary `Var` or a debug-only `DebugVar` — with
-    // the pointer values written into it.
-    //
-    // The slot's pointee comes from the surface type of the declaration: `int* p = ...`
-    // lowers to a `Ptr<Ptr<T, Device>, Function>` slot, because `Ptr<T>` defaults to
-    // `AddressSpace.Device` (== `UserPointer` == SPIR-V `PhysicalStorageBuffer`). But the
-    // value written may be a descriptor-backed pointer: e.g. `&buf[i]` / `__getAddress(buf[i])`
-    // on an `RWStructuredBuffer` lowers (via `RWStructuredBufferGetElementPtr`) to a logical
-    // `StorageBuffer` pointer. The declared `Device` pointee then disagrees with the value's
-    // real address space, and there is no valid logical<->physical pointer conversion. When
-    // the slot is optimized to SSA the disagreement is invisible (only the value survives),
-    // but a slot that must materialize — most commonly a `DebugVar` under `-g` — produces a
-    // store whose pointer/value storage classes do not match.
-    //
-    // We resolve this by specializing the slot to the address space of the pointer written
-    // into it, rewriting only the slot's *contained* pointer value-type; the slot's own
-    // `Function` storage class is unchanged. Loads then yield the specialized value-type, and
-    // the SPIR-V debug backing variable (which is omitted for a `StorageBuffer` pointee) no
-    // longer emits a mismatched store. The address spaces of all writes are joined; a genuine
-    // conflict between two concrete address spaces is diagnosed rather than silently coerced.
-    //
-    // Returns true if this call made progress (recorded the slot's address space for the
-    // first time, or specialized the slot's contained type), so `reconcilePointerSlots` can
-    // iterate to a fixpoint: a slot fed from another slot's load only becomes known once that
-    // source slot is reconciled, and slots may be visited in any order.
-    bool reconcilePointerSlotWithStoredValue(IRInst* slot, List<IRInst*>& reconciledLoads)
-    {
-        auto slotPtrType = as<IRPtrTypeBase>(slot->getFullType());
-        if (!slotPtrType)
+        auto slotType = as<IRPtrTypeBase>(slot->getDataType());
+        if (!slotType)
             return false;
-        auto contained = as<IRPtrTypeBase>(slotPtrType->getValueType());
+        auto contained = as<IRPtrTypeBase>(slotType->getValueType());
         if (!contained)
             return false;
 
-        AddressSpace storedAddrSpace = AddressSpace::Generic;
-        bool conflict = false;
-        auto consider = [&](IRInst* value)
-        {
-            auto valueAddrSpace = getStoredValueAddrSpace(value);
-            if (valueAddrSpace == AddressSpace::Generic)
-                return;
-            if (storedAddrSpace == AddressSpace::Generic)
-                storedAddrSpace = valueAddrSpace;
-            else if (storedAddrSpace != valueAddrSpace)
-                conflict = true;
-        };
+        PointerJoin stored;
+        bool hasStore = false;
         for (auto use = slot->firstUse; use; use = use->nextUse)
         {
             auto user = use->getUser();
             if (auto store = as<IRStore>(user))
             {
                 if (store->getPtr() == slot)
-                    consider(store->getVal());
+                {
+                    hasStore = true;
+                    addToJoin(stored, getAddrSpace(store->getVal()));
+                }
             }
             else if (auto debugValue = as<IRDebugValue>(user))
             {
                 if (debugValue->getDebugVar() == slot)
-                    consider(debugValue->getValue());
+                {
+                    hasStore = true;
+                    addToJoin(stored, getAddrSpace(debugValue->getValue()));
+                }
             }
         }
-        if (conflict)
-        {
-            // Two writes give the slot pointer values in different concrete address spaces;
-            // a single slot cannot hold both, so diagnose rather than silently picking one.
-            // Only the real variable is diagnosed: a `DebugVar` mirrors that same variable, so
-            // diagnosing it too would double-report, and a debug slot must never be the thing
-            // that rejects an otherwise valid program. The fixpoint may revisit the slot, so
-            // report each conflicting slot exactly once.
-            if (sink && slot->getOp() == kIROp_Var && diagnosedAddrSpaceConflicts.add(slot))
-                sink->diagnose(Diagnostics::InconsistentPointerAddressSpace{
-                    .inst = slot,
-                    .location = slot->sourceLoc});
+        // An indirect write (for example, an out parameter) has no local value to join.
+        if (!hasStore)
+            addToJoin(stored, getAddressSpaceFromVarType(contained));
+        if (!canUseJoinedAddressSpace(slot, stored))
             return false;
-        }
-        if (storedAddrSpace == AddressSpace::Generic)
-            return false;
-
-        // Record the slot's resolved address space so a load of it stored into another slot
-        // resolves correctly regardless of visitation order; recording or refining it is
-        // progress that can unblock a slot fed from this one.
-        bool madeProgress = false;
-        auto recorded = reconciledSlotAddrSpace.tryGetValue(slot);
-        if (!recorded || *recorded != storedAddrSpace)
+        auto space = stored.space;
+        if (!contained->hasAddressSpace() || contained->getAddressSpace() != space)
         {
-            reconciledSlotAddrSpace[slot] = storedAddrSpace;
-            madeProgress = true;
+            IRBuilder builder(slot);
+            auto newContained = builder.getPtrType(
+                contained->getOp(),
+                contained->getValueType(),
+                contained->getAccessQualifier(),
+                space,
+                contained->getDataLayout());
+            setDataType(slot, builder.getPtrTypeWithAddressSpace(newContained, slotType));
         }
-
-        auto containedAddrSpace =
-            contained->hasAddressSpace() ? contained->getAddressSpace() : AddressSpace::Generic;
-        if (containedAddrSpace == storedAddrSpace)
-            return madeProgress;
-
-        IRBuilder builder(slot);
-        auto newContained = builder.getPtrType(
-            contained->getOp(),
-            contained->getValueType(),
-            contained->getAccessQualifier(),
-            storedAddrSpace,
-            contained->getDataLayout());
-        setDataType(slot, builder.getPtrTypeWithAddressSpace(newContained, slotPtrType));
-
-        // Loads of the slot now yield the specialized pointer value-type. Record them so the
-        // new address space is propagated on to their derived pointer users (`GetOffsetPtr`,
-        // `GetElementPtr`, `FieldAddress`, phi/block parameters), which were lowered with the
-        // stale `Device` type and are otherwise pinned to it. (Re-collecting a load after a
-        // later refinement is harmless: propagation just re-applies the now-correct type.)
+        bool changed = false;
         for (auto use = slot->firstUse; use; use = use->nextUse)
-        {
             if (auto load = as<IRLoad>(use->getUser()))
                 if (load->getPtr() == slot)
-                {
-                    setDataType(load, newContained);
-                    reconciledLoads.add(load);
-                }
-        }
-        return true;
-    }
-
-    void reconcilePointerSlots()
-    {
-        // Outer fixpoint: reconciling slots retypes their loads; propagating those loads can
-        // retype derived ops / block parameters that feed *other* slots, which are then
-        // reconciled on the next round (e.g. a pointer flowing through a block parameter and
-        // stored back into a slot). Terminates because a slot's address space only ever moves
-        // from `Generic` toward a single concrete value and never back, so each round can only
-        // add reconciliations; once a round reconciles nothing, no new address space can flow and
-        // the fixpoint has converged.
-        for (;;)
-        {
-            List<IRInst*> reconciledLoads;
-            // Inner fixpoint over the slots: a slot fed from another slot's load resolves only
-            // after that source slot has, and slots are visited in IR order, so a single pass
-            // would be order-dependent.
-            bool changed = true;
-            while (changed)
-            {
-                changed = false;
-                for (auto globalInst : module->getGlobalInsts())
-                {
-                    auto func = as<IRFunc>(globalInst);
-                    if (!func)
-                        continue;
-                    for (auto block : func->getBlocks())
-                    {
-                        for (auto inst : block->getChildren())
-                        {
-                            if (inst->getOp() == kIROp_Var || inst->getOp() == kIROp_DebugVar)
-                                if (reconcilePointerSlotWithStoredValue(inst, reconciledLoads))
-                                    changed = true;
-                        }
-                    }
-                }
-            }
-            // No slot was (re)specialized this round, so no new address spaces can flow to
-            // other slots; the fixpoint has converged.
-            if (!reconciledLoads.getCount())
-                break;
-            propagateAddressSpaceFromInsts(_Move(reconciledLoads));
-        }
+                    changed |= updateAddrSpace(load, space);
+        return changed;
     }
 
     void processModule()
@@ -678,46 +494,28 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
             if (auto func = as<IRFunc>(globalInst))
             {
                 if (func->findDecoration<IREntryPointDecoration>())
+                {
+                    scheduledCallees.add(func);
                     workList.add(func);
+                }
             }
         }
 
-        // Before running the dataflow, reconcile every local pointer slot's *contained*
-        // pointer value-type with the pointer values written into it. The declared pointee
-        // comes from the surface type (`int*` defaults to `AddressSpace.Device`), but the
-        // value may be a descriptor-backed `StorageBuffer` pointer. Fixing the slot (and its
-        // loads) up front lets the dataflow below propagate the specialized address space
-        // through derived pointer ops, phi/block parameters, calls, and returns via the
-        // existing machinery, rather than leaving stale `Device` types on the users.
-        //
-        // Gated to the SPIR-V path (the only caller that passes a `sink`). This pre-pass — and
-        // its `InconsistentPointerAddressSpace` conflict diagnostic — targets the logical-
-        // `StorageBuffer`-vs-physical-`Device` slot mismatch that only SPIR-V's split of logical
-        // and physical pointers makes ill-typed. The other callers (Metal/WGSL/GLSL legalization)
-        // pass no sink; their targets do not model that split, so retyping slots there would be a
-        // silent, undiagnosed change to their address-space handling with no correctness benefit.
-        // A caller that wants slot reconciliation (and the conflict diagnostic) must opt in with a
-        // sink.
-        if (sink)
-            reconcilePointerSlots();
-
-        // The callers of the functions whose result changed its address space in the current
-        // round. They are the work list of the next round, because the result of their calls
-        // has a new address space.
+        // A newly known result wakes callers even if it has the declared address space.
         HashSet<IRFunc*> newWorkList;
         while (workList.getCount())
         {
             for (Index i = 0; i < workList.getCount(); i++)
             {
                 auto func = workList[i];
-                bool resultTypeChanged = processFunction(func);
-                if (resultTypeChanged)
+                if (processFunction(func))
                 {
                     for (auto use = func->firstUse; use; use = use->nextUse)
                     {
                         if (auto callInst = as<IRCall>(use->getUser()))
                         {
-                            newWorkList.add(getParentFunc(callInst));
+                            if (callInst->getCallee() == func)
+                                newWorkList.add(getParentFunc(callInst));
                         }
                     }
                 }

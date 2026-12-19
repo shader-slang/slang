@@ -126,6 +126,15 @@ void legalizeFuncBody(IRFunc* func)
 
 struct MetalAddressSpaceAssigner : InitialAddressSpaceAssigner
 {
+    AddressSpace getAddressSpaceForJoin(AddressSpace space) const override
+    {
+        // The Metal emitter uses device pointers for both buffer elements and
+        // user pointers. Preserve the original types of the inputs outside the join.
+        if (space == AddressSpace::StorageBuffer || space == AddressSpace::UserPointer)
+            return AddressSpace::Global;
+        return space;
+    }
+
     virtual bool tryAssignAddressSpace(IRInst* inst, AddressSpace& outAddressSpace) override
     {
         switch (inst->getOp())
@@ -455,10 +464,10 @@ void legalizeIRForMetal(IRModule* module, TargetProgram* targetProgram, Diagnost
     processInst(module->getModuleInst(), targetProgram, sink);
 }
 
-void specializeAddressSpaceForMetal(IRModule* module)
+void specializeAddressSpaceForMetal(IRModule* module, DiagnosticSink* sink)
 {
     MetalAddressSpaceAssigner metalAddressSpaceAssigner;
-    specializeAddressSpace(module, &metalAddressSpaceAssigner);
+    specializeAddressSpace(module, &metalAddressSpaceAssigner, sink);
 }
 
 } // namespace Slang
