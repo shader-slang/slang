@@ -11,6 +11,9 @@
 namespace Slang
 {
 
+/// Gives the methods of `[COM]` interfaces their native signatures: the calls, the interfaces
+/// and the implementations in witness tables. A call is rewritten against the declared type of
+/// its callee, so a callee gets its native type once every call has been rewritten.
 struct ComMethodLoweringContext : public InstPassBase
 {
     DiagnosticSink* diagnosticSink = nullptr;

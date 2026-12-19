@@ -14748,36 +14748,25 @@ void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesOfType(
     // where `Celsius` has a conformance. Only a parameter whose own type has a conformance is
     // converted, and the bytes of a `Celsius` are not its native form, so a `Reading` cannot
     // cross. The pass that checks the signature needs the conformance of `Celsius` to see that,
-    // so we record it for what a value of plain data can hold: the elements of an array or a
-    // tuple, what a pointer points to, and the fields of a struct.
-    if (auto arrayType = as<ArrayExpressionType>(type))
+    // so we record it for what a value of plain data can hold: the fields of a struct, and the
+    // types that a type names as its arguments.
+    if (auto typePack = as<ConcreteTypePack>(type))
     {
-        registerNativeMarshalWitnessesOfType(
-            decl,
-            arrayType->getElementType(),
-            visitedTypes,
-            nestingDepth);
-    }
-    else if (auto ptrType = as<PtrTypeBase>(type))
-    {
-        registerNativeMarshalWitnessesOfType(
-            decl,
-            ptrType->getValueType(),
-            visitedTypes,
-            nestingDepth);
-    }
-    else if (auto tupleType = as<TupleType>(type))
-    {
-        for (Index i = 0; i < tupleType->getMemberCount(); i++)
+        // The elements of a `Tuple<int, Celsius>` are the types of the pack that is its argument.
+        for (Index i = 0; i < typePack->getTypeCount(); i++)
         {
             registerNativeMarshalWitnessesOfType(
                 decl,
-                tupleType->getMember(i),
+                typePack->getElementType(i),
                 visitedTypes,
                 nestingDepth);
         }
+        return;
     }
-    else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    auto declRefType = as<DeclRefType>(type);
+    if (!declRefType)
+        return;
+    if (auto structDeclRef = declRefType->getDeclRef().as<StructDecl>())
     {
         // A value of a struct starts with a value of the struct that it inherits from.
         registerNativeMarshalWitnessesOfType(
@@ -14795,6 +14784,19 @@ void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesOfType(
                 nestingDepth);
         }
     }
+
+    // A type of the core module has no fields that say what its values hold, and holds values
+    // of the types that are its arguments: the elements of an array or a tuple, what a pointer
+    // points to, and the value of an `Optional<Celsius>` or a `Conditional<Celsius, true>`.
+    SubstitutionSet(declRefType->getDeclRef())
+        .forEachSubstitutionArg(
+            [&](Val* arg) {
+                registerNativeMarshalWitnessesOfType(
+                    decl,
+                    as<Type>(arg),
+                    visitedTypes,
+                    nestingDepth);
+            });
 }
 
 /// Record on `decl` the `__INativeMarshal` conformances that its parameter types and its result
