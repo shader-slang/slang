@@ -1,4 +1,4 @@
-//TEST(64-bit):REFLECTION:-stage compute -no-codegen -target host-callable -entry computeMain
+//TEST:REFLECTION:-stage compute -no-codegen -target host-callable -entry computeMain
 
 struct AnotherStruct
 {
@@ -8,7 +8,7 @@ struct AnotherStruct
 };
 
 struct SomeStruct
-{    
+{
     Ptr<int> ptrInt;
     int* ptrInt2;
     int anInt;
@@ -22,6 +22,6 @@ RWStructuredBuffer<int> outputBuffer;
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     outputBuffer[dispatchThreadID.x] = int(dispatchThreadID.x);
 }

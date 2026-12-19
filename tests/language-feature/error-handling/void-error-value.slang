@@ -1,5 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk -shaderobj
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -cpu -shaderobj
+//TEST:COMPARE_COMPUTE(targets=all-dx12, filecheck-buffer=CHECK):
 //TEST:SIMPLE(filecheck=SPIRV): -entry computeMain -stage compute -target spirv
 //TEST:SIMPLE(filecheck=HLSL): -entry computeMain -stage compute -target hlsl
 
@@ -13,7 +12,7 @@
 // SPIRV: OpCompositeExtract
 // SPIRV: OpFunction {{.*}} DontInline
 // HLSL: struct ResultType
-// HLSL: unpackAnyValue
+// HLSL: .error_
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<uint> outputBuffer;

@@ -15,7 +15,7 @@
 // applies to entry points, so placing it on a global variable is rejected and
 // the CHECK pins the not-applicable error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 [numthreads(1,1,1)] int gx;
 [numthreads(1,1,1)]
 void main() {}

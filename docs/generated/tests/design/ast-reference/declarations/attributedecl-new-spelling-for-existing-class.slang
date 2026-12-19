@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-13T00:00:00+00:00
 //META: source_commit=c0e5ca5c55ff5ea6b210ac9418bac04728cc45e0
 //META: doc_ref=docs/generated/design/ast-reference/declarations.md#syntaxdecl-and-the-syntax-as-declaration-model
-//META: doc_section_digest=1d405bc2f6a3e81abc14938739cb5c8a236137d3af467035908ab4178cc591dc
+//META: doc_section_digest=ccc96202b8190ecae14138274f50708a8ffe8ed996c80aa5b35a9ae44fa51106
 //META: purpose=attribute_syntax binds a new spelling to an AST attribute class the compiler already knows, and the attribute's behaviour comes from that class rather than from anything the declaration says.
 //META: intent=negative
 //META: pipeline_stage=check
@@ -19,7 +19,7 @@
 // `__attributeTarget` line is what tells the checker where the spelling may
 // be placed; without it every use is rejected with E31002 instead.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 __attributeTarget(FunctionDeclBase)
 attribute_syntax [MyNoDiscard] : NoDiscardAttribute;

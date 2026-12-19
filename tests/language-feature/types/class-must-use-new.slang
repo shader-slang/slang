@@ -2,7 +2,7 @@
 
 // Test that a class can only be initialized with `new` (error 30066).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 class MyClass
 {

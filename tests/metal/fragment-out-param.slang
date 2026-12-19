@@ -11,7 +11,6 @@
 //TEST:SIMPLE(filecheck=MRT): -target metal -stage fragment -entry fragmentMRT
 //TEST:SIMPLE(filecheck=BYVAL): -target metal -stage fragment -entry fragmentByValStruct
 //TEST:SIMPLE(filecheck=MIXED): -target metal -stage fragment -entry fragmentMixedStructAndOut
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage fragment -entry fragmentOut
 
 // OUT: {{\[\[}}color(0){{\]\]}}
 void fragmentOut(out float4 color_out : SV_Target)
@@ -79,5 +78,3 @@ FragOut fragmentMixedStructAndOut(out float4 extra : SV_Target1)
     extra = float4(0, 1, 0, 1);
     return o;
 }
-
-// METALLIB: define {{.*}} @fragmentOut

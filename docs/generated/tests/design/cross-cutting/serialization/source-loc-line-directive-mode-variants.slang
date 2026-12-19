@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/cross-cutting/serialization.md#source-location-serialization
-//META: doc_section_digest=c3e541277e1a118f0563d54ebc7447a80c95e6db1fca53bafa9002c1df39445a
+//META: doc_section_digest=96fd282fcc078777e024afffe532377747fb1c684cee2518cb1623dada245df2
 //META: purpose=The emitted #line directives are the rendering of the retained source locations, not a fixed preamble: -line-directive-mode none drops them entirely while the glsl mode renders the same locations with a file number instead of a path.
 //META: intent=negative
 //META: pipeline_stage=emit
@@ -34,9 +34,14 @@
 //TEST:SIMPLE(filecheck=NONE):-target hlsl -entry main -stage compute -line-directive-mode none
 //TEST:SIMPLE(filecheck=GLSLNUM):-target glsl -entry main -stage compute -line-directive-mode glsl
 //TEST:SIMPLE(filecheck=METALNONE):-target metal -entry main -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=METALNUM):-target metal -entry main -stage compute -line-directive-mode glsl
+// TODO: Remove `no-downstream-validation` when the Metal compiler accepts the output.
+// `-line-directive-mode glsl` makes `#line` directives with a number in place of the file name,
+// which the Metal compiler rejects.
+//TEST:SIMPLE(filecheck=METALNUM,no-downstream-validation):-target metal -entry main -stage compute -line-directive-mode glsl
 //TEST:SIMPLE(filecheck=WGSLNONE):-target wgsl -entry main -stage compute -line-directive-mode none
-//TEST:SIMPLE(filecheck=WGSLNUM):-target wgsl -entry main -stage compute -line-directive-mode glsl
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The output has `#line` directives, which WGSL does not have.
+//TEST:SIMPLE(filecheck=WGSLNUM,no-downstream-validation):-target wgsl -entry main -stage compute -line-directive-mode glsl
 
 RWStructuredBuffer<int> outBuf;
 

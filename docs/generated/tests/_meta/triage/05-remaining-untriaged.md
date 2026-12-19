@@ -4,7 +4,7 @@ One entry remains, and one link above is unconfirmed.
 
 ## `design/pipeline/05-ir-passes/typeflow-report-dynamic-dispatch-sites.slang`
 
-Fails a `DIAGNOSTIC_TEST` expecting a typeflow report:
+Fails a `TEST` expecting a typeflow report:
 
 ```
 //CHECK: ^ generated dynamic dispatch code for this site. 2 possible types: 'Square, Rect'

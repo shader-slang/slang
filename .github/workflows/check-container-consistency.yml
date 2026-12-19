@@ -5,11 +5,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/*-container.yml"
+      - ".github/workflows/weekly-cmake-options-build.yml"
       - ".github/workflows/check-container-consistency.yml"
   push:
     branches: [master]
     paths:
       - ".github/workflows/*-container.yml"
+      - ".github/workflows/weekly-cmake-options-build.yml"
       - ".github/workflows/check-container-consistency.yml"
 
 jobs:
@@ -24,39 +26,40 @@ jobs:
           echo "Checking container image consistency across workflows..."
           echo ""
 
-          # Extract all container images from workflow files
-          images=$(grep -h "image: ghcr.io/shader-slang/slang-linux-gpu-ci" \
-            .github/workflows/*-container.yml 2>/dev/null \
-            | sed 's/.*image: //' \
-            | sed 's/^[[:space:]]*//' \
-            | sort -u)
+          files=(.github/workflows/*-container.yml .github/workflows/weekly-cmake-options-build.yml)
+          status=0
 
-          if [ -z "$images" ]; then
-            echo "⚠️  No container images found in workflow files"
-            exit 0
-          fi
+          # Each image name must appear in the workflows, with one tag only.
+          # An image can be written as `image: <ref>` or inside an expression,
+          # for example the architecture switch in ci-slang-build-container.yml,
+          # so the check looks for the reference itself and not for a line.
+          for name in slang-linux-gpu-ci slang-linux-aarch64-ci; do
+            image="ghcr.io/shader-slang/$name"
+            images=$(grep -hoE "$image:[A-Za-z0-9._-]+" "${files[@]}" | sort -u || true)
+            count=$(printf '%s' "$images" | grep -c '^' || true)
 
-          # Count unique images
-          count=$(printf '%s\n' "$images" | grep -c '^')
-
-          echo "Found container image references:"
-          echo "$images"
-          echo ""
-          echo "Unique images: $count"
-          echo ""
-
-          if [ "$count" -ne 1 ]; then
-            echo "❌ Error: Found $count different container images!"
+            echo "Found references to $image:"
+            echo "$images"
             echo ""
-            echo "All containerized workflows must use the same image version."
-            echo "Please update all workflow files to use the same container image."
-            echo ""
-            echo "Files to check:"
-            grep -l "ghcr.io/shader-slang/slang-linux-gpu-ci" .github/workflows/*-container.yml 2>/dev/null || true
-            echo ""
-            echo "Run this command to find all references:"
-            echo "  grep -n 'ghcr.io/shader-slang/slang-linux-gpu-ci' .github/workflows/*-container.yml"
-            exit 1
-          fi
 
-          echo "✅ All container images are consistent: $images"
+            if [ "$count" -eq 0 ]; then
+              echo "❌ Error: No reference to $image found in the workflow files!"
+              echo ""
+              echo "The check cannot see the image. If the workflow changed how it names the image, update this check."
+              status=1
+            elif [ "$count" -ne 1 ]; then
+              echo "❌ Error: Found $count different tags of $image!"
+              echo ""
+              echo "All containerized workflows must use the same image version."
+              echo "Please update all workflow files to use the same container image."
+              echo ""
+              echo "Run this command to find all references:"
+              echo "  grep -n '$image' .github/workflows/*-container.yml .github/workflows/weekly-cmake-options-build.yml"
+              status=1
+            else
+              echo "✅ All references to $image are consistent: $images"
+            fi
+            echo ""
+          done
+
+          exit "$status"

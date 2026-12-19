@@ -541,12 +541,13 @@ Allowed directives (any of these — pick what fits the claim):
 | `//TEST:SIMPLE(filecheck=CHECK):-target cuda`                             | Compile to CUDA C++ text and FileCheck the emitted code.             |
 | `//TEST:SIMPLE(filecheck=CHECK):-target cpp`                              | Compile to CPU C++ text and FileCheck the emitted code.              |
 | `//TEST:SIMPLE(filecheck=CHECK):-target dxil`                             | Compile to DXIL bytecode and FileCheck the emitted code (CI-only).   |
-| `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`                                   | Verify a diagnostic is emitted with the expected text/severity/code. |
+| `//TEST:SIMPLE(diag=CHECK):`                                   | Verify a diagnostic is emitted with the expected text/severity/code. |
 | `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`  | CPU compute kernel; verify the buffer values.                        |
 | `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -output-using-type`   | Vulkan compute kernel; verify the buffer values (CI-only).           |
 | `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-dx12 -output-using-type` | D3D12 compute kernel; verify the buffer values (CI-only).            |
 | `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cuda -output-using-type` | CUDA compute kernel; verify the buffer values (CI-only).             |
 | `//TEST:INTERPRET(filecheck=CHECK):`                                      | Run under `slangi` (byte-code interpreter).                          |
+| `//TEST:EXECUTABLE:`                                                      | Build and run a CPU program; compare its output with `.expected`.    |
 | `//TEST:SIMPLE...-dump-ir...`                                             | Inspect IR via FileCheck patterns.                                   |
 
 **Required for every directive:** at least one `// CHECK:` (or
@@ -554,6 +555,39 @@ Allowed directives (any of these — pick what fits the claim):
 matcher will consume. A `//TEST` directive with no corresponding
 CHECK pattern is rejected by lint — such a test runs but verifies
 nothing.
+
+### Exit code of `filecheck=` tests (READ — `slang-test` enforces it)
+
+A `SIMPLE`, `SIMPLE_EX`, `INTERPRET` or `REFLECTION` test with
+`filecheck=PREFIX` (including the `//TEST:SIMPLE(filecheck=...)`
+spelling) fails when the tool's exit code is not the expected one. The
+expected exit code is `0` unless the directive says otherwise with
+`exit-code=N`:
+
+```
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):
+```
+
+- A test whose claim is "the compiler rejects X" (an error diagnostic)
+  must set `exit-code=2`: `2` is a failed compile.
+- A test that passes a bad command-line option or a malformed option value
+  expects `exit-code=1`: `1` is a command-line error.
+- A positive test (valid code, emitted text) keeps the default `0`. If it
+  now fails with `2`, the code is rejected: read the diagnostic and fix
+  the test, never add `exit-code=2` to hide it.
+- Pair every `exit-code=2` with a `CHECK` on the diagnostic code (for
+  example `// CHECK: E30011`), so the test cannot pass on an unrelated error.
+  `CHECK-NOT: error` is useless: the FileCheck input always contains the
+  header `standard error`.
+- One test line cannot carry both `diag=` and `filecheck=`. Use one line for
+  each check.
+- A multi-line file numbers its test lines from 0 (`foo.slang`,
+  `foo.slang.1`, ...). Each line needs its own `exit-code=` if it fails.
+
+Run the test locally after editing the directive; the message
+`expected exit code 0, but the exit code is 2` means the directive needs
+`exit-code=2` (negative test) or the code is wrongly rejected (positive test).
 
 ### FileCheck / CHECK pattern hygiene (READ — most CHECK failures come from these)
 
@@ -618,7 +652,7 @@ correspond to a real, recurring failure class — follow every one.
    pins the diagnostic, or record it in `## Untested claims` — **never**
    weaken the CHECK to force green.
 
-7. **`DIAGNOSTIC_TEST`: annotate the compiler's _actual_ message, and use
+7. **`TEST`: annotate the compiler's _actual_ message, and use
    `non-exhaustive` deliberately.** Do not invent diagnostic wording —
    most diagnostics emit a **short + long message pair** at the same caret
    span, plus secondary notes (`candidate: ...`, `argument N does not
@@ -864,8 +898,15 @@ These are not lint-enforced, but skip them only with a
   cleanest pattern for asserting compile-time-known values without
   buffer plumbing.
 - **`slangi` cannot instantiate `class`** — `class C { __init... } new C(...)`
-  crashes the interpreter. For class-reference-type / ref-accessor
-  observations, use `-target hlsl` (or other text-emit) instead.
+  crashes the interpreter. Classes are also a host-side feature: a GPU
+  shader kernel cannot allocate or use one, so never put a `class` in a
+  compute shader or compile one for a GPU target (HLSL, GLSL, SPIR-V,
+  Metal, WGSL, CUDA), except in a negative test of the diagnostic that
+  rejects it. Observe class semantics with a CPU program instead:
+  `//TEST:EXECUTABLE:` with an `export __extern_cpp int main()` that
+  prints through `printf`, plus a `<test>.slang.expected` file holding
+  the expected output (see `tests/cpu-program/class.slang`). For
+  ref-accessor observations, use `-target hlsl` (or other text-emit).
 - **Lambda direct-invocation fails under INTERPRET.**
   `let f = (int x) => ...; f(7)` does not execute on the interpreter.
   Use the `IFunc`-constrained helper idiom from
@@ -935,7 +976,7 @@ These are not lint-enforced, but skip them only with a
   are verifying. This single rule prevents the most common
   agent-generated FileCheck failure: ordered CHECKs against tokens
   the compiler emits on one line.
-- **DIAGNOSTIC_TEST CHECK lines** without a caret are also
+- **TEST CHECK lines** without a caret are also
   unordered substring matches; the same `CHECK-DAG` discipline
   applies if you write multiple of them. With carets, position
   anchors the match — order between caret-anchored CHECKs is not
@@ -1031,8 +1072,10 @@ only the IR.
   address, but a plain `int x = a;` is collapsed.
 - **Phase names for `-dump-ir-after`** — if you genuinely need a
   later snapshot (e.g. to observe what a specific IR pass produced),
-  use `-dump-ir-after <passName>` and name the pass exactly as it
-  appears in `source/slang/slang-ir-*.cpp` (e.g. `lowerGenerics`).
+  use `-dump-ir-after <passName>` and name the pass by the function
+  name at a `SLANG_PASS` call site in `source/slang/slang-emit.cpp`
+  (e.g. `specializeModule`; most pass implementations live under
+  `source/slang/ir-passes/`).
   Beware: legalization passes that depend on the active target are
   internal; their snapshots are unstable across compiler revisions
   and tests anchored to them tend to bit-rot. Prefer the final text
@@ -1134,12 +1177,12 @@ name (`streamOutputTypeLayout`); when the test fails because the
 expected substring isn't there, check the actual `-dump-ir` output
 for the dump-printer spelling.
 
-#### `DIAGNOSTIC_TEST` directive (for negative / "is rejected" claims)
+#### `TEST` directive (for negative / "is rejected" claims)
 
 - The `non-exhaustive` flag is an **argument** to the directive's
   argument list, not a directive prefix:
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` — not
-  `//DIAGNOSTIC_TEST(non-exhaustive):SIMPLE(diag=CHECK):`.
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` — not
+  `//TEST(non-exhaustive):SIMPLE(diag=CHECK):`.
 - **Default to omitting `non-exhaustive`.** The runner errors with
   `Unnecessary 'non-exhaustive': All N diagnostic(s) were matched
 by annotations` when the flag is set but every emitted diagnostic
@@ -1196,10 +1239,10 @@ the bundle and reports three buckets:
 
 The two most common causes of a FAILED result on first verify are:
 
-1. **`DIAGNOSTIC_TEST` with `non-exhaustive` set when the compiler
+1. **`TEST` with `non-exhaustive` set when the compiler
    emits exactly the diagnostics you annotated.** The runner enforces
    "don't say there might be more diagnostics when there aren't" — see
-   the [DIAGNOSTIC_TEST](#diagnostic_test-directive-for-negative--is-rejected-claims)
+   the [TEST](#test-directive-for-negative--is-rejected-claims)
    section. Default to omitting the flag; only add it after a verify
    run shows leftover unmatched diagnostics.
 2. **CHECK lines that don't match the actual output.** Often the
@@ -1305,7 +1348,7 @@ When to write a finding:
 
 - `slangc` crashes (SIGSEGV, internal compiler error, abort)
 - A documented diagnostic does not fire on input that should trigger it
-- A `DIAGNOSTIC_TEST` row in the catalog goes silent
+- A `TEST` row in the catalog goes silent
 - Generated code is observably wrong against the cited expectation
 - A `//TEST` previously passing now fails after a `slangc` update
 

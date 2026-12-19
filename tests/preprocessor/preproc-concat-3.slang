@@ -1,4 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,diag=diag):-E
+//TEST:SIMPLE(diag=diag,exit-code=0):-E
+//TEST:SIMPLE(filecheck=CHECK):-E
 
 #define CONCAT(a, b) a ## b
 //diag:                ^^ token paste failure

@@ -3,8 +3,8 @@
 // by the programmer on every target rather than making front-end legality depend on the selected
 // backend.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage raygeneration
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage raygeneration
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage raygeneration
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage raygeneration
 
 RaytracingAccelerationStructure inputScene;
 static RaytracingAccelerationStructure cachedScene = inputScene;

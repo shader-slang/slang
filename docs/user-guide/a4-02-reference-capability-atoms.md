@@ -21,8 +21,13 @@ Targets
 `c`
 > Represents the C programming language code generation target.
 
-`cpp`
-> Represents the C++ programming language code generation target.
+`cpu_host_cpp`
+> Represents C++ code generation for host code, such as a program compiled with
+> `-target host-cpp`, `-target exe` or `-target sharedlib`.
+
+`cpu_kernel_cpp`
+> Represents C++ code generation for a shader kernel, such as a program compiled with
+> `-target cpp` or `-target shader-sharedlib`.
 
 `cuda`
 > Represents the CUDA code generation target.
@@ -59,13 +64,13 @@ Stages
 > Amplification shader stage & mesh shader capabilities
 
 `anyhit`
-> Any-Hit shader stage & ray-tracing capabilities
+> Any-hit stage, including its logical role in portable ray tracing on Metal.
 
 `callable`
-> Callable shader stage & ray-tracing capabilities
+> Callable stage, including its logical role in portable ray tracing on Metal.
 
 `closesthit`
-> Closest-Hit shader stage & ray-tracing capabilities
+> Closest-hit stage, including its logical role in portable ray tracing on Metal.
 
 `compute`
 > Compute shader stage
@@ -86,13 +91,13 @@ Stages
 > Hull shader stage
 
 `intersection`
-> Intersection shader stage & ray-tracing capabilities
+> Intersection stage, including its logical role in portable ray tracing on Metal.
 
 `mesh`
 > Mesh shader stage & mesh shader capabilities
 
 `miss`
-> Ray-Miss shader stage & ray-tracing capabilities
+> Miss stage, including its logical role in portable ray tracing on Metal.
 
 `node`
 > Work-graph node stage (requires SM 6.8 or later)
@@ -101,10 +106,10 @@ Stages
 > Pixel shader stage
 
 `raygen`
-> Ray-Generation shader stage & ray-tracing capabilities
+> Ray-generation stage, including its logical role in portable ray tracing on Metal.
 
 `raygeneration`
-> Ray-Generation shader stage & ray-tracing capabilities
+> Alias for the ray-generation stage.
 
 `task`
 > Task shader stage & mesh shader capabilities
@@ -432,6 +437,9 @@ Extensions
 `GL_ARB_sparse_texture_clamp`
 > Represents the GL_ARB_sparse_texture_clamp extension.
 
+`GL_ARB_texture_cube_map_array`
+> Represents the GL_ARB_texture_cube_map_array extension.
+
 `GL_ARB_texture_gather`
 > Represents the GL_ARB_texture_gather extension.
 
@@ -655,6 +663,9 @@ Extensions
 > (the name the emitter declares); the emitter adds that `OpExtension` on the pre-1.5 path
 > (it is core from 1.5 on), while this dependency records the relationship in the model.
 
+`SPV_EXT_shader_subgroup_partitioned`
+> Represents the cross-vendor SPIR-V extension for shader subgroup partitioned.
+
 `SPV_GOOGLE_user_type`
 > Represents the SPIR-V extension for SPV_GOOGLE_user_type.
 
@@ -776,6 +787,10 @@ Extensions
 `spvBindlessTextureNV`
 > Represents the SPIR-V capability for the bindless texture.
 
+`spvComputeShaderDerivativesKHR`
+> Represents the SPIR-V capability for using the SPV_KHR_compute_shader_derivatives extension
+> (also available as SPV_NV_compute_shader_derivatives).
+
 `spvCooperativeMatrixBlockLoadsNV`
 > Represents the SPIR-V capability for cooperative matrix 2
 
@@ -839,8 +854,12 @@ Extensions
 `spvGroupNonUniformClustered`
 > Represents the SPIR-V capability for group non-uniform clustered operations.
 
+`spvGroupNonUniformPartitionedEXT`
+> Represents the SPIR-V capability for group non-uniform partitioned operations (cross-vendor standard).
+
 `spvGroupNonUniformPartitionedNV`
-> Represents the SPIR-V capability for group non-uniform partitioned operations.
+> Represents the SPIR-V capability for group non-uniform partitioned operations (NVIDIA-specific).
+> Inherits from spvGroupNonUniformPartitionedEXT so that NV implies EXT capability.
 
 `spvGroupNonUniformQuad`
 > Represents the SPIR-V capability for group non-uniform quad operations.
@@ -877,6 +896,15 @@ Extensions
 
 `spvMinLod`
 > Represents the SPIR-V capability for using minimum LOD operations.
+
+`spvNonSemanticInfoKHR`
+> Represents the SPIR-V capability for using the SPV_KHR_non_semantic_info extension.
+
+`spvPhysicalStorageBufferEXT`
+> Represents the SPIR-V capability for using the SPV_EXT_physical_storage_buffer extension.
+
+`spvPhysicalStorageBufferKHR`
+> Represents the SPIR-V capability for using the SPV_KHR_physical_storage_buffer extension.
 
 `spvQuadControlKHR`
 > Represents the SPIR-V capability for quad group control.
@@ -938,8 +966,17 @@ Extensions
 `spvSparseResidency`
 > Represents the SPIR-V capability for sparse residency.
 
+`spvSubgroupRotateKHR`
+> Represents the SPIR-V capability for using the SPV_KHR_subgroup_rotate extension.
+
 `spvTensorAddressingNV`
 > Represents the SPIR-V capability for tensor addressing
+
+`spvUserTypeGOOGLE`
+> Represents the SPIR-V capability for using the SPV_GOOGLE_user_type extension.
+
+`spvVariablePointersKHR`
+> Represents the SPIR-V capability for using the SPV_KHR_variable_pointers extension.
 
 `spvVulkanMemoryModelDeviceScopeKHR`
 > Represents the SPIR-V capability for vulkan memory model.
@@ -1104,6 +1141,10 @@ Compound Capabilities
 `cooperative_vector_training`
 > Capabilities needed to train cooperative vectors
 
+`cpp`
+> Represents both C++ code generation targets: the C++ of a shader kernel and host C++.
+> A `case cpp:` arm of a `__target_switch` applies to both targets.
+
 `cpp_cuda`
 > CPP and CUDA code-gen targets
 
@@ -1146,6 +1187,9 @@ Compound Capabilities
 `cpp_cuda_hlsl_metal_spirv`
 > CPP, CUDA, HLSL, Metal, and SPIRV code-gen targets
 
+`cpp_cuda_hlsl_metal_spirv_wgsl`
+> CPP, CUDA, HLSL, Metal, SPIRV and WGSL code-gen targets
+
 `cpp_cuda_hlsl_spirv`
 > CPP, CUDA, HLSL, and SPIRV code-gen targets
 
@@ -1184,6 +1228,15 @@ Compound Capabilities
 
 `cpp_hlsl`
 > CPP, and HLSL code-gen targets
+
+`cpp_hlsl_metal_spirv_wgsl`
+> CPP, HLSL, Metal, SPIRV and WGSL code-gen targets
+
+`cpp_hlsl_spirv`
+> CPP, HLSL, and SPIRV code-gen targets
+
+`cpp_hlsl_spirv_wgsl`
+> CPP, HLSL, SPIRV and WGSL code-gen targets
 
 `cpp_llvm`
 > CPP and LLVM code-gen targets
@@ -1330,6 +1383,16 @@ Compound Capabilities
 
 `pack_vector`
 > Capabilities required to use pack/unpack intrinsics on packed vector data
+
+`portable_raytracing_call_shader`
+> Stages that may invoke a callable shader through the portable ray-tracing API.
+
+`portable_raytracing_instance_motion`
+> Instance motion available to the portable ray-tracing API. Metal encodes the requirement on
+> its intersector type, while Vulkan and OptiX pass a ray time to their native trace operation.
+
+`portable_raytracing_trace`
+> Stages that may trace a ray through the portable ray-tracing API.
 
 `printf`
 > Capabilities required to use 'printf'

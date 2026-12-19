@@ -125,14 +125,14 @@ void myVertexShader(
 ## Behavior of `discard` after SPIR-V 1.6
 
 `discard` is translated to OpKill in SPIR-V 1.5 and earlier. But it is translated to OpDemoteToHelperInvocation in SPIR-V 1.6.
-You can use OpDemoteToHelperInvocation by explicitly specifying the capability, "SPV_EXT_demote_to_helper_invocation".
+You can use OpDemoteToHelperInvocation by explicitly specifying the capability, "spvDemoteToHelperInvocationEXT".
 
 As an example, the following command-line arguments can control the behavior of `discard` when targeting SPIR-V.
 
 ```
 slangc.exe test.slang -target spirv -profile spirv_1_5 # emits OpKill
 slangc.exe test.slang -target spirv -profile spirv_1_6 # emits OpDemoteToHelperInvocation
-slangc.exe test.slang -target spirv -capability SPV_EXT_demote_to_helper_invocation -profile spirv_1_5 # emits OpDemoteToHelperInvocation
+slangc.exe test.slang -target spirv -capability spvDemoteToHelperInvocationEXT -profile spirv_1_5 # emits OpDemoteToHelperInvocation
 ```
 
 ## Supported HLSL features when targeting SPIR-V
@@ -234,6 +234,23 @@ Alternatively, the GLSL `layout` syntax is also supported by Slang:
 
 ```glsl
 layout(constant_id = 1) const int MyConst = 1;
+```
+
+SPIR-V stores the default value of a specialization constant as a literal, so the default value must be a compile-time constant.
+The compiler reports error 57008 when the default value depends on another specialization constant or on a call to a function.
+The check applies to SPIR-V and to GLSL output, including `-emit-spirv-via-glsl`.
+A value that is computed from specialization constants can be a `static const` instead:
+
+```csharp
+[SpecializationConstant]
+const bool useHighQuality = true;
+
+// error 57008: the default value depends on `useHighQuality`.
+// [SpecializationConstant]
+// const int sampleCount = useHighQuality ? 16 : 4;
+
+// Computed from the value that `useHighQuality` is specialized to.
+static const int sampleCount = useHighQuality ? 16 : 4;
 ```
 
 ## SPIR-V specific Attributes

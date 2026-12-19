@@ -1,5 +1,5 @@
 // macro-parens-from-expansion.slang
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 // This test covers a case where the parentheses for
 // a function-like macro invocation argument list are

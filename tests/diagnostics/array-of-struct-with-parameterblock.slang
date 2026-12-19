@@ -1,7 +1,7 @@
 // Test that arrays of structs containing ParameterBlocks are properly diagnosed
 // with error 30028 instead of causing a compiler crash
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
 
 // A struct that contains a ParameterBlock member
 struct MyStruct

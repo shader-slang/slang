@@ -8,18 +8,14 @@ void main()
     Optional<Optional<Optional<int>>> defaultVal1 = none;
     Optional<Optional<Optional<int>>> defaultVal2 = getNone();
 
-    // CHECK: 8
+    // Each level of nesting adds a `bool` to the 8 bytes of an `Optional<int>`.
+    // CHECK: 16
     printf("%d\n", sizeof(val));
 
-    // CHECK: success
-    if (defaultVal1.hasValue == defaultVal2.hasValue)
-    {
-        printf("success\n");
-    }
-    else
-    {
-        printf("failure\n");
-    }
+    // `getNone()` returns a value of the value type of `defaultVal2`, so `defaultVal2` holds
+    // that value, `some(none)`, while `defaultVal1` is `none`.
+    // CHECK: 0 1
+    printf("%d %d\n", int(defaultVal1.hasValue), int(defaultVal2.hasValue));
 
     // CHECK: value: 5
     if (let x = val)

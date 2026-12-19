@@ -15,7 +15,7 @@
 // an `extension`. Each declaration below trips exactly one of those arms and the
 // annotations pin the observed code and message for it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026 -target hlsl
+//TEST:SIMPLE(diag=CHECK):-std 2026 -target hlsl
 
 dyn interface IShape
 {

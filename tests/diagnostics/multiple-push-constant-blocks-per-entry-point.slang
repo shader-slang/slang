@@ -3,10 +3,10 @@
 // limit of one push-constant block per entry point, so it must be rejected
 // instead of producing invalid SPIR-V/GLSL (shader-slang/slang#13713).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target glsl -entry main -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -emit-spirv-via-glsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute -O0
+//TEST:SIMPLE(diag=CHECK):-target glsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -emit-spirv-via-glsl -entry main -stage compute
 
 struct PC
 {
