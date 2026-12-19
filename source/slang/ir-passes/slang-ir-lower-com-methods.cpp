@@ -23,7 +23,9 @@ struct ComMethodLoweringContext : public InstPassBase
     bool pinsConvertedArguments = false;
 
     /// The callee of each COM call, with the native function type that it gets once every
-    /// call of it has been rewritten.
+    /// call of it has been rewritten. Every call of one callee computes the same type, because
+    /// the witness table that the callee is looked up in fixes the interface that declares the
+    /// method.
     OrderedDictionary<IRLookupWitnessMethod*, IRFuncType*> comCallees;
 
     ComMethodLoweringContext(IRModule* inModule)
@@ -109,9 +111,9 @@ struct ComMethodLoweringContext : public InstPassBase
             const auto operand0TypeOp = funcValue->getOperand(0)->getDataType();
             if (auto tableType = as<IRWitnessTableTypeBase>(operand0TypeOp))
             {
-                // The witness table that the method is looked up in is one of the interface
-                // that declares the method, also when the object is used through an interface
-                // that inherits from it.
+                // The method is looked up in a witness table of the interface that declares
+                // it, also when the object is used through an interface that inherits from
+                // that one. The declaring interface names the conversions of the signature.
                 auto interfaceType = tableType->getConformanceType();
                 if (interfaceType->findDecoration<IRComInterfaceDecoration>())
                 {
