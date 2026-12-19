@@ -1,5 +1,8 @@
 
-// WGSL and Metal have no double, so there the 8-byte case uses uint64_t instead.
+// WGSL and Metal have no double, so there the 8-byte case uses uint64_t instead. As in
+// tests/bugs/inf-float-literal.slang, the define takes a value because a bare Slang `-D`
+// defines an empty macro that `#if` cannot evaluate, and both target groups expect the same
+// output because `uint64_t` is also 8 bytes.
 //TEST:COMPARE_COMPUTE(targets=all-wgpu-metal):-xslang -DSUPPORT_DOUBLE=1
 //TEST:COMPARE_COMPUTE(targets=wgpu+metal):
 

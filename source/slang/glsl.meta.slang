@@ -225,8 +225,9 @@ public in float2 gl_SamplePosition : SV_VulkanSamplePosition;
 
 // GLSL's `*` and `*=` on matrices and vectors compute the algebraic product. Each overload
 // below forwards to `mul` with its operands swapped, so its target set mirrors that of the
-// `mul` overload it calls. The `matrix<double, N, N>` `*=` overload also requires `fp64`,
-// because `double` itself does.
+// `mul` overload it calls. For the `matrix<double, N, N>` `*=` overload the target list is
+// `fp64` instead — the targets where `double` exists — and `mul` gets the same restriction at
+// specialization time through its `T = double` argument.
 
 [ForceInline]
 [OverloadRank(15)]
