@@ -19,8 +19,8 @@
 //
 // Emission fan-out for the shader targets uses `devicePtrMain` below instead of
 // `main`.  Pointers to local memory are supported only on CUDA and CPU targets,
-// and `__getAddress` rejects a function-local operand on other targets, so `main`
-// runs only where that is supported.  A `T*` that points at device memory carries no such
+// and `__getAddress` rejects a function-local operand on other targets, so every
+// non-CPU/CUDA emission leg pins the pointer type through `devicePtrMain`.  A `T*` that points at device memory carries no such
 // restriction, so `devicePtrMain` pins the pointer type annotation the Metal and
 // GLSL back-ends emit for `T*`: Metal has a native `int device*`, and GLSL renders
 // a pointer as a `GL_EXT_buffer_reference` block.  hlsl and wgsl are opted out in
@@ -28,7 +28,7 @@
 // there), and cpp / cuda / spirv-asm stay on `main` above.
 //TEST:SIMPLE(filecheck=CHECK):-target cpp -entry main -stage compute
 //TEST:SIMPLE(filecheck=CHECKCUDA):-target cuda -entry main -stage compute
-//TEST:SIMPLE(filecheck=CHECKSPV):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECKSPV):-target spirv-asm -entry devicePtrMain -stage compute
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry devicePtrMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry devicePtrMain -stage compute
 

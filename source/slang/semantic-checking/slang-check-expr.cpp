@@ -5357,18 +5357,25 @@ Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
     //     uint local = 1;
     //     uint* p = &local;
     //
-    // An operator use reaches the checker in two spellings, and the operator is removed in
-    // both: the prefix form parses to a `PrefixExpr` whose function is a `VarExpr` named
-    // `&`, and the explicit call form `operator&(x)` parses to a one-argument `InvokeExpr`
-    // whose function is a `VarExpr` named `operator&`. Reporting here — before the
-    // arguments are checked and before any overload or capability resolution — makes the
-    // error unconditional on every target, instead of surfacing as a target-dependent
-    // overload-resolution or capability failure, and closes the explicit-call bypass that
-    // would otherwise still resolve against the builtin declaration. Diagnosed uses get an
-    // error type, so dependent expressions stop cleanly.
+    // An operator use reaches the checker in several spellings, and the operator is removed
+    // in all of them: the prefix form parses to a `PrefixExpr` whose function is a
+    // `VarExpr` named `&`; the explicit call form parses to a one-argument `InvokeExpr`
+    // whose function is a `VarExpr` named `operator&`, possibly wrapped in a generic
+    // application (`operator&<uint>(x)`) or parentheses (`(operator&)(x)`). Reporting
+    // here — before the arguments are checked and before any overload or capability
+    // resolution — makes the error unconditional on every target, instead of surfacing as
+    // a target-dependent overload-resolution or capability failure, and closes the
+    // explicit-call bypasses that would otherwise still resolve against the builtin
+    // declaration. Diagnosed uses get an error type, so dependent expressions stop
+    // cleanly.
+    Expr* callee = expr->functionExpr;
+    while (auto genericApp = as<GenericAppExpr>(callee))
+        callee = genericApp->functionExpr;
+    while (auto parenExpr = as<ParenExpr>(callee))
+        callee = parenExpr->base;
     if (as<PrefixExpr>(expr) || expr->arguments.getCount() == 1)
     {
-        if (auto varExpr = as<VarExpr>(expr->functionExpr))
+        if (auto varExpr = as<VarExpr>(callee))
         {
             if (varExpr->name &&
                 (getText(varExpr->name) == "&" || getText(varExpr->name) == "operator&"))

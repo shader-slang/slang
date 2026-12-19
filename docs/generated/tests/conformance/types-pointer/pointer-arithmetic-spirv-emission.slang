@@ -12,7 +12,10 @@
 // Verifies that pointer arithmetic with a runtime offset emits the correct lowered form
 // per back-end: `OpPtrAccessChain` in SPIR-V assembly; pointer-add expression
 // (`&arr_0[int(0)] +`) in CPP and CUDA outputs.  The offset is read from a buffer
-// to prevent constant folding, ensuring the add survives to the back-end.
+// to prevent constant folding, ensuring the add survives to the back-end.  The
+// SPIR-V leg remains a sanctioned expected-failure (see
+// docs/generated/tests/_meta/expected-failures.txt): `__getAddress` of the
+// function-local array now fails at the front end on that target.
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry main -stage compute
 //TEST:SIMPLE(filecheck=CHECKCPP):-target cpp -entry main -stage compute
 //TEST:SIMPLE(filecheck=CHECKCUDA):-target cuda -entry main -stage compute

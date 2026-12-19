@@ -33,6 +33,7 @@ void main()
 }
 
 // IR-LABEL: func %main
-// IR: let  %p	: Ptr(Int{{.*}})	= getElementPtr(%arr, 0 : Int)
-// IR: let  %q	: Ptr(Int{{.*}})	= getOffsetPtr(%p, 2 : Int)
+// IR: let{{.*}}= getElementPtr(%arr, 0 : Int)
+// IR: let  %p{{.*}}= assumeAddress({{.*}})
+// IR: let  %q{{.*}}= getOffsetPtr(%p, 2 : Int)
 // IR: load(%q)
