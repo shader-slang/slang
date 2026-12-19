@@ -99,8 +99,9 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq);
 /// Return whether code generated for `targetReq` can create and use instances of a class.
 ///
 /// A class instance is a reference-counted heap object, which only host code can allocate, so
-/// the targets that support class instances are the ones that have the capability `cpu_host`,
-/// which every class requires. Host C++ implements the object with the host C++ prelude
+/// the targets that support class instances are the ones that generate host code. They are the
+/// targets that `TargetRequest::getTargetCaps` gives the capability `cpu_host`, which every
+/// class requires. Host C++ implements the object with the host C++ prelude
 /// (`slang-cpp-host-prelude.h`). For the LLVM backend, `lowerClassTypes` lowers a class to a
 /// struct and a reference to a pointer, and the generated code calls `slang-rt`
 /// (`slang-rt-object.h`); both use the object header of `slang-host-object-runtime.h`.

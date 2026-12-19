@@ -14,7 +14,7 @@
 // an instance after its `__deinit`. They are the C interface of the same definitions that the
 // host C++ prelude uses, so an object behaves the same on both back ends.
 
-#include "../../prelude/slang-host-object-runtime.h"
+#include "slang-host-object-runtime.h"
 #include "slang-rt.h"
 
 extern "C"

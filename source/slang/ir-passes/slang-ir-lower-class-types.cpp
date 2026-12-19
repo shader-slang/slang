@@ -46,6 +46,8 @@ namespace Slang
 namespace
 {
 
+/// The state of lowering the classes of one module: the types and the functions that the pass
+/// has added to the module so far.
 struct ClassTypeLoweringContext
 {
     ClassTypeLoweringContext(IRModule* module, TargetProgram* targetProgram)
@@ -427,6 +429,8 @@ struct ClassTypeLoweringContext
         return m_isUniquelyReferencedFunc;
     }
 
+    /// Return the declaration of `_slang_rt_alloc_object`, and add it to the module on the
+    /// first request.
     IRFunc* getAllocObjectFunc()
     {
         if (!m_allocObjectFunc)
@@ -440,6 +444,8 @@ struct ClassTypeLoweringContext
         return m_allocObjectFunc;
     }
 
+    /// Return the declaration of `_slang_rt_free_object`, and add it to the module on the
+    /// first request.
     IRFunc* getFreeObjectFunc()
     {
         if (!m_freeObjectFunc)
@@ -454,6 +460,8 @@ struct ClassTypeLoweringContext
         return m_freeObjectFunc;
     }
 
+    /// Return the declaration of `_slang_rt_destroy_object`, and add it to the module on the
+    /// first request.
     IRFunc* getDestroyObjectFunc()
     {
         if (!m_destroyObjectFunc)
@@ -469,6 +477,8 @@ struct ClassTypeLoweringContext
         return m_destroyObjectFunc;
     }
 
+    /// Return the declaration of `_slang_rt_end_deinit`, and add it to the module on the first
+    /// request.
     IRFunc* getEndDeinitFunc()
     {
         if (!m_endDeinitFunc)
@@ -600,6 +610,7 @@ struct ClassTypeLoweringContext
         inst->removeAndDeallocate();
     }
 
+    /// Lower every class of the module, and every instruction on an instance of one.
     void processModule()
     {
         List<IRClassDataType*> classTypes;

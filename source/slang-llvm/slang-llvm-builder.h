@@ -414,18 +414,26 @@ public:
     // A library that has `createLLVMBuilder_V5` implements the methods below. They follow the
     // methods of the earlier versions, so that the compiler can use an older library for
     // code that has no atomic operation.
+    //
+    // `ptr` is the address of the value that the operation is on, and `alignment` is the
+    // alignment of that address in bytes.
 
+    // Returns the value of `type` at `ptr`. `ordering` is not `Release` or `AcquireRelease`,
+    // which LLVM does not allow for a load.
     virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicLoad(
         LLVMType* type,
         LLVMInst* ptr,
         int64_t alignment,
         LLVMAtomicOrdering ordering) = 0;
+    // Stores `value` at `ptr` and returns the store instruction, which has no value.
+    // `ordering` is not `Acquire` or `AcquireRelease`, which LLVM does not allow for a store.
     virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicStore(
         LLVMInst* value,
         LLVMInst* ptr,
         int64_t alignment,
         LLVMAtomicOrdering ordering) = 0;
-    // Returns the value that `ptr` held before the operation.
+    // Applies `op` with `value` to the integer at `ptr`, and returns the value that `ptr` held
+    // before the operation.
     virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicReadModifyWrite(
         LLVMAtomicReadModifyWriteOp op,
         LLVMInst* ptr,

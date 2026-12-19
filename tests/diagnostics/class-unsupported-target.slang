@@ -10,6 +10,7 @@
 //TEST:SIMPLE(diag=CODEGEN):-target cpp -stage compute -entry computeMain -ignore-capabilities
 //TEST:SIMPLE(diag=CODEGEN):-target llvm-shader-ir -stage compute -entry computeMain -ignore-capabilities
 //TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry readHolderMain
+//TEST:SIMPLE(diag=CODEGEN):-target slangvm -stage compute -entry computeMain -capability cpu_host
 
 // An instance of a class lives on a heap and is reference counted, which only host code can
 // represent, so every class requires the capability `cpu_host`. A shader target cannot
@@ -20,6 +21,9 @@
 //
 // Code generation reports a class that capability checking lets through, instead of emitting
 // code that the target cannot compile. `-ignore-capabilities` turns capability checking off.
+// The Slang VM has no capability of its own, so `-capability cpu_host` gives it the capability
+// that a class requires, and capability checking accepts the class for a target that is not a
+// host code target.
 
 class Counter
 /*CAPABILITY:

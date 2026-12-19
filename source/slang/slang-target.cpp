@@ -34,10 +34,22 @@ bool isHeterogeneousTarget(CodeGenTarget target)
 
 bool doesTargetSupportClassInstances(TargetRequest* targetReq)
 {
-    // A target without any capability is compatible with every capability, and it is not a
-    // host code target.
-    auto targetCaps = targetReq->getTargetCaps();
-    return !targetCaps.isEmpty() && !targetCaps.isIncompatibleWith(CapabilityName::cpu_host);
+    // The targets that generate host code are the ones that `TargetRequest::getTargetCaps` gives
+    // `cpu_host_cpp` or `cpu_host_llvm`. We test the target and not its capabilities, because
+    // the capabilities also hold what the user adds with `-capability`: a target that has no
+    // capability of its own, such as the Slang VM, has `cpu_host` after `-capability cpu_host`.
+    switch (targetReq->getTarget())
+    {
+    case CodeGenTarget::HostCPPSource:
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
+    case CodeGenTarget::HostHostCallable:
+    case CodeGenTarget::HostObjectCode:
+    case CodeGenTarget::HostLLVMIR:
+        return true;
+    default:
+        return false;
+    }
 }
 
 bool doesTargetSupportArrayObjects(TargetRequest* targetReq)
@@ -222,6 +234,7 @@ CapabilitySet TargetRequest::getTargetCaps()
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::HostLLVMIR:
+        SLANG_ASSERT(doesTargetSupportClassInstances(this));
         if (isCPUTargetViaLLVM(this))
         {
             atoms.add(CapabilityName::cpu_host_llvm);

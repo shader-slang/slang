@@ -690,9 +690,8 @@ struct LLVMEmitter
     LLVMType* int64Type = nullptr;
 
     // Whether the `slang-llvm` library that we loaded implements the atomic operations of
-    // `ILLVMBuilder`, and whether we have reported an atomic operation that it cannot emit.
+    // `ILLVMBuilder`.
     bool builderHasAtomicOperations = false;
-    bool diagnosedMissingAtomicOperations = false;
 
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
@@ -1480,17 +1479,13 @@ struct LLVMEmitter
         if (!builderHasAtomicOperations)
         {
             // The builder of an older library does not have the methods that we would call.
-            if (!diagnosedMissingAtomicOperations)
-            {
-                diagnosedMissingAtomicOperations = true;
-                getSink()->diagnose(Diagnostics::Unimplemented{
-                    .feature = "atomic operations with a `slang-llvm` library that is older than "
-                               "the compiler",
-                    .location = inst->sourceLoc});
-            }
-            if (inst->getOp() == kIROp_AtomicStore)
-                return nullptr;
-            return builder->getPoison(types->getValueType(valType));
+            // The diagnostic is an internal error, which ends the compilation at this call, so
+            // no code is generated for the module.
+            getSink()->diagnose(Diagnostics::Unimplemented{
+                .feature = "atomic operations with a `slang-llvm` library that is older than "
+                           "the compiler",
+                .location = inst->sourceLoc});
+            return nullptr;
         }
 
         auto alignment =

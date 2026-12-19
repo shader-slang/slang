@@ -1,4 +1,10 @@
 // slang-rt-object.cpp
+//
+// This file implements the object runtime that the code of the LLVM back end calls
+// (`slang-rt-object.h`). It allocates and frees the memory of an object itself, and it takes
+// the destruction of an object from the definitions that the host C++ prelude uses
+// (`slang-host-object-runtime.h`), so that both back ends destroy objects the same way. The
+// generated code counts references itself and calls none of these functions for that.
 #include "slang-rt-object.h"
 
 #include <new>

@@ -87,6 +87,8 @@ int testUniqueReference()
     result = result * 10 + digit(__isUniquelyReferenced(first));
     Optional<Node> empty = none;
     result = result * 10 + digit(__isUniquelyReferenced(empty));
+    // Both references are used after the queries, so that neither is released before them.
+    // The fields cancel out: they are 1 and 2.
     return result + first.value - 1 + second.value - 2;
 }
 
