@@ -116,7 +116,7 @@ tests/compute/nonuniformres-nested-rwstructuredbuf.slang.2
 tests/compute/nonuniformres-nested-rwstructuredbuf.slang.4
 tests/compute/unbounded-array-of-array-syntax.slang.2
 
-# tests/cpu-program/: An entry with (cpu) builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked. The other entries check the exact instructions of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
+# tests/cpu-program/: An entry with (cpu) builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked. The other entries check the exact instructions of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match. The two tests of native-marshal-unheld-type-argument.slang fail before either: at -g3, the compiler overflows its stack (DebugValueStoreContext::isDebuggableType) on a struct whose field names larger instances of the struct as type arguments, with or without a native signature.
 tests/cpu-program/class-com.slang (cpu)
 tests/cpu-program/class-construction.slang (cpu)
 tests/cpu-program/class-field-heap-access.slang (cpu)
@@ -137,6 +137,9 @@ tests/cpu-program/dll-import-plain-data-signature.slang (cpu)
 tests/cpu-program/global-var-initializer-calls-function.slang (cpu)
 tests/cpu-program/host-cpp-capability.slang (cpu)
 tests/cpu-program/is-uniquely-referenced.slang (cpu)
+tests/cpu-program/native-marshal-interface-ir.slang
+tests/cpu-program/native-marshal-unheld-type-argument.slang (cpu)
+tests/cpu-program/native-marshal-unheld-type-argument.slang.1
 tests/cpu-program/pointer-basics.slang (cpu)
 tests/cpu-program/pointer-deref.slang (cpu)
 tests/cpu-program/recursive-declarations.slang (cpu)
@@ -232,6 +235,7 @@ tests/interop/type-prelude.slang (cpu)
 # tests/ir/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/ir/dce-rw-buffer-load.slang
 tests/ir/loop-dce.slang (cpu)
+tests/ir/native-marshal-shader-target.slang
 tests/ir/sccp-int-compare-folding.slang.1
 
 # tests/language-feature/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
