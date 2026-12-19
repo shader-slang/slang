@@ -149,9 +149,9 @@
 // overwrites and no `release`. Such a release can run code of the program (see
 // `canReleaseRunUserCode`), which reads and writes memory like a callee. The queries of those
 // passes therefore treat a store for which `canStoreRunUserCode` is true like a call: a function
-// that contains one is neither `ReadNone` nor `NoSideEffect`, a load is forwarded across one
-// only if the function has exclusive access to the memory, and a later store to the same memory
-// does not make one redundant.
+// that contains one is neither `ReadNone` nor `NoSideEffect`, a load is forwarded across one,
+// or gets the value that one stored, only if the function has exclusive access to the memory,
+// and a later store to the same memory does not make one redundant.
 //
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
 // and before `eliminatePhis`. Every later pass has to keep three properties of the result: a

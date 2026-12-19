@@ -16,4 +16,6 @@ field of a class nested in a generic struct: 14
 callee stores to a field of a class nested in a generic struct: 15
 overwritten store to a field: 16 16
 overwritten store to an element: 19 19
+read after a store to a global variable: 22
+read after a store to a field of an object: 24
 }

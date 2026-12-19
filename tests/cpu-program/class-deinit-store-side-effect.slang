@@ -5,17 +5,20 @@
 //
 // A store releases the value that it overwrites. The compiler makes that release an instruction
 // of its own only after the optimization passes, which therefore have to know that such a store,
-// and a function that contains one, can run code of the program. Each test below overwrites the
-// last reference to a `Tracked` object and prints `gLastDestroyed`, which the deinitializer sets
-// to the id of the object.
+// and a function that contains one, can run code of the program. Most tests below overwrite the
+// last reference to a `Tracked` object and print `gLastDestroyed`, which the deinitializer sets
+// to the id of the object. The last two read the memory that the store wrote, which the
+// deinitializer of a `Refill` has written again.
 
 static int gLastDestroyed = 0;
 
+// The interface of the field of `NamedHolder`.
 interface INamed
 {
     int getId();
 }
 
+// An object whose deinitializer records its id in `gLastDestroyed`.
 class Tracked : INamed
 {
     int id;
@@ -36,6 +39,8 @@ class Tracked : INamed
     }
 }
 
+// A struct with a field that holds a reference, so that a store to the field alone releases an
+// object.
 struct Pair
 {
     Optional<Tracked> first;
@@ -67,10 +72,56 @@ struct Outer<T>
     }
 }
 
+// A struct with a field that refers to an instance of the nested class.
 struct BoxHolder
 {
     Optional<Outer<int>.Box> box;
     int count;
+}
+
+// A `Refill` with the id 21 stores a new `Refill` into `gRefillSlot` when it is destroyed, and
+// one with the id 23 stores a new one into the slot of `gRefillHolder`.
+class Refill
+{
+    int id;
+
+    __init(int i)
+    {
+        id = i;
+    }
+
+    __deinit
+    {
+        if (id == 21)
+            gRefillSlot = new Refill(22);
+        if (id == 23)
+        {
+            if (let holder = gRefillHolder)
+                holder.slot = new Refill(24);
+        }
+    }
+}
+
+// An object with a field that a deinitializer reaches through `gRefillHolder`.
+class RefillHolder
+{
+    Optional<Refill> slot;
+
+    __init()
+    {
+        slot = none;
+    }
+}
+
+static Optional<Refill> gRefillSlot = none;
+static Optional<RefillHolder> gRefillHolder = none;
+
+[noinline]
+int idOf(Optional<Refill> slot)
+{
+    if (let refill = slot)
+        return refill.id;
+    return 0;
 }
 
 [noinline]
@@ -212,6 +263,7 @@ void testStoreToInterfaceField()
     printf("field of an interface type: %d %d\n", gLastDestroyed, holder.named.getId());
 }
 
+// The callee overwrites the interface-typed field of `holder`, which destroys `Tracked(12)`.
 [noinline]
 void testCalleeStoresToInterfaceField()
 {
@@ -241,6 +293,8 @@ void testStoreToNestedClassField()
     printf("field of a class nested in a generic struct: %d\n", gLastDestroyed);
 }
 
+// The callee overwrites the field of `holder`, which destroys the `Box` and the `Tracked(15)`
+// in it.
 [noinline]
 void testCalleeStoresToNestedClassField()
 {
@@ -270,6 +324,8 @@ void testOverwrittenStoreToField()
     printf("overwritten store to a field: %d %d\n", afterFirst, afterSecond);
 }
 
+// The same for an element of a local array: the first store destroys `Tracked(19)`, and
+// `other` keeps `Tracked(20)` alive across the second one.
 [noinline]
 void testOverwrittenStoreToElement(int index)
 {
@@ -281,6 +337,26 @@ void testOverwrittenStoreToElement(int index)
     slots[index] = none;
     int afterSecond = gLastDestroyed;
     printf("overwritten store to an element: %d %d\n", afterFirst, afterSecond);
+}
+
+// The store of `none` destroys the object that the global variable referred to. Its
+// deinitializer stores a new object into the variable after the store has written `none`, so
+// the read after the store gets the new object.
+[noinline]
+void testReadAfterStoreToGlobal()
+{
+    gRefillSlot = new Refill(21);
+    gRefillSlot = none;
+    printf("read after a store to a global variable: %d\n", idOf(gRefillSlot));
+}
+
+// The same for a field of an object, which the deinitializer reaches through `gRefillHolder`.
+[noinline]
+void testReadAfterStoreToObjectField(RefillHolder holder)
+{
+    holder.slot = new Refill(23);
+    holder.slot = none;
+    printf("read after a store to a field of an object: %d\n", idOf(holder.slot));
 }
 
 export __extern_cpp int main()
@@ -299,5 +375,13 @@ export __extern_cpp int main()
     testCalleeStoresToNestedClassField();
     testOverwrittenStoreToField();
     testOverwrittenStoreToElement(1);
+    testReadAfterStoreToGlobal();
+    RefillHolder refillHolder = new RefillHolder();
+    gRefillHolder = refillHolder;
+    testReadAfterStoreToObjectField(refillHolder);
+
+    // The global variables give up the objects that the deinitializers stored.
+    gRefillSlot = none;
+    gRefillHolder = none;
     return 0;
 }

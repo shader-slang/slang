@@ -733,8 +733,14 @@ bool tryRemoveRedundantLoad(
     {
         if (auto store = as<IRStore>(prev))
         {
+            // A store releases the value that it overwrites after it has written the new one.
+            // Consider `gSlot = none;` where the object that `gSlot` referred to stores a new
+            // object into `gSlot` in its `__deinit`: the memory then holds what the deinitializer
+            // wrote, so the load gets the stored value only if that release cannot change the
+            // memory.
             if (store->getPtr() == load->getPtr() &&
-                isMemoryScopeSubsetOf(memoryScopeOfLoad, getMemoryScopeOfLoadStore(store)))
+                isMemoryScopeSubsetOf(memoryScopeOfLoad, getMemoryScopeOfLoadStore(store)) &&
+                !canReleaseAtStoreChangeAddress(func, store, load->getPtr()))
             {
                 auto value = store->getVal();
                 load->replaceUsesWith(value);
