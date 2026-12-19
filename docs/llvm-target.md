@@ -107,7 +107,9 @@ fields of the class.
 
 The generated code counts references inline. It calls `slang-rt` to allocate,
 destroy and free an instance, so an image that uses a class depends on
-`slang-rt` on every platform.
+`slang-rt` on every platform. JIT compiled code takes these functions from the
+process if it provides them, and otherwise from the `slang-rt` library in the
+directory of `slang-llvm`.
 
 ## Application Binary Interface
 

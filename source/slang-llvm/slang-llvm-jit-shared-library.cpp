@@ -7,12 +7,15 @@
 #include "llvm/Support/Memory.h"
 #include "llvm/Support/Process.h"
 #endif
+#include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
 #include "llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 
+#include <core/slang-io.h>
 #include <core/slang-platform.h>
+#include <core/slang-shared-library.h>
 #include <core/slang-string.h>
 
 namespace slang_llvm
@@ -296,6 +299,76 @@ llvm::Expected<std::unique_ptr<llvm::orc::LLJIT>> createSlangLLJIT()
     disableAVX512ForJIT(jitBuilder);
     configureRTDyldForWindows64(jitBuilder);
     return jitBuilder.create();
+}
+
+namespace
+{
+
+// Resolves the functions of `slang-rt` for the code of a JIT. The generator loads the library on
+// the first lookup that reaches it, so a JIT whose code needs none of the functions does not
+// load the library.
+class SlangRuntimeLibraryGenerator : public llvm::orc::DefinitionGenerator
+{
+public:
+    explicit SlangRuntimeLibraryGenerator(char globalPrefix)
+        : m_globalPrefix(globalPrefix)
+    {
+    }
+
+    llvm::Error tryToGenerate(
+        llvm::orc::LookupState& lookupState,
+        llvm::orc::LookupKind lookupKind,
+        llvm::orc::JITDylib& dylib,
+        llvm::orc::JITDylibLookupFlags dylibLookupFlags,
+        const llvm::orc::SymbolLookupSet& symbols) override
+    {
+        if (!m_hasTriedToLoadLibrary)
+        {
+            m_hasTriedToLoadLibrary = true;
+
+            // `slang-rt` is installed in the directory of the library that holds this code.
+            const Slang::String directory = Slang::Path::getParentDirectory(
+                Slang::SharedLibraryUtils::getSharedLibraryFileName((void*)&createSlangLLJIT));
+            const Slang::String path = Slang::SharedLibrary::calcPlatformPath(
+                Slang::Path::combine(directory, "slang-rt").getUnownedSlice());
+
+            auto library =
+                llvm::orc::DynamicLibrarySearchGenerator::Load(path.getBuffer(), m_globalPrefix);
+            if (library)
+            {
+                m_library = std::move(*library);
+            }
+            else
+            {
+                // Without the library, the generator defines nothing, and the JIT names the
+                // functions that it could not resolve. We report why the library is missing
+                // through the same channel.
+                dylib.getExecutionSession().reportError(library.takeError());
+            }
+        }
+
+        if (!m_library)
+            return llvm::Error::success();
+        return m_library->tryToGenerate(lookupState, lookupKind, dylib, dylibLookupFlags, symbols);
+    }
+
+private:
+    char m_globalPrefix;
+    bool m_hasTriedToLoadLibrary = false;
+    std::unique_ptr<llvm::orc::DynamicLibrarySearchGenerator> m_library;
+};
+
+} // namespace
+
+void linkSlangRuntimeLibrary(llvm::orc::LLJIT& jit)
+{
+    // The library goes to the end of the link order, behind the symbols of the process. Code
+    // keeps using the functions that the process provides already, and the JIT loads the
+    // library only for a function that nothing else provides.
+    auto& runtimeDylib = jit.getExecutionSession().createBareJITDylib("slang-rt");
+    runtimeDylib.addGenerator(
+        std::make_unique<SlangRuntimeLibraryGenerator>(jit.getDataLayout().getGlobalPrefix()));
+    jit.getMainJITDylib().addToLinkOrder(runtimeDylib);
 }
 
 ISlangUnknown* LLVMJITSharedLibrary::getInterface(const SlangUUID& guid)

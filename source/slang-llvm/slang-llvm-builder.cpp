@@ -2405,6 +2405,10 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
         jit = std::move(*expectJit);
     }
 
+    // An executable or a shared library gets `slang-rt` from the link that produces the image.
+    // The JIT links its code when it loads it, so it is the JIT that has to know the library.
+    linkSlangRuntimeLibrary(*jit);
+
     // The DIBuilder and IRBuilders borrow *llvmModule / *llvmContext by reference;
     // llvmLinker borrows *llvmModule. Below we move both the module and context into ORC,
     // giving up ownership of them, but this LLVMBuilder (and thus these borrowers) lives on
