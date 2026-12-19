@@ -196,31 +196,14 @@ typedef struct glslang_LinkRequest_t
     int moduleCount;             // Input: number of modules in the array
     const uint32_t* linkResult;  // Output: linked SPIR-V module; free with glslang_freeLinkResult
     size_t linkResultSize;       // Output: size of the linked SPIR-V module in 32-bit words
-} glslang_LinkRequest;
-
-// 1.1 version, served by glslang_linkSPIRV_1_1. Extends the base in place (the base fields come
-// first), so a caller that only knows the base can still slice a _1_1 request down and hand it to
-// glslang_linkSPIRV.
-struct glslang_LinkRequest_1_1 : public glslang_LinkRequest
-{
-    size_t sizeInBytes; ///< Size in bytes of this structure
 
     // If set, the linker's message text is delivered here as it is produced, one UTF-8 chunk per
-    // message. If null, the messages go to stdout, as glslang_linkSPIRV always did.
+    // message. If null, the messages go to stdout, as this function always did before the callback
+    // existed. New fields are appended at the end, so a caller that zeroes the whole struct (as
+    // every in-tree caller does) gets the stdout behavior.
     glslang_OutputFunc diagnosticFunc;
     void* diagnosticUserData;
-};
-
-// _1_1 is copied/zeroed bytewise at the call boundary, so it must stay trivially copyable, and it
-// must remain a base-sliced extension so the old glslang_linkSPIRV export accepts the prefix.
-static_assert(std::is_trivially_copyable<glslang_LinkRequest_1_1>::value);
-static_assert(std::is_base_of<glslang_LinkRequest, glslang_LinkRequest_1_1>::value);
-// Total-size regression guard: the three appended fields must be exactly the growth over the base
-// (this catches an accidental added/removed field or padding change; it does not police field
-// order).
-static_assert(
-    sizeof(glslang_LinkRequest_1_1) ==
-    sizeof(glslang_LinkRequest) + sizeof(size_t) + sizeof(glslang_OutputFunc) + sizeof(void*));
+} glslang_LinkRequest;
 
 typedef int (*glslang_CompileFunc_1_0)(glslang_CompileRequest_1_0* request);
 typedef int (*glslang_CompileFunc_1_1)(glslang_CompileRequest_1_1* request);
@@ -234,6 +217,5 @@ typedef bool (*glslang_DisassembleSPIRVWithResultFunc)(
     char** outString);
 typedef void (*glslang_FreeDisassemblyFunc)(char* disassembly);
 typedef int (*glslang_LinkSPIRVFunc)(glslang_LinkRequest* request);
-typedef int (*glslang_LinkSPIRVFunc_1_1)(glslang_LinkRequest_1_1* request);
 typedef void (*glslang_FreeLinkResultFunc)(const uint32_t* linkResult);
 #endif

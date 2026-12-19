@@ -43,7 +43,8 @@ enum class FakeLinkerState
     PresentAccepting,
     // An older `slang-glslang` that links but predates `glslang_freeLinkResult`.
     PresentAcceptingWithoutFree,
-    // A `slang-glslang` that exports only `glslang_linkSPIRV_1_1` and rejects with a message.
+    // A linker that rejects the modules while delivering a message through the request's
+    // diagnostic callback.
     PresentRejectingWithMessage,
 };
 
@@ -63,13 +64,13 @@ int fakeLinkReturningFailure(glslang_LinkRequest* request)
     return false;
 }
 
-// The message the fake `_1_1` linker delivers, so a test can tell delivered text apart from
-// anything the compiler side might synthesize on its own.
+// The message the fake message-delivering linker sends, so a test can tell delivered text apart
+// from anything the compiler side might synthesize.
 const char kFakeLinkerMessage[] = "fake linker rejection message";
 
-// A `glslang_linkSPIRV_1_1` that rejects the modules and reports why through the request's
-// diagnostic callback, which is what distinguishes it from the base-export fake above.
-int fakeLinkReturningFailureWithMessage(glslang_LinkRequest_1_1* request)
+// A `glslang_linkSPIRV` that rejects the modules and reports why through the request's diagnostic
+// callback, which is what distinguishes it from the other rejecting fake above.
+int fakeLinkReturningFailureWithMessage(glslang_LinkRequest* request)
 {
     gFakeLinkerWasCalled = true;
     if (request->diagnosticFunc)
@@ -184,24 +185,19 @@ public:
             return (void*)fakeValidateReturningTrue;
         }
         if (symbol == "glslang_linkSPIRV")
-        {
+         {
             switch (m_linkerState)
             {
             case FakeLinkerState::PresentRejecting:
                 return (void*)fakeLinkReturningFailure;
+            case FakeLinkerState::PresentRejectingWithMessage:
+                return (void*)fakeLinkReturningFailureWithMessage;
             case FakeLinkerState::PresentAccepting:
             case FakeLinkerState::PresentAcceptingWithoutFree:
                 return (void*)fakeLinkReturningFirstModule;
             default:
                 return nullptr;
             }
-        }
-        // Exported by the one state that carries it, and by no other, so the base-export states
-        // also pin the fallback to the older request shape.
-        if (symbol == "glslang_linkSPIRV_1_1" &&
-            m_linkerState == FakeLinkerState::PresentRejectingWithMessage)
-        {
-            return (void*)fakeLinkReturningFailureWithMessage;
         }
         if (symbol == "glslang_freeLinkResult" &&
             m_linkerState != FakeLinkerState::PresentAcceptingWithoutFree)
@@ -342,8 +338,8 @@ SLANG_UNIT_TEST(downstreamLinkReportsFailWhenLinkerRejects, NoRenderApi)
     // A rejected link returns no buffer, so there is nothing to hand back.
     SLANG_CHECK(gFakeFreeLinkResultCallCount == 0);
     // A rejected link hands back an artifact that exists to carry the linker's messages on the
-    // diagnostics channel; it has no blob to load. This fake exports only the base
-    // `glslang_linkSPIRV`, so no message text could be captured and the raw output is empty.
+    // diagnostics channel; it has no blob to load. This fake ignores the request's diagnostic
+    // callback, so no message text is captured and the raw output is empty.
     SLANG_CHECK_ABORT(artifact != nullptr);
     auto linkDiagnostics = findAssociatedRepresentation<IArtifactDiagnostics>(artifact);
     SLANG_CHECK_ABORT(linkDiagnostics != nullptr);
@@ -353,10 +349,9 @@ SLANG_UNIT_TEST(downstreamLinkReportsFailWhenLinkerRejects, NoRenderApi)
     SLANG_CHECK(SLANG_FAILED(artifact->loadBlob(ArtifactKeep::No, blob.writeRef())));
 }
 
-// A `slang-glslang` exporting `glslang_linkSPIRV_1_1` must deliver the rejection text it reports
-// to the caller: the artifact a rejected link hands back carries it on its diagnostics channel.
-// The fake exports no base `glslang_linkSPIRV`, which pins that `_1_1` alone also makes the
-// compiler link-capable.
+// A `glslang_linkSPIRV` that rejects while reporting why through the request's diagnostic callback
+// must have that text reach the caller: the artifact a rejected link hands back carries it on the
+// diagnostics channel.
 SLANG_UNIT_TEST(downstreamLinkReturnsLinkerMessagesOnFailure, NoRenderApi)
 {
     ComPtr<ISlangSharedLibraryLoader> loader(
@@ -625,7 +620,7 @@ SLANG_UNIT_TEST(downstreamLinkRejectionDoesNotDiagnoseUnavailable, NoRenderApi)
     SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("glslang_linkSPIRV")) < 0);
 
     // The rejection is reported through the link-failure diagnostic, carrying the fallback text:
-    // this fake predates `glslang_linkSPIRV_1_1`, so no linker output could be captured.
+    // this fake delivers nothing through the diagnostic callback, so no linker output was captured.
     SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("error[E00118]")) >= 0);
     SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("no linker output is available")) >= 0);
 }

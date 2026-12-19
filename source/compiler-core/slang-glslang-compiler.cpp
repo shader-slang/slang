@@ -81,7 +81,6 @@ protected:
     glslang_DisassembleSPIRVWithResultFunc m_disassembleWithResult = nullptr;
     glslang_FreeDisassemblyFunc m_freeDisassembly = nullptr;
     glslang_LinkSPIRVFunc m_link = nullptr;
-    glslang_LinkSPIRVFunc_1_1 m_link_1_1 = nullptr;
     glslang_FreeLinkResultFunc m_freeLinkResult = nullptr;
 
     ComPtr<ISlangSharedLibrary> m_sharedLibrary;
@@ -103,7 +102,6 @@ SlangResult GlslangDownstreamCompiler::init(ISlangSharedLibrary* library)
     m_freeDisassembly =
         (glslang_FreeDisassemblyFunc)library->findFuncByName("glslang_freeDisassembly");
     m_link = (glslang_LinkSPIRVFunc)library->findFuncByName("glslang_linkSPIRV");
-    m_link_1_1 = (glslang_LinkSPIRVFunc_1_1)library->findFuncByName("glslang_linkSPIRV_1_1");
     m_freeLinkResult =
         (glslang_FreeLinkResultFunc)library->findFuncByName("glslang_freeLinkResult");
 
@@ -427,14 +425,13 @@ SlangResult GlslangDownstreamCompiler::link(
     // `init` accepts a library that exports no linker, so "cannot link" is reachable input rather
     // than an internal error, and must stay distinguishable from a link that ran and rejected the
     // modules.
-    if (m_link == nullptr && m_link_1_1 == nullptr)
+    if (m_link == nullptr)
     {
         return SLANG_E_NOT_AVAILABLE;
     }
 
-    glslang_LinkRequest_1_1 request;
+    glslang_LinkRequest request;
     memset(&request, 0, sizeof(request));
-    request.sizeInBytes = sizeof(request);
 
     request.modules = modules;
     request.moduleSizes = moduleSizes;
@@ -446,18 +443,12 @@ SlangResult GlslangDownstreamCompiler::link(
     request.diagnosticFunc = diagnosticOutputFunc;
     request.diagnosticUserData = &diagnosticOutput;
 
-    const bool linked = (m_link_1_1 != nullptr)
-                            ? m_link_1_1(&request)
-                            // A library predating `_1_1` receives the request sliced to the base
-                            // prefix, which is all it reads; it cannot report messages, so
-                            // `diagnosticOutput` stays empty on that path.
-                            : m_link(static_cast<glslang_LinkRequest*>(&request));
-
-    if (!linked)
+    if (!m_link(&request))
     {
         // The linker ran and rejected the modules. Return its messages on the artifact's
         // diagnostics channel -- the same channel `compile` uses -- so the caller can report
-        // why the link failed, not only that it failed.
+        // why the link failed, not only that it failed. A library that predates the
+        // diagnostic callback delivers nothing, so `diagnosticOutput` stays empty there.
         auto artifact = ArtifactUtil::createArtifactForCompileTarget(SLANG_SPIRV);
         auto diagnostics = ArtifactDiagnostics::create();
         diagnostics->setRaw(SliceUtil::asCharSlice(diagnosticOutput));

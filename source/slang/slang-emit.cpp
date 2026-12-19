@@ -3933,8 +3933,8 @@ static SlangResult createArtifactFromIR(
                 }
                 if (linkMessage.getLength() == 0)
                 {
-                    // A `slang-glslang` predating `glslang_linkSPIRV_1_1` cannot capture linker
-                    // messages; say so rather than present an empty cause.
+                    // A `slang-glslang` that predates the link-message callback delivers nothing,
+                    // so say so rather than present an empty cause.
                     linkMessage = "no linker output is available, because the loaded "
                                   "'slang-glslang' library predates link-message capture";
                 }

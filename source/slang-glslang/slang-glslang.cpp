@@ -1195,7 +1195,9 @@ static int _linkSPIRV(
 }
 
 // Link the given SPIR-V modules into one. On success the caller owns request->linkResult and must
-// release it with glslang_freeLinkResult().
+// release it with glslang_freeLinkResult(). When request->diagnosticFunc is set, each linker
+// message is delivered to it as it is produced; a null diagnosticFunc keeps the messages on
+// stdout, which is the behavior this function had before the callback existed.
 extern "C"
 #ifdef _MSC_VER
     _declspec(dllexport)
@@ -1204,34 +1206,9 @@ extern "C"
 #endif
         int glslang_linkSPIRV(glslang_LinkRequest* request)
 {
-    return _linkSPIRV(request, nullptr);
-}
-
-extern "C"
-#ifdef _MSC_VER
-    _declspec(dllexport)
-#else
-    __attribute__((__visibility__("default")))
-#endif
-        int glslang_linkSPIRV_1_1(glslang_LinkRequest_1_1* request)
-{
-    if (!request || !request->modules || request->linkResult)
-        return false;
-
-    // Exported entry point that a client may load by name, so `request` crosses the library
-    // boundary. Every client that can name `glslang_linkSPIRV_1_1` was built against a header at
-    // least as new as `_1_1` and passes a struct that carries its tail, but a declared
-    // `sizeInBytes` below `sizeof(_1_1)` means the tail fields must not be read: fall back to the
-    // stdout-only behavior rather than read past the caller's allocation. A larger size (a future
-    // request version) is fine -- the extra tail is irrelevant to the fields read here.
-    if (request->sizeInBytes < sizeof(glslang_LinkRequest_1_1))
-    {
-        return _linkSPIRV(request, nullptr);
-    }
-
     // A null diagnosticFunc is valid input (the header documents it), and delivering through it
     // would be a null call, so route to the stdout path instead.
-    if (request->diagnosticFunc == nullptr)
+    if (!request || request->diagnosticFunc == nullptr)
     {
         return _linkSPIRV(request, nullptr);
     }
