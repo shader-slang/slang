@@ -9931,6 +9931,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         case kIROp_MakeStruct:
         case kIROp_MakeCoopMatrixFromScalar:
         case kIROp_MakeArrayFromElement:
+        case kIROp_MakeVectorFromScalar:
         case kIROp_MakeMatrixFromScalar:
         case kIROp_MakeMatrix:
             for (UInt i = 0; i < irInst->getOperandCount(); i++)

@@ -34,6 +34,11 @@
 // CHECK-DAG: %[[P0:[0-9A-Za-z_]+]] = OpSpecConstantComposite %P %[[DIV64]] %int_11
 // CHECK-DAG: %[[P1:[0-9A-Za-z_]+]] = OpConstantComposite %P %int_2 %int_3
 // CHECK-DAG: OpSpecConstantComposite %_arr_P_int_2 %[[P0]] %[[P1]]
+// int2 splats[2] = { int2(N), int2(3) }: int2(N) is a MakeVectorFromScalar,
+// which reaches emitCompositeConstruct through emitSplat.
+// CHECK-DAG: %[[SPLATN:[0-9A-Za-z_]+]] = OpSpecConstantComposite %v2int %[[N]] %[[N]]
+// CHECK-DAG: %[[SPLAT3:[0-9A-Za-z_]+]] = OpConstantComposite %v2int %int_3 %int_3
+// CHECK-DAG: OpSpecConstantComposite %_arr_v2int_int_2 %[[SPLATN]] %[[SPLAT3]]
 
 // Containers whose inner composite is a specialization constant. On SPIR-V an
 // int2x2 is an array of int2, like int2[2]; float2x2 is a matrix of rows.
@@ -90,9 +95,10 @@ struct H
     static const int literals[2] = { 7, 9 };
     static const bool2 flags2 = bool2(true, C);
     static const P pairs[2] = { { 64 / N, 11 }, { 2, 3 } };
+    static const int2 splats[2] = { int2(N), int2(3) };
 };
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
@@ -175,4 +181,9 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[28] = H.pairs[i].b;
     // BUF-NEXT: 3
     outputBuffer[29] = H.pairs[j].b;
+
+    // BUF-NEXT: 4
+    outputBuffer[30] = H.splats[i][j];
+    // BUF-NEXT: 3
+    outputBuffer[31] = H.splats[j][j];
 }
