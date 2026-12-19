@@ -671,9 +671,9 @@ struct LLVMEmitter
     // be generated.
     Dictionary<IRInst*, LLVMInst*> deferredGlobalInsts;
 
-    // The results of the calls at module scope that the global constructor has
-    // emitted. A call runs once, so every user inside the constructor takes its
-    // result from here.
+    // The results of the calls at module scope that can have an effect and that
+    // the global constructor has emitted. Such a call runs once, so every user
+    // inside the constructor takes its result from here.
     Dictionary<IRInst*, LLVMInst*> globalConstructorCallResults;
 
     // Map of debug instructions to LLVM debug nodes.
@@ -1139,12 +1139,16 @@ struct LLVMEmitter
         }
         else if (globalInstruction)
         {
-            // A call at module scope is the initializer of a constant, and it runs once: the
-            // function can have an effect. The global constructor computes its result.
-            const bool isCall = op == kIROp_Call;
+            // A call at module scope is the initializer of a constant. If the call can have an
+            // effect, it runs once, and the global constructor computes its result. A call
+            // without an effect is computed where the constant is used, like the other
+            // instructions at module scope, so it reads the global variables as they are at
+            // that point. The C-like emitters make the same split
+            // (`CLikeSourceEmitter::getFoldPolicy`).
+            const bool runsOnce = op == kIROp_Call && inst->mightHaveSideEffects();
             if (inlineGlobalInstructions)
             {
-                if (!isCall)
+                if (!runsOnce)
                     return emitLLVMInstruction(inst);
 
                 // Inside the global constructor, every user of the call takes the one result.
@@ -1160,7 +1164,7 @@ struct LLVMEmitter
             // We also inline everything else that is not an aggregate, as they're
             // generally unproblematic to inline.
             auto type = inst->getDataType();
-            if (!isCall && !types->isAggregateType(type))
+            if (!runsOnce && !types->isAggregateType(type))
                 return emitLLVMInstruction(inst);
 
             // This is a non-constant global instruction getting referenced. So,
@@ -3072,7 +3076,7 @@ struct LLVMEmitter
         {
             // Emit the instructions needed to construct the value, and store
             // the results into the variable as appropriate. `findValue` emits a call
-            // that several promoted values share only once
+            // with an effect that several promoted values share only once
             // (`globalConstructorCallResults`).
             auto llvmInst = findValue(inst);
             emitStore(globalVar, llvmInst, inst->getDataType(), defaultPointerRules);
