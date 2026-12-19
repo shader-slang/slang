@@ -529,6 +529,12 @@ IRGlobalVar* cloneGlobalVarImpl(
 /// that selected requirement, so preserve its capability and execution-mode decorations when
 /// choosing the source module's function body or specializing a generic body.
 ///
+/// A redeclaration family is another source of split information. A prototype and its
+/// definition each lower to their own IR function with the same mangled name, and the checker
+/// never merges their modifiers, so attributes such as `[numthreads]` or `[ForceInline]` on the
+/// prototype exist only on the non-best declaration's IR function. Copying them over here keeps
+/// the linked function faithful to what the user declared.
+///
 /// This function scans through all the `originalValues` that were considered for `clonedInst`,
 /// and copies over any decorations that are allowed to come from a non-"best" definition.
 /// For a given decoration opcode, only one such decoration will ever be copied, except that
@@ -573,6 +579,8 @@ static void cloneExtraDecorationsFromInst(
         case kIROp_NonCopyableTypeDecoration:
         case kIROp_DynamicDispatchWitnessDecoration:
         case kIROp_Shader64BitIndexingDecoration:
+        case kIROp_NumThreadsDecoration:
+        case kIROp_ForceInlineDecoration:
             if (!clonedInst->findDecorationImpl(decoration->getOp()))
             {
                 cloneInst(context, builder, decoration);
