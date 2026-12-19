@@ -4324,6 +4324,10 @@ IRInst* IRBuilder::emitDefaultConstruct(
         return getVoidValue();
     case kIROp_StringType:
         return getStringValue(UnownedStringSlice());
+    case kIROp_StaticStringType:
+        // The default value of a `StaticString` is the text of the empty string literal, as
+        // its initializer without parameters in the core module makes it.
+        return getStringValue(actualType, UnownedStringSlice());
     case kIROp_PtrType:
     case kIROp_BorrowInOutParamType:
     case kIROp_OutParamType:
