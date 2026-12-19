@@ -65,6 +65,22 @@ struct TokenReader
     /// entries in the same array, and the reader reports EOF with the spelling, location,
     /// and flags of the entry at `end`.
     TokenReader(Token const* begin, Token const* end);
+
+    /// Reads tokens in `[begin, end)` and returns EOF once it reaches `end`.
+    ///
+    /// Both pointers must be non-null and refer to entries in the same array,
+    /// with `begin <= end`. The array must remain valid while the reader uses it.
+    /// If `*end` is EOF, the reader returns that occurrence.
+    ///
+    /// For any other `*end`, the reader copies `sharedEndOfFile` and supplies
+    /// the location and flags of `*end`. The shared record must have no
+    /// spelling, name, or trivia. It must belong to the same pool as `*end`
+    /// so that both tokens borrow storage with the same lifetime.
+    ///
+    /// Callers use this overload when they only need the location and flags
+    /// of an excluded non-EOF token.
+    TokenReader(Token const* begin, Token const* end, EndOfFileToken const& sharedEndOfFile);
+
     struct ParsingCursor
     {
         bool operator==(const ParsingCursor& rhs) const
