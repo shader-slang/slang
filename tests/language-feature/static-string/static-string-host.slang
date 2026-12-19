@@ -80,6 +80,12 @@ export __extern_cpp int main()
     // CHECK-NEXT: 31
     printf("%d\n", report(3, getStringHash(constant), getStringHash("constant")));
 
+    // A `String` variable that is declared with a literal and not assigned afterwards is the
+    // text of that literal, so it converts to `StaticString`.
+    String declared = "declared";
+    // CHECK-NEXT: 51
+    printf("%d\n", report(5, getStringHash(declared), getStringHash("declared")));
+
     String picked = pick(pick("picked"));
     // CHECK-NEXT: picked
     printf("%s\n", picked);
