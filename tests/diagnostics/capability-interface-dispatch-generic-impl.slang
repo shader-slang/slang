@@ -2,8 +2,8 @@
 // delegates to helper.help, whose StructuredBuffer coopVecMatMul requirement must reach
 // the entry point whether eval is called directly or through run<L : ILayer> — one
 // generic-implementation level down from the dispatch.
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DDIRECT
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DDIRECT
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER -DDIRECT
 

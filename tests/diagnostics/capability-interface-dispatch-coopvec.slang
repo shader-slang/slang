@@ -4,10 +4,10 @@
 // loads matrices only from ByteAddressBuffer), so the compute entry point must be
 // rejected whether the call is direct, reached through run<L : ILayer>, or selected
 // as a generic entry point.
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DDIRECT
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry genericMain<Layer> -stage compute -target hlsl -profile sm_6_10 -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry staticMain -stage compute -target hlsl -profile sm_6_10 -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DDIRECT
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry genericMain<Layer> -stage compute -target hlsl -profile sm_6_10 -no-codegen
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry staticMain -stage compute -target hlsl -profile sm_6_10 -no-codegen
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER -DDIRECT
 //TEST:SIMPLE: -entry genericMain<Layer> -stage compute -target hlsl -profile sm_6_10 -no-codegen -DBYTE_BUFFER
@@ -22,7 +22,7 @@
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DTARGET_SWITCH -DDIRECT
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DSTAGE_SWITCH
 //TEST:SIMPLE: -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DMATCHING_SWITCH
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DMATCHING_SWITCH -DDIRECT
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -entry main -stage compute -target hlsl -profile sm_6_10 -no-codegen -DMATCHING_SWITCH -DDIRECT
 
 //CHECK: error[E36107]
 //CHECK: see using of 'coopVecMatMul'
