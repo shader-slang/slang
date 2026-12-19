@@ -68,6 +68,14 @@ namespace Slang
 namespace
 {
 
+/// A leaf policy that adds no value to the ones `IRBuilder::emitDefaultConstruct` has. We pass
+/// it because the builder fills a long array with a loop for a caller that has a leaf policy,
+/// where it otherwise makes the array a single `DefaultConstruct`.
+struct NoLeafValuePolicy : DefaultConstructLeafPolicy
+{
+    IRInst* emitLeafValue(IRBuilder&, IRType*) const override { return nullptr; }
+};
+
 /// The state of lowering the classes of one module: the types and the functions that the pass
 /// has added to the module so far.
 struct ClassTypeLoweringContext
@@ -293,6 +301,20 @@ struct ClassTypeLoweringContext
             builder.getPtrType(elementsType->getElementType()),
             elements,
             index);
+    }
+
+    /// Emit the value of `type` whose every part is zero, which is the value that an element
+    /// of a new array object has.
+    IRInst* emitZeroValue(IRBuilder& builder, IRType* type)
+    {
+        // The default value that the builder makes is zero in every part. With `fallback`, a
+        // part that the builder has no value for becomes a `DefaultConstruct`, which stands
+        // for an undefined value and which the LLVM back end does not emit, so we ask for a
+        // value without one and require that every part of the type has a value.
+        NoLeafValuePolicy policy;
+        auto zero = builder.emitDefaultConstruct(type, false, &policy);
+        SLANG_RELEASE_ASSERT(zero);
+        return zero;
     }
 
     /// Return the rules that the target lays out memory behind a pointer with, which the back
@@ -783,9 +805,7 @@ struct ClassTypeLoweringContext
                     inst->getOperand(0),
                     inst->getOperand(1));
                 replacement = builder.emitLoad(address);
-                builder.emitStore(
-                    address,
-                    builder.emitDefaultConstruct(replacement->getDataType(), true));
+                builder.emitStore(address, emitZeroValue(builder, replacement->getDataType()));
             }
             break;
         case kIROp_Retain:
