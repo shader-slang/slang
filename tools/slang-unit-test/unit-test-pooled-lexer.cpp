@@ -13,17 +13,25 @@ SLANG_UNIT_TEST(lexerReadsEmptyTokenRangesAsEndOfFile, NoRenderApi)
     SLANG_CHECK(reader.isAtEnd());
     const auto eof = reader.peekToken().as<EndOfFileToken>();
     SLANG_CHECK_ABORT(bool(eof));
+    const auto eofObject = eof.tryGetPooledObject();
+    SLANG_CHECK_ABORT(eofObject);
     SLANG_CHECK(!eof.getLoc().isValid());
     SLANG_CHECK(eof.getPool() == nullptr);
-    SLANG_CHECK(eof.getRawToken().is<RawEndOfFile>());
-    SLANG_CHECK(reader.advanceIf<EndOfFileToken>().getObject() == eof.getObject());
-    SLANG_CHECK(reader.peekToken().getObject() == eof.getObject());
+
+    // The reader has no token array, so it reports a static EOF that belongs
+    // to no pool. Any pool can return its raw lexeme and empty trivia lists.
+    TokenPool pool;
+    SLANG_CHECK(pool.materializeRawToken(eof).is<RawEndOfFile>());
+    SLANG_CHECK(pool.materializeLeadingTrivia(eof).getCount() == 0);
+    SLANG_CHECK(pool.materializeTrailingTrivia(eof).getCount() == 0);
+    SLANG_CHECK(reader.advanceIf<EndOfFileToken>().tryGetPooledObject() == eofObject);
+    SLANG_CHECK(reader.peekToken().tryGetPooledObject() == eofObject);
 
     TokenReader empty;
     SLANG_CHECK(empty.isAtEnd());
-    SLANG_CHECK(empty.peekToken().getObject() == eof.getObject());
-    SLANG_CHECK(empty.advanceToken().getObject() == eof.getObject());
-    SLANG_CHECK(empty.peekToken().getObject() == eof.getObject());
+    SLANG_CHECK(empty.peekToken().tryGetPooledObject() == eofObject);
+    SLANG_CHECK(empty.advanceToken().tryGetPooledObject() == eofObject);
+    SLANG_CHECK(empty.peekToken().tryGetPooledObject() == eofObject);
 }
 
 SLANG_UNIT_TEST(lexerKeepsBothSpellingsOfRangeBoundary, NoRenderApi)
@@ -80,8 +88,9 @@ SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
     SLANG_CHECK(first.getPhysicalSpelling() == "val\\\nue");
     SLANG_CHECK(first.getName() != nullptr);
     SLANG_CHECK(first.getName() == third.getName());
-    SLANG_CHECK(first.getRawToken().getObject() != third.getRawToken().getObject());
-    SLANG_CHECK(third.getObject() == fourth.getObject());
+    SLANG_CHECK(
+        pool.materializeRawToken(first).getObject() != pool.materializeRawToken(third).getObject());
+    SLANG_CHECK(third.tryGetPooledObject() == fourth.tryGetPooledObject());
     SLANG_CHECK(third.getLoc() != fourth.getLoc());
 
     // Reconstruct both the bytes and their positions, including the comment
@@ -94,17 +103,17 @@ SLANG_UNIT_TEST(lexerPooledValues, NoRenderApi)
     };
     for (auto token : tokens.m_tokens)
     {
-        for (auto trivia : token.getLeadingTrivia())
+        for (auto trivia : pool.materializeLeadingTrivia(token))
             append(trivia);
-        append(token.getRawToken());
-        for (auto trivia : token.getTrailingTrivia())
+        append(pool.materializeRawToken(token));
+        for (auto trivia : pool.materializeTrailingTrivia(token))
             append(trivia);
     }
     SLANG_CHECK(reconstructedTokens.getUnownedSlice() == input);
 
     const auto& eof = tokens.m_tokens.getLast();
-    SLANG_CHECK(eof.getLeadingTrivia().getCount() > 0);
-    SLANG_CHECK(pool.createEndOfFileAt(eof).getObject() == eof.getObject());
+    SLANG_CHECK(pool.materializeLeadingTrivia(eof).getCount() > 0);
+    SLANG_CHECK(pool.createEndOfFileAt(eof).tryGetPooledObject() == eof.tryGetPooledObject());
 
     TokenReader reader(tokens);
     SLANG_CHECK(!reader.advanceIf<CommaToken>());
@@ -138,11 +147,11 @@ SLANG_UNIT_TEST(lexerSubrangeReaderSharesEndOfFile, NoRenderApi)
     TokenReader argument(tokens, tokens, rangeEnd);
     const auto argumentEnd = argument.advanceIf<EndOfFileToken>();
     SLANG_CHECK_ABORT(bool(argumentEnd));
-    SLANG_CHECK(argumentEnd.getObject() == rangeEnd.getObject());
+    SLANG_CHECK(argumentEnd.tryGetPooledObject() == rangeEnd.tryGetPooledObject());
     SLANG_CHECK(argumentEnd.getLoc() == comma.getLoc());
     SLANG_CHECK(argumentEnd.getFlags() == comma.getFlags());
     SLANG_CHECK(argumentEnd.getLogicalSpellingLength() == 0);
-    SLANG_CHECK(argument.peekToken().getObject() == rangeEnd.getObject());
+    SLANG_CHECK(argument.peekToken().tryGetPooledObject() == rangeEnd.tryGetPooledObject());
 
     // The two-argument overload copies the spelling from the excluded comma.
     TokenReader spellingReader(tokens, tokens);
@@ -152,7 +161,7 @@ SLANG_UNIT_TEST(lexerSubrangeReaderSharesEndOfFile, NoRenderApi)
     // with its original spelling, location, and flags.
     TokenReader replacement(tokens, tokens + 1, rangeEnd);
     SLANG_CHECK(bool(replacement.advanceIf<CommaToken>()));
-    SLANG_CHECK(replacement.peekToken().getObject() == definitionEnd.getObject());
+    SLANG_CHECK(replacement.peekToken().tryGetPooledObject() == definitionEnd.tryGetPooledObject());
     SLANG_CHECK(replacement.peekToken().getLoc() == definitionEnd.getLoc());
     SLANG_CHECK(replacement.peekToken().getFlags() == definitionEnd.getFlags());
     SLANG_CHECK(replacement.peekToken().getLogicalSpelling() == "\n");
@@ -199,7 +208,7 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
         if (token.getLogicalSpelling() == "first")
         {
             StringBuilder trailing;
-            for (auto trivia : token.getTrailingTrivia())
+            for (auto trivia : pool.materializeTrailingTrivia(token))
                 trailing.append(trivia.getPhysicalSpelling());
             SLANG_CHECK(trailing.getUnownedSlice() == " /* comment\ncontinues */\r\n");
         }
@@ -254,13 +263,13 @@ SLANG_UNIT_TEST(lexerSharesZeroWidthDirectiveMarkers, NoRenderApi)
         for (auto marker : markers)
         {
             SLANG_CHECK(marker.is<EndOfDirectiveToken>());
-            SLANG_CHECK(marker.getObject() == canonical.getObject());
+            SLANG_CHECK(marker.tryGetPooledObject() == canonical.tryGetPooledObject());
             SLANG_CHECK(marker.getSpellingRange().begin == marker.getLoc());
             SLANG_CHECK(marker.getSpellingRange().end == marker.getLoc());
             SLANG_CHECK(marker.getPhysicalSpellingLength() == 0);
             SLANG_CHECK(marker.getLogicalSpellingLength() == 0);
-            SLANG_CHECK(marker.getLeadingTrivia().getCount() == 0);
-            SLANG_CHECK(marker.getTrailingTrivia().getCount() == 0);
+            SLANG_CHECK(pool.materializeLeadingTrivia(marker).getCount() == 0);
+            SLANG_CHECK(pool.materializeTrailingTrivia(marker).getCount() == 0);
         }
         SLANG_CHECK(before.getLoc() == view->getRange().begin);
         SLANG_CHECK(after.getLoc() == view->getRange().begin + physical.getLength() + 1);
@@ -268,8 +277,8 @@ SLANG_UNIT_TEST(lexerSharesZeroWidthDirectiveMarkers, NoRenderApi)
         SLANG_CHECK(after.getFlags() == 0);
 
         const TriviaList triviaLists[] = {
-            identifier.getLeadingTrivia(),
-            identifier.getTrailingTrivia()};
+            pool.materializeLeadingTrivia(identifier),
+            pool.materializeTrailingTrivia(identifier)};
         for (auto triviaList : triviaLists)
         {
             SLANG_CHECK(triviaList.getCount() == 1);
@@ -301,9 +310,10 @@ SLANG_UNIT_TEST(lexerSplitSplicedRightShift, NoRenderApi)
     SLANG_CHECK(second.getLogicalSpelling() == ">");
     SLANG_CHECK(second.getLoc() == view->getRange().begin + 4);
     SLANG_CHECK(second.getFlags() == rightShift.getFlags());
-    SLANG_CHECK(second.getLeadingTrivia().getCount() == 0);
-    SLANG_CHECK(second.getTrailingTrivia().getCount() == 1);
-    for (auto trivia : second.getTrailingTrivia())
+    SLANG_CHECK(pool.materializeLeadingTrivia(second).getCount() == 0);
+    const auto trailing = pool.materializeTrailingTrivia(second);
+    SLANG_CHECK(trailing.getCount() == 1);
+    for (auto trivia : trailing)
         SLANG_CHECK(trivia.getLoc() == view->getRange().begin + 5);
 }
 
