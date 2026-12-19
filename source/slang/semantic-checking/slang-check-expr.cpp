@@ -7983,8 +7983,8 @@ Expr* SemanticsExprVisitor::visitAddressOfExpr(AddressOfExpr* expr)
         return expr;
     }
 
-    // This address-of feature is purely experimental and for prototyping.
-    // Only allow known expressions.
+    // `__getAddress` is the supported address-taking spelling, and it only accepts
+    // expressions that name storage the target can address.
     expr->type =
         getValidTypeForAddressOf(this, m_astBuilder, expr->arg, getType(m_astBuilder, expr->arg));
     if (!expr->type)

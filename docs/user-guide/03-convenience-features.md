@@ -659,7 +659,7 @@ declaring pointers to read-only and immutable values, and pointers to address sp
 
 - Slang supports pointers that are defined as shader parameters (e.g. as a constant buffer field).
 
-- Slang produces pointers using the `__getAddress()` operation. The unary `&` (address-of) operator is removed from the language: using it to take an address reports an error, and `__getAddress()` is the supported way to take an address (function-local addresses are supported on CPU/CUDA targets only). The binary bitwise-AND operator `a & b` is unaffected.
+- Slang produces pointers using the `__getAddress()` operation. The unary `&` (address-of) operator is removed from the language: using it to take an address reports an error (function-local addresses are supported on CPU/CUDA targets only). The binary bitwise-AND operator `a & b` is unaffected.
 
 - Slang doesn't support forming pointers to opaque handle types, e.g. `Texture2D`. For handle pointers, use `DescriptorHandle<T>` instead.
 

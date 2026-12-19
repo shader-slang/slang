@@ -25,7 +25,7 @@
 // GLSL back-ends emit for `T*`: Metal has a native `int device*`, and GLSL renders
 // a pointer as a `GL_EXT_buffer_reference` block.  hlsl and wgsl are opted out in
 // the bundle README (they emit an unlegalized pointer type; see the findings named
-// there), and cpp / cuda / spirv-asm stay on `main` above.
+// there).
 //TEST:SIMPLE(filecheck=CHECK):-target cpp -entry main -stage compute
 //TEST:SIMPLE(filecheck=CHECKCUDA):-target cuda -entry main -stage compute
 //TEST:SIMPLE(filecheck=CHECKSPV):-target spirv-asm -entry devicePtrMain -stage compute

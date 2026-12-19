@@ -3,8 +3,8 @@
 // operator error (E30026) at the address-of expression, before any lowering runs.
 // The pass-level half — the storage-layout diagnostic for taking a buffer
 // element's address through `__getAddress` — is pinned by the sibling
-// test-9148-get-address.slang; the buffer element and callee body below are the
-// type context the operator error is reported against.
+// test-9148-get-address.slang; the buffer element and callee body below mirror that
+// sibling's scenario, so the two files stay structurally parallel.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
