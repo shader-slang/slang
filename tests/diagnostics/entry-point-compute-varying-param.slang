@@ -79,6 +79,24 @@ struct OuterDiamond
     DiamondRight c;
 }
 
+struct DiamondSVLeft
+{
+    StructOfSystemValues d;
+}
+
+struct DiamondSVRight
+{
+    StructOfSystemValues d;
+}
+
+struct OuterSVDiamond
+{
+    DiamondSVLeft b;
+    DiamondSVRight c;
+}
+
+extern static const bool kCond;
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain(
@@ -101,10 +119,21 @@ void computeMain(
     Conditional<float, true> condOn : TEXCOORD0,
 //CHECK:                     ^^^^^^ entry point parameter cannot be varying on this stage
 //CHECK:                     ^^^^^^ entry point parameter 'condOn' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic
+    float multiSem : MY_SEMANTIC_B : SV_DispatchThreadID,
+//CHECK:  ^^^^^^^^ entry point parameter cannot be varying on this stage
+//CHECK:  ^^^^^^^^ entry point parameter 'multiSem' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic
+    uint rayIdx : NV_LAUNCH_INDEX,
+    Conditional<float, false> condArr[2] : TEXCOORD0,
+//CHECK:                      ^^^^^^^ entry point parameter cannot be varying on this stage
+//CHECK:                      ^^^^^^^ entry point parameter 'condArr' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic
+    Conditional<float, kCond> condFlag : TEXCOORD0,
+//CHECK:                      ^^^^^^^^ entry point parameter cannot be varying on this stage
+//CHECK:                      ^^^^^^^^ entry point parameter 'condFlag' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic
     MixedSemanticStruct mixedSem,
 //CHECK:                ^^^^^^^^ entry point parameter cannot be varying on this stage
 //CHECK:                ^^^^^^^^ entry point parameter 'mixedSem' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic
     OuterOfSystemValues outerSvIn,
+    OuterSVDiamond svDiamond,
     OuterOfUserSemantics outerUserIn,
 //CHECK:                 ^^^^^^^^^^^ entry point parameter cannot be varying on this stage
 //CHECK:                 ^^^^^^^^^^^ entry point parameter 'outerUserIn' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic

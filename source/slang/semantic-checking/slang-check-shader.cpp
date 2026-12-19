@@ -1618,27 +1618,26 @@ static bool validateVaryingType(VaryingTypeValidationContext& ctx, Type* type)
 }
 
 // Returns true if `decl` carries a system value semantic (e.g. `SV_DispatchThreadID`),
-// recognized by the `sv_` and `nv_` name prefixes. Parameter binding uses those two prefixes
-// to classify a system value, and this helper matches that classification so a semantic it
-// accepts is also accepted downstream; `validateSystemValueSemanticForType` tests `sv_` only,
-// because it gates the validation of a semantic's type, which nv_-prefixed spellings do not
-// go through — the divergence is intentional. Only `HLSLSimpleSemantic` modifiers are
-// scanned: the other `HLSLSemantic` subclasses (the layout semantics `register` and
-// `packoffset`, and the ray-payload access semantics) have no free-form name that could
-// carry the prefixes. The lookup is shallow — it sees only the declaration's own modifiers,
-// never the fields of a struct type, which the struct walk below classifies instead — and a
-// declaration with several simple semantics counts as a system value use when any one of
-// them is.
+// recognized by the `sv_` and `nv_` name prefixes. Parameter binding names a declaration
+// from its first `HLSLSimpleSemantic` and applies those prefixes to that one name, so this
+// classification looks at the same first semantic: a declaration carrying several simple
+// semantics is classified by the first, and a user-defined first semantic makes the
+// parameter a varying input even when a later semantic is sv_- or nv_-prefixed.
+// `validateSystemValueSemanticForType` tests `sv_` only, because it gates the validation of
+// a semantic's type, which nv_-prefixed spellings do not go through — the divergence is
+// intentional. Only `HLSLSimpleSemantic` modifiers are considered: the other
+// `HLSLSemantic` subclasses (the layout semantics `register` and `packoffset`, and the
+// ray-payload access semantics) have no free-form name that could carry the prefixes. The
+// lookup is shallow — it sees only the declaration's own modifiers, never the fields of a
+// struct type, which the struct walk below classifies instead.
 static bool declHasSystemValueSemantic(Decl* decl)
 {
-    for (auto semantic : decl->getModifiersOfType<HLSLSimpleSemantic>())
-    {
-        auto name = semantic->name.getLogicalSpelling();
-        if (name.startsWithCaseInsensitive(toSlice("sv_")) ||
-            name.startsWithCaseInsensitive(toSlice("nv_")))
-            return true;
-    }
-    return false;
+    auto semantic = decl->findModifier<HLSLSimpleSemantic>();
+    if (!semantic)
+        return false;
+    auto name = semantic->name.getLogicalSpelling();
+    return name.startsWithCaseInsensitive(toSlice("sv_")) ||
+        name.startsWithCaseInsensitive(toSlice("nv_"));
 }
 
 // The result of classifying the semantics on the transitive fields of a struct type.

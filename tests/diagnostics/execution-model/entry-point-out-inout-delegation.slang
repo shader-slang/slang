@@ -24,6 +24,14 @@ void raygenOutMain(out float3 x : MY_SEMANTIC)
     x = float3(0.0);
 }
 
+[shader("raygeneration")]
+void raygenInoutMain(inout float x : MY_SEMANTIC)
+//CHECK: E39017
+//CHECK:                         ^ the 'raygeneration' stage does not support `out` or `inout` entry point parameters
+{
+    x = 0.0;
+}
+
 [shader("intersection")]
 void isectInoutMain(inout float x : MY_SEMANTIC)
 //CHECK: E39017
