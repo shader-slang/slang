@@ -474,14 +474,22 @@ public HashCode combineHash(HashCode first, HashCode second)
 public extension<T : __BuiltinIntegerType> T : IHashable
 {
     public bool isIdenticalTo(T other) { return this == other; }
-    public HashCode getHashCode() { return __hashBits(this.toUInt64()); }
+    public HashCode getHashCode()
+    {
+        // The hash code of an integer of at most 32 bits uses no 64-bit integer, which not
+        // every target has. The compiler evaluates the condition when it specializes the
+        // method for `T`, so the code for one type holds only one of the two calls.
+        if (sizeof(T) > 4)
+            return __hashBits64(this.toUInt64());
+        return __hashBits(this.toUInt());
+    }
 }
 
 /// Two `bool` values are identical when they are equal.
 public extension bool : IHashable
 {
     public bool isIdenticalTo(bool other) { return this == other; }
-    public HashCode getHashCode() { return __hashBits(this ? 1 : 0); }
+    public HashCode getHashCode() { return __hashBits(this ? 1u : 0u); }
 }
 
 /// Two floating-point values are identical when they have the same bits: `0.0` and `-0.0` are
@@ -500,7 +508,7 @@ public extension double : IHashable
     {
         return bit_cast<uint64_t>(this) == bit_cast<uint64_t>(other);
     }
-    public HashCode getHashCode() { return __hashBits(bit_cast<uint64_t>(this)); }
+    public HashCode getHashCode() { return __hashBits64(bit_cast<uint64_t>(this)); }
 }
 
 /// Two `half` values are identical when they have the same bits, as two `float` values are.
@@ -516,8 +524,14 @@ public extension half : IHashable
 /// Two values of an enum type are identical when their underlying integer values are equal.
 public extension<T : __EnumType> T : IHashable
 {
-    public bool isIdenticalTo(T other) { return uint64_t(this) == uint64_t(other); }
-    public HashCode getHashCode() { return __hashBits(uint64_t(this)); }
+    public bool isIdenticalTo(T other) { return this == other; }
+    public HashCode getHashCode()
+    {
+        // The underlying integer is hashed like a value of its own type, by its size.
+        if (sizeof(T) > 4)
+            return __hashBits64(uint64_t(this));
+        return __hashBits(uint(this));
+    }
 }
 
 /// Two vectors are identical when their elements at each index are identical.
@@ -649,7 +663,7 @@ public extension<T, let access : Access, let addrSpace : AddressSpace, L : IBuff
     Ptr<T, access, addrSpace, L> : IHashable
 {
     public bool isIdenticalTo(Ptr<T, access, addrSpace, L> other) { return this == other; }
-    public HashCode getHashCode() { return __hashBits(uint64_t(this)); }
+    public HashCode getHashCode() { return __hashBits64(uint64_t(this)); }
 }
 
 /// Two strings are identical when they hold the same bytes.
@@ -699,7 +713,7 @@ public extension<T : __ClassType> T : IHashable
     {
         return _getObjectAddress(this) == _getObjectAddress(other);
     }
-    public HashCode getHashCode() { return __hashBits(_getObjectAddress(this)); }
+    public HashCode getHashCode() { return __hashBits64(_getObjectAddress(this)); }
 }
 
 /// Two lists are identical when they have the same number of elements and their elements at
