@@ -43,12 +43,12 @@ fn _slang_getInfinity(positive: bool) -> f32
 }
 )";
 
+// A NaN is rebuilt from its bits, so it keeps its sign and payload. The bit cast must not be a
+// const-expression, where WGSL rejects a NaN, so it is applied to a function parameter.
 static const char* kWGSLBuiltinPreludeGetNan = R"(
-fn _slang_getNan() -> f32
+fn _slang_getNan(bits: u32) -> f32
 {
-    let a = f32(0.0);
-    let b = f32(0.0);
-    return a / b;
+    return bitcast<f32>(bits);
 }
 )";
 
@@ -1226,7 +1226,9 @@ void WGSLSourceEmitter::emitSimpleValueImpl(IRInst* inst)
                         case IRConstant::FloatKind::Nan:
                             {
                                 ensurePrelude(kWGSLBuiltinPreludeGetNan);
-                                m_writer->emit("_slang_getNan()");
+                                m_writer->emit("_slang_getNan(");
+                                emitHexLiteral(DoubleToFloatBits(litInst->value.floatVal), 8);
+                                m_writer->emit("u)");
                                 break;
                             }
                         case IRConstant::FloatKind::PositiveInfinity:
