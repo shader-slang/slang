@@ -5,8 +5,9 @@
 // 14, 18). A resource field counts through its element type only, because type legalization
 // moves the field out of the struct but Metal keeps it in a parameter block's argument buffer
 // (CASE 16, 21). The default value of an omitted argument counts at the call (CASE 11-12), and
-// the initializer of a static variable counts where the variable is read (CASE 19-20).
-// CASE 15-17 must compile.
+// the initializer of a static variable counts where the variable is read (CASE 19-20). A
+// conformance linked with `-conformance` is checked against the target when it is created
+// (CASE 22-23). CASE 15-17 and 24 must compile.
 //DIAGNOSTIC_TEST:SIMPLE(diag=BUFFER, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=0
 //DIAGNOSTIC_TEST:SIMPLE(diag=BUFFER, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=0
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARAM, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=1
@@ -52,6 +53,13 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=STATICMEMBER, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=20
 //DIAGNOSTIC_TEST:SIMPLE(diag=PBLOCK, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=21
 //DIAGNOSTIC_TEST:SIMPLE(diag=PBLOCK, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=21
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFMETHOD, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=22 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFMETHOD, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=22 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFFIELD, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=23 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFFIELD, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=23 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target wgsl -entry computeMain -stage compute -DCASE=24 -conformance "FloatValue:IValue=0" -conformance "IntValue:IValue=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target metal -entry computeMain -stage compute -DCASE=24 -conformance "FloatValue:IValue=0" -conformance "IntValue:IValue=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target spirv -entry computeMain -stage compute -DCASE=22 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
 
 #if (CASE == 0)
 
@@ -536,6 +544,60 @@ void computeMain()
 */
 {
     globals.output[0] = 1.0f;
+}
+
+#elif (CASE >= 22)
+
+// No entry point names `DoubleValue` or `IntValue`, but `-conformance` links each of them, with
+// its fields and methods, for dynamic dispatch.
+interface IValue
+{
+    float get();
+}
+
+struct FloatValue : IValue
+{
+    float v;
+    float get() { return v; }
+};
+
+#if (CASE == 22)
+struct DoubleValue : IValue
+/*CONFMETHOD:
+       ^^^^^^^^^^^ dependencies not compatible on target
+*/
+{
+    float v;
+    float get() { return (float)(double(v) * 2.0LF); }
+//CONFMETHOD:                   ^ see using of 'double'
+};
+#elif (CASE == 23)
+struct DoubleValue : IValue
+/*CONFFIELD:
+       ^^^^^^^^^^^ dependencies not compatible on target
+*/
+{
+    double v;
+/*CONFFIELD:
+           ^ see using of 'double'
+*/
+    float get() { return v > 0.0LF ? 1.0f : 0.0f; }
+};
+#else
+struct IntValue : IValue
+{
+    int v;
+    float get() { return float(v); }
+};
+#endif
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain(uniform int id)
+{
+    IValue value = createDynamicObject<IValue>(id, 1.0f);
+    outputBuffer[0] = value.get();
 }
 
 #endif
