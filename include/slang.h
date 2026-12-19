@@ -5885,8 +5885,9 @@ struct IModule : public IComponentType
     ///
     /// Note that this does not work in case the function is not designated as an entry point,
     /// either explicitly with a `[shader("...")]` attribute or implicitly (e.g. `[numthreads]`
-    /// implying a compute shader, on targets other than CUDA). In such cases, consider using
-    /// `IModule::findAndCheckEntryPoint` instead, which applies the same module scoping.
+    /// implying a compute shader, unless every target is CUDA or PyTorch). In such cases,
+    /// consider using `IModule::findAndCheckEntryPoint` instead, which applies the same module
+    /// scoping.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     findEntryPointByName(char const* name, IEntryPoint** outEntryPoint) = 0;
 
