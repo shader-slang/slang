@@ -87,6 +87,9 @@ enum LLVMAttribute : uint32_t
     SLANG_LLVM_ATTR_WRITEONLY = 1 << 3,
 };
 
+// The attributes of a function, which `declareFunction` takes as a set of bits. Linkage and
+// export are separate: `EXTERNALLYVISIBLE` lets other object files of the same image refer to
+// the function, and `EXPORTED` also makes it visible to the users of a shared library.
 enum LLVMFuncAttribute : uint32_t
 {
     SLANG_LLVM_FUNC_ATTR_NONE = 0,
@@ -94,6 +97,10 @@ enum LLVMFuncAttribute : uint32_t
     SLANG_LLVM_FUNC_ATTR_NOINLINE = 1 << 1,
     SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE = 1 << 2,
     SLANG_LLVM_FUNC_ATTR_READNONE = 1 << 3,
+    // The function is exported from the shared library that the object code becomes a part of.
+    // A `slang-llvm` library that has `createLLVMBuilder_V4` knows this attribute; an older
+    // `slang-llvm` library ignores it.
+    SLANG_LLVM_FUNC_ATTR_EXPORTED = 1 << 4,
 };
 
 // Would be nice if we could match these to either Slang or LLVM ops, but we
@@ -115,6 +122,24 @@ enum class LLVMUnaryOp : uint32_t
     // Unary
     Negate = 0,
     Not
+};
+
+// The memory order of an atomic operation.
+enum class LLVMAtomicOrdering : uint32_t
+{
+    Relaxed = 0,
+    Acquire,
+    Release,
+    AcquireRelease,
+    SequentiallyConsistent,
+};
+
+// An atomic operation that replaces the value in memory with the result of applying the
+// operation to that value and an operand, and gives the value from before.
+enum class LLVMAtomicReadModifyWriteOp : uint32_t
+{
+    Add = 0,
+    Sub,
 };
 
 enum class LLVMBinaryOp : uint32_t
@@ -382,6 +407,40 @@ public:
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateAssembly(IArtifact** outArtifact) = 0;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) = 0;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) = 0;
+
+    //==========================================================================
+    // Atomic operations
+    //==========================================================================
+
+    // A library that has `createLLVMBuilder_V5` implements the methods below. They follow the
+    // methods of the earlier versions, so that the compiler can use an older library for
+    // code that has no atomic operation.
+    //
+    // `ptr` is the address of the value that the operation is on, and `alignment` is the
+    // alignment of that address in bytes.
+
+    // Returns the value of `type` at `ptr`. `ordering` is not `Release` or `AcquireRelease`,
+    // which LLVM does not allow for a load.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicLoad(
+        LLVMType* type,
+        LLVMInst* ptr,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) = 0;
+    // Stores `value` at `ptr` and returns the store instruction, which has no value.
+    // `ordering` is not `Acquire` or `AcquireRelease`, which LLVM does not allow for a store.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicStore(
+        LLVMInst* value,
+        LLVMInst* ptr,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) = 0;
+    // Applies `op` with `value` to the integer at `ptr`, and returns the value that `ptr` held
+    // before the operation.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicReadModifyWrite(
+        LLVMAtomicReadModifyWriteOp op,
+        LLVMInst* ptr,
+        LLVMInst* value,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) = 0;
 };
 
 } // namespace Slang

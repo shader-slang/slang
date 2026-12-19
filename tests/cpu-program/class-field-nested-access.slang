@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // A field access that crosses several class boundaries reads each intermediate reference from
 // its object, and then accesses the field in the object that reference refers to. Consider

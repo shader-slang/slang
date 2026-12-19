@@ -91,6 +91,7 @@
 #include "slang/ir-passes/slang-ir-lower-binding-query.h"
 #include "slang/ir-passes/slang-ir-lower-bit-cast.h"
 #include "slang/ir-passes/slang-ir-lower-buffer-element-type.h"
+#include "slang/ir-passes/slang-ir-lower-class-types.h"
 #include "slang/ir-passes/slang-ir-lower-combined-texture-sampler.h"
 #include "slang/ir-passes/slang-ir-lower-conditional-type.h"
 #include "slang/ir-passes/slang-ir-lower-coopvec.h"
@@ -1739,13 +1740,13 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerMatrixSwizzleStores);
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
 
-    // Only host C++ code can create and use class instances. Every class requires the capability
-    // `cpu_host_cpp`, so capability checking has already rejected an entry point of any other
+    // Only host code can create and use class instances. Every class requires the capability
+    // `cpu_host`, so capability checking has already rejected an entry point of any other
     // target that refers to a class. Capability checking can be turned off, and it does not see
     // a class that code reaches only through the type of a struct field. The classes that remain
-    // at this point are the ones that the generated code uses, so on every target but host C++
-    // such a class is an error. A class that nothing uses is gone, together with its destroy
-    // function, so no later pass of those targets sees a `freeObject`.
+    // at this point are the ones that the generated code uses, so on every target but a host
+    // code target such a class is an error. A class that nothing uses is gone, together with
+    // its destroy function, so no later pass of those targets sees a `freeObject`.
     SLANG_PASS(checkUnsupportedClassTypes, targetRequest, sink);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
@@ -3004,6 +3005,16 @@ Result linkAndOptimizeIR(
         SLANG_PASS(foldRetainRelease, ownershipContext);
         SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy(ownershipContext));
         validateIRModuleIfEnabled(codeGenContext, irModule);
+
+        // The passes above tell a counted reference by its `ClassRef` or `RuntimeArrayObject`
+        // type, so the classes and the array objects are lowered to structs and pointers after
+        // them. The LLVM emitter implements those and neither a class nor an array object;
+        // host C++ still emits both through the host C++ prelude.
+        if (isCPUTargetViaLLVM(targetRequest))
+        {
+            SLANG_PASS(lowerClassTypes, targetProgram);
+            validateIRModuleIfEnabled(codeGenContext, irModule);
+        }
     }
 
     // Most targets need block parameters lowered to explicit temporary variables before emission.
@@ -4175,6 +4186,16 @@ SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtif
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
         SLANG_RETURN_ON_FAIL(emitLLVMJITFromIR(codeGenContext, irModule, outArtifact.writeRef()));
+        break;
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
+        {
+            ComPtr<IArtifact> objectCode;
+            SLANG_RETURN_ON_FAIL(
+                emitLLVMObjectFromIR(codeGenContext, irModule, objectCode.writeRef()));
+            SLANG_RETURN_ON_FAIL(
+                codeGenContext->linkLLVMObjectCodeWithDownstream(objectCode, outArtifact));
+        }
         break;
     }
 
