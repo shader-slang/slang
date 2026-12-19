@@ -117,20 +117,8 @@ inline int64_t slang_releaseObject(T* object)
     return slang_releaseObject(object, &slang_destroyObjectThunk<T, destroy>);
 }
 
-// An array object, which a Slang `RuntimeArrayObject<T>` refers to, holds a number of elements
-// that is fixed when the object is allocated. It begins with the header of a class instance, so
-// `slang_retainObject` counts the references to it as well. The element count and the destroy
-// function follow the header, and the elements follow those.
-//
-// A release of a class reference names the destroy function of the class. An array object has
-// no class, so it remembers the destroy function that the compiler generated for its element
-// type, and a release needs nothing but the reference.
-struct SlangRuntimeArrayObjectHeader : SlangObjectHeader
-{
-    int64_t elementCount;
-    SlangDestroyObjectFunc destroy;
-};
-
+// An array object with elements of type `T`. It begins with a `SlangRuntimeArrayObjectHeader`
+// (`slang-host-object-runtime.h`), and the elements follow the header.
 template<typename T>
 struct SlangRuntimeArrayObject : SlangRuntimeArrayObjectHeader
 {
@@ -156,18 +144,11 @@ inline SlangRuntimeArrayObject<T>* slang_allocRuntimeArrayObject(int64_t count)
     static_assert(
         alignof(T) <= alignof(std::max_align_t),
         "the allocator aligns an array object for every element type it supports");
-    // The size of the object has to fit in `size_t`. A product that wraps would allocate less
-    // memory than the loop below initializes, so we compare `count` with the largest count
-    // whose size fits instead of computing the size first.
-    const size_t elementsOffset = SlangRuntimeArrayObject<T>::getElementsOffset();
-    if (count < 0 || uint64_t(count) > (~size_t(0) - elementsOffset) / sizeof(T))
-    {
-        slang_endProgramWithError(
-            "an array object with %lld elements cannot be allocated",
-            static_cast<long long>(count));
-    }
+    const size_t size = slang_getRuntimeArrayObjectSize(
+        count,
+        SlangRuntimeArrayObject<T>::getElementsOffset(),
+        sizeof(T));
     slang_getLiveObjectCounter().fetch_add(1, std::memory_order_relaxed);
-    size_t size = elementsOffset + size_t(count) * sizeof(T);
     auto object = new (::operator new(size)) SlangRuntimeArrayObject<T>();
     object->elementCount = count;
     object->destroy = &slang_destroyObjectThunk<SlangRuntimeArrayObject<T>, destroy>;

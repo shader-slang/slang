@@ -784,21 +784,14 @@ static SourceLoc findNearestUseLoc(IRInst* type)
 // a program reaches only through a struct field.
 void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
 {
-    const bool supportsClassInstances = doesTargetSupportClassInstances(target);
-    const bool supportsArrayObjects = doesTargetSupportArrayObjects(target);
-    if (supportsClassInstances && supportsArrayObjects)
+    if (doesTargetSupportClassInstances(target))
         return;
 
     for (auto globalInst : module->getGlobalInsts())
     {
         // `RuntimeArrayObject<T>` is a class without a `class` instruction: its values have a
         // type of their own.
-        bool isSupported = true;
-        if (as<IRClassDataType>(globalInst))
-            isSupported = supportsClassInstances;
-        else if (as<IRRuntimeArrayObjectType>(globalInst))
-            isSupported = supportsArrayObjects;
-        if (isSupported)
+        if (!as<IRClassDataType>(globalInst) && !as<IRRuntimeArrayObjectType>(globalInst))
             continue;
         auto loc =
             globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findNearestUseLoc(globalInst);

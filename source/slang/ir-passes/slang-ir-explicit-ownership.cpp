@@ -195,29 +195,6 @@ void removeLifetimeMarkersIn(IRInst* parent, List<IRInst*>& scopes)
     }
 }
 
-/// Remove the `pinInTempScope` instructions and the `keepPinnedUntilHere` markers among the
-/// descendants of `parent`.
-void removePinsIn(IRInst* parent)
-{
-    IRInst* next = nullptr;
-    for (auto child = parent->getFirstChild(); child; child = next)
-    {
-        next = child->getNextInst();
-        switch (child->getOp())
-        {
-        case kIROp_KeepPinnedUntilHere:
-            removeKeepAliveMarker(child);
-            break;
-        case kIROp_PinInTempScope:
-            child->removeAndDeallocate();
-            break;
-        default:
-            removePinsIn(child);
-            break;
-        }
-    }
-}
-
 /// The instructions of one temp scope of a function, each list in the order of the function.
 /// `holds` has the `holdLifetimeInTempScope` and the `pinInTempScope` instructions of the scope.
 struct TempScopeInsts
@@ -1795,11 +1772,6 @@ void removeLifetimeMarkers(IRModule* module)
         SLANG_ASSERT(!scope->hasUses());
         scope->removeAndDeallocate();
     }
-}
-
-void removePins(IRModule* module)
-{
-    removePinsIn(module->getModuleInst());
 }
 
 void materializeTempScopes(IRModule* module)

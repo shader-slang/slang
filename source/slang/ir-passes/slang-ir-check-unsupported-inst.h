@@ -52,9 +52,8 @@ void checkTargetDefinedConstantIntOps(
 /// concerns run-time operations with a target-defined result, which only some targets reject.
 void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink);
 
-/// Diagnose every class in `module` if `target` cannot represent class instances, and every
-/// array object type if it cannot represent array objects; see `doesTargetSupportClassInstances`
-/// and `doesTargetSupportArrayObjects`.
+/// Diagnose every class in `module` if `target` cannot represent class instances; see
+/// `doesTargetSupportClassInstances`.
 ///
 /// The check runs after linking, specialization and dead-code elimination, when the classes that
 /// remain are the ones that the generated code uses. A class that nothing uses is gone by then,

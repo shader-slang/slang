@@ -105,15 +105,11 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq);
 /// (`slang-cpp-host-prelude.h`). For the LLVM backend, `lowerClassTypes` lowers a class to a
 /// struct and a reference to a pointer, and the generated code calls `slang-rt`
 /// (`slang-rt-object.h`); both use the object header of `slang-host-object-runtime.h`.
-bool doesTargetSupportClassInstances(TargetRequest* targetReq);
-
-/// Return whether code generated for `targetReq` can create and use array objects.
 ///
 /// An array object (`RuntimeArrayObject<T>`) is a reference-counted heap object like a class
-/// instance, and a `String` is a reference to one on a target that supports them. The LLVM
-/// backend implements class instances and not array objects, so a `String` is a `NativeString`
-/// there.
-bool doesTargetSupportArrayObjects(TargetRequest* targetReq);
+/// instance, so the same targets support it, and a `String` is a reference to an array object
+/// of bytes on them (`lowerStringType`).
+bool doesTargetSupportClassInstances(TargetRequest* targetReq);
 
 bool isCUDATarget(CodeGenTarget target);
 

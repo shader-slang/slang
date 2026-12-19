@@ -19,6 +19,13 @@ static_assert(
     sizeof(std::atomic<int64_t>) == sizeof(int64_t),
     "the generated code updates the reference count as a 64-bit integer");
 
+// The compiler lowers the header of an array object to a struct of the object header, a 64-bit
+// element count and a pointer to the destroy function (`createArrayObjectHeaderType` in
+// slang-ir-lower-class-types.cpp), and the generated code reads the two fields itself.
+static_assert(
+    sizeof(SlangRuntimeArrayObjectHeader) == 32,
+    "the compiler assumes this size of the header of an array object");
+
 // Returns `size` bytes whose address is a multiple of `alignment`, or null. `alignment` is a
 // power of two.
 static void* allocAlignedMemory(size_t size, size_t alignment)
@@ -46,20 +53,41 @@ static void freeAlignedMemory(void* memory)
 #endif
 }
 
+// Returns `size` zero bytes for a new object, whose address is a multiple of `alignment`, and
+// counts the object as alive.
+static void* allocObjectMemory(size_t size, size_t alignment)
+{
+    void* memory = allocAlignedMemory(size, alignment);
+    if (!memory)
+    {
+        slang_endProgramWithError(
+            "an object of %llu bytes cannot be allocated",
+            static_cast<unsigned long long>(size));
+    }
+    slang_getLiveObjectCounter().fetch_add(1, std::memory_order_relaxed);
+    memset(memory, 0, size);
+    return memory;
+}
+
 extern "C"
 {
     SLANG_RT_API void* _slang_rt_alloc_object(size_t size, size_t alignment)
     {
-        void* memory = allocAlignedMemory(size, alignment);
-        if (!memory)
-        {
-            slang_endProgramWithError(
-                "an object of %llu bytes cannot be allocated",
-                static_cast<unsigned long long>(size));
-        }
-        slang_getLiveObjectCounter().fetch_add(1, std::memory_order_relaxed);
-        memset(memory, 0, size);
-        return new (memory) SlangObjectHeader();
+        return new (allocObjectMemory(size, alignment)) SlangObjectHeader();
+    }
+
+    SLANG_RT_API void* _slang_rt_alloc_array_object(
+        int64_t count,
+        size_t elementsOffset,
+        size_t elementSize,
+        size_t alignment,
+        SlangDestroyObjectFunc destroy)
+    {
+        const size_t size = slang_getRuntimeArrayObjectSize(count, elementsOffset, elementSize);
+        auto object = new (allocObjectMemory(size, alignment)) SlangRuntimeArrayObjectHeader();
+        object->elementCount = count;
+        object->destroy = destroy;
+        return object;
     }
 
     SLANG_RT_API void _slang_rt_free_object(void* object)
@@ -82,5 +110,13 @@ extern "C"
     SLANG_RT_API int64_t _slang_rt_get_live_object_count()
     {
         return slang_getLiveObjectCount();
+    }
+
+    SLANG_RT_API void _slang_rt_end_program_with_error(
+        const char* format,
+        int32_t first,
+        int32_t second)
+    {
+        slang_endProgramWithError(format, first, second);
     }
 }

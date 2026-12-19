@@ -1220,10 +1220,10 @@ Result linkAndOptimizeIR(
     if (target != CodeGenTarget::PyTorchCppBinding)
         SLANG_PASS(translateEntryPointInParamToBorrow, sink);
 
-    // On a target that supports array objects a `String` is an object, which a constant
-    // cannot hold. The check comes before the constants are replaced, because a use of a
-    // constant is a use of its value afterwards.
-    if (doesTargetSupportArrayObjects(targetRequest))
+    // On a target that counts references a `String` is an object, which a constant cannot
+    // hold. The check comes before the constants are replaced, because a use of a constant is
+    // a use of its value afterwards.
+    if (doesTargetSupportClassInstances(targetRequest))
     {
         SLANG_PASS(checkStringConstants, sink);
         if (sink->getErrorCount() != 0)
@@ -1832,23 +1832,16 @@ Result linkAndOptimizeIR(
         break;
     }
 
-    // A target that supports array objects represents a `String` as a reference to an array
-    // object of bytes, so that strings are counted like every other reference. The passes above
-    // give native calls their signatures, in which a `String` parameter is still a `String`,
-    // and `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
+    // A target that counts references represents a `String` as a reference to an array object
+    // of bytes, so that strings are counted like every other reference. The passes above give
+    // native calls their signatures, in which a `String` parameter is still a `String`, and
+    // `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
     // variable, so the lowering sits between them.
-    if (doesTargetSupportArrayObjects(targetRequest))
+    if (doesTargetSupportClassInstances(targetRequest))
     {
         SLANG_PASS(lowerStringType, sink);
         if (sink->getErrorCount() != 0)
             return SLANG_FAIL;
-    }
-    else if (doesTargetSupportClassInstances(targetRequest))
-    {
-        // A `String` is a `NativeString` on such a target, which the LLVM back end is for now.
-        // No reference keeps its bytes alive, so the pins of strings have nothing to hold, and
-        // `materializeTempScopes` expects a pinned value to be a counted reference.
-        SLANG_PASS(removePins);
     }
 
     // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a
@@ -3013,9 +3006,10 @@ Result linkAndOptimizeIR(
         SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy(ownershipContext));
         validateIRModuleIfEnabled(codeGenContext, irModule);
 
-        // The passes above tell a counted reference by its `ClassRef` type, so the classes are
-        // lowered to structs and pointers after them. The LLVM emitter implements those and no
-        // class; host C++ still emits a class through the host C++ prelude.
+        // The passes above tell a counted reference by its `ClassRef` or `RuntimeArrayObject`
+        // type, so the classes and the array objects are lowered to structs and pointers after
+        // them. The LLVM emitter implements those and neither a class nor an array object;
+        // host C++ still emits both through the host C++ prelude.
         if (isCPUTargetViaLLVM(targetRequest))
         {
             SLANG_PASS(lowerClassTypes, targetProgram);

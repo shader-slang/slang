@@ -52,11 +52,6 @@ bool doesTargetSupportClassInstances(TargetRequest* targetReq)
     }
 }
 
-bool doesTargetSupportArrayObjects(TargetRequest* targetReq)
-{
-    return doesTargetSupportClassInstances(targetReq) && !isCPUTargetViaLLVM(targetReq);
-}
-
 void printDiagnosticArg(StringBuilder& sb, CodeGenTarget val)
 {
     UnownedStringSlice name = TypeTextUtil::getCompileTargetName(asExternal(val));

@@ -224,4 +224,45 @@ inline bool slang_isUniquelyReferenced(SlangObjectHeader* object)
     return object && object->rc.load(std::memory_order_acquire) == 1;
 }
 
+// An array object, which a Slang `RuntimeArrayObject<T>` refers to, holds a number of elements
+// that is fixed when the object is allocated. It begins with the header of a class instance, so
+// the functions above count the references to it as well. The element count and the destroy
+// function follow the header, and the elements follow those, at the first offset that suits
+// their alignment.
+//
+// A release of a class reference names the destroy function of the class. An array object has
+// no class, so it remembers the destroy function that the compiler generated for its element
+// type, and a release needs nothing but the reference.
+//
+// The LLVM back end reads the element count and the destroy function in the generated code
+// itself (`lowerClassTypes` in slang-ir-lower-class-types.cpp), so a change of this struct has
+// to be made there as well.
+struct SlangRuntimeArrayObjectHeader : SlangObjectHeader
+{
+    int64_t elementCount;
+    SlangDestroyObjectFunc destroy;
+};
+
+// Returns the size in bytes of an array object with `count` elements of `elementSize` bytes
+// each, whose first element is `elementsOffset` bytes behind the start of the object. A count
+// that is negative, or whose object size does not fit in `size_t`, ends the program with an
+// error.
+inline size_t slang_getRuntimeArrayObjectSize(
+    int64_t count,
+    size_t elementsOffset,
+    size_t elementSize)
+{
+    // A product that wraps would allocate less memory than the allocator initializes, so we
+    // compare `count` with the largest count whose size fits instead of computing the size
+    // first. Elements without a size take no room, however many there are.
+    if (count < 0 ||
+        (elementSize != 0 && uint64_t(count) > (~size_t(0) - elementsOffset) / elementSize))
+    {
+        slang_endProgramWithError(
+            "an array object with %lld elements cannot be allocated",
+            static_cast<long long>(count));
+    }
+    return elementsOffset + size_t(count) * elementSize;
+}
+
 #endif
