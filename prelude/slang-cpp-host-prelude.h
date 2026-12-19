@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <type_traits>
 #include <utility>
 
 #ifdef SLANG_LLVM
@@ -130,7 +131,7 @@ inline T* slang_allocObject()
     //
     // We allocate with `new` rather than `calloc` because parts of an object are C++ objects
     // that the implicit constructor has to set up: the header, whose constructor sets the count
-    // to one; the virtual table pointers of `comInterfaces`; and the fields of type `String`.
+    // to one, and the virtual table pointers of `comInterfaces`.
     return new T();
 }
 
@@ -140,8 +141,8 @@ template<typename T>
 inline void slang_freeObject(T* object)
 {
     slang_getLiveObjectCounter().fetch_sub(1, std::memory_order_relaxed);
-    // `delete` runs the destructor of `T`, which releases what the IR does not count: the
-    // strings that fields of type `String` hold.
+    // The IR counts every reference that a field holds, a string included, so the fields have
+    // nothing left to release and `delete` only frees the memory.
     delete object;
 }
 
@@ -356,8 +357,7 @@ inline SlangRuntimeArrayObject<T>* slang_allocRuntimeArrayObject(int64_t count)
     auto object = new (::operator new(size)) SlangRuntimeArrayObject<T>();
     object->elementCount = count;
     object->destroy = &slang_destroyObjectThunk<SlangRuntimeArrayObject<T>, destroy>;
-    // `new T()` value-initializes an element: it sets the element to zero and then runs the
-    // constructors of the C++ objects in it, which are the fields of type `String`.
+    // `new T()` value-initializes an element, which sets it to zero.
     T* elements = object->getElements();
     for (int64_t i = 0; i < count; i++)
         new (elements + i) T();
@@ -370,11 +370,11 @@ template<typename T>
 inline void slang_freeRuntimeArrayObject(SlangRuntimeArrayObject<T>* object)
 {
     slang_getLiveObjectCounter().fetch_sub(1, std::memory_order_relaxed);
-    // The destructor of `T` releases what the IR does not count: the strings that fields of
-    // type `String` hold.
-    T* elements = object->getElements();
-    for (int64_t i = 0; i < object->elementCount; i++)
-        elements[i].~T();
+    // The IR counts every reference that an element holds, a string included, so the elements
+    // have nothing left to release.
+    static_assert(
+        std::is_trivially_destructible<T>::value,
+        "the elements of an array object need no destructor");
     object->~SlangRuntimeArrayObject<T>();
     ::operator delete(object);
 }

@@ -303,14 +303,13 @@ void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink)
         });
 }
 
-// True if `target` is a C++/CUDA *kernel* output target. The `String` type is
-// implemented in terms of the Slang core runtime (`Slang::String`), which is
-// available for host C++ output and for the LLVM-backed CPU path, but not in the
-// C++/CUDA kernel preludes. Emitting a `String` value for one of these targets
-// would reference an undefined `String` type/method (issue #11297), so it must be
-// diagnosed instead. Host C++ and the LLVM CPU path are deliberately excluded
-// because they do provide a `String` runtime. (CUDA/PTX `String` usage is usually
-// also rejected earlier by capability checks, since `String`'s members are
+// True if `target` is a C++/CUDA *kernel* output target. A `String` value is a
+// reference to a reference-counted array of bytes, which host C++ output
+// implements, and the LLVM-backed CPU path treats it as a `NativeString`. The
+// C++/CUDA kernel targets implement neither, so emitting a `String` value for
+// one of them would reference an undefined `String` type/method (issue #11297),
+// and it must be diagnosed instead. (CUDA/PTX `String` usage is usually also
+// rejected earlier by capability checks, since `String`'s members are
 // `[require(cpp)]`; this is the backend-agnostic safety net.)
 static bool isKernelCPPOrCUDASourceTarget(TargetRequest* target)
 {
@@ -323,6 +322,11 @@ static bool isKernelCPPOrCUDASourceTarget(TargetRequest* target)
     case CodeGenTarget::CUDAHeader:
     case CodeGenTarget::PTX:
         return true;
+    case CodeGenTarget::ShaderSharedLibrary:
+    case CodeGenTarget::ShaderHostCallable:
+    case CodeGenTarget::ShaderObjectCode:
+        // These are built from kernel C++ unless the user asks for LLVM.
+        return !isCPUTargetViaLLVM(target);
     default:
         return false;
     }
@@ -369,19 +373,24 @@ static bool funcTypeReferencesStringType(IRFuncType* funcType)
 }
 
 // True if `inst` produces or consumes a `String` value that requires the (host-
-// only) `String` runtime. This is either an inst whose result type is `String`
-// (e.g. `MakeString`, or reading a `String` local), or a call to a function
-// whose signature takes/returns `String` (e.g. `String.getLength`).
+// only) `String` runtime. This is an inst whose result type is `String`
+// (e.g. `MakeString`, or reading a `String` local), a call to a function
+// whose signature takes/returns `String`, or `getStringLength`, which is what
+// `String.getLength` lowers to.
 //
-// We must key a call on the *callee's parameter type*, not on its argument
-// values: a string literal `"..."` has type `String` even when it is implicitly
-// converted to a `NativeString` argument, so `NativeString.getLength("...")`
-// (which is supported) would be misflagged if we looked at argument types.
-// `NativeString.getLength` takes a `NativeString` parameter, so checking the
-// callee's signature correctly distinguishes it from `String.getLength`.
+// We key a call on the *callee's parameter type*, and `getStringLength` on its
+// opcode, rather than on the types of the operands: a string literal is a
+// constant of the module and not an instruction of the function, so
+// `let s : String = "1"; s.getLength()` leaves no `String`-typed instruction
+// besides the one that consumes the literal, and instructions that read a
+// literal when the program is compiled (e.g. `getStringHash`) take a
+// `String`-typed literal as well.
 static bool instReferencesStringType(IRInst* inst)
 {
     if (as<IRStringType>(inst->getDataType()))
+        return true;
+
+    if (inst->getOp() == kIROp_GetStringLength)
         return true;
 
     if (auto call = as<IRCall>(inst))

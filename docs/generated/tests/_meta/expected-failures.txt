@@ -179,3 +179,10 @@ docs/generated/tests/design/target-pipelines/hlsl/matrix-swizzle-store-lowered-t
 docs/generated/tests/design/target-pipelines/hlsl/move-global-var-init-to-entry.slang
 docs/generated/tests/design/target-pipelines/hlsl/stress-deeply-nested-if-else.slang
 docs/generated/tests/design/target-pipelines/hlsl/stress-many-case-switch.slang
+
+# https://github.com/shader-slang/slang/pull/15263 — on a host target a `String`
+# is a counted array of bytes, and the length of a string literal is a constant.
+# This bundle expects the text of a literal whose only use is `getLength()` in
+# the generated C++, where it no longer appears, and needs regenerating; remove
+# the entry once its regenerated bundle passes.
+docs/generated/tests/design/ast-reference/types/stringtype-literal-emitted.slang

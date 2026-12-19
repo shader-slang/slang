@@ -186,11 +186,14 @@ struct ComMethodLoweringContext : public InstPassBase
     }
 };
 
-void lowerComMethods(IRModule* module, DiagnosticSink* sink)
+void lowerComMethods(IRModule* module, ArtifactStyle artifactStyle, DiagnosticSink* sink)
 {
     ComMethodLoweringContext context(module);
     context.diagnosticSink = sink;
     context.marshal.diagnosticSink = sink;
+    // Only a host target counts references (see `lowerComInterfaces`), and a `String` that a
+    // call passes to native code is a counted array of bytes there.
+    context.marshal.pinsStringArguments = (artifactStyle == ArtifactStyle::Host);
 
     return context.processModule();
 }

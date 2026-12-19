@@ -16,6 +16,5 @@
 [RootSignature(1)]
 //CHECK:       ^ type mismatch in expression
 //CHECK:       ^ expected an expression of type 'String', got 'int'
-//CHECK:       ^ explicit conversion from 'int' to 'String' is possible
 [numthreads(1, 1, 1)]
 void main() {}

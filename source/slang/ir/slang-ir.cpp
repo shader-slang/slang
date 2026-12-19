@@ -2601,6 +2601,18 @@ IRInst* IRBuilder::getFloatValue(IRType* type, IRFloatingPointValue inValue)
 
 IRStringLit* IRBuilder::getStringValue(const UnownedStringSlice& inSlice)
 {
+    return getStringValue(getStringType(), inSlice);
+}
+
+IRStringLit* IRBuilder::getNativeStringValue(const UnownedStringSlice& inSlice)
+{
+    return getStringValue(getNativeStringType(), inSlice);
+}
+
+IRStringLit* IRBuilder::getStringValue(IRType* type, const UnownedStringSlice& inSlice)
+{
+    SLANG_ASSERT(type->getOp() == kIROp_StringType || type->getOp() == kIROp_NativeStringType);
+
     IRConstant keyInst{};
 
     // Mark that this is on the stack...
@@ -2609,7 +2621,7 @@ IRStringLit* IRBuilder::getStringValue(const UnownedStringSlice& inSlice)
     stackDecoration.insertAtEnd(&keyInst);
 
     keyInst.m_op = kIROp_StringLit;
-    keyInst.typeUse.usedValue = getStringType();
+    keyInst.typeUse.usedValue = type;
 
     IRConstant::StringSliceValue& dstSlice = keyInst.value.transitoryStringVal;
     dstSlice.chars = const_cast<char*>(inSlice.begin());
@@ -4893,6 +4905,10 @@ IRInst* IRBuilder::emitMakeString(IRInst* nativeStr)
 
 IRInst* IRBuilder::emitGetNativeString(IRInst* str)
 {
+    // The bytes of a string literal are a constant, so the pointer to them is the literal of
+    // type `NativeString` with the same text.
+    if (auto literal = as<IRStringLit>(str))
+        return getNativeStringValue(literal->getStringSlice());
     return emitIntrinsicInst(getNativeStringType(), kIROp_GetNativeStr, 1, &str);
 }
 
@@ -5642,8 +5658,10 @@ IRInst* IRBuilder::emitAllocObj(IRType* type)
 
 IRInst* IRBuilder::emitAllocRuntimeArrayObject(IRType* type, IRInst* count, IRInst* destroyFunc)
 {
+    // The destroy function is an optional operand, so the form without it has one operand
+    // rather than a null second one.
     IRInst* operands[] = {count, destroyFunc};
-    return emitIntrinsicInst(type, kIROp_AllocRuntimeArrayObject, 2, operands);
+    return emitIntrinsicInst(type, kIROp_AllocRuntimeArrayObject, destroyFunc ? 2 : 1, operands);
 }
 
 IRInst* IRBuilder::emitGetRuntimeArrayObjectCount(IRType* type, IRInst* array)
@@ -5692,6 +5710,11 @@ IRInst* IRBuilder::emitKeepAliveUntilHere(IRInst* value)
     return emitIntrinsicInst(getVoidType(), kIROp_KeepAliveUntilHere, 1, &value);
 }
 
+IRInst* IRBuilder::emitKeepPinnedUntilHere(IRInst* value)
+{
+    return emitIntrinsicInst(getVoidType(), kIROp_KeepPinnedUntilHere, 1, &value);
+}
+
 IRInst* IRBuilder::emitBeginTempScope()
 {
     return emitIntrinsicInst(getType(kIROp_TempScopeType), kIROp_BeginTempScope, 0, nullptr);
@@ -5702,6 +5725,13 @@ IRInst* IRBuilder::emitHoldLifetimeInTempScope(IRInst* scope, IRInst* value)
     SLANG_ASSERT(scope->getOp() == kIROp_BeginTempScope);
     IRInst* operands[] = {scope, value};
     return emitIntrinsicInst(getVoidType(), kIROp_HoldLifetimeInTempScope, 2, operands);
+}
+
+IRInst* IRBuilder::emitPinInTempScope(IRInst* scope, IRInst* value)
+{
+    SLANG_ASSERT(scope->getOp() == kIROp_BeginTempScope);
+    IRInst* operands[] = {scope, value};
+    return emitIntrinsicInst(getVoidType(), kIROp_PinInTempScope, 2, operands);
 }
 
 IRInst* IRBuilder::emitEndTempScope(IRInst* scope)
@@ -9774,6 +9804,7 @@ bool IRInst::mightHaveSideEffects(
     case kIROp_MakeStruct:
     case kIROp_MakeString:
     case kIROp_GetNativeStr:
+    case kIROp_GetStringLength:
     case kIROp_MakeResultError:
     case kIROp_MakeResultValue:
     case kIROp_GetResultError:
