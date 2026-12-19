@@ -23,7 +23,7 @@ RWStructuredBuffer<int> outputBuffer;
 void computeMain()
 {
     int x = 40;
-    int* p = &x;
+    int* p = __getAddress(x);
     *p = *p + 2;
     // CHECK: 42
     outputBuffer[0] = x;

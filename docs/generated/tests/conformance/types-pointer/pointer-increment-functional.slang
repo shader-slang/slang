@@ -18,7 +18,7 @@
 void main()
 {
     int arr[3] = { 100, 200, 300 };
-    int* p = &arr[0];
+    int* p = __getAddress(arr[0]);
     ++p;                  // advance to arr[1]
     int a = *p;           // 200
     --p;                  // back to arr[0]

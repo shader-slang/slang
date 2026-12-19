@@ -5357,20 +5357,24 @@ Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
     //     uint local = 1;
     //     uint* p = &local;
     //
-    // The parser builds a `PrefixExpr` whose function is a `VarExpr` named `&` for every
-    // source-level use of the operator, so reporting here — before the arguments are
-    // checked and before any overload or capability resolution — makes the error
-    // unconditional on every target, instead of surfacing as a target-dependent
-    // overload-resolution or capability failure. Diagnosed uses get an error type, so
-    // dependent expressions stop cleanly.
-    if (auto prefixExpr = as<PrefixExpr>(expr))
+    // An operator use reaches the checker in two spellings, and the operator is removed in
+    // both: the prefix form parses to a `PrefixExpr` whose function is a `VarExpr` named
+    // `&`, and the explicit call form `operator&(x)` parses to a one-argument `InvokeExpr`
+    // whose function is a `VarExpr` named `operator&`. Reporting here — before the
+    // arguments are checked and before any overload or capability resolution — makes the
+    // error unconditional on every target, instead of surfacing as a target-dependent
+    // overload-resolution or capability failure, and closes the explicit-call bypass that
+    // would otherwise still resolve against the builtin declaration. Diagnosed uses get an
+    // error type, so dependent expressions stop cleanly.
+    if (as<PrefixExpr>(expr) || expr->arguments.getCount() == 1)
     {
-        if (auto varExpr = as<VarExpr>(prefixExpr->functionExpr))
+        if (auto varExpr = as<VarExpr>(expr->functionExpr))
         {
-            if (varExpr->name && getText(varExpr->name) == "&")
+            if (varExpr->name &&
+                (getText(varExpr->name) == "&" || getText(varExpr->name) == "operator&"))
             {
                 getSink()->diagnose(
-                    Diagnostics::AddressOfOperatorUnsupported{.location = prefixExpr->loc});
+                    Diagnostics::AddressOfOperatorUnsupported{.location = expr->loc});
                 expr->type = m_astBuilder->getErrorType();
                 return expr;
             }

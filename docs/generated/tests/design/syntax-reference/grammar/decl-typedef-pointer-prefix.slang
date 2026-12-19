@@ -25,7 +25,7 @@ RWStructuredBuffer<int> outputBuffer;
 void computeMain()
 {
     int x = 41;
-    IntPtr p = &x;
+    IntPtr p = __getAddress(x);
     *p = *p + 1;
     // CHECK: 42
     outputBuffer[0] = x;

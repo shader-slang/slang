@@ -22,7 +22,7 @@ void addDelta(int* p, int delta)
 void main()
 {
     int x = 10;
-    addDelta(&x, 5);
+    addDelta(__getAddress(x), 5);
     //CHECK: 15
     printf("%d\n", x);
 }

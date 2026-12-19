@@ -18,7 +18,7 @@
 void main()
 {
     int x = 33;
-    ImmutablePtr<int> ro = (ImmutablePtr<int>)(&x);
+    ImmutablePtr<int> ro = (ImmutablePtr<int>)(__getAddress(x));
     //CHECK: 33
     printf("%d\n", *ro);
 }

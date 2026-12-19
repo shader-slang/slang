@@ -18,7 +18,7 @@
 void main()
 {
     const int x = 5;
-    int* p = &x;
+    int* p = __getAddress(x);
 }
 
 //CHECK: E30079

@@ -18,7 +18,7 @@
 void main()
 {
     int x = 42;
-    int* p1 = &x;
+    int* p1 = __getAddress(x);
     Ptr<int, Access.ReadWrite, AddressSpace.Device> p2 = p1;
     //CHECK: 42 42
     printf("%d %d\n", *p1, *p2);

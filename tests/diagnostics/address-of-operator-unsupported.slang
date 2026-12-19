@@ -17,10 +17,10 @@ void main()
     uint local = 1;
     uint* p = &local;
 //CHECK:      ^ the address-of operator '&' is not supported
-//CHECK:      ^ The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead.
+//CHECK:      ^ The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead (function-local addresses are supported on CPU/CUDA targets only).
     S s;
     s.val = 2;
     uint* q = &s.val;
 //CHECK:      ^ the address-of operator '&' is not supported
-//CHECK:      ^ The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead.
+//CHECK:      ^ The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead (function-local addresses are supported on CPU/CUDA targets only).
 }

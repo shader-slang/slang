@@ -17,7 +17,7 @@
 void main()
 {
     int arr[5] = { 5, 10, 15, 20, 25 };
-    int* p = &arr[4];
+    int* p = __getAddress(arr[4]);
     p = p - 3;
     //CHECK: 10
     printf("%d\n", *p);

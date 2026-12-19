@@ -25,7 +25,7 @@ void main(RWStructuredBuffer<int> inputBuf, RWStructuredBuffer<int> outputBuf)
     arr[1] = inputBuf[1];
     arr[2] = inputBuf[2];
     arr[3] = inputBuf[3];
-    int* p = &arr[0];
+    int* p = __getAddress(arr[0]);
     p = p + inputBuf[4];  // runtime offset — forces OpPtrAccessChain
     outputBuf[0] = *p;
 }

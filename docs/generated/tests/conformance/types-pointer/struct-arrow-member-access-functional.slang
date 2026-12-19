@@ -26,7 +26,7 @@ void main()
     Vec2 v;
     v.x = 11;
     v.y = 22;
-    Vec2* p = &v;
+    Vec2* p = __getAddress(v);
     p->x = 99;
     //CHECK: 99 22
     printf("%d %d\n", p->x, (*p).y);

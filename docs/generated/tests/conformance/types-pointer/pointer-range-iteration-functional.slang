@@ -26,7 +26,7 @@ uint sumRange(uint* start, uint* end)
 void main()
 {
     uint arr[5] = { 1, 2, 3, 4, 5 };
-    uint* start = &arr[0];
+    uint* start = __getAddress(arr[0]);
     uint* end   = &arr[4] + 1;   // one past last — valid sentinel per doc
     uint result = sumRange(start, end);
     //CHECK: 15

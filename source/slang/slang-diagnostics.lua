@@ -1527,7 +1527,7 @@ err(
     "the address-of operator '&' is not supported",
     span {
         loc = "location",
-        message = "The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead.",
+        message = "The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead (function-local addresses are supported on CPU/CUDA targets only).",
     }
 )
 
@@ -3348,7 +3348,10 @@ err(
     "invalid-address-of",
     31160,
     "invalid __getAddress usage",
-    span { loc = "location", message = "'__getAddress' cannot take the address of a function-local variable on this target." }
+    span {
+        loc = "location",
+        message = "'__getAddress' cannot take the address of this expression: it does not name addressable storage, or it names function-local storage on a target that does not support that.",
+    }
 )
 
 err(

@@ -18,10 +18,9 @@
 // but the file compiles, proving T* syntax is accepted for SPIR-V targets).
 //
 // Emission fan-out for the shader targets uses `devicePtrMain` below instead of
-// `main`.  The doc says "Pointers to local memory are supported only on CUDA and
-// CPU targets", and the core module gates `operator&` on `cpp_cuda_spirv_llvm`, so
-// the `&x` in `main` stops at `error[E36107]: unavailable features in entry point`
-// on every other target.  A `T*` that points at device memory carries no such
+// `main`.  Pointers to local memory are supported only on CUDA and CPU targets,
+// and `__getAddress` rejects a function-local operand on other targets, so `main`
+// runs only where that is supported.  A `T*` that points at device memory carries no such
 // restriction, so `devicePtrMain` pins the pointer type annotation the Metal and
 // GLSL back-ends emit for `T*`: Metal has a native `int device*`, and GLSL renders
 // a pointer as a `GL_EXT_buffer_reference` block.  hlsl and wgsl are opted out in
@@ -37,7 +36,7 @@
 void main(RWStructuredBuffer<int> inputBuf, RWStructuredBuffer<int> outputBuf)
 {
     int x = inputBuf[0];
-    int* p = &x;
+    int* p = __getAddress(x);
     *p = *p + 1;
     outputBuf[0] = x;
 }

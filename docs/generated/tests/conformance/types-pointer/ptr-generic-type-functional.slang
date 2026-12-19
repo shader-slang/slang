@@ -17,7 +17,7 @@
 void main()
 {
     int x = 55;
-    Ptr<int> p = &x;
+    Ptr<int> p = __getAddress(x);
     //CHECK: 55
     printf("%d\n", *p);
 }

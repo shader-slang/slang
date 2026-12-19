@@ -17,7 +17,7 @@
 void main()
 {
     int x = 10;
-    int* p = &x;
+    int* p = __getAddress(x);
     *p = 99;
     //CHECK: 99
     printf("%d\n", x);

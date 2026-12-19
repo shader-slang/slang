@@ -27,7 +27,7 @@ uniform RWStructuredBuffer<int> buf;
 void main()
 {
     int arr[4] = { a, a + 1, a + 2, a + 3 };
-    int* p = &arr[0];
+    int* p = __getAddress(arr[0]);
     int* q = p + 2;
     buf[0] = *q;
 }

@@ -17,7 +17,7 @@
 void main()
 {
     int x = 42;
-    int* p = &x;
+    int* p = __getAddress(x);
     //CHECK: 42
     printf("%d\n", *p);
 }

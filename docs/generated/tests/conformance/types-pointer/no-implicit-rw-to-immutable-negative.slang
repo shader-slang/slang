@@ -18,7 +18,7 @@
 void main()
 {
     int x = 10;
-    Ptr<int> rw = &x;
+    Ptr<int> rw = __getAddress(x);
     ImmutablePtr<int> ro = rw;
 //CHECK: E30019
 }

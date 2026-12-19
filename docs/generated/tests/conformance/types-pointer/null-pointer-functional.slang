@@ -18,7 +18,7 @@ void main()
 {
     int x = 5;
     int* nul = nullptr;
-    int* non = &x;
+    int* non = __getAddress(x);
     int is_null   = (nul == nullptr) ? 1 : 0;  // 1
     int is_notnull = (non == nullptr) ? 1 : 0;  // 0
     //CHECK: 1 0

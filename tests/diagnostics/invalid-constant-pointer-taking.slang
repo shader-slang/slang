@@ -21,11 +21,11 @@ void computeMain(uint3 threadId : SV_DispatchThreadID)
     // Constant pointers arent a thing in slang
     float* ptr1 = __getAddress(constant_float_buffer[threadId.x]);
 //diag:           ^^^^^^^^^^^^ invalid __getAddress usage
-//diag:           ^^^^^^^^^^^^ '__getAddress' cannot take the address of a function-local variable on this target.
+//diag:           ^^^^^^^^^^^^ '__getAddress' cannot take the address of this expression: it does not name addressable storage, or it names function-local storage on a target that does not support that.
 
     float* ptr2 = __getAddress(constant_float_buffer[threadId.x]);
 //diag:           ^^^^^^^^^^^^ invalid __getAddress usage
-//diag:           ^^^^^^^^^^^^ '__getAddress' cannot take the address of a function-local variable on this target.
+//diag:           ^^^^^^^^^^^^ '__getAddress' cannot take the address of this expression: it does not name addressable storage, or it names function-local storage on a target that does not support that.
 
     InterlockedAdd(constant_uint_buffer[0], 1);
 //diag:                                ^ argument must be l-value

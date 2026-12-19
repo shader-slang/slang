@@ -18,7 +18,7 @@
 void main()
 {
     int x = 123;
-    int* star       = &x;
+    int* star       = __getAddress(x);
     Ptr<int, Access.ReadWrite, AddressSpace.Device> full = star;
     //CHECK: 123 123
     printf("%d %d\n", *star, *full);

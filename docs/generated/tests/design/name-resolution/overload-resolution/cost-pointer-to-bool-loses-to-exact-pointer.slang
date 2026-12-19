@@ -21,7 +21,7 @@ int pick(bool b)     { return 2; }
 void main()
 {
     int x = 5;
-    int tag = pick(&x);
+    int tag = pick(__getAddress(x));
     // CHECK: tag=1
     printf("tag=%d\n", tag);
 }
