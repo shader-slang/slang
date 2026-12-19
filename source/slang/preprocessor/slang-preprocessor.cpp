@@ -693,12 +693,13 @@ private:
 
     /// A single argument to the macro invocation
     ///
-    /// Each argument is represented as a begin/end pair of indices
-    /// into the sequence of tokens that make up the macro arguments.
-    ///
+    /// The two indices describe a half-open range in `m_argTokens`.
     struct Arg
     {
         Index beginTokenIndex = 0;
+
+        /// The first excluded token. The argument parser stores it in
+        /// `m_argTokens` so a reader can report EOF at that token's location.
         Index endTokenIndex = 0;
     };
 
@@ -1233,6 +1234,12 @@ struct Preprocessor
 
     /// A pre-allocated token that can be returned to represent end-of-input situations.
     Token endOfFileToken;
+
+    /// The spelling-free EOF shared by macro readers that stop inside a token array.
+    ///
+    /// When a reader stops before a non-EOF token, it copies that token's
+    /// location and flags onto an occurrence of the shared EOF.
+    EndOfFileToken macroRangeEnd;
 
     /// Callback handlers
     PreprocessorHandler* handler = nullptr;
@@ -2298,71 +2305,60 @@ TokenReader MacroInvocation::_getArgTokens(Index paramIndex)
     SLANG_ASSERT(paramIndex >= 0);
     SLANG_ASSERT(paramIndex < m_macro->params.getCount());
 
-    // How we determine the range of argument tokens for a parameter
-    // depends on whether or not it is a variadic parameter.
-    //
+    // A nonvariadic parameter uses one argument. A variadic parameter uses
+    // all the remaining arguments, including the commas between them.
     auto& param = m_macro->params[paramIndex];
+
+    // The argument parser stores the comma, closing parenthesis, or EOF
+    // that follows each argument. The reader reports EOF at the location of
+    // the first excluded token when it runs out of argument input.
     auto argTokens = m_argTokens.getBuffer();
+    const auto& rangeEnd = m_preprocessor->macroRangeEnd;
     if (!param.isVariadic)
     {
-        // The non-variadic case is, as expected, the simpler one.
-        //
-        // We expect that there must be an argument at the index corresponding
-        // to the parameter, and we construct a `TokenReader` that will play
-        // back the tokens of that argument.
-        //
-        // Special case: If we have no arguments but the macro expects one parameter,
-        // return an empty token range
-        if (m_args.getCount() == 0 && m_macro->params.getCount() == 1)
-        {
-            return TokenReader(argTokens, argTokens);
-        }
-
+        // `_maybeBeginMacroInvocation` checks the argument count before
+        // starting expansion. For `#define M(x) x`, `_parseMacroArgs` records
+        // one empty argument for `M()`, so `m_args[0]` exists in that case too.
         SLANG_ASSERT(paramIndex < m_args.getCount());
         auto arg = m_args[paramIndex];
-        return TokenReader(argTokens + arg.beginTokenIndex, argTokens + arg.endTokenIndex);
+        return TokenReader(
+            argTokens + arg.beginTokenIndex,
+            argTokens + arg.endTokenIndex,
+            rangeEnd);
     }
     else
     {
-        // In the variadic case, it is possible that we have zero or more
-        // arguments that will all need to be played back in any place where
-        // the variadic parameter is referenced.
-        //
-        // The first relevant argument is the one at the index coresponding
-        // to the variadic parameter, if any. The last relevant argument is
-        // the last argument to the invocation, *if* there was a first
-        // relevant argument.
-        //
         Index firstArgIndex = paramIndex;
         Index lastArgIndex = m_args.getCount() - 1;
 
-        // One special case is when there are *no* arguments coresponding
-        // to the variadic parameter.
-        //
+        // When the invocation supplies no variadic arguments, we need an
+        // empty range at the end of the argument list. If any arguments
+        // were recorded, the last one ends at the closing parenthesis or EOF.
         if (firstArgIndex > lastArgIndex)
         {
-            // When there are no arguments for the varaidic parameter we will
-            // construct an empty token range that comes after the other arguments.
-            //
             if (lastArgIndex >= 0)
             {
                 auto arg = m_args[lastArgIndex];
-                return TokenReader(argTokens + arg.endTokenIndex, argTokens + arg.endTokenIndex);
+                auto argumentEnd = argTokens + arg.endTokenIndex;
+                return TokenReader(argumentEnd, argumentEnd, rangeEnd);
             }
             else
             {
-                return TokenReader(argTokens, argTokens);
+                // For `#define M(...) __VA_ARGS__` followed by `M()`,
+                // `_parseMacroArgs` records no arguments but stores `)` at
+                // index zero. If the file ends before `)`, it stores EOF there.
+                return TokenReader(argTokens, argTokens, rangeEnd);
             }
         }
 
-        // Because the `m_argTokens` array includes the commas between arguments,
-        // we can get the token sequence we want simply by making a reader that spans
-        // all the tokens between the first and last argument (inclusive) that correspond
-        // to the variadic parameter.
-        //
+        // One range from the first variadic argument through the last one
+        // includes every comma between them, exactly as in the invocation.
         auto firstArg = m_args[firstArgIndex];
         auto lastArg = m_args[lastArgIndex];
-        return TokenReader(argTokens + firstArg.beginTokenIndex, argTokens + lastArg.endTokenIndex);
+        return TokenReader(
+            argTokens + firstArg.beginTokenIndex,
+            argTokens + lastArg.endTokenIndex,
+            rangeEnd);
     }
 }
 
@@ -2391,13 +2387,15 @@ void MacroInvocation::_initCurrentOpStream()
             Index beginTokenIndex = op.index0;
             Index endTokenIndex = op.index1;
 
-            // Because the macro definition stores its definition tokens directly, we
-            // can simply construct a token reader for reading from the tokens in
-            // the chosen range, and push a matching input stream.
-            //
+            // In `#define INC(x) 1 + x`, the reader returns the tokens for
+            // `1 +` and reports EOF at `x`. When `_readTokenImpl` sees that
+            // EOF in its lookahead, it advances to the operation that
+            // substitutes the argument for `x`.
             auto tokenBuffer = m_macro->tokens.begin();
-            auto tokenReader =
-                TokenReader(tokenBuffer + beginTokenIndex, tokenBuffer + endTokenIndex);
+            TokenReader tokenReader(
+                tokenBuffer + beginTokenIndex,
+                tokenBuffer + endTokenIndex,
+                m_preprocessor->macroRangeEnd);
             PretokenizedInputStream* stream =
                 new PretokenizedInputStream(m_preprocessor, tokenReader);
             m_currentOpStreams.push(stream);
@@ -5064,8 +5062,10 @@ TokenList preprocessSource(
     preprocessor.namePool = desc.namePool;
 
     preprocessor.tokenPool = desc.tokenPool;
-    preprocessor.endOfFileToken =
-        desc.tokenPool->createEndOfFile(SourceLoc(), TokenFlag::AtStartOfLine);
+    // Both EOFs have empty spellings. We reuse the record and set the
+    // start-of-line flag on the initial preprocessor EOF occurrence.
+    preprocessor.macroRangeEnd = desc.tokenPool->createEndOfFile();
+    preprocessor.endOfFileToken = preprocessor.macroRangeEnd.withFlags(TokenFlag::AtStartOfLine);
     preprocessor.contentAssistInfo = desc.contentAssistInfo;
 
     preprocessor.warningStateTracker =
