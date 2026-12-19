@@ -1637,7 +1637,7 @@ static bool declHasSystemValueSemantic(Decl* decl)
         return false;
     auto name = semantic->name.getLogicalSpelling();
     return name.startsWithCaseInsensitive(toSlice("sv_")) ||
-        name.startsWithCaseInsensitive(toSlice("nv_"));
+           name.startsWithCaseInsensitive(toSlice("nv_"));
 }
 
 // The result of classifying the semantics on the transitive fields of a struct type.
