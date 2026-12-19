@@ -11,7 +11,7 @@ static uint textureIndex = 0;
 [noinline]
 Ptr<uint> getTextureIndexAddress()
 {
-    return &textureIndex;
+    return __getAddress(textureIndex);
 }
 
 static Texture2D<float4> cachedTexture = textures[*getTextureIndexAddress()];

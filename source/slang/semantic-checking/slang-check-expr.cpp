@@ -5351,6 +5351,32 @@ Expr* SemanticsExprVisitor::visitBuiltinOperatorExpr(BuiltinOperatorExpr* expr)
 
 Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
 {
+    // The unary `&` operator is removed from the language: `__getAddress()` is the supported
+    // way to take an address. Consider this example:
+    //
+    //     uint local = 1;
+    //     uint* p = &local;
+    //
+    // The parser builds a `PrefixExpr` whose function is a `VarExpr` named `&` for every
+    // source-level use of the operator, so reporting here — before the arguments are
+    // checked and before any overload or capability resolution — makes the error
+    // unconditional on every target, instead of surfacing as a target-dependent
+    // overload-resolution or capability failure. Diagnosed uses get an error type, so
+    // dependent expressions stop cleanly.
+    if (auto prefixExpr = as<PrefixExpr>(expr))
+    {
+        if (auto varExpr = as<VarExpr>(prefixExpr->functionExpr))
+        {
+            if (varExpr->name && getText(varExpr->name) == "&")
+            {
+                getSink()->diagnose(
+                    Diagnostics::AddressOfOperatorUnsupported{.location = prefixExpr->loc});
+                expr->type = m_astBuilder->getErrorType();
+                return expr;
+            }
+        }
+    }
+
     // check the base expression first
     if (!expr->originalFunctionExpr)
         expr->originalFunctionExpr = expr->functionExpr;

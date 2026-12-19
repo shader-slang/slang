@@ -1522,6 +1522,16 @@ err(
 )
 
 err(
+    "address-of-operator-unsupported",
+    30026,
+    "the address-of operator '&' is not supported",
+    span {
+        loc = "location",
+        message = "The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead.",
+    }
+)
+
+err(
     "array-index-out-of-bounds",
     30029,
     "array index out of bounds",

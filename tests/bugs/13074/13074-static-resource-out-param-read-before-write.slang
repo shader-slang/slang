@@ -7,7 +7,7 @@ static Texture2D<float4> cachedTexture;
 [noinline]
 void readThenReplace(out Texture2D<float4> value)
 {
-    Texture2D<float4>* address = (Texture2D<float4>*)&value;
+    Texture2D<float4>* address = (Texture2D<float4>*)__getAddress(value);
     output[0] = (*address).Load(int3(0, 0, 0));
 //CHECK:                       ^ use of uninitialized out parameter
 //CHECK:                       ^ use of uninitialized out parameter 'value'

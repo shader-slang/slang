@@ -106,6 +106,10 @@ static bool isAliasable(IRInst* inst)
     case kIROp_GetElement:
     case kIROp_GetElementPtr:
     case kIROp_InOutImplicitCast:
+    // `__getAddress(x)` lowers to `assumeAddress(x)`, a pointer to the same storage, so
+    // a load or store through that pointer reads or writes `x` just as directly as the
+    // other derived references above.
+    case kIROp_AssumeAddress:
         return true;
     default:
         break;

@@ -1,7 +1,8 @@
 // Taking the address of a local interface-typed variable is not supported.
 // The existential value has an internal representation (tagged union / AnyValue)
-// whose pointer type does not match IFoo*. The address-of operation is rejected
-// because the operand's internal type differs from the declared interface type.
+// that cannot be addressed as its declared interface type. With the `&` operator
+// removed from the language, `__getAddress` reports the rejection (the `&`
+// spelling now reports the operator error before reaching this rule).
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
 
@@ -25,6 +26,6 @@ void computeMain()
     a.x = 9;
     IFoo local = a;
 
-    // CHECK: error[E30019]
-    IFoo* p = &local;
+    // CHECK: error[E31160]
+    IFoo* p = __getAddress(local);
 }

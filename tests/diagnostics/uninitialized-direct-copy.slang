@@ -100,7 +100,7 @@ void matrix_swizzle_copy()
 }
 
 // Case 7 (negative control): storing the *address* of a variable is not a read
-// of its contents. `s.next = &s;` lowers to `store(getFieldAddr(s), s)`, where
+// of its contents. `s.next = __getAddress(s);` lowers to `store(getFieldAddr(s), s)`, where
 // the value operand is the `s` pointer itself; taking an address does not read
 // the (still-uninitialized) memory, so no warning must be produced here. This
 // guards against over-broadening the store-family value-operand reclassification
@@ -108,7 +108,7 @@ void matrix_swizzle_copy()
 void store_address_not_a_read()
 {
     SelfRef s;
-    s.next = &s;
+    s.next = __getAddress(s);
     output[4] = 0.0;
 }
 

@@ -11,7 +11,7 @@ RWStructuredBuffer<uint> textureIndices;
 [noinline]
 ImmutablePtr<uint> getTextureIndexAddress()
 {
-    return ImmutablePtr<uint>(&textureIndices[0]);
+    return ImmutablePtr<uint>(__getAddress(textureIndices[0]));
 }
 
 static Texture2D<float4> cachedTexture = textures[*getTextureIndexAddress()];

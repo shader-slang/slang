@@ -21,7 +21,7 @@ static Texture2D<float4> cachedTextures[1];
 [noinline]
 void initializeCachedTextures(Texture2D<float4> textures[1])
 {
-    var pointerToArray = &cachedTextures;
+    var pointerToArray = __getAddress(cachedTextures);
     pointerToArray[0] = textures;
 }
 

@@ -624,7 +624,7 @@ struct MyType
 int test(MyType* pObj)
 {
     MyType* pNext = pObj + 1;
-    MyType* pNext2 = &pNext[1];
+    MyType* pNext2 = __getAddress(pNext[1]);
     return pNext.a + pNext->a + (*pNext2).a + pNext2[0].a;
 }
 
@@ -642,7 +642,7 @@ int invalidTest()
 {
     // cannot produce a pointer from a local variable
     MyType obj;
-    return test(&obj); // !! ERROR !!
+    return test(__getAddress(obj)); // !! ERROR !!
 }
 ```
 
@@ -658,7 +658,7 @@ declaring pointers to read-only and immutable values, and pointers to address sp
 
 - Slang supports pointers that are defined as shader parameters (e.g. as a constant buffer field).
 
-- Slang can produce pointers using the & operator from data in global memory.
+- Slang produces pointers using the `__getAddress()` operation. The `&` operator is removed from the language: using it reports an error, and `__getAddress()` is the supported way to take an address.
 
 - Slang doesn't support forming pointers to opaque handle types, e.g. `Texture2D`. For handle pointers, use `DescriptorHandle<T>` instead.
 

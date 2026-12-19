@@ -32,7 +32,7 @@ RWStructuredBuffer<int> outp;
 [noinline]
 int pick(int* ext, bool c)
 {
-    int* p = &buf[0];
+    int* p = __getAddress(buf[0]);
     if (c)
         p = ext;
     return *p;
@@ -41,5 +41,5 @@ int pick(int* ext, bool c)
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
-    outp[0] = pick(&buf[1], tid.x == 0);
+    outp[0] = pick(__getAddress(buf[1]), tid.x == 0);
 }

@@ -155,7 +155,7 @@ export __extern_cpp int main()
     importNamedArray(values);
     importClass(new Node());
     importInOutString(text);
-    importStringPointer(&text);
+    importStringPointer(__getAddress(text));
     importBuffer(gBuffer);
     importNamedTuple(makeTuple(1, values[0]));
     importUnsized(unsized);
