@@ -399,7 +399,14 @@ void* LLVMJITSharedLibrary::castAs(const Slang::Guid& guid)
 void* LLVMJITSharedLibrary::findSymbolAddressByName(char const* name)
 {
     auto fn = m_jit->lookup(name);
-    return fn ? (void*)fn.get().getValue() : nullptr;
+    if (!fn)
+    {
+        // A name that the code does not define is an answer to this query, so there is nothing
+        // to report. LLVM still requires that the error is handled before it is destroyed.
+        llvm::consumeError(fn.takeError());
+        return nullptr;
+    }
+    return (void*)fn.get().getValue();
 }
 
 } // namespace slang_llvm
