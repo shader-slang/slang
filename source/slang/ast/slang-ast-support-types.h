@@ -2105,6 +2105,9 @@ FIDDLE() namespace Slang
         BwdCallableContextWitness, ///< The `IBackwardDifferentiable.BwdCallable : IBwdCallable`
                                    ///< conformance (witness that the backward-callable context type
                                    ///< conforms to `IBwdCallable`)
+
+        HashableIsIdenticalTo, ///< The `__IHashable.isIdenticalTo` method
+        HashableGetHashCode,   ///< The `__IHashable.getHashCode` method
     };
 
     enum class FunctionDifferentiableLevel

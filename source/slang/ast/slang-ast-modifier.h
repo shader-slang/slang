@@ -1766,6 +1766,13 @@ class SpecializeAttribute : public Attribute
     FIDDLE(...)
 };
 
+/// An attribute that marks an interface that a class cannot declare a conformance to. A class
+/// that lists the interface, or an interface that inherits from it, is a compile-time error.
+FIDDLE()
+class ValueTypeOnlyAttribute : public Attribute
+{
+    FIDDLE(...)
+};
 
 // Attribute intended only for interface requirements, to indicate an optional conformance
 // to IForwardDifferentiable<Self> and IBackwardDifferentiable<Self>.
