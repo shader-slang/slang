@@ -23362,6 +23362,19 @@ static FunctionDeclBase* _getUserDefinedDerivativeFuncDecl(UserDefinedDerivative
     return _getFuncDeclFromExpr(attr->funcExpr);
 }
 
+// Returns the element type of an opaque handle type, such as `double` for
+// `RWStructuredBuffer<double>` or `float4` for `Texture2D<float4>`, or null if it has none.
+static Type* _getOpaqueHandleElementType(Type* type)
+{
+    while (auto modifiedType = as<ModifiedType>(type))
+        type = modifiedType->getBase();
+    if (auto genericType = as<BuiltinGenericType>(type))
+        return genericType->getElementType();
+    if (auto resourceType = as<ResourceType>(type))
+        return resourceType->getElementType();
+    return nullptr;
+}
+
 template<typename ProcessFunc, typename ParentDiagnosticFunc>
 struct CapabilityDeclReferenceVisitor
     : public SemanticsDeclReferenceVisitor<
@@ -23443,11 +23456,13 @@ struct CapabilityDeclReferenceVisitor
     }
     // Visit the specialized type of each instance field of `structDeclRef` and of its base struct.
     //
-    // A field whose type is a resource, sampler or other opaque handle is skipped: type
-    // legalization moves such fields out of the struct, so declaring the struct does not declare
-    // them, and code that reads one reaches its type through the member access instead. Metal
-    // parameter blocks are the exception, because Metal keeps their resource fields in the
-    // argument buffer, so an unused `RWStructuredBuffer<double>` field there is not caught here.
+    // A field whose type is a resource, sampler or other opaque handle contributes only its
+    // element type. Type legalization moves such fields out of the struct, so declaring the
+    // struct does not declare the handle type itself, and code that reads the field reaches that
+    // type through the member access instead. The element type still counts: Metal keeps the
+    // resource fields of a parameter block in the argument buffer, so an unused
+    // `RWStructuredBuffer<double>` field there is emitted with the struct. A handle type that a
+    // target lacks, such as `Buffer<float>` on WGSL, does not reject the struct.
     //
     // Each specialized struct type is walked once, because `visitDeclRefType` records it in
     // `visitedVals`; two specializations of one generic struct can have different field types, as
@@ -23466,12 +23481,13 @@ struct CapabilityDeclReferenceVisitor
             Type* elementType = fieldType;
             while (auto arrayType = as<ArrayExpressionType>(elementType))
                 elementType = arrayType->getElementType();
-            if (isOpaqueHandleType(elementType))
-                continue;
             typename Base::PushSourceLocRAII fieldLoc(
                 this->sourceLocStack,
                 fieldDeclRef.getDecl()->loc);
-            this->dispatchIfNotNull(fieldType);
+            if (isOpaqueHandleType(elementType))
+                this->dispatchIfNotNull(_getOpaqueHandleElementType(elementType));
+            else
+                this->dispatchIfNotNull(fieldType);
         }
         if (auto baseStructType = findBaseStructType(astBuilder, structDeclRef))
             this->dispatchIfNotNull(baseStructType);
@@ -24020,20 +24036,66 @@ CapabilitySet getStatementCapabilityUsage(SemanticsVisitor* visitor, Stmt* stmt)
     return inferredRequirements;
 }
 
+// Returns true if the initializer of `varDecl` is code that runs before the variable is read,
+// and that the body walk of a function does not see. Consider this example:
+//
+//     static const float kScale = (float)twice(1.25LF);
+//     void main() { output[0] = kScale; }
+//
+// `main` reads `kScale`, so the initializer, and the `double` in it, is emitted for `main`'s
+// target. A module-scope variable that is not a shader parameter, and a `static` member of a
+// type, are such variables. A local variable is not: its initializer is part of the function
+// body, which the function's own walk visits. The initializer of a variable whose type holds a
+// resource or other opaque handle does not count either: type legalization replaces such a
+// variable, and moves or folds its initializer, so the code that runs is not the initializer as
+// written.
+static bool _isInitializerRunAtUse(SemanticsVisitor* visitor, VarDeclBase* varDecl)
+{
+    if (!varDecl->initExpr || !as<VarDecl>(varDecl))
+        return false;
+    if (isGlobalDecl(varDecl))
+    {
+        if (isGlobalShaderParameter(varDecl))
+            return false;
+    }
+    else
+    {
+        auto parentDecl = varDecl->parentDecl;
+        while (auto genericDecl = as<GenericDecl>(parentDecl))
+            parentDecl = genericDecl->parentDecl;
+        if (!as<AggTypeDeclBase>(parentDecl) || !varDecl->hasModifier<HLSLStaticModifier>())
+            return false;
+    }
+    return !typeTransitivelyContainsOpaqueHandle(visitor, varDecl->type.type);
+}
+
 void SemanticsDeclCapabilityVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
 {
     CapabilitySet mutableCapSet{varDecl->inferredCapabilityRequirements};
+    auto propagate =
+        [this,
+         varDecl,
+         &mutableCapSet](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc refLoc)
+    { _propagateRequirement(this, mutableCapSet, varDecl, node, nodeCaps, refLoc); };
+    auto seeDefinition = [this, varDecl](DiagnosticCategory category)
+    { _propagateSeeDefinitionOf(this, varDecl, category); };
     visitReferencedDecls(
         *this,
         varDecl->type.type,
         varDecl->loc,
         varDecl->findModifier<RequireCapabilityAttribute>(),
-        [this,
-         varDecl,
-         &mutableCapSet](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc refLoc)
-        { _propagateRequirement(this, mutableCapSet, varDecl, node, nodeCaps, refLoc); },
-        [this, varDecl](DiagnosticCategory category)
-        { _propagateSeeDefinitionOf(this, varDecl, category); });
+        propagate,
+        seeDefinition);
+    // A reference to the variable joins its requirements, so the initializer's requirements reach
+    // every function that reads it.
+    if (_isInitializerRunAtUse(this, varDecl))
+        visitReferencedDecls(
+            *this,
+            varDecl->initExpr,
+            varDecl->initExpr->loc,
+            varDecl->findModifier<RequireCapabilityAttribute>(),
+            propagate,
+            seeDefinition);
     varDecl->inferredCapabilityRequirements = mutableCapSet.freeze(getASTBuilder());
 }
 
