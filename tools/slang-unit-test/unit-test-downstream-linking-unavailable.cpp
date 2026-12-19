@@ -380,7 +380,9 @@ SLANG_UNIT_TEST(downstreamLinkReturnsLinkerMessagesOnFailure, NoRenderApi)
     SLANG_CHECK(gFakeLinkerWasCalled);
     SLANG_CHECK(gFakeFreeLinkResultCallCount == 0);
 
-    SLANG_CHECK(artifact != nullptr);
+    // Aborting rather than recording: the next line dereferences the artifact, so a regression
+    // that nulls it must stop the test rather than crash the runner.
+    SLANG_CHECK_ABORT(artifact != nullptr);
     auto linkDiagnostics = findAssociatedRepresentation<IArtifactDiagnostics>(artifact);
     SLANG_CHECK_ABORT(linkDiagnostics != nullptr);
     SLANG_CHECK(linkDiagnostics->getResult() == SLANG_FAIL);
