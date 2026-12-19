@@ -2650,8 +2650,9 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
         break;
     }
 
-    for (const auto& param : entryPointFuncDecl->getParameters())
+    for (Index paramIndex = 0; paramIndex < params.getCount(); ++paramIndex)
     {
+        const auto param = params[paramIndex];
         if (auto allowSparseNodesAttr = param->findModifier<AllowSparseNodesAttribute>())
         {
             // `[AllowSparseNodes]` is valid on node output arrays, e.g.
@@ -2686,6 +2687,14 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
         if (paramHasSystemValueSemantic(param))
             continue;
         if (isBuiltinParameterType(param->getType()))
+            continue;
+
+        // Parameter binding rejects an `out`/`inout` parameter of the raytracing stages that
+        // cannot have varying outputs with its own diagnostic, specific to the passing mode, so
+        // the front end leaves those parameters as-is here rather than reporting the general
+        // varying-parameter error first.
+        if (paramDirections[paramIndex].isOutput &&
+            (stage == Stage::Intersection || stage == Stage::RayGeneration))
             continue;
 
         // Consider this example:
