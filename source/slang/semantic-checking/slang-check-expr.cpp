@@ -5369,10 +5369,20 @@ Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
     // declaration. Diagnosed uses get an error type, so dependent expressions stop
     // cleanly.
     Expr* callee = expr->functionExpr;
-    while (auto genericApp = as<GenericAppExpr>(callee))
-        callee = genericApp->functionExpr;
-    while (auto parenExpr = as<ParenExpr>(callee))
-        callee = parenExpr->base;
+    for (;;)
+    {
+        if (auto genericApp = as<GenericAppExpr>(callee))
+        {
+            callee = genericApp->functionExpr;
+            continue;
+        }
+        if (auto parenExpr = as<ParenExpr>(callee))
+        {
+            callee = parenExpr->base;
+            continue;
+        }
+        break;
+    }
     if (as<PrefixExpr>(expr) || expr->arguments.getCount() == 1)
     {
         if (auto varExpr = as<VarExpr>(callee))

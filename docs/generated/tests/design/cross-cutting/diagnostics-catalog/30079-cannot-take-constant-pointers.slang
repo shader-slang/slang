@@ -5,7 +5,7 @@
 //META: doc_ref=source/slang/slang-diagnostics.lua
 //META: doc_section_digest=1f2e8534b4863bac46d6e49ff47196f47e4d400a446ae27b1bfef90079781dca
 //META: purpose=E30079 (cannot-take-constant-pointers) fired only on the removed operator& spelling; the __getAddress spelling takes a const local without that diagnostic
-//META: intent=negative
+//META: intent=functional
 //META: pipeline_stage=check
 //META: catalog_code=30079
 //META: catalog_name=cannot-take-constant-pointers
@@ -17,7 +17,7 @@
 // and that no E30079 is produced. The diagnostic remains registered for modules that
 // link against the builtin declaration directly.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):
+//TEST:SIMPLE(exit-code=0):
 
 void main()
 {

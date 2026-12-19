@@ -31,10 +31,10 @@ struct Bar
 
 RWStructuredBuffer<int> outputBuffer;
 
-[numthreads(1, 1, 1)]
 static Foo gFoo;
 static Bar gBar;
 
+[numthreads(1, 1, 1)]
 void computeMain()
 {
     // The pointer operands are taken with `__getAddress` (the `&` operator is removed
