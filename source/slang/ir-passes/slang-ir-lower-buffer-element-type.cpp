@@ -1272,6 +1272,9 @@ struct LoweredElementTypeContext
                                     }
                                 }
 
+                                // Give the storage address and cast the source location
+                                // of the original access so diagnostics point to it.
+                                IRBuilderSourceLocRAII sourceLoc(&builder, user->sourceLoc);
                                 builder.setInsertBefore(user);
                                 IRInst* storageGEP = nullptr;
                                 switch (user->getOp())
