@@ -2958,6 +2958,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             {
                 return emitLit(inst);
             }
+        // The composite-maker cases below feed the constants-section composite
+        // emitters. isSpecConstant's maker-op switch (near emitCompositeConstruct)
+        // must gain any op added or rerouted here, or it silently answers false.
         case kIROp_MakeVectorFromScalar:
             {
                 const auto scalar = inst->getOperand(0);
@@ -9886,6 +9889,106 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             inst->getOperand(3));
     }
 
+    /// Return true if `spvInst` is a specialization-constant instruction, which
+    /// OpConstantComposite may not take as a constituent. The list holds the
+    /// specialization-constant opcodes that this emitter produces.
+    static bool isSpecConstant(SpvInst* spvInst)
+    {
+        SLANG_ASSERT(spvInst);
+        switch (spvInst->opcode)
+        {
+        case SpvOpSpecConstant:
+        case SpvOpSpecConstantTrue:
+        case SpvOpSpecConstantFalse:
+        case SpvOpSpecConstantComposite:
+        case SpvOpSpecConstantOp:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    /// Return true if `irInst` is emitted as a specialization-constant instruction:
+    /// either it carries the SpecConst rate, or — transitively through nested
+    /// composite-maker operands — one of its constituents does. This is a pure
+    /// query over the IR and never emits anything, so unlike `emitOperand` it is
+    /// also safe to call while an instruction is only being inspected.
+    ///
+    /// The SpecConst rate is the IR's own record of spec-const-ness: lowering marks
+    /// each `[vk::constant_id]` global with it, `shouldHaveSpecConstRate` propagates
+    /// it to every operation that becomes an `OpSpecConstantOp`, and the global
+    /// dispatch emits exactly the rate-qualified instructions as spec constants.
+    /// Composite makers never carry the rate (`canOperationBeSpecConst` excludes
+    /// them), so for those we recurse into the operands instead. The switch lists
+    /// every composite-maker op that can produce a constants-section composite,
+    /// whether `emitGlobalInst` routes it to `emitCompositeConstruct` directly or
+    /// through a helper emitter (`emitSplat`, `emitMakeArrayFromElement`,
+    /// `emitMakeMatrix`, `emitMakeMatrixFromScalar`), because a nested maker can
+    /// appear as an operand of an outer composite. It must stay in lockstep with
+    /// that dispatch: an op missing here silently yields `false` and the invalid
+    /// `OpConstantComposite` this query exists to prevent.
+    static bool isSpecConstant(IRInst* irInst)
+    {
+        if (isSpecConstRateType(irInst->getFullType()))
+            return true;
+        switch (irInst->getOp())
+        {
+        case kIROp_MakeVector:
+        case kIROp_MakeCoopVector:
+        case kIROp_MakeArray:
+        case kIROp_MakeStruct:
+        case kIROp_MakeCoopMatrixFromScalar:
+        case kIROp_MakeArrayFromElement:
+        case kIROp_MakeVectorFromScalar:
+        case kIROp_MakeMatrixFromScalar:
+        case kIROp_MakeMatrix:
+            for (UInt i = 0; i < irInst->getOperandCount(); i++)
+            {
+                if (isSpecConstant(irInst->getOperand(i)))
+                    return true;
+            }
+            return false;
+        default:
+            return false;
+        }
+    }
+
+    /// Return true if any of `constituents` (module-scope IR instructions or
+    /// already-emitted SPIR-V instructions) is a specialization constant.
+    template<typename T>
+    bool hasSpecConstantConstituent(const List<T>& constituents)
+    {
+        for (auto constituent : constituents)
+        {
+            if (isSpecConstant(constituent))
+                return true;
+        }
+        return false;
+    }
+
+    /// The `OperandsOf` form of the query above: applies it to every IR operand of
+    /// `constituents.irInst`. The two-argument `emitCompositeConstruct` reaches
+    /// this overload with a composite whose operands are its constituents.
+    bool hasSpecConstantConstituent(OperandsOf const& constituents)
+    {
+        auto irInst = constituents.irInst;
+        for (UInt i = 0; i < irInst->getOperandCount(); i++)
+        {
+            if (isSpecConstant(irInst->getOperand(i)))
+                return true;
+        }
+        return false;
+    }
+
+    /// Emit a composite of `constituents`. In a function body this is OpCompositeConstruct.
+    /// In the constants section it is OpSpecConstantComposite if any constituent is a
+    /// specialization constant, and OpConstantComposite otherwise, because SPIR-V does not
+    /// allow a specialization constant as an OpConstantComposite constituent.
+    ///
+    /// IR constituents are decided by the pure IR query `isSpecConstant`; the row vectors
+    /// that `emitMakeMatrix` and `emitMakeMatrixFromScalar` build have no IR instruction,
+    /// so they arrive as already-emitted SPIR-V instructions whose opcode carries the
+    /// decision this function made when it emitted them.
     template<typename T, typename Ts>
     SpvInst* emitCompositeConstruct(
         SpvInstParent* parent,
@@ -9894,15 +9997,17 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         const Ts& constituents)
     {
         if (parent == getSection(SpvLogicalSectionID::ConstantsAndTypes))
+        {
+            if (hasSpecConstantConstituent(constituents))
+                return emitOpSpecConstantComposite(parent, inst, idResultType, constituents);
             return emitOpConstantComposite(parent, inst, idResultType, constituents);
+        }
         return emitOpCompositeConstruct(parent, inst, idResultType, constituents);
     }
 
     SpvInst* emitCompositeConstruct(SpvInstParent* parent, IRInst* inst)
     {
-        if (parent == getSection(SpvLogicalSectionID::ConstantsAndTypes))
-            return emitOpConstantComposite(parent, inst, inst->getDataType(), OperandsOf(inst));
-        return emitOpCompositeConstruct(parent, inst, inst->getDataType(), OperandsOf(inst));
+        return emitCompositeConstruct(parent, inst, inst->getDataType(), OperandsOf(inst));
     }
 
     /// Emit an array filled with the same element value.
