@@ -86,6 +86,10 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFSAME, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=32 -conformance "SBox:IBoxPair=0"
 //DIAGNOSTIC_TEST:SIMPLE(diag=TEXPB, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=33
 //DIAGNOSTIC_TEST:SIMPLE(diag=TEXPB, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=33
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFEXT, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=34
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFEXT, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=34
+//DIAGNOSTIC_TEST:SIMPLE(diag=GROUPB, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=35
+//DIAGNOSTIC_TEST:SIMPLE(diag=GROUPB, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=35
 
 #if (CASE == 0)
 
@@ -825,6 +829,8 @@ void computeMain()
 
 #elif (CASE == 32)
 
+//CONFSAME: dependencies not compatible on target
+//CONFSAME: see using of 'double'
 // Two associated types constrained to the same interface resolve their requirements through
 // two different conformance witnesses; each witness's implementations are walked, so the
 // double in DGetB.get counts too.
@@ -883,6 +889,55 @@ void computeMain()
 */
 {
     texGlobals.output[0] = 1.0f;
+}
+
+#elif (CASE == 34)
+
+// A static member declared in an extension counts like one declared in the type: the entry
+// point reads it, so the initializer's requirements apply.
+struct ExtSettings
+{
+};
+
+extension ExtSettings
+{
+    static float scale = (float)(1.0LF);
+//CONFEXT:                      ^ see using of 'double'
+};
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = ExtSettings.scale;
+}
+
+#elif (CASE == 35)
+
+// A parameter-group field is a handle whose element type counts through the same rule as a
+// buffer's, so the double field of the group's content applies to the entry point.
+struct DInner
+{
+    double v;
+//GROUPB:  ^ see using of 'double'
+};
+
+struct GroupGlobals
+{
+    ConstantBuffer<DInner> inner;
+    RWStructuredBuffer<float> output;
+};
+
+ParameterBlock<GroupGlobals> groupGlobals;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+/*GROUPB:
+     ^^^^^^^^^^^ unavailable features in entry point
+*/
+{
+    groupGlobals.output[0] = 1.0f;
 }
 
 #endif
