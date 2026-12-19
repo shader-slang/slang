@@ -4176,6 +4176,16 @@ SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtif
     case CodeGenTarget::ShaderHostCallable:
         SLANG_RETURN_ON_FAIL(emitLLVMJITFromIR(codeGenContext, irModule, outArtifact.writeRef()));
         break;
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
+        {
+            ComPtr<IArtifact> objectCode;
+            SLANG_RETURN_ON_FAIL(
+                emitLLVMObjectFromIR(codeGenContext, irModule, objectCode.writeRef()));
+            SLANG_RETURN_ON_FAIL(
+                codeGenContext->linkLLVMObjectCodeWithDownstream(objectCode, outArtifact));
+        }
+        break;
     }
 
     return SLANG_OK;

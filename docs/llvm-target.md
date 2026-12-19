@@ -22,10 +22,11 @@ The following targets use LLVM when `-emit-cpu-via-llvm` or `EmitCPUMethod=SLANG
 linked into an executable or a static or dynamic library.
 * `shader-object-code` / `SLANG_OBJECT_CODE` generates object code for compute shader entry points.
 * `SLANG_HOST_HOST_CALLABLE` and `SLANG_SHADER_HOST_CALLABLE` JIT compile the module.
+* `exe` / `SLANG_HOST_EXECUTABLE` and `sharedlib` / `SLANG_HOST_SHARED_LIBRARY` generate object code and
+link it into an executable or a shared library for the machine that runs the Slang compiler. See
+[Executables and shared libraries](#executables-and-shared-libraries).
 
-Support for `exe` / `SLANG_HOST_EXECUTABLE` and `sharedlib` /
-`SLANG_HOST_SHARED_LIBRARY` may be added later, once the LLVM target has
-stabilized. For compiling to platforms other than the current CPU running the
+For compiling to platforms other than the current CPU running the
 Slang compiler, the following options are provided:
 
 * `-llvm-target-triple <target-triple>`. The default is the host machine's triple.
@@ -36,7 +37,7 @@ Slang compiler, the following options are provided:
 
 * Compile stand-alone programs in Slang for platforms supported by LLVM
 * Focus on memory layout correctness: type layouts such as the scalar layout are handled correctly
-* Does not depend on external compilers (although, currently depends on external linkers!)
+* Does not depend on external compilers. Only the `exe` and `sharedlib` targets use an external tool: the C++ compiler of the host links the image.
 * Works well with debuggers!
 
 ## Standalone programs
@@ -53,9 +54,37 @@ export __extern_cpp int main(int argc, NativeString* argv)
 }
 ```
 
-To cross-compile, you can use `-llvm-target-triple <target-triple>`. For now,
-you'll need to compile into an object file and use a compiler or linker to turn
-that into an executable, e.g. with `clang main.o -o main.exe`.
+`main` is either `int main()` or `int main(int argc, NativeString* argv)`. The
+`exe` target reports an error for any other signature.
+
+To cross-compile, use `-llvm-target-triple <target-triple>` with
+`-target host-object-code`, and use a compiler or linker for that platform to
+turn the object file into an executable, e.g. with `clang main.o -o main.exe`.
+
+### Executables and shared libraries
+
+`-target exe -emit-cpu-via-llvm` and `-target sharedlib -emit-cpu-via-llvm` link
+the object code into an image for the machine that runs the Slang compiler. Slang
+uses the C++ compiler that it finds on that machine as the linker driver. It is
+the same compiler that builds these targets from the C++ code that Slang emits
+without `-emit-cpu-via-llvm`.
+
+* On Windows, the image does not link the C runtime library. It depends only on
+`slang-rt`, which provides the functions of the C library that the generated
+code refers to, such as `printf` and `sin`. The image has its own entry point.
+In an executable, the entry point runs the initializers of the global variables,
+calls `main`, and ends the process with the value that `main` returns. In a
+shared library, the entry point runs the initializers when the library is
+loaded. The link requires the Visual Studio toolchain.
+* On Linux and macOS, the image links the C library of the system, whose startup
+code runs the initializers of the global variables and calls `main`. The image
+depends on `slang-rt` only when it uses one of its functions.
+
+A shared library exports the functions that it defines and that are visible
+outside the module, such as the ones marked `export`. The export of global
+variables is not supported yet: a library for Windows exports none, and on Linux
+and macOS a variable is visible to other images only when it is visible outside
+the module and its initializer is not a constant.
 
 ## Application Binary Interface
 
