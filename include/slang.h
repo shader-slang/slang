@@ -5865,14 +5865,15 @@ A module establishes a namespace for looking up types, functions, etc.
 
 A module's entry points — functions designated with a `[shader("...")]` attribute, or
 discovered implicitly through other attributes such as `[numthreads]` — are defined
-in the module itself, but are not part of a linked program by default. An entry
-point becomes part of a program only when it is composed in explicitly as an
-`IEntryPoint` component, found with `findEntryPointByName`, `findAndCheckEntryPoint`,
-or `getDefinedEntryPoint` — with one exception: when a program has no composed entry
-points, requesting target code from it automatically includes every entry point
-defined in the linked modules. A linked program's entry points can then be enumerated
-through its reflection (see `IComponentType::getLayout` and
-`ProgramLayout::getEntryPointCount`).
+in the module itself, but are not part of a linked program by default: a module
+contributes no entry points to a composite, so an entry point becomes part of a
+program only when it is composed in explicitly as an `IEntryPoint` component, found
+with `findEntryPointByName`, `findAndCheckEntryPoint`, or `getDefinedEntryPoint`.
+One exception applies at code generation: code generated for a linked program that
+has no composed entry points includes every entry point defined in the linked
+modules, imports included — even though its reflection reports none. A linked
+program's entry points can then be enumerated through its reflection (see
+`IComponentType::getLayout` and `ProgramLayout::getEntryPointCount`).
 */
 struct IModule : public IComponentType
 {
