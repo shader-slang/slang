@@ -14,8 +14,9 @@
 // asserted on here.)
 
 // TODO(#14453): Remove `no-downstream-validation` when #14453 is fixed.
-// A `DescriptorHandle` built from a `uint2` in a `static const` initializer is not diagnosed on CUDA,
-// and the CUDA output passes the `uint2` where a `RWStructuredBuffer<uint>` is expected.
+// On CUDA a descriptor handle is a 64-bit value, so the handles in this `static const` initializer
+// are made from `uint64_t`; the `uint2` constructor is not available there, and the entry point
+// reads this initializer.
 //TEST:SIMPLE(filecheck=CUDA,no-downstream-validation): -target cuda -entry computeMain -stage compute -line-directive-mode none
 
 struct Bindful
@@ -25,8 +26,8 @@ struct Bindful
 }
 
 static const Bindful gItems[2] = {
-    {1u, (DescriptorHandle<RWStructuredBuffer<uint> >)uint2(3u, 4u)},
-    {2u, (DescriptorHandle<RWStructuredBuffer<uint> >)uint2(5u, 6u)},
+    {1u, (DescriptorHandle<RWStructuredBuffer<uint> >)uint64_t(3)},
+    {2u, (DescriptorHandle<RWStructuredBuffer<uint> >)uint64_t(5)},
 };
 
 RWStructuredBuffer<uint> outBuf;
