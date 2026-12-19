@@ -271,11 +271,12 @@ protected:
 
     SlangResult emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outArtifact);
 
-    /* The source code that a downstream compiler compiles, with what the code that produced it
-    knows about it. With pass-through, the source is the original source of the user. Otherwise it
-    is the code that Slang emitted. `extensionTracker` holds what the emitter learned about the
-    code, such as the CUDA shader model that it needs. `preprocessorDefinitions` and `includePaths`
-    are only for pass-through. */
+    /* The input of a downstream compiler, with what the code that produced it knows about it. The
+    input is source code that the compiler compiles, or object code that it only links. With
+    pass-through, the source is the original source of the user. Otherwise it is the code that
+    Slang emitted. `extensionTracker` holds what the emitter learned about the code, such as the
+    CUDA shader model that it needs. `preprocessorDefinitions` and `includePaths` are only for
+    pass-through. */
     struct DownstreamCompileInput
     {
         ComPtr<IArtifact> artifact;
