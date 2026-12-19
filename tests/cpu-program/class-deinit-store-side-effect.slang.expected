@@ -1,0 +1,19 @@
+result code = 0
+standard error = {
+}
+standard output = {
+write, call: 1
+read, call, read: 0 2
+callee stores to a field: 3
+out argument, variable: 4
+out argument, field: 5
+generic callee: 6
+field of a local struct: 7
+element of a local array: 9
+field of an interface type: 10 11
+callee stores to a field of an interface type: 12 13
+field of a class nested in a generic struct: 14
+callee stores to a field of a class nested in a generic struct: 15
+overwritten store to a field: 16 16
+overwritten store to an element: 19 19
+}
