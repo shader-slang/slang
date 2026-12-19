@@ -20,6 +20,27 @@ In a single compile request, we can generate code for zero or more *targets* (re
 
 It might not be immediately clear why we have such fine-grained concepts as this, but it ends up being quite important to decide which pieces of the compiler are allowed to depend on which pieces of information (e.g., whether or not a phase of compilation gets to depend on the chosen target).
 
+Architectural Principles
+------------------------
+
+### Factor the Feature-by-Target Space
+
+Slang has many features and many targets. If each feature is implemented separately for each target, the code grows as O(N × M), and every missing combination is a bug. We aim for O(N + M) instead: each feature is lowered once into target-independent IR, and each target handles that IR once.
+
+For example, a new resource type should be expressed with IR constructs that every target already supports, or with one new IR concept plus a legalization pass that maps it onto existing ones. It should not add a special case to every emitter. If a target cannot support a feature, the capability system (see [capabilities.md](capabilities.md)) records that once on the declaration and reports a diagnostic.
+
+A change that has to touch every backend in the same way usually belongs in a shared IR pass instead.
+
+### Keep the Front End and the IR Separate
+
+The AST is lowered to IR, and from then on the compiler uses only the IR. IR instructions do not point to AST nodes, and IR passes do not consult front-end state. Anything a later phase needs must be lowered into the IR as an operand or decoration. This is what lets a module be checked and lowered once, serialized, and then linked and specialized for many targets.
+
+The one exception is `IRHighLevelDeclDecoration`, which lets the mandatory optimization passes refer to AST declarations in diagnostics. `stripFrontEndOnlyInstructions` removes it at the end of lowering.
+
+Type layout follows the same rule. The layout of any type reachable from a shader parameter is computed once, in the front end (see [Parameter Binding and Type Layout](#parameter-binding-and-type-layout)), and lowered into the IR once per target by `TargetProgram::createIRModuleForLayout`. Back-end passes and emitters read that lowered layout. When it is wrong, the fix belongs in the front-end computation or its lowering, not in a second calculation in an IR pass. Such second calculations have been a recurring source of bugs, because they drift from the layout that reflection reports to the application.
+
+The IR does need its own layout for types the front end never lays out: types used only as values in function bodies (for example `ByteAddressBuffer.Load<T>`, `sizeof`, and `bit_cast`) and types created by IR passes (for example `AnyValue` packing for dynamic dispatch). `slang-ir-layout.cpp` computes these, and it must follow the same rules as the front end so the two cannot disagree.
+
 The "Front End"
 ---------------
 
@@ -148,8 +169,8 @@ Finally, we go through any parameters without explicit binding information and a
 
 The parameter binding/layout information is what the Slang reflection API exposes. It is layered directly over the Slang AST so that it accurately reflects the program as the user wrote it, and not the result of lowering that program to our IR.
 
-This document describes parameter binding as a "front end" activity, but in practice it is something that could be done in the front-end, the back-end or both.
-When shader code involves generic type parameters, complete layout information cannot be generated until the values of these parameters are fully known, and in practice that might not happen until the back end.
+When shader code involves generic type parameters, complete layout information cannot be generated until the values of these parameters are fully known.
+Even in that case, layout remains a front-end computation over the specialized AST types, and the result is lowered into the IR as described under [Keep the Front End and the IR Separate](#keep-the-front-end-and-the-ir-separate); back-end passes consume the lowered layout rather than computing their own.
 
 ### Serialization
 
