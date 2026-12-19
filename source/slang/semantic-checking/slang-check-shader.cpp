@@ -2053,6 +2053,20 @@ static void validateEntryPointCapabilities(
     }
 }
 
+// Does `param` carry a system value semantic (e.g. `SV_DispatchThreadID`)? The front end
+// recognizes system value semantics by their `sv_` name prefix, the same convention as
+// `validateSystemValueSemantic`. Layout semantics (`register`, `packoffset`) and simple
+// semantics with any other name are user-defined semantics.
+static bool paramHasSystemValueSemantic(Decl* param)
+{
+    for (auto semantic : param->getModifiersOfType<HLSLSimpleSemantic>())
+    {
+        if (semantic->name.getLogicalSpelling().startsWithCaseInsensitive(toSlice("sv_")))
+            return true;
+    }
+    return false;
+}
+
 // Validate that an entry point function conforms to any additional
 // constraints based on the stage (and profile?) it specifies.
 void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
@@ -2669,15 +2683,28 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink* sink)
         // we require the parameter to be associated with a system value semantic.
         if (param->hasModifier<HLSLUniformModifier>())
             continue;
-        if (param->findModifier<HLSLSemantic>())
+        if (paramHasSystemValueSemantic(param))
+            continue;
+        if (isBuiltinParameterType(param->getType()))
             continue;
 
-        bool isBuiltinType = isBuiltinParameterType(param->getType());
-        if (isBuiltinType)
+        // Consider this example:
+        //     [shader("compute")]
+        //     [numthreads(1, 1, 1)]
+        //     void computeMain(float test4 : packoffset(c4), RWStructuredBuffer<float> output)
+        // `test4` would be a varying input, but the stage has no varying inputs to receive it,
+        // and no code generator has a legal encoding for it (Metal packs it into a `[[stage_in]]`
+        // struct on a `[[kernel]]`, which the Metal compiler rejects), so the front end rejects
+        // the input here. A struct parameter whose fields carry semantics is a varying input in
+        // the same way, even though the parameter itself has no semantic.
+        if (param->findModifier<HLSLSemantic>() || doStructFieldsHaveSemantic(param->getType()))
+        {
+            sink->diagnose(Diagnostics::EntryPointParameterCannotBeVarying{
+                .stage = getStageName(stage),
+                .param = param,
+            });
             continue;
-
-        if (doStructFieldsHaveSemantic(param->getType()))
-            continue;
+        }
 
         // The user is defining a parameter with no 'uniform' modifier for a stage that doesn't
         // support varying input/output. We will automatically convert it to a 'uniform' parameter,
