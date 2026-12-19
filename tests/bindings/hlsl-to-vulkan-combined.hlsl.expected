@@ -3,16 +3,18 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "t0",
             "binding": {"kind": "descriptorTableSlot", "index": 0},
             "type": {
+                "fullName": "Sampler2D<float>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "combined": true,
                 "resultType": {
+                    "fullName": "float",
                     "kind": "scalar",
                     "scalarType": "float32"
                 },
@@ -25,13 +27,16 @@ standard output = {
             "name": "t1",
             "binding": {"kind": "descriptorTableSlot", "index": 1},
             "type": {
+                "fullName": "Sampler2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "combined": true,
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -49,10 +54,12 @@ standard output = {
                 "name": "t0",
                 "binding": {"kind": "descriptorTableSlot", "index": 0},
                 "type": {
+                    "fullName": "Sampler2D<float>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "combined": true,
                     "resultType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
@@ -65,13 +72,16 @@ standard output = {
                 "name": "t1",
                 "binding": {"kind": "descriptorTableSlot", "index": 1},
                 "type": {
+                    "fullName": "Sampler2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "combined": true,
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -98,9 +108,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

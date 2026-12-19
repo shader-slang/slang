@@ -3,17 +3,19 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "feedbackMinMip",
             "binding": {"kind": "unorderedAccess", "index": 0},
             "type": {
+                "fullName": "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "feedback": true,
                 "access": "feedback",
                 "resultType": {
+                    "fullName": "SAMPLER_FEEDBACK_MIN_MIP",
                     "kind": "Feedback",
                     "name": "SAMPLER_FEEDBACK_MIN_MIP"
                 },
@@ -26,11 +28,13 @@ standard output = {
             "name": "feedbackMipRegionUsed",
             "binding": {"kind": "unorderedAccess", "index": 1},
             "type": {
+                "fullName": "FeedbackTexture2D<SAMPLER_FEEDBACK_MIP_REGION_USED>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "feedback": true,
                 "access": "feedback",
                 "resultType": {
+                    "fullName": "SAMPLER_FEEDBACK_MIP_REGION_USED",
                     "kind": "Feedback",
                     "name": "SAMPLER_FEEDBACK_MIP_REGION_USED"
                 },
@@ -43,12 +47,14 @@ standard output = {
             "name": "feedbackMinMipArray",
             "binding": {"kind": "unorderedAccess", "index": 2},
             "type": {
+                "fullName": "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "array": true,
                 "feedback": true,
                 "access": "feedback",
                 "resultType": {
+                    "fullName": "SAMPLER_FEEDBACK_MIN_MIP",
                     "kind": "Feedback",
                     "name": "SAMPLER_FEEDBACK_MIN_MIP"
                 },
@@ -61,12 +67,14 @@ standard output = {
             "name": "feebackMipRegionUsedArray",
             "binding": {"kind": "unorderedAccess", "index": 3},
             "type": {
+                "fullName": "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIP_REGION_USED>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "array": true,
                 "feedback": true,
                 "access": "feedback",
                 "resultType": {
+                    "fullName": "SAMPLER_FEEDBACK_MIP_REGION_USED",
                     "kind": "Feedback",
                     "name": "SAMPLER_FEEDBACK_MIP_REGION_USED"
                 },
@@ -79,9 +87,11 @@ standard output = {
             "name": "tex2D",
             "binding": {"kind": "shaderResource", "index": 0},
             "type": {
+                "fullName": "Texture2D<float>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "float",
                     "kind": "scalar",
                     "scalarType": "float32"
                 },
@@ -94,10 +104,12 @@ standard output = {
             "name": "tex2DArray",
             "binding": {"kind": "shaderResource", "index": 1},
             "type": {
+                "fullName": "Texture2DArray<float>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "array": true,
                 "resultType": {
+                    "fullName": "float",
                     "kind": "scalar",
                     "scalarType": "float32"
                 },
@@ -110,6 +122,7 @@ standard output = {
             "name": "samp",
             "binding": {"kind": "samplerState", "index": 0},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "samplerState", "value": 1}
@@ -124,11 +137,13 @@ standard output = {
                 "name": "feedbackMinMip",
                 "binding": {"kind": "unorderedAccess", "index": 0},
                 "type": {
+                    "fullName": "FeedbackTexture2D<SAMPLER_FEEDBACK_MIN_MIP>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "feedback": true,
                     "access": "feedback",
                     "resultType": {
+                        "fullName": "SAMPLER_FEEDBACK_MIN_MIP",
                         "kind": "Feedback",
                         "name": "SAMPLER_FEEDBACK_MIN_MIP"
                     },
@@ -141,11 +156,13 @@ standard output = {
                 "name": "feedbackMipRegionUsed",
                 "binding": {"kind": "unorderedAccess", "index": 1},
                 "type": {
+                    "fullName": "FeedbackTexture2D<SAMPLER_FEEDBACK_MIP_REGION_USED>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "feedback": true,
                     "access": "feedback",
                     "resultType": {
+                        "fullName": "SAMPLER_FEEDBACK_MIP_REGION_USED",
                         "kind": "Feedback",
                         "name": "SAMPLER_FEEDBACK_MIP_REGION_USED"
                     },
@@ -158,12 +175,14 @@ standard output = {
                 "name": "feedbackMinMipArray",
                 "binding": {"kind": "unorderedAccess", "index": 2},
                 "type": {
+                    "fullName": "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIN_MIP>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "array": true,
                     "feedback": true,
                     "access": "feedback",
                     "resultType": {
+                        "fullName": "SAMPLER_FEEDBACK_MIN_MIP",
                         "kind": "Feedback",
                         "name": "SAMPLER_FEEDBACK_MIN_MIP"
                     },
@@ -176,12 +195,14 @@ standard output = {
                 "name": "feebackMipRegionUsedArray",
                 "binding": {"kind": "unorderedAccess", "index": 3},
                 "type": {
+                    "fullName": "FeedbackTexture2DArray<SAMPLER_FEEDBACK_MIP_REGION_USED>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "array": true,
                     "feedback": true,
                     "access": "feedback",
                     "resultType": {
+                        "fullName": "SAMPLER_FEEDBACK_MIP_REGION_USED",
                         "kind": "Feedback",
                         "name": "SAMPLER_FEEDBACK_MIP_REGION_USED"
                     },
@@ -194,9 +215,11 @@ standard output = {
                 "name": "tex2D",
                 "binding": {"kind": "shaderResource", "index": 0},
                 "type": {
+                    "fullName": "Texture2D<float>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
@@ -209,10 +232,12 @@ standard output = {
                 "name": "tex2DArray",
                 "binding": {"kind": "shaderResource", "index": 1},
                 "type": {
+                    "fullName": "Texture2DArray<float>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "array": true,
                     "resultType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
@@ -225,6 +250,7 @@ standard output = {
                 "name": "samp",
                 "binding": {"kind": "samplerState", "index": 0},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "samplerState", "value": 1}
@@ -248,9 +274,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

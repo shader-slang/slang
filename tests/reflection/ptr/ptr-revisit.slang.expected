@@ -3,36 +3,42 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "inputBuffer",
             "binding": {"kind": "uniform", "offset": 0, "size": 16, "elementStride": 0},
             "type": {
+                "fullName": "RWStructuredBuffer<Holder, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "Holder",
                     "kind": "struct",
                     "name": "Holder",
                     "fields": [
                         {
                             "name": "p",
                             "type": {
+                                "fullName": "Ptr<Middle, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                 "kind": "pointer",
                                 "valueType": {
+                                    "fullName": "Middle",
                                     "kind": "struct",
                                     "name": "Middle",
                                     "fields": [
                                         {
                                             "name": "a",
                                             "type": {
+                                                "fullName": "Inner",
                                                 "kind": "struct",
                                                 "name": "Inner",
                                                 "fields": [
                                                     {
                                                         "name": "x",
                                                         "type": {
+                                                            "fullName": "int",
                                                             "kind": "scalar",
                                                             "scalarType": "int32",
                                                             "sizes": [
@@ -51,12 +57,14 @@ standard output = {
                                         {
                                             "name": "b",
                                             "type": {
+                                                "fullName": "Inner",
                                                 "kind": "struct",
                                                 "name": "Inner",
                                                 "fields": [
                                                     {
                                                         "name": "x",
                                                         "type": {
+                                                            "fullName": "int",
                                                             "kind": "scalar",
                                                             "scalarType": "int32",
                                                             "sizes": [
@@ -97,10 +105,12 @@ standard output = {
             "name": "outputBuffer",
             "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 0},
             "type": {
+                "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32",
                     "sizes": [
@@ -121,16 +131,19 @@ standard output = {
                 "name": "inputBuffer",
                 "binding": {"kind": "uniform", "offset": 0, "size": 16, "elementStride": 0},
                 "type": {
+                    "fullName": "RWStructuredBuffer<Holder, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "Holder",
                         "kind": "struct",
                         "name": "Holder",
                         "fields": [
                             {
                                 "name": "p",
                                 "type": {
+                                    "fullName": "Ptr<Middle, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                     "kind": "pointer",
                                     "valueType": "Middle",
                                     "sizes": [
@@ -153,10 +166,12 @@ standard output = {
                 "name": "outputBuffer",
                 "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 0},
                 "type": {
+                    "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32",
                         "sizes": [
@@ -182,9 +197,11 @@ standard output = {
                         "name": "dispatchThreadID",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -200,9 +217,11 @@ standard output = {
                     "name": "dispatchThreadID",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },

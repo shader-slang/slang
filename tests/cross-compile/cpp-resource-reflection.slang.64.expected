@@ -3,20 +3,23 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "thing3",
             "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0},
             "type": {
+                "fullName": "ConstantBuffer<Thing, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "Thing",
                     "kind": "struct",
                     "name": "Thing",
                     "fields": [
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -28,6 +31,7 @@ standard output = {
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -39,6 +43,7 @@ standard output = {
                         {
                             "name": "c",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -57,12 +62,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "Thing",
                         "kind": "struct",
                         "name": "Thing",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -74,6 +81,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -85,6 +93,7 @@ standard output = {
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -109,10 +118,12 @@ standard output = {
             "name": "outputBuffer",
             "binding": {"kind": "uniform", "offset": 8, "size": 16, "elementStride": 0},
             "type": {
+                "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32",
                     "sizes": [
@@ -128,9 +139,11 @@ standard output = {
             "name": "tex",
             "binding": {"kind": "uniform", "offset": 24, "size": 8, "elementStride": 0},
             "type": {
+                "fullName": "Texture2D<float>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "float",
                     "kind": "scalar",
                     "scalarType": "float32"
                 },
@@ -143,6 +156,7 @@ standard output = {
             "name": "sampler",
             "binding": {"kind": "uniform", "offset": 32, "size": 8, "elementStride": 0},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "uniform", "value": 8, "alignment": 8}
@@ -158,14 +172,17 @@ standard output = {
                 "name": "thing3",
                 "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0},
                 "type": {
+                    "fullName": "ConstantBuffer<Thing, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "Thing",
                         "kind": "struct",
                         "name": "Thing",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -177,6 +194,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -188,6 +206,7 @@ standard output = {
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -206,12 +225,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "Thing",
                             "kind": "struct",
                             "name": "Thing",
                             "fields": [
                                 {
                                     "name": "a",
                                     "type": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32",
                                         "sizes": [
@@ -223,6 +244,7 @@ standard output = {
                                 {
                                     "name": "b",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -234,6 +256,7 @@ standard output = {
                                 {
                                     "name": "c",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -258,10 +281,12 @@ standard output = {
                 "name": "outputBuffer",
                 "binding": {"kind": "uniform", "offset": 8, "size": 16, "elementStride": 0},
                 "type": {
+                    "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32",
                         "sizes": [
@@ -277,9 +302,11 @@ standard output = {
                 "name": "tex",
                 "binding": {"kind": "uniform", "offset": 24, "size": 8, "elementStride": 0},
                 "type": {
+                    "fullName": "Texture2D<float>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
@@ -292,6 +319,7 @@ standard output = {
                 "name": "sampler",
                 "binding": {"kind": "uniform", "offset": 32, "size": 8, "elementStride": 0},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "uniform", "value": 8, "alignment": 8}
@@ -312,9 +340,11 @@ standard output = {
                         "name": "dispatchThreadID",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -327,12 +357,14 @@ standard output = {
                         "name": "thing",
                         "binding": {"kind": "uniform", "offset": 0, "size": 12, "elementStride": 0},
                         "type": {
+                            "fullName": "Thing",
                             "kind": "struct",
                             "name": "Thing",
                             "fields": [
                                 {
                                     "name": "a",
                                     "type": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32",
                                         "sizes": [
@@ -344,6 +376,7 @@ standard output = {
                                 {
                                     "name": "b",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -355,6 +388,7 @@ standard output = {
                                 {
                                     "name": "c",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -373,12 +407,14 @@ standard output = {
                         "name": "thing2",
                         "binding": {"kind": "uniform", "offset": 12, "size": 12, "elementStride": 0},
                         "type": {
+                            "fullName": "Thing",
                             "kind": "struct",
                             "name": "Thing",
                             "fields": [
                                 {
                                     "name": "a",
                                     "type": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32",
                                         "sizes": [
@@ -390,6 +426,7 @@ standard output = {
                                 {
                                     "name": "b",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -401,6 +438,7 @@ standard output = {
                                 {
                                     "name": "c",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -422,9 +460,11 @@ standard output = {
                     "name": "dispatchThreadID",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },
@@ -437,12 +477,14 @@ standard output = {
                     "name": "thing",
                     "binding": {"kind": "uniform", "offset": 0, "size": 12, "elementStride": 0},
                     "type": {
+                        "fullName": "Thing",
                         "kind": "struct",
                         "name": "Thing",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -454,6 +496,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -465,6 +508,7 @@ standard output = {
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -483,12 +527,14 @@ standard output = {
                     "name": "thing2",
                     "binding": {"kind": "uniform", "offset": 12, "size": 12, "elementStride": 0},
                     "type": {
+                        "fullName": "Thing",
                         "kind": "struct",
                         "name": "Thing",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -500,6 +546,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -511,6 +558,7 @@ standard output = {
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [

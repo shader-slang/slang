@@ -3,20 +3,23 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "cb",
             "binding": {"kind": "descriptorTableSlot", "index": 0},
             "type": {
+                "fullName": "ConstantBuffer<S, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "S",
                     "kind": "struct",
                     "name": "S",
                     "fields": [
                         {
                             "name": "z",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -28,12 +31,14 @@ standard output = {
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "A",
                                 "kind": "struct",
                                 "name": "A",
                                 "fields": [
                                     {
                                         "name": "x",
                                         "type": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32",
                                             "sizes": [
@@ -45,6 +50,7 @@ standard output = {
                                     {
                                         "name": "y",
                                         "type": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32",
                                             "sizes": [
@@ -63,6 +69,7 @@ standard output = {
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -74,12 +81,15 @@ standard output = {
                         {
                             "name": "c",
                             "type": {
+                                "fullName": "vector<float,2>[2]",
                                 "kind": "array",
                                 "elementCount": 2,
                                 "elementType": {
+                                    "fullName": "vector<float,2>",
                                     "kind": "vector",
                                     "elementCount": 2,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -97,6 +107,7 @@ standard output = {
                         {
                             "name": "d",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -115,12 +126,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "S",
                         "kind": "struct",
                         "name": "S",
                         "fields": [
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -132,12 +145,14 @@ standard output = {
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "A",
                                     "kind": "struct",
                                     "name": "A",
                                     "fields": [
                                         {
                                             "name": "x",
                                             "type": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32",
                                                 "sizes": [
@@ -149,6 +164,7 @@ standard output = {
                                         {
                                             "name": "y",
                                             "type": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32",
                                                 "sizes": [
@@ -167,6 +183,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -178,12 +195,15 @@ standard output = {
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "vector<float,2>[2]",
                                     "kind": "array",
                                     "elementCount": 2,
                                     "elementType": {
+                                        "fullName": "vector<float,2>",
                                         "kind": "vector",
                                         "elementCount": 2,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -201,6 +221,7 @@ standard output = {
                             {
                                 "name": "d",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -225,16 +246,19 @@ standard output = {
             "name": "sb",
             "binding": {"kind": "descriptorTableSlot", "index": 1},
             "type": {
+                "fullName": "RWStructuredBuffer<S, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "S",
                     "kind": "struct",
                     "name": "S",
                     "fields": [
                         {
                             "name": "z",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -246,12 +270,14 @@ standard output = {
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "A",
                                 "kind": "struct",
                                 "name": "A",
                                 "fields": [
                                     {
                                         "name": "x",
                                         "type": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32",
                                             "sizes": [
@@ -263,6 +289,7 @@ standard output = {
                                     {
                                         "name": "y",
                                         "type": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32",
                                             "sizes": [
@@ -281,6 +308,7 @@ standard output = {
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -292,12 +320,15 @@ standard output = {
                         {
                             "name": "c",
                             "type": {
+                                "fullName": "vector<float,2>[2]",
                                 "kind": "array",
                                 "elementCount": 2,
                                 "elementType": {
+                                    "fullName": "vector<float,2>",
                                     "kind": "vector",
                                     "elementCount": 2,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -315,6 +346,7 @@ standard output = {
                         {
                             "name": "d",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -341,14 +373,17 @@ standard output = {
                 "name": "cb",
                 "binding": {"kind": "descriptorTableSlot", "index": 0},
                 "type": {
+                    "fullName": "ConstantBuffer<S, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "S",
                         "kind": "struct",
                         "name": "S",
                         "fields": [
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -360,12 +395,14 @@ standard output = {
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "A",
                                     "kind": "struct",
                                     "name": "A",
                                     "fields": [
                                         {
                                             "name": "x",
                                             "type": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32",
                                                 "sizes": [
@@ -377,6 +414,7 @@ standard output = {
                                         {
                                             "name": "y",
                                             "type": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32",
                                                 "sizes": [
@@ -395,6 +433,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -406,12 +445,15 @@ standard output = {
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "vector<float,2>[2]",
                                     "kind": "array",
                                     "elementCount": 2,
                                     "elementType": {
+                                        "fullName": "vector<float,2>",
                                         "kind": "vector",
                                         "elementCount": 2,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -429,6 +471,7 @@ standard output = {
                             {
                                 "name": "d",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -447,12 +490,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "S",
                             "kind": "struct",
                             "name": "S",
                             "fields": [
                                 {
                                     "name": "z",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -464,12 +509,14 @@ standard output = {
                                 {
                                     "name": "a",
                                     "type": {
+                                        "fullName": "A",
                                         "kind": "struct",
                                         "name": "A",
                                         "fields": [
                                             {
                                                 "name": "x",
                                                 "type": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32",
                                                     "sizes": [
@@ -481,6 +528,7 @@ standard output = {
                                             {
                                                 "name": "y",
                                                 "type": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32",
                                                     "sizes": [
@@ -499,6 +547,7 @@ standard output = {
                                 {
                                     "name": "b",
                                     "type": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32",
                                         "sizes": [
@@ -510,12 +559,15 @@ standard output = {
                                 {
                                     "name": "c",
                                     "type": {
+                                        "fullName": "vector<float,2>[2]",
                                         "kind": "array",
                                         "elementCount": 2,
                                         "elementType": {
+                                            "fullName": "vector<float,2>",
                                             "kind": "vector",
                                             "elementCount": 2,
                                             "elementType": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32"
                                             },
@@ -533,6 +585,7 @@ standard output = {
                                 {
                                     "name": "d",
                                     "type": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32",
                                         "sizes": [
@@ -557,16 +610,19 @@ standard output = {
                 "name": "sb",
                 "binding": {"kind": "descriptorTableSlot", "index": 1},
                 "type": {
+                    "fullName": "RWStructuredBuffer<S, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "S",
                         "kind": "struct",
                         "name": "S",
                         "fields": [
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -578,12 +634,14 @@ standard output = {
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "A",
                                     "kind": "struct",
                                     "name": "A",
                                     "fields": [
                                         {
                                             "name": "x",
                                             "type": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32",
                                                 "sizes": [
@@ -595,6 +653,7 @@ standard output = {
                                         {
                                             "name": "y",
                                             "type": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32",
                                                 "sizes": [
@@ -613,6 +672,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -624,12 +684,15 @@ standard output = {
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "vector<float,2>[2]",
                                     "kind": "array",
                                     "elementCount": 2,
                                     "elementType": {
+                                        "fullName": "vector<float,2>",
                                         "kind": "vector",
                                         "elementCount": 2,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -647,6 +710,7 @@ standard output = {
                             {
                                 "name": "d",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -678,9 +742,11 @@ standard output = {
                         "name": "dispatchThreadID",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -696,9 +762,11 @@ standard output = {
                     "name": "dispatchThreadID",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },

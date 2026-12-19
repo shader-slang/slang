@@ -3,7 +3,7 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "g_data",
@@ -13,21 +13,26 @@ standard output = {
                 {"kind": "unorderedAccess", "index": 100}
             ],
             "type": {
+                "fullName": "Data[2]",
                 "kind": "array",
                 "elementCount": 2,
                 "elementType": {
+                    "fullName": "Data",
                     "kind": "struct",
                     "name": "Data",
                     "fields": [
                         {
                             "name": "tex",
                             "type": {
+                                "fullName": "Texture2D<vector<float,4>>",
                                 "kind": "resource",
                                 "baseShape": "texture2D",
                                 "resultType": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     }
@@ -41,10 +46,12 @@ standard output = {
                         {
                             "name": "structuredBuffer",
                             "type": {
+                                "fullName": "RWStructuredBuffer<float, DefaultDataLayout>",
                                 "kind": "resource",
                                 "baseShape": "structuredBuffer",
                                 "access": "readWrite",
                                 "resultType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -60,6 +67,7 @@ standard output = {
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -71,6 +79,7 @@ standard output = {
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -107,21 +116,26 @@ standard output = {
                     {"kind": "unorderedAccess", "index": 100}
                 ],
                 "type": {
+                    "fullName": "Data[2]",
                     "kind": "array",
                     "elementCount": 2,
                     "elementType": {
+                        "fullName": "Data",
                         "kind": "struct",
                         "name": "Data",
                         "fields": [
                             {
                                 "name": "tex",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -135,10 +149,12 @@ standard output = {
                             {
                                 "name": "structuredBuffer",
                                 "type": {
+                                    "fullName": "RWStructuredBuffer<float, DefaultDataLayout>",
                                     "kind": "resource",
                                     "baseShape": "structuredBuffer",
                                     "access": "readWrite",
                                     "resultType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -154,6 +170,7 @@ standard output = {
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -165,6 +182,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -205,9 +223,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

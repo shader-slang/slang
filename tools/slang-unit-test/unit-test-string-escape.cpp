@@ -102,6 +102,60 @@ SLANG_UNIT_TEST(StringEscape, NoRenderApi)
             handler->appendEscaped(toSlice("\xF0\x9F\x98\x8A"), buf);
             SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\ud83d\\ude0a"));
         }
+
+        // Bytes that are not well-formed UTF-8 are escaped as their own value, one
+        // byte per iteration of the escaping loop: a rejected multi-byte sequence
+        // decomposes into per-byte \u00XX escapes. Each input here exercises one
+        // rejection in the well-formedness check: an overlong 2-byte lead (C0),
+        // a malformed continuation (the "A" after C3), a surrogate encoded as UTF-8
+        // (ED A0 80 — the WTF-8 bytes appendUnescaped("\\uD800") produces below), an
+        // out-of-range code point (F4 90 80 80 encodes U+110000), a 3-byte overlong
+        // (E0 9F BF encodes U+07FF, below 0x800), a 4-byte overlong (F0 8F BF BF
+        // encodes U+FFFF, below 0x10000), a sequence truncated mid-buffer (E1 80),
+        // and a 5-byte lead (F8).
+        {
+            StringBuilder buf;
+            handler->appendEscaped(toSlice("\xC0\x80"), buf);
+            SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\u00c0\\u0080"));
+        }
+        {
+            StringBuilder buf;
+            handler->appendEscaped(
+                toSlice("\xC3"
+                        "A"),
+                buf);
+            SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\u00c3A"));
+        }
+        {
+            StringBuilder buf;
+            handler->appendEscaped(toSlice("\xED\xA0\x80"), buf);
+            SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\u00ed\\u00a0\\u0080"));
+        }
+        {
+            StringBuilder buf;
+            handler->appendEscaped(toSlice("\xF4\x90\x80\x80"), buf);
+            SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\u00f4\\u0090\\u0080\\u0080"));
+        }
+        {
+            StringBuilder buf;
+            handler->appendEscaped(toSlice("\xE0\x9F\xBF"), buf);
+            SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\u00e0\\u009f\\u00bf"));
+        }
+        {
+            StringBuilder buf;
+            handler->appendEscaped(toSlice("\xF0\x8F\xBF\xBF"), buf);
+            SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\u00f0\\u008f\\u00bf\\u00bf"));
+        }
+        {
+            StringBuilder buf;
+            handler->appendEscaped(toSlice("\xE1\x80"), buf);
+            SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\u00e1\\u0080"));
+        }
+        {
+            StringBuilder buf;
+            handler->appendEscaped(toSlice("\xF8"), buf);
+            SLANG_CHECK(buf.getUnownedSlice() == toSlice("\\u00f8"));
+        }
     }
 
     // Regression test for #11864: decoding a truncated \u escape, or an

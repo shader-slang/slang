@@ -3,18 +3,21 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "t",
             "binding": {"kind": "shaderResource", "index": 10},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -28,6 +31,7 @@ standard output = {
             "name": "s",
             "binding": {"kind": "samplerState", "index": 100},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "samplerState", "value": 1}
@@ -38,14 +42,17 @@ standard output = {
             "name": "c",
             "binding": {"kind": "constantBuffer", "index": 0},
             "type": {
+                "fullName": "ConstantBuffer<Data, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "Data",
                     "kind": "struct",
                     "name": "Data",
                     "fields": [
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -57,6 +64,7 @@ standard output = {
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -75,12 +83,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "Data",
                         "kind": "struct",
                         "name": "Data",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -92,6 +102,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -116,12 +127,15 @@ standard output = {
             "name": "t2",
             "binding": {"kind": "shaderResource", "index": 11},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -135,16 +149,19 @@ standard output = {
             "name": "u",
             "binding": {"kind": "unorderedAccess", "index": 1000},
             "type": {
+                "fullName": "RWStructuredBuffer<Data, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "Data",
                     "kind": "struct",
                     "name": "Data",
                     "fields": [
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -156,6 +173,7 @@ standard output = {
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -178,10 +196,12 @@ standard output = {
             "name": "u2",
             "binding": {"kind": "unorderedAccess", "index": 1001},
             "type": {
+                "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32",
                     "sizes": [
@@ -201,12 +221,15 @@ standard output = {
                 "name": "t",
                 "binding": {"kind": "shaderResource", "index": 10},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -220,6 +243,7 @@ standard output = {
                 "name": "s",
                 "binding": {"kind": "samplerState", "index": 100},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "samplerState", "value": 1}
@@ -230,14 +254,17 @@ standard output = {
                 "name": "c",
                 "binding": {"kind": "constantBuffer", "index": 0},
                 "type": {
+                    "fullName": "ConstantBuffer<Data, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "Data",
                         "kind": "struct",
                         "name": "Data",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -249,6 +276,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -267,12 +295,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "Data",
                             "kind": "struct",
                             "name": "Data",
                             "fields": [
                                 {
                                     "name": "a",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -284,6 +314,7 @@ standard output = {
                                 {
                                     "name": "b",
                                     "type": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32",
                                         "sizes": [
@@ -308,12 +339,15 @@ standard output = {
                 "name": "t2",
                 "binding": {"kind": "shaderResource", "index": 11},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -327,16 +361,19 @@ standard output = {
                 "name": "u",
                 "binding": {"kind": "unorderedAccess", "index": 1000},
                 "type": {
+                    "fullName": "RWStructuredBuffer<Data, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "Data",
                         "kind": "struct",
                         "name": "Data",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -348,6 +385,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -370,10 +408,12 @@ standard output = {
                 "name": "u2",
                 "binding": {"kind": "unorderedAccess", "index": 1001},
                 "type": {
+                    "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32",
                         "sizes": [
@@ -402,9 +442,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

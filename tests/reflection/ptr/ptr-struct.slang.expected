@@ -3,22 +3,25 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "inputBuffer",
             "binding": {"kind": "uniform", "offset": 0, "size": 16, "elementStride": 0},
             "type": {
+                "fullName": "RWStructuredBuffer<SomeStruct, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "SomeStruct",
                     "kind": "struct",
                     "name": "SomeStruct",
                     "fields": [
                         {
                             "name": "ptrInt",
                             "type": {
+                                "fullName": "Ptr<int, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                 "kind": "pointer",
                                 "valueType": "int",
                                 "sizes": [
@@ -30,6 +33,7 @@ standard output = {
                         {
                             "name": "ptrInt2",
                             "type": {
+                                "fullName": "Ptr<int, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                 "kind": "pointer",
                                 "valueType": "int",
                                 "sizes": [
@@ -41,6 +45,7 @@ standard output = {
                         {
                             "name": "anInt",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -52,12 +57,14 @@ standard output = {
                         {
                             "name": "another",
                             "type": {
+                                "fullName": "AnotherStruct",
                                 "kind": "struct",
                                 "name": "AnotherStruct",
                                 "fields": [
                                     {
                                         "name": "a",
                                         "type": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32",
                                             "sizes": [
@@ -69,6 +76,7 @@ standard output = {
                                     {
                                         "name": "b",
                                         "type": {
+                                            "fullName": "int",
                                             "kind": "scalar",
                                             "scalarType": "int32",
                                             "sizes": [
@@ -80,6 +88,7 @@ standard output = {
                                     {
                                         "name": "ptrC",
                                         "type": {
+                                            "fullName": "Ptr<int, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                             "kind": "pointer",
                                             "valueType": "int",
                                             "sizes": [
@@ -98,6 +107,7 @@ standard output = {
                         {
                             "name": "anotherPtr",
                             "type": {
+                                "fullName": "Ptr<AnotherStruct, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                 "kind": "pointer",
                                 "valueType": "AnotherStruct",
                                 "sizes": [
@@ -120,10 +130,12 @@ standard output = {
             "name": "outputBuffer",
             "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 0},
             "type": {
+                "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32",
                     "sizes": [
@@ -144,16 +156,19 @@ standard output = {
                 "name": "inputBuffer",
                 "binding": {"kind": "uniform", "offset": 0, "size": 16, "elementStride": 0},
                 "type": {
+                    "fullName": "RWStructuredBuffer<SomeStruct, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "SomeStruct",
                         "kind": "struct",
                         "name": "SomeStruct",
                         "fields": [
                             {
                                 "name": "ptrInt",
                                 "type": {
+                                    "fullName": "Ptr<int, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                     "kind": "pointer",
                                     "valueType": "int",
                                     "sizes": [
@@ -165,6 +180,7 @@ standard output = {
                             {
                                 "name": "ptrInt2",
                                 "type": {
+                                    "fullName": "Ptr<int, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                     "kind": "pointer",
                                     "valueType": "int",
                                     "sizes": [
@@ -176,6 +192,7 @@ standard output = {
                             {
                                 "name": "anInt",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -187,12 +204,14 @@ standard output = {
                             {
                                 "name": "another",
                                 "type": {
+                                    "fullName": "AnotherStruct",
                                     "kind": "struct",
                                     "name": "AnotherStruct",
                                     "fields": [
                                         {
                                             "name": "a",
                                             "type": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32",
                                                 "sizes": [
@@ -204,6 +223,7 @@ standard output = {
                                         {
                                             "name": "b",
                                             "type": {
+                                                "fullName": "int",
                                                 "kind": "scalar",
                                                 "scalarType": "int32",
                                                 "sizes": [
@@ -215,6 +235,7 @@ standard output = {
                                         {
                                             "name": "ptrC",
                                             "type": {
+                                                "fullName": "Ptr<int, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                                 "kind": "pointer",
                                                 "valueType": "int",
                                                 "sizes": [
@@ -233,6 +254,7 @@ standard output = {
                             {
                                 "name": "anotherPtr",
                                 "type": {
+                                    "fullName": "Ptr<AnotherStruct, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                     "kind": "pointer",
                                     "valueType": "AnotherStruct",
                                     "sizes": [
@@ -255,10 +277,12 @@ standard output = {
                 "name": "outputBuffer",
                 "binding": {"kind": "uniform", "offset": 16, "size": 16, "elementStride": 0},
                 "type": {
+                    "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32",
                         "sizes": [
@@ -284,9 +308,11 @@ standard output = {
                         "name": "dispatchThreadID",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -302,9 +328,11 @@ standard output = {
                     "name": "dispatchThreadID",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },

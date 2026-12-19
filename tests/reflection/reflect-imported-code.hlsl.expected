@@ -3,18 +3,21 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "t",
             "binding": {"kind": "shaderResource", "index": 0},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -28,6 +31,7 @@ standard output = {
             "name": "s",
             "binding": {"kind": "samplerState", "index": 0},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "samplerState", "value": 1}
@@ -38,13 +42,16 @@ standard output = {
             "name": "C",
             "binding": {"kind": "constantBuffer", "index": 0},
             "type": {
+                "fullName": "ConstantBuffer<SLANG_ParameterGroup_C, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "SLANG_ParameterGroup_C",
                     "kind": "struct",
                     "fields": [
                         {
                             "name": "c",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -63,11 +70,13 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "SLANG_ParameterGroup_C",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -92,12 +101,15 @@ standard output = {
             "name": "t_i",
             "binding": {"kind": "shaderResource", "index": 1},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -111,6 +123,7 @@ standard output = {
             "name": "s_i",
             "binding": {"kind": "samplerState", "index": 1},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "samplerState", "value": 1}
@@ -121,13 +134,16 @@ standard output = {
             "name": "C_i",
             "binding": {"kind": "constantBuffer", "index": 1},
             "type": {
+                "fullName": "ConstantBuffer<SLANG_ParameterGroup_C_i, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "SLANG_ParameterGroup_C_i",
                     "kind": "struct",
                     "fields": [
                         {
                             "name": "c_i",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -146,11 +162,13 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "SLANG_ParameterGroup_C_i",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "c_i",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -179,12 +197,15 @@ standard output = {
                 "name": "t",
                 "binding": {"kind": "shaderResource", "index": 0},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -198,6 +219,7 @@ standard output = {
                 "name": "s",
                 "binding": {"kind": "samplerState", "index": 0},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "samplerState", "value": 1}
@@ -208,13 +230,16 @@ standard output = {
                 "name": "C",
                 "binding": {"kind": "constantBuffer", "index": 0},
                 "type": {
+                    "fullName": "ConstantBuffer<SLANG_ParameterGroup_C, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "SLANG_ParameterGroup_C",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -233,11 +258,13 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "SLANG_ParameterGroup_C",
                             "kind": "struct",
                             "fields": [
                                 {
                                     "name": "c",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -262,12 +289,15 @@ standard output = {
                 "name": "t_i",
                 "binding": {"kind": "shaderResource", "index": 1},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -281,6 +311,7 @@ standard output = {
                 "name": "s_i",
                 "binding": {"kind": "samplerState", "index": 1},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "samplerState", "value": 1}
@@ -291,13 +322,16 @@ standard output = {
                 "name": "C_i",
                 "binding": {"kind": "constantBuffer", "index": 1},
                 "type": {
+                    "fullName": "ConstantBuffer<SLANG_ParameterGroup_C_i, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "SLANG_ParameterGroup_C_i",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "c_i",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -316,11 +350,13 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "SLANG_ParameterGroup_C_i",
                             "kind": "struct",
                             "fields": [
                                 {
                                     "name": "c_i",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -358,9 +394,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
