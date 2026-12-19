@@ -155,11 +155,13 @@ void testBuiltinTypes()
     report(Color.Green, Color.Blue);
     report(Small.B, Small.B);
     report(Small.A, Small.B);
+    // A string literal is a `StaticString`, which is no `IHashable`, so the calls name the
+    // type `String` where no argument has it.
     printf(", string:");
-    report("abc", "abc");
-    report("abc", "abd");
+    report<String>("abc", "abc");
+    report<String>("abc", "abd");
     report(String(NativeString("12")), "12");
-    report("", "a");
+    report<String>("", "a");
     printf("\n");
 }
 
@@ -403,7 +405,7 @@ void testKeys()
     Dictionary<Pair<Size>, int> byPair;
     byPair[Pair<Size>(Size(1, 2), Size(3, 4))] = 13;
     Dictionary<Tuple<int, String>, int> byTuple;
-    byTuple[makeTuple(1, "one")] = 14;
+    byTuple[makeTuple(1, String("one"))] = 14;
     Dictionary<Optional<int>, int> byOptional;
     byOptional[none] = 15;
     byOptional[3] = 16;
@@ -419,7 +421,8 @@ void testKeys()
         byCell[Cell(1, "a", 0.5)].value, byCell[Cell(1, "b", 0.5)].value,
         byPair[Pair<Size>(Size(1, 2), Size(3, 4))].value,
         int(byPair.containsKey(Pair<Size>(Size(1, 2), Size(4, 3)))),
-        byTuple[makeTuple(1, "one")].value, int(byTuple.containsKey(makeTuple(1, "two"))),
+        byTuple[makeTuple(1, String("one"))].value,
+        int(byTuple.containsKey(makeTuple(1, String("two")))),
         byOptional[none].value, byOptional[3].value, int(byOptional.containsKey(4)));
     printf(", list: count %d, %d %d\n", byList.count, byList[one].value, byList[key].value);
 }
