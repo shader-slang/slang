@@ -2346,7 +2346,8 @@ struct String
     /// that is declared without an initial value.
     __init() { this = ""; }
 
-    /// Makes a string with a copy of the bytes of the text of `value`.
+    /// Makes a string with a copy of the bytes of the text of `value`. For a text that contains
+    /// a zero byte, whether the string holds the bytes that follow it is not specified.
     __implicit_conversion($(kConversionCost_StaticStringConversion))
     __intrinsic_op($(kIROp_CastStaticString))
     __init(StaticString value);
@@ -3798,7 +3799,8 @@ void unmodified(out T){}
 
 // Specialized function
 
-/// Returns an integer hash of `text`, which depends on the bytes of the text only.
+/// Returns an integer hash of `text`, which depends on the bytes of the text only. For a text
+/// that contains a zero byte, whether the hash covers the bytes that follow it is not specified.
 __intrinsic_op($(kIROp_GetStringHash))
 int getStringHash(StaticString text);
 

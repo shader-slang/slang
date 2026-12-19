@@ -132,7 +132,8 @@ Result checkGetStringHashInsts(IRModule* module, DiagnosticSink* sink)
 static IRFunc* createStringHashFunc(IRModule* module, IRType* resultType)
 {
     // The function is `getStableHashCode32` over the bytes in front of the first zero byte,
-    // which is the number that an emitter writes for the `getStringHash` of a literal:
+    // which is the number that an emitter writes for the `getStringHash` of a literal whose
+    // text has no zero byte in it:
     //
     //     func _getStringHash(%text : NativeString) -> Int
     //     {
