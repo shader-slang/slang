@@ -56,6 +56,12 @@
 // float2x2(F) builds its rows from the scalar.
 // CHECK-DAG: %[[FSPLAT:[0-9A-Za-z_]+]] = OpSpecConstantComposite %v2float %[[F]] %[[F]]
 // CHECK-DAG: OpSpecConstantComposite %mat2v2float %[[FSPLAT]] %[[FSPLAT]]
+// float2x2(float2(F, 1.0), float2(3.0, 4.0)) builds the matrix from row-vector
+// operands, taking emitMakeMatrix's vector-operand path: the rows are MakeVector
+// operands found only by the isSpecConstant recursion.
+// CHECK-DAG: %[[RROW1:[0-9A-Za-z_]+]] = OpSpecConstantComposite %v2float %[[F]] %float_1
+// CHECK-DAG: %[[RROW2:[0-9A-Za-z_]+]] = OpConstantComposite %v2float %float_3 %float_4
+// CHECK-DAG: OpSpecConstantComposite %mat2v2float %[[RROW1]] %[[RROW2]]
 
 // A literal-only composite stays OpConstantComposite.
 // CHECK-DAG: OpConstantComposite %_arr_int_int_2 %int_7 %int_9
@@ -88,6 +94,7 @@ struct H
     static const int2x2 mat = int2x2(64 / N, 1, 2, 3);
     static const float2x2 fmat = float2x2(F, 1.0, 2.0, 3.0);
     static const float2x2 fsplat = float2x2(F);
+    static const float2x2 rows = float2x2(float2(F, 1.0), float2(3.0, 4.0));
     static const int fill[3] = { N, N, N };
     static const bool2 flags = bool2(B, false);
     static const int nested[2][2] = { { 64 / N, 1 }, { 2, 3 } };
@@ -98,7 +105,7 @@ struct H
     static const int2 splats[2] = { int2(N), int2(3) };
 };
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 [shader("compute")]
@@ -186,4 +193,9 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[30] = H.splats[i][j];
     // BUF-NEXT: 3
     outputBuffer[31] = H.splats[j][j];
+
+    // BUF-NEXT: 1
+    outputBuffer[32] = int(H.rows[i][j]);
+    // BUF-NEXT: 4
+    outputBuffer[33] = int(H.rows[j][j]);
 }

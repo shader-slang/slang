@@ -2958,6 +2958,9 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             {
                 return emitLit(inst);
             }
+        // The composite-maker cases below feed the constants-section composite
+        // emitters. isSpecConstant's maker-op switch (near emitCompositeConstruct)
+        // must gain any op added or rerouted here, or it silently answers false.
         case kIROp_MakeVectorFromScalar:
             {
                 const auto scalar = inst->getOperand(0);
@@ -9906,20 +9909,25 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
     }
 
     /// Return true if `irInst` is emitted as a specialization-constant instruction:
-    /// either it carries the SpecConst rate, or it is a composite some of whose
-    /// constituents do. This is a pure query over the IR and never emits anything,
-    /// so unlike `emitOperand` it is also safe to call while an instruction is only
-    /// being inspected.
+    /// either it carries the SpecConst rate, or — transitively through nested
+    /// composite-maker operands — one of its constituents does. This is a pure
+    /// query over the IR and never emits anything, so unlike `emitOperand` it is
+    /// also safe to call while an instruction is only being inspected.
     ///
     /// The SpecConst rate is the IR's own record of spec-const-ness: lowering marks
     /// each `[vk::constant_id]` global with it, `shouldHaveSpecConstRate` propagates
     /// it to every operation that becomes an `OpSpecConstantOp`, and the global
     /// dispatch emits exactly the rate-qualified instructions as spec constants.
     /// Composite makers never carry the rate (`canOperationBeSpecConst` excludes
-    /// them), so for the maker ops that the constants-section dispatch routes to
-    /// `emitCompositeConstruct` we recurse into the operands instead, mirroring
-    /// how `emitCompositeConstruct` itself will emit each nested composite.
-    bool isSpecConstant(IRInst* irInst)
+    /// them), so for those we recurse into the operands instead. The switch lists
+    /// every composite-maker op that can produce a constants-section composite,
+    /// whether `emitGlobalInst` routes it to `emitCompositeConstruct` directly or
+    /// through a helper emitter (`emitSplat`, `emitMakeArrayFromElement`,
+    /// `emitMakeMatrix`, `emitMakeMatrixFromScalar`), because a nested maker can
+    /// appear as an operand of an outer composite. It must stay in lockstep with
+    /// that dispatch: an op missing here silently yields `false` and the invalid
+    /// `OpConstantComposite` this query exists to prevent.
+    static bool isSpecConstant(IRInst* irInst)
     {
         if (isSpecConstRateType(irInst->getFullType()))
             return true;
@@ -9958,9 +9966,12 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         return false;
     }
 
-    bool hasSpecConstantConstituent(OperandsOf const& operands)
+    /// The `OperandsOf` form of the query above: applies it to every IR operand of
+    /// `constituents.irInst`. The two-argument `emitCompositeConstruct` reaches
+    /// this overload with a composite whose operands are its constituents.
+    bool hasSpecConstantConstituent(OperandsOf const& constituents)
     {
-        auto irInst = operands.irInst;
+        auto irInst = constituents.irInst;
         for (UInt i = 0; i < irInst->getOperandCount(); i++)
         {
             if (isSpecConstant(irInst->getOperand(i)))
