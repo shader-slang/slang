@@ -7,12 +7,14 @@
 // private shadow copy at the top of the entry point, and the inlined `WaveGetLaneCount()` emits
 // `__requireTargetExtension("subgroups")` between that store and its load of the copy. The loop
 // bound reads the builtin parameter directly, which `u32(256) / [[LC]]` checks, only when
-// store-to-load forwarding crosses the requirement; otherwise Tint rejects the `subgroupAdd` in
-// the loop as not in subgroup-uniform control flow (shader-slang/slang#8774). The `-wgpu` row
-// runs the shader through Tint. Forwarding still stops at a block boundary, at any side-effecting
+// store-to-load forwarding crosses the requirement. The emitter now disables WGSL's uniformity
+// checks module-wide (shader-slang/slang#8774), so Tint accepts the module either way; the
+// `-wgpu` row still runs the shader through Tint, and the CHECK pins the forwarded form from
+// #13883. Forwarding still stops at a block boundary, at any side-effecting
 // call between the store and the load (including every wave op) and at debug insts
 // (`-g`/`-g2`/`-g3`), so those shapes still read the `var<private>`. render-test emits debug info
-// by default, so the `-wgpu` row passes `-g0`.
+// by default, so the `-wgpu` row passes `-g0`: without it the emitted WGSL stops matching the
+// forwarded form the CHECK lines above pin.
 
 // CHECK: enable subgroups;
 // CHECK: fn computeMain(
