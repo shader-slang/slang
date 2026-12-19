@@ -1,10 +1,12 @@
 //TEST:SIMPLE(filecheck=HOST):-target llvm-host-ir -whole-program
 
-// A `case` of a `__target_switch` that names several targets is judged as a whole against
-// the `[require(...)]` of its function. The two functions below are only compiled for host
-// code that LLVM generates, so a `case llvm:` arm and a `case cpu_host:` arm are valid although
-// `llvm` also names `cpu_kernel_llvm` and `cpu_host` also names `cpu_host_cpp`, and the body of
-// such an arm can use what only `cpu_host_llvm` provides.
+// A `case` of a `__target_switch` that names several targets is valid in a function with a
+// `[require(...)]` when the case and the requirement have a target and a stage in common; the
+// targets of the case that the requirement cannot reach are skipped. The two functions below
+// are only compiled for host code that LLVM generates, so a `case llvm:` arm and a
+// `case cpu_host:` arm are valid although `llvm` also names `cpu_kernel_llvm` and `cpu_host`
+// also names `cpu_host_cpp`, and the body of such an arm can use what only `cpu_host_llvm`
+// provides.
 
 [require(cpu_host_llvm)]
 int hostLLVMValue()

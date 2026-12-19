@@ -6,7 +6,7 @@
 // runtime library, and `slang-rt` is its only dependency. The object code still refers to
 // functions of the C library by name: the ones that the Slang code calls (`printf`), and the ones
 // that LLVM calls on its own to implement an operation (`sinf` for `sin(x)`, `memcpy` for a large
-// copy, `__chkstk` for a large stack frame).
+// copy, `strlen` for a loop that looks for a zero byte, `__chkstk` for a large stack frame).
 //
 // This file lists those functions, so that `slang-rt` and the compiler agree on them. `slang-rt`
 // exports each function `name` as `_slang_rt_name`, and the compiler tells the linker to use that
@@ -53,7 +53,8 @@
     X(atan2)
 
 // The functions that have a signature of their own. `__chkstk` probes the pages of a large stack
-// frame, and the last three convert between `half` and the other floating-point types.
+// frame, and `__extendhfsf2`, `__truncsfhf2` and `__truncdfhf2` convert between `half` and the
+// other floating-point types.
 #define SLANG_RT_C_OTHER_FUNCTIONS(X)       \
     X(roundevenf, _slang_rt_roundevenf)     \
     X(roundeven, _slang_rt_roundeven)       \
@@ -69,6 +70,7 @@
     X(memcpy, _slang_rt_memcpy)             \
     X(memmove, _slang_rt_memmove)           \
     X(memset, _slang_rt_memset)             \
+    X(strlen, _slang_rt_strlen)             \
     X(__chkstk, _slang_rt_chkstk)           \
     X(__extendhfsf2, _slang_rt_extendhfsf2) \
     X(__truncsfhf2, _slang_rt_truncsfhf2)   \
