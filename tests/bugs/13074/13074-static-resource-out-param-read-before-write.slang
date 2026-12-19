@@ -1,4 +1,7 @@
 //TEST:SIMPLE(diag=CHECK,exit-code=0): -O0 -target cpp -entry testMain -stage compute -validate-ir
+// The out parameter is read through a `__getAddress`-derived pointer, so this test also
+// covers the uninitialized-use analysis's `assumeAddress` alias case: the read must be
+// reported as using the uninitialized out parameter.
 
 Texture2D<float4> inputTexture;
 RWStructuredBuffer<float4> output;

@@ -907,7 +907,7 @@ struct DifferentialPair : IDifferentiable
 /// };
 ///
 /// DifferentialPtrPair<DPtrFloat> dpa =
-///            DifferentialPtrPair<float>({&outputBuffer[0]}, {&outputBuffer[1]});
+///            DifferentialPtrPair<float>({__getAddress(outputBuffer[0])}, {__getAddress(outputBuffer[1])});
 /// ```
 /// Note that derivative ptr pairs are used to pass derivatives into and out of auto-diff functions.
 /// See documentation on `fwd_diff` and `bwd_diff` operators for more information.

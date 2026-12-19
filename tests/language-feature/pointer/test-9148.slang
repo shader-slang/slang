@@ -1,14 +1,10 @@
-// Passing the address of a structured-buffer element to a pointer parameter is rejected when
-// the element's type requires layout conversion in the buffer: the array member gets a
-// different storage layout inside the buffer than the natural layout the pointer context
-// expects, so the compiler cannot lower the access. The compiler used to abort with an
-// internal-error assertion here (shader-slang/slang#9148); the pass-level diagnostic reports
-// it for the __getAddress entry path (pinned by test-9148-get-address.slang).
-//
-// The `&` entry path now errors earlier still: the unary `&` operator is removed from the
-// language and reports its own error before lowering runs, at the address-of expression
-// rather than at the callee's access. The reported location here is the operator's own
-// token because the failure is in taking the address, not in using it.
+// This file pins the front-end half of the #9148 story: the unary `&` operator is
+// removed from the language, so the former `&buf[0]` entry path reports the
+// operator error (E30026) at the address-of expression, before any lowering runs.
+// The pass-level half — the storage-layout diagnostic for taking a buffer
+// element's address through `__getAddress` — is pinned by the sibling
+// test-9148-get-address.slang; the buffer element and callee body below are the
+// type context the operator error is reported against.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 

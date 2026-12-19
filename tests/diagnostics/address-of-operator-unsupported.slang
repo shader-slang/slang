@@ -1,7 +1,9 @@
 // The unary `&` operator is removed from the language: taking an address goes
 // through `__getAddress()` (shader-slang/slang#9148). Any use of `&` — on locals
-// or struct members alike — reports a clean error on every target, unconditionally;
-// `__getAddress()` remains the supported way to take an address.
+// or struct members alike — reports this error before target-dependent capability
+// checking, so the same message is produced on every target; this test pins the
+// SPIR-V instance. `__getAddress()` remains the supported way to take an address
+// (function-local addresses are supported on CPU/CUDA targets only).
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 

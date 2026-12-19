@@ -108,7 +108,9 @@ static bool isAliasable(IRInst* inst)
     case kIROp_InOutImplicitCast:
     // `__getAddress(x)` lowers to `assumeAddress(x)`, a pointer to the same storage, so
     // a load or store through that pointer reads or writes `x` just as directly as the
-    // other derived references above.
+    // other derived references above. `validateAndRemoveAssumeAddress` keeps these
+    // instructions alive until after this pass has classified every read and write, so
+    // the alias case must be recognized here rather than after their removal.
     case kIROp_AssumeAddress:
         return true;
     default:

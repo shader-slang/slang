@@ -63,6 +63,9 @@ int genericSwizzle<T : __BuiltinFloatingPointType>(vector<T, 2> v, T a)
     return (v.y < a || v.y > (a)) ? 1 : 0;
 }
 
+// pTarget mirrors inputs[0..1] (the values that build `uv`), so rows 8-9 keep their
+// expected outputs; `__getAddress` of a function-local is rejected on vk, so the
+// pointer target is a static global.
 static float2 pTarget = float2(0.25, 0.75);
 
 [numthreads(1, 1, 1)]

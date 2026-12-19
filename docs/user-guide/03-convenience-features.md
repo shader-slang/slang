@@ -613,7 +613,7 @@ float4 myPackedVector = reinterpret<float4>(myVal);
 
 ## Pointers (limited)
 
-Slang supports pointers when generating code for SPIR-V, C++, and CUDA targets. The syntax for pointers is similar to C, with the exception that operator `.` can also be used to dereference a member from a pointer. For example:
+Slang supports pointers when generating code for SPIR-V, C++, and CUDA targets. Pointer declarations, dereference, and arithmetic follow C syntax, with the exception that operator `.` can also be used to dereference a member from a pointer. For example:
 
 ```slang
 struct MyType
@@ -658,7 +658,7 @@ declaring pointers to read-only and immutable values, and pointers to address sp
 
 - Slang supports pointers that are defined as shader parameters (e.g. as a constant buffer field).
 
-- Slang produces pointers using the `__getAddress()` operation. The `&` operator is removed from the language: using it reports an error, and `__getAddress()` is the supported way to take an address.
+- Slang produces pointers using the `__getAddress()` operation. The unary `&` (address-of) operator is removed from the language: using it to take an address reports an error, and `__getAddress()` is the supported way to take an address (function-local addresses are supported on CPU/CUDA targets only). The binary bitwise-AND operator `a & b` is unaffected.
 
 - Slang doesn't support forming pointers to opaque handle types, e.g. `Texture2D`. For handle pointers, use `DescriptorHandle<T>` instead.
 

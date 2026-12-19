@@ -101,9 +101,6 @@ void atomics(__ref_writeonly int x, __ref_writeonly Atomic<int> a)
 
 void addresses(__ref_writeonly int x)
 {
-    let p = &x;
-//CHECK:     ^ E30119
-//CHECK:     ^ cannot read from writeonly, check modifiers.
     let q = __getAddress(x);
 //CHECK:                 ^ E30119
 //CHECK:                 ^ cannot read from writeonly, check modifiers.
