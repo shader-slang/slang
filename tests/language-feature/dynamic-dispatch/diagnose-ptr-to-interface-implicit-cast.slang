@@ -45,6 +45,7 @@ void computeMain()
     IBase* ip = pf;
 //CHECK:        ^^ type mismatch in expression
 //CHECK:        ^^ expected an expression of type 'Ptr<IBase, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>', got 'Ptr<Foo, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>'
+//CHECK:        ^^ not bit equivalent
 
     // 2. Ptr<interface> -> Ptr<struct>: rejected
     Foo* pf2 = ip;

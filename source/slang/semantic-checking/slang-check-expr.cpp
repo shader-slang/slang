@@ -5357,17 +5357,19 @@ Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
     //     uint local = 1;
     //     uint* p = &local;
     //
-    // An operator use reaches the checker in several spellings, and the operator is removed
-    // in all of them: the prefix form parses to a `PrefixExpr` whose function is a
-    // `VarExpr` named `&`; the explicit call form parses to a one-argument `InvokeExpr`
-    // whose function is a `VarExpr` named `operator&`, possibly wrapped in a generic
-    // application (`operator&<uint>(x)`) or parentheses (`(operator&)(x)`). Reporting
-    // here — before the arguments are checked and before any overload or capability
-    // resolution — makes the error unconditional on every target, instead of surfacing as
-    // a target-dependent overload-resolution or capability failure, and closes the
-    // explicit-call bypasses that would otherwise still resolve against the builtin
-    // declaration. Diagnosed uses get an error type, so dependent expressions stop
-    // cleanly.
+    // The unary `&` operator is removed from the language as an operator *name*: the
+    // prefix form parses to a `PrefixExpr` whose function is a `VarExpr` named `&`, and
+    // the explicit call form — `operator&(x)`, including the generic and parenthesized
+    // spellings `operator&<uint>(x)` and `(operator&)(x)` — parses to a one-argument
+    // `InvokeExpr` whose callee is the same `VarExpr` named `&` (the parser names an
+    // operator callee by its bare token spelling), possibly wrapped in generic
+    // applications and parentheses, which the loop below unwraps. Matching the name
+    // before the arguments are checked and before any overload or capability resolution
+    // makes the error unconditional on every target, and also rejects user-declared
+    // unary `operator&` overloads — the removal covers the operator as an overloadable
+    // name, not only the builtin. Diagnosed uses get an error type, so dependent
+    // expressions stop cleanly. A binary `operator&(a, b)` call has two arguments and
+    // never reaches this check.
     Expr* callee = expr->functionExpr;
     for (;;)
     {
@@ -5383,12 +5385,11 @@ Expr* SemanticsExprVisitor::visitInvokeExpr(InvokeExpr* expr)
         }
         break;
     }
-    if (as<PrefixExpr>(expr) || expr->arguments.getCount() == 1)
+    if (expr->arguments.getCount() == 1)
     {
         if (auto varExpr = as<VarExpr>(callee))
         {
-            if (varExpr->name &&
-                (getText(varExpr->name) == "&" || getText(varExpr->name) == "operator&"))
+            if (varExpr->name && getText(varExpr->name) == "&")
             {
                 getSink()->diagnose(
                     Diagnostics::AddressOfOperatorUnsupported{.location = expr->loc});

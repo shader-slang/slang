@@ -1,7 +1,7 @@
 //META: generated=true
 //META: model=claude-sonnet-4-6
 //META: generated_at=2026-06-02T07:02:32+00:00
-//META: source_commit=9c1a6a00ef413932805da5b813465a7a9d517fb9
+//META: source_commit=7ea3a6adf9ec8e63e6ded3626c0f338f5f1afa70
 //META: doc_ref=docs/language-reference/types-pointer.md#syntax
 //META: doc_section_digest=7d0d8d99e81aaca2b6f41962be8f0bffe859a83dddeba6909e61b74e024ba2ff
 //META: purpose=Pointer arithmetic on a local array emits `OpPtrAccessChain` in SPIR-V, and explicit pointer-add syntax in CPP/CUDA, when the offset is a runtime value.
@@ -15,7 +15,9 @@
 // to prevent constant folding, ensuring the add survives to the back-end.  The
 // SPIR-V leg remains a sanctioned expected-failure (see
 // docs/generated/tests/_meta/expected-failures.txt): `__getAddress` of the
-// function-local array now fails at the front end on that target.
+// function-local array now fails IR validation on that target
+// (`validateAndRemoveAssumeAddress` rejects function-local addresses in the
+// emit pipeline before codegen).
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry main -stage compute
 //TEST:SIMPLE(filecheck=CHECKCPP):-target cpp -entry main -stage compute
 //TEST:SIMPLE(filecheck=CHECKCUDA):-target cuda -entry main -stage compute

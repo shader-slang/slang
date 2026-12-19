@@ -1527,7 +1527,7 @@ err(
     "the address-of operator '&' is not supported",
     span {
         loc = "location",
-        message = "The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead (function-local addresses are supported on CPU/CUDA targets only).",
+        message = "The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead. Taking the address of function-local storage is supported on CPU/CUDA targets only; addresses of globals and mutable buffer elements work on all pointer-capable targets.",
     }
 )
 

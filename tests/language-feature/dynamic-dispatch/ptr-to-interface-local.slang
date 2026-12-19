@@ -1,8 +1,9 @@
-// Taking the address of a local interface-typed variable is not supported.
-// The existential value has an internal representation (tagged union / AnyValue)
-// that cannot be addressed as its declared interface type. With the `&` operator
-// removed from the language, `__getAddress` reports the rejection (the `&`
-// spelling now reports the operator error before reaching this rule).
+// Taking the address of a local interface-typed variable is not supported on this
+// target: with the `&` operator removed from the language, `__getAddress` is the
+// address-taking spelling, and IR validation rejects function-local pointees on GPU
+// targets regardless of the pointee's type (the front end accepts the existential's
+// UserPointer the same as any local's). The `&` spelling reports the operator error
+// before reaching any address-taking rule.
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
 

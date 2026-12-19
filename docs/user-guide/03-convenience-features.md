@@ -640,9 +640,10 @@ int validTest()
 
 int invalidTest()
 {
-    // cannot produce a pointer from a local variable
+    // cannot produce a pointer from a local variable on GPU targets;
+    // CPU/CUDA targets accept function-local addresses
     MyType obj;
-    return test(__getAddress(obj)); // !! ERROR !!
+    return test(__getAddress(obj)); // !! ERROR on GPU targets !!
 }
 ```
 
@@ -654,7 +655,7 @@ declaring pointers to read-only and immutable values, and pointers to address sp
 
 ### Limitations
 
-- Slang supports pointers to global and shared memory but not local memory. It is invalid to define a pointer to a local variable.
+- Slang supports pointers to global and shared memory on every target. Pointers to local (function) memory are supported on CPU/CUDA targets only; on GPU targets it is invalid to define a pointer to a local variable.
 
 - Slang supports pointers that are defined as shader parameters (e.g. as a constant buffer field).
 
