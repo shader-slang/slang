@@ -31,6 +31,12 @@ void maybePrintDiagnostic(const ComPtr<slang::IBlob>& diagnosticBlob)
     }
 }
 
+// Compiles `fileName` for the host-VM target and executes `entryPointName`.
+// `experimentalFeature` enables CompilerOptionName::ExperimentalFeature for the
+// compilation session, and `argc`/`argv` are forwarded to a two-parameter entry
+// point. Diagnostics are printed to stderr. On success returns the entry
+// point's return value copied into a SlangResult; otherwise returns a failure
+// code.
 SlangResult compileAndInterpret(
     UnownedStringSlice fileName,
     const char* entryPointName,

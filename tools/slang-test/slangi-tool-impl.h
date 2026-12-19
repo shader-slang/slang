@@ -9,6 +9,13 @@ static void printCallback(const char* message, void* userData)
     }
 }
 
+// Shared-library counterpart of the standalone slangi driver. Compiles and
+// executes `fileName` using `sharedSession`, writing diagnostics and program
+// output through `stdWriters`. `experimentalFeature` enables
+// CompilerOptionName::ExperimentalFeature for the compilation session, and
+// `argc`/`argv` are forwarded to a two-parameter entry point. Returns SLANG_OK
+// after successful execution regardless of the entry point's return value, or
+// a failure code on compile/load/execution failure.
 static SlangResult compileAndInterpret(
     slang::IGlobalSession* sharedSession,
     StdWriters* stdWriters,

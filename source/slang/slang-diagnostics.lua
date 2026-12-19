@@ -2531,6 +2531,13 @@ err(
     span { loc = "modifier:Modifier", message = "'~modifier' is intended for the core module, so it is rejected in user code unless '-experimental-feature' is enabled." }
 )
 
+err(
+    "ref-accessor-requires-experimental-feature",
+    30136,
+    "`ref` accessor definitions require '-experimental-feature'",
+    span { loc = "location", message = "`ref` accessor definitions are rejected in user code unless '-experimental-feature' is enabled." }
+)
+
 -- 'for'-'in' loop diagnostics
 
 err(
@@ -2545,13 +2552,6 @@ err(
     30135,
     "the element type of a 'for'-'in' loop is ambiguous",
     span { loc = "location", message = "type '~type:Type' conforms to '~first:Type' and to '~second:Type'; a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>' for one type 'T'" }
-)
-
-err(
-    "ref-accessor-requires-experimental-feature",
-    30136,
-    "`ref` accessor definitions require '-experimental-feature'",
-    span { loc = "location", message = "`ref` accessor definitions are rejected in user code unless '-experimental-feature' is enabled." }
 )
 
 -- type pack diagnostics

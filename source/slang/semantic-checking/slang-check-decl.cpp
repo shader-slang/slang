@@ -806,6 +806,12 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     /// The type of storage is determined by the parent declaration.
     Type* _getAccessorStorageType(AccessorDecl* decl);
 
+    /// Check an accessor declaration before its body is checked.
+    ///
+    /// Rejects body-bearing user-defined `ref` accessors unless
+    /// `-experimental-feature` is enabled, diagnoses non-setter accessor
+    /// parameters and interface-typed `ref` returns under dynamic dispatch, and
+    /// sets the accessor return type from the parent's storage type.
     void visitAccessorDecl(AccessorDecl* decl);
     void visitSetterDecl(SetterDecl* decl);
 
