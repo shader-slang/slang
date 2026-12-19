@@ -10,6 +10,18 @@
 // each function and compares the result with the known value. The line with `-O2` covers the
 // functions that only the optimizer introduces.
 
+// `main` returns 0, and the process ends with that value.
+// CHECK: result code = 0
+
+// `rint` rounds a tie to the even integer. The C++ that Slang emits rounds a tie away from zero
+// (#15268), so `main` moves the arguments of the tie checks off the tie by this offset in the
+// executable of the C++ backend.
+#if defined(TARGETS_LLVM)
+static const float kTieOffset = 0.0f;
+#else
+static const float kTieOffset = 0.2f;
+#endif
+
 // Prints `name`, and whether `value` is `expected`.
 void check(NativeString name, double value, double expected)
 {
@@ -156,6 +168,14 @@ export __extern_cpp int main(int argc, Ptr<NativeString> argv)
     check("roundevenf", rint(x * 5.4f) + rint(x * 4.4f), 5.0);
     // CHECK: roundeven ok
     check("roundeven", rint(d * 5.4) + rint(d * 4.4), 5.0);
+
+    // The ties 2.5 and 3.5 round to 2 and 4. A function that rounds a tie away from zero gives
+    // 3 and 4.
+    float tieOffset = kTieOffset * one;
+    // CHECK: roundevenf tie ok
+    check("roundevenf tie", rint(x * 5.0f - tieOffset) + rint(x * 7.0f + tieOffset), 6.0);
+    // CHECK: roundeven tie ok
+    check("roundeven tie", rint(d * 5.0 - tieOffset) + rint(d * 7.0 + tieOffset), 6.0);
 
     // CHECK: powf ok
     check("powf", pow(x, x * 5.0f), 0.176777);

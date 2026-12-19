@@ -2837,6 +2837,8 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
         TestRequirements* requirements = context->getTestRequirements();
 
         // Both paths link with the C++ compiler, and the LLVM path also needs the LLVM backend.
+        // The argument selects the LLVM path, and we look for it rather than for the target,
+        // because a line of the old format passes the argument itself.
         requirements->addUsedBackEnd(SLANG_PASS_THROUGH_GENERIC_C_CPP);
         if (input.testOptions->args.contains("-emit-cpu-via-llvm"))
             requirements->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
@@ -2861,15 +2863,13 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     File::remove(actualOutputPath);
 
     // The tests of one file run at the same time, so the test of each target of each line has its
-    // own executable: the name has the index of the line, if it is not 0, and the target.
+    // own executable: the name has the index of the line and the target. The index is in the
+    // name also when it is 0, so that line 1 of `foo.slang` and line 0 of `foo-1.slang` do not
+    // build the same file.
     StringBuilder moduleName;
     moduleName << Path::getFileNameWithoutExt(filePath);
     if (target)
-    {
-        if (input.testOptions->sourceIndex > 0)
-            moduleName << "-" << input.testOptions->sourceIndex;
-        moduleName << "-" << target->label;
-    }
+        moduleName << "-" << input.testOptions->sourceIndex << "-" << target->label;
 
     // Make the module name the same as the current executable path, so it can discover
     // the slang-rt library if needed.
@@ -7025,9 +7025,13 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
     return options.getFileCheckPrefix(prefix) && options.getDiagTestPrefix(prefix);
 }
 
-// Returns the path of the `.expected` file that belongs to the test line `subTestIndex` of
+// Returns the path of the `.expected` file that belongs to the test line `lineIndex` of
 // `filePath`, when that line has `filecheck=` or `diag=` and so never reads the file.
 // Returns an empty string when there is no such file.
+//
+// `lineIndex` is the position of the line in `testList`, which is also the index in the name of
+// each test of the line (`_getTestNameIndex`): the test of one target of a line is a later entry
+// of the list, and it has the index of its line.
 //
 // Consider a file with two test lines:
 //
@@ -7042,23 +7046,23 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
 // the file when such a line exists, because the file is in use.
 static String _findUnusedExpectedFile(
     const String& filePath,
-    Index subTestIndex,
+    Index lineIndex,
     const FileTestList& testList)
 {
     // A disabled line may be enabled again later, and then it reads the file.
-    const TestOptions& options = testList.tests[subTestIndex].options;
+    const TestOptions& options = testList.tests[lineIndex].options;
     if (!options.isEnabled || _readsExpectedFile(options))
         return String();
 
     StringBuilder stem;
     stem << filePath;
-    if (subTestIndex != 0)
-        stem << "." << subTestIndex;
+    if (lineIndex != 0)
+        stem << "." << lineIndex;
     String expectedPath = stem.produceString() + ".expected";
     if (!File::exists(expectedPath))
         return String();
 
-    if (subTestIndex == 0)
+    if (lineIndex == 0)
     {
         for (Index i = 1; i < testList.tests.getCount(); i++)
         {
@@ -7639,7 +7643,7 @@ static SlangResult _runTestsOnFile(
 
         // A `.expected` file that the test line never reads is an error, so that
         // such files do not stay in the repository. The test of one target of a line checks the
-        // file of its line.
+        // file of its line, and `nameIndex` is the position of that line in the list.
         const String unusedExpectedFile =
             testDetails.options.isSynthesized
                 ? String()

@@ -54,7 +54,8 @@ export __extern_cpp int main(int argc, NativeString* argv)
 }
 ```
 
-`main` is either `int main()` or `int main(int argc, NativeString* argv)`.
+`main` is either `int main()` or `int main(int argc, NativeString* argv)`. The
+`exe` target reports an error for any other signature.
 
 To cross-compile, use `-llvm-target-triple <target-triple>` with
 `-target host-object-code`, and use a compiler or linker for that platform to
@@ -80,8 +81,10 @@ code runs the initializers of the global variables and calls `main`. The image
 depends on `slang-rt` only when it uses one of its functions.
 
 A shared library exports the functions that it defines and that are visible
-outside the module, such as the ones marked `export`. Global variables are not
-exported yet.
+outside the module, such as the ones marked `export`. The export of global
+variables is not supported yet: a library for Windows exports none, and on Linux
+and macOS a variable is visible to other images only when it is visible outside
+the module and its initializer is not a constant.
 
 ## Application Binary Interface
 
