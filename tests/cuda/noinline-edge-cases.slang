@@ -10,16 +10,17 @@
 // other than an ordinary device function (call-graph roots). The rest of the classification
 // matrix is pinned by the sibling tests: `noinline.slang` covers `[CudaKernel]`, entry points
 // and `[CudaDeviceExport]`; `noinline-cuda-host.slang` covers `[CudaHost]`. Every helper below
-// is called more than once, matching `noinline.slang`: a single call site lets the downstream
-// compiler inline the body away, which would drop the function from the ptx arm's output.
+// is called more than once, matching `noinline.slang`'s deliberate pattern (the sibling
+// documents single-call-site inlining dropping its ptx witness); for this file's ptx witness
+// the load-bearing constraint is the runtime arguments documented at genHelper below.
 
 RWStructuredBuffer<int> outputBuffer;
 
 // Every specialization of a generic function carries its own copy of the decorations, so each
 // instantiated body must keep the specifier. The call sites use runtime (non-constant)
-// arguments because the downstream NVVM path folds constant-argument calls away entirely: with
-// constants the specializations disappear from the PTX and the ptx arm's witness would pass
-// while checking nothing.
+// arguments because with constant arguments this generic's specializations disappear from the
+// PTX — the downstream NVVM path folds them away, so the ptx arm's .func witness would fail
+// even though the emitted CUDA still carries the specifiers.
 [noinline]
 T genHelper<T:IFloat>(T x)
 {
