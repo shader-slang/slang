@@ -88,6 +88,7 @@ tests/compute/unbounded-array-of-array-syntax.slang.2
 # tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.
 tests/cpu-program/class-reference-counting-ir.slang.1
 tests/cpu-program/class-reference-counting-ir.slang.2
+tests/cpu-program/native-marshal-by-reference-ir.slang.1
 tests/cpu-program/native-marshal-interface-ir.slang
 
 # tests/cross-compile/: The test checks the exact instructions or the output file of the default debug level. At -g1, the compiler adds debug information, so the expected text does not match.

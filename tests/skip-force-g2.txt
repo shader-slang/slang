@@ -101,6 +101,7 @@ tests/compute/unbounded-array-of-array-syntax.slang.2
 # tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match. The two tests of native-marshal-unheld-type-argument.slang fail before that: at -g2, the compiler overflows its stack (DebugValueStoreContext::isDebuggableType) on a struct whose field names larger instances of the struct as type arguments, with or without a native signature.
 tests/cpu-program/class-reference-counting-ir.slang.1
 tests/cpu-program/class-reference-counting-ir.slang.2
+tests/cpu-program/native-marshal-by-reference-ir.slang.1
 tests/cpu-program/native-marshal-interface-ir.slang
 tests/cpu-program/native-marshal-unheld-type-argument.slang (cpu)
 tests/cpu-program/native-marshal-unheld-type-argument.slang.1
