@@ -43,6 +43,9 @@ enum class FakeLinkerState
     PresentAccepting,
     // An older `slang-glslang` that links but predates `glslang_freeLinkResult`.
     PresentAcceptingWithoutFree,
+    // A linker that rejects the modules while delivering its messages through the request's
+    // diagnostic callback.
+    PresentRejectingWithMessage,
 };
 
 // Set by the fake linkers so the tests can tell "returned failure" from "was never called".
@@ -56,8 +59,36 @@ bool gFakeCompileWasCalled = false;
 
 int fakeLinkReturningFailure(glslang_LinkRequest* request)
 {
-    SLANG_UNUSED(request);
     gFakeLinkerWasCalled = true;
+    // The caller always engages the capture callback, so a rejected link never falls back to
+    // the library's stdout path -- which is where the rejection text used to go, printed raw
+    // while the compile itself reported success.
+    SLANG_CHECK(request->diagnosticFunc != nullptr);
+    return false;
+}
+
+// The messages the fake message-delivering linker sends, so a test can tell delivered text apart
+// from anything the compiler side might synthesize. Two messages pin that the capture accumulates
+// across callback invocations rather than keeping only the latest; each is newline-terminated to
+// match the real export's chunk framing.
+const char kFakeLinkerMessage1[] = "first fake linker rejection\n";
+const char kFakeLinkerMessage2[] = "second fake linker rejection\n";
+
+// A `glslang_linkSPIRV` that rejects the modules and reports why through the request's diagnostic
+// callback, which is what distinguishes it from the other rejecting fake above.
+int fakeLinkReturningFailureWithMessage(glslang_LinkRequest* request)
+{
+    gFakeLinkerWasCalled = true;
+    // Same contract as the other fakes: the caller always engages the capture callback.
+    SLANG_CHECK(request->diagnosticFunc != nullptr);
+    request->diagnosticFunc(
+        kFakeLinkerMessage1,
+        sizeof(kFakeLinkerMessage1) - 1,
+        request->diagnosticUserData);
+    request->diagnosticFunc(
+        kFakeLinkerMessage2,
+        sizeof(kFakeLinkerMessage2) - 1,
+        request->diagnosticUserData);
     return false;
 }
 
@@ -74,6 +105,8 @@ int fakeLinkReturningFirstModule(glslang_LinkRequest* request)
     {
         return false;
     }
+    // Same contract as the other fakes: the caller always engages the capture callback.
+    SLANG_CHECK(request->diagnosticFunc != nullptr);
     gFakeLinkResult.clear();
     gFakeLinkResult.addRange(request->modules[0], Index(request->moduleSizes[0]));
     request->linkResult = gFakeLinkResult.getBuffer();
@@ -168,6 +201,8 @@ public:
             {
             case FakeLinkerState::PresentRejecting:
                 return (void*)fakeLinkReturningFailure;
+            case FakeLinkerState::PresentRejectingWithMessage:
+                return (void*)fakeLinkReturningFailureWithMessage;
             case FakeLinkerState::PresentAccepting:
             case FakeLinkerState::PresentAcceptingWithoutFree:
                 return (void*)fakeLinkReturningFirstModule;
@@ -255,8 +290,9 @@ IDownstreamCompiler* getFakeSpirvOptCompiler(
         desc);
 }
 
-// Two minimal, well-formed SPIR-V headers. `link` forwards them verbatim, so the contents only
-// matter to the fake linker, which echoes the first one back.
+// Two minimal SPIR-V headers with no `OpMemoryModel`. `link` forwards them verbatim: the fake
+// linker echoes the first one back, and the real linker rejects them for the missing memory
+// model.
 const uint32_t kSpirvModuleA[] = {0x07230203, 0x00010000, 0x00080001, 1, 0};
 const uint32_t kSpirvModuleB[] = {0x07230203, 0x00010000, 0x00080001, 2, 0};
 
@@ -290,7 +326,8 @@ SLANG_UNIT_TEST(downstreamLinkReportsUnavailableWhenSymbolMissing, NoRenderApi)
     SLANG_CHECK(SLANG_FAILED(result));
     SLANG_CHECK(!gFakeLinkerWasCalled);
     SLANG_CHECK(gFakeFreeLinkResultCallCount == 0);
-    // A failed link must not hand back an artifact; `slang-emit.cpp` would `loadBlob` from it.
+    // A link that could not run at all hands back no artifact; a rejected link is the
+    // contrasting case below, where an artifact carries the linker's messages.
     SLANG_CHECK(artifact == nullptr);
 }
 
@@ -311,9 +348,138 @@ SLANG_UNIT_TEST(downstreamLinkReportsFailWhenLinkerRejects, NoRenderApi)
     SLANG_CHECK(result == SLANG_FAIL);
     SLANG_CHECK(result != SLANG_E_NOT_AVAILABLE);
     SLANG_CHECK(gFakeLinkerWasCalled);
-    // A rejected link returns no buffer, so there is nothing to hand back.
+    // A rejected link returns no result buffer, so there is nothing to free.
     SLANG_CHECK(gFakeFreeLinkResultCallCount == 0);
-    SLANG_CHECK(artifact == nullptr);
+    // A rejected link hands back an artifact that exists to carry the linker's messages on the
+    // diagnostics channel; it has no blob to load. This fake ignores the request's diagnostic
+    // callback, so no message text is captured and the raw output is empty.
+    SLANG_CHECK_ABORT(artifact != nullptr);
+    auto linkDiagnostics = findAssociatedRepresentation<IArtifactDiagnostics>(artifact);
+    SLANG_CHECK_ABORT(linkDiagnostics != nullptr);
+    SLANG_CHECK(linkDiagnostics->getResult() == SLANG_FAIL);
+    SLANG_CHECK(linkDiagnostics->getRaw().count == 0);
+    ComPtr<ISlangBlob> blob;
+    SLANG_CHECK(SLANG_FAILED(artifact->loadBlob(ArtifactKeep::No, blob.writeRef())));
+}
+
+// A `glslang_linkSPIRV` that rejects while reporting why through the request's diagnostic callback
+// must have that text reach the caller: the artifact a rejected link hands back carries it on the
+// diagnostics channel.
+SLANG_UNIT_TEST(downstreamLinkReturnsLinkerMessagesOnFailure, NoRenderApi)
+{
+    ComPtr<ISlangSharedLibraryLoader> loader(
+        new FakeLoader(FakeLinkerState::PresentRejectingWithMessage));
+    RefPtr<DownstreamCompilerSet> set;
+    IDownstreamCompiler* compiler = getFakeSpirvOptCompiler(set, loader);
+    SLANG_CHECK_ABORT(compiler != nullptr);
+
+    gFakeLinkerWasCalled = false;
+    gFakeFreeLinkResultCallCount = 0;
+    ComPtr<IArtifact> artifact;
+    const SlangResult result = linkTwoModules(compiler, artifact);
+
+    SLANG_CHECK(result == SLANG_FAIL);
+    SLANG_CHECK(gFakeLinkerWasCalled);
+    SLANG_CHECK(gFakeFreeLinkResultCallCount == 0);
+
+    // Aborting rather than recording: the next line dereferences the artifact, so a regression
+    // that nulls it must stop the test rather than crash the runner.
+    SLANG_CHECK_ABORT(artifact != nullptr);
+    auto linkDiagnostics = findAssociatedRepresentation<IArtifactDiagnostics>(artifact);
+    SLANG_CHECK_ABORT(linkDiagnostics != nullptr);
+    SLANG_CHECK(linkDiagnostics->getResult() == SLANG_FAIL);
+    // Both delivered messages are captured, newline framing included, in delivery order: the
+    // capture accumulates across callback invocations.
+    const char expectedRaw[] = "first fake linker rejection\nsecond fake linker rejection\n";
+    const TerminatedCharSlice raw = linkDiagnostics->getRaw();
+    SLANG_CHECK(raw.count == sizeof(expectedRaw) - 1);
+    SLANG_CHECK(memcmp(raw.data, expectedRaw, raw.count) == 0);
+    ComPtr<ISlangBlob> blob;
+    SLANG_CHECK(SLANG_FAILED(artifact->loadBlob(ArtifactKeep::No, blob.writeRef())));
+}
+
+// A downstream compiler that does not implement linking at all, standing in for every
+// pass-through compiler that inherits the interface default.
+class LinklessDownstreamCompiler : public DownstreamCompilerBase
+{
+public:
+    // `DownstreamCompilerBase` supplies every virtual except these two.
+    virtual SLANG_NO_THROW SlangResult SLANG_MCALL
+    compile(const CompileOptions& options, IArtifact** outResult) SLANG_OVERRIDE
+    {
+        SLANG_UNUSED(options);
+        SLANG_UNUSED(outResult);
+        return SLANG_FAIL;
+    }
+    virtual SLANG_NO_THROW bool SLANG_MCALL isFileBased() SLANG_OVERRIDE { return false; }
+};
+
+// The interface default for `link` reports "cannot link" rather than silent success: a compiler
+// that never implements linking must not return `SLANG_OK` with `*outArtifact` unwritten, the
+// null-dereference shape the old default left every caller open to.
+SLANG_UNIT_TEST(downstreamLinkDefaultReportsUnavailable, NoRenderApi)
+{
+    LinklessDownstreamCompiler compiler;
+
+    IArtifact* sentinel = reinterpret_cast<IArtifact*>(uintptr_t(0x1));
+    IArtifact* outArtifact = sentinel;
+    const uint32_t* modules[2] = {kSpirvModuleA, kSpirvModuleB};
+    const uint32_t moduleSizes[2] = {
+        uint32_t(SLANG_COUNT_OF(kSpirvModuleA)),
+        uint32_t(SLANG_COUNT_OF(kSpirvModuleB))};
+    const SlangResult result = compiler.link(modules, moduleSizes, 2, &outArtifact);
+
+    SLANG_CHECK(result == SLANG_E_NOT_AVAILABLE);
+    SLANG_CHECK(outArtifact == sentinel);
+}
+
+// The real `glslang_linkSPIRV` export, called with a zeroed request (null `diagnosticFunc`):
+// the documented contract keeps the messages on stdout and must neither crash nor call through
+// the null callback. The modules lack an `OpMemoryModel`, so the link rejects and the export
+// returns 0 -- its success return is nonzero -- which also keeps the stdout fallback observable
+// in this test's output. Skipped when the shared library is not loadable, so environments
+// without a `slang-glslang` build do not fail here.
+SLANG_UNIT_TEST(glslangLinkSPIRVNullCallbackFallsBackToStdout, NoRenderApi)
+{
+    ComPtr<slang::IGlobalSession> globalSession;
+    SLANG_CHECK_ABORT(
+        slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
+
+    // The library name is version-stamped off-Windows ("slang-glslang-" plus the release
+    // triple); a dev build tag carries "-50-g..." after the triple, so cut at the first '-'.
+    String buildTag = globalSession->getBuildTagString();
+    const auto tagEnd = buildTag.indexOf('-');
+    const String versionTriple =
+        tagEnd >= 0 ? String(buildTag.begin(), buildTag.begin() + tagEnd) : buildTag;
+#if SLANG_WINDOWS_FAMILY
+    const String libraryName = "slang-glslang";
+#else
+    const String libraryName = "slang-glslang-" + versionTriple;
+#endif
+
+    ComPtr<ISlangSharedLibrary> library;
+    if (SLANG_FAILED(DefaultSharedLibraryLoader::getSingleton()->loadSharedLibrary(
+            libraryName.getBuffer(),
+            library.writeRef())))
+    {
+        return;
+    }
+    const auto link = (glslang_LinkSPIRVFunc)library->findFuncByName("glslang_linkSPIRV");
+    SLANG_CHECK_ABORT(link != nullptr);
+
+    glslang_LinkRequest request;
+    memset(&request, 0, sizeof(request));
+    const uint32_t* modules[2] = {kSpirvModuleA, kSpirvModuleB};
+    const uint32_t moduleSizes[2] = {
+        uint32_t(SLANG_COUNT_OF(kSpirvModuleA)),
+        uint32_t(SLANG_COUNT_OF(kSpirvModuleB))};
+    request.modules = modules;
+    request.moduleSizes = moduleSizes;
+    request.moduleCount = 2;
+
+    const int result = link(&request);
+    SLANG_CHECK(result == 0);
+    SLANG_CHECK(request.linkResult == nullptr);
 }
 
 // The success path, which neither failure test covers: a linker that is present and accepts must
@@ -344,6 +510,9 @@ SLANG_UNIT_TEST(downstreamLinkSucceedsWhenLinkerAccepts, NoRenderApi)
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(artifact->loadBlob(ArtifactKeep::No, blob.writeRef())));
     SLANG_CHECK(blob->getBufferSize() == sizeof(kSpirvModuleA));
     SLANG_CHECK(memcmp(blob->getBufferPointer(), kSpirvModuleA, sizeof(kSpirvModuleA)) == 0);
+    // Diagnostics ride the artifact only on a rejected link; a successful one carries just the
+    // linked module.
+    SLANG_CHECK(findAssociatedRepresentation<IArtifactDiagnostics>(artifact) == nullptr);
 }
 
 // A `slang-glslang` without `glslang_freeLinkResult` must still link: the caller skips the free
@@ -542,7 +711,7 @@ SLANG_UNIT_TEST(downstreamLinkingUnavailableDiagnosesMissingLinker, NoRenderApi)
 // The other side of the caller's branch: a linker that is present and rejects the modules must not
 // produce the "unavailable" diagnostic, so routing every failure to that message cannot satisfy
 // both this test and the one above.
-SLANG_UNIT_TEST(downstreamLinkRejectionDoesNotDiagnoseUnavailable, NoRenderApi)
+SLANG_UNIT_TEST(downstreamLinkRejectionDiagnosesLinkFailure, NoRenderApi)
 {
     const FakeGlslangCompileOutcome outcome =
         compileWithFakeGlslang(FakeLinkerState::PresentRejecting, true);
@@ -554,6 +723,33 @@ SLANG_UNIT_TEST(downstreamLinkRejectionDoesNotDiagnoseUnavailable, NoRenderApi)
     const UnownedStringSlice diagnosticSlice = outcome.diagnostics.getUnownedSlice();
     SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("E00116")) < 0);
     SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("glslang_linkSPIRV")) < 0);
+
+    // The rejection is reported through the link-failure diagnostic, carrying the fallback text:
+    // this fake delivers nothing through the diagnostic callback, so no linker output was captured.
+    SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("error[E00118]")) >= 0);
+    SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("no linker output is available")) >= 0);
+}
+
+// The full message path with real captured text: both delivered messages reach the user through
+// the E00118 diagnostic. The final framing newline is stripped before the sink appends its own
+// line ending -- a doubled newline would mean the trim regressed -- while the interior newline
+// between the two messages survives.
+SLANG_UNIT_TEST(downstreamLinkRejectionRendersAllLinkerMessages, NoRenderApi)
+{
+    const FakeGlslangCompileOutcome outcome =
+        compileWithFakeGlslang(FakeLinkerState::PresentRejectingWithMessage, true);
+
+    SLANG_CHECK(SLANG_FAILED(outcome.codeResult));
+    SLANG_CHECK(!outcome.producedCode);
+    SLANG_CHECK(gFakeLinkerWasCalled);
+
+    const UnownedStringSlice diagnosticSlice = outcome.diagnostics.getUnownedSlice();
+    SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("error[E00118]")) >= 0);
+    SLANG_CHECK(
+        diagnosticSlice.indexOf(
+            UnownedStringSlice("failed to link the SPIR-V modules of this compile: first fake "
+                               "linker rejection\nsecond fake linker rejection")) >= 0);
+    SLANG_CHECK(diagnosticSlice.indexOf(UnownedStringSlice("rejection\n\n")) < 0);
 }
 
 // The control that proves the diagnostic above is caused by the *link* path specifically. Without

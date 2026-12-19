@@ -31,6 +31,14 @@ namespace Slang
 
 #if SLANG_ENABLE_GLSLANG_SUPPORT
 
+// Appends the bytes a `glslang_OutputFunc` receives to the `StringBuilder` passed as its
+// userData. This is the adapter the compile, convert and link request paths share for collecting
+// a tool's streamed output into one string.
+static void appendOutputToBuilder(void const* data, size_t size, void* userData)
+{
+    (*(StringBuilder*)userData).append((char const*)data, (char const*)data + size);
+}
+
 class GlslangDownstreamCompiler : public DownstreamCompilerBase
 {
 public:
@@ -250,8 +258,7 @@ SlangResult GlslangDownstreamCompiler::compile(
     }
 
     StringBuilder diagnosticOutput;
-    auto diagnosticOutputFunc = [](void const* data, size_t size, void* userData)
-    { (*(StringBuilder*)userData).append((char const*)data, (char const*)data + size); };
+    glslang_OutputFunc diagnosticOutputFunc = &appendOutputToBuilder;
     List<uint8_t> spirv;
     auto outputFunc = [](void const* data, size_t size, void* userData)
     { ((List<uint8_t>*)userData)->addRange((uint8_t*)data, size); };
@@ -437,8 +444,27 @@ SlangResult GlslangDownstreamCompiler::link(
     request.moduleSizes = moduleSizes;
     request.moduleCount = moduleCount;
 
+    StringBuilder diagnosticOutput;
+    glslang_OutputFunc diagnosticOutputFunc = &appendOutputToBuilder;
+    request.diagnosticFunc = diagnosticOutputFunc;
+    request.diagnosticUserData = &diagnosticOutput;
+
     if (!m_link(&request))
     {
+        // The linker ran and rejected the modules. Return its messages on the artifact's
+        // diagnostics channel -- the same channel `compile` uses -- so the caller can report
+        // why the link failed, not only that it failed. A library that predates the
+        // diagnostic callback delivers nothing, so `diagnosticOutput` stays empty there.
+        // The artifact is a carrier for those diagnostics only: it keeps the target desc a
+        // successful link would produce but never gains a blob. Unlike `compile`'s failure
+        // path there is nothing to parse -- SPIRV-Tools link messages carry no `file:line:`
+        // locations -- so the raw text travels verbatim.
+        auto artifact = ArtifactUtil::createArtifactForCompileTarget(SLANG_SPIRV);
+        auto diagnostics = ArtifactDiagnostics::create();
+        diagnostics->setRaw(SliceUtil::asCharSlice(diagnosticOutput));
+        diagnostics->setResult(SLANG_FAIL);
+        ArtifactUtil::addAssociated(artifact, diagnostics);
+        *outArtifact = artifact.detach();
         return SLANG_FAIL;
     }
 
@@ -479,8 +505,7 @@ SlangResult GlslangDownstreamCompiler::convert(
 
     StringBuilder builder;
 
-    auto outputFunc = [](void const* data, size_t size, void* userData)
-    { (*(StringBuilder*)userData).append((char const*)data, (char const*)data + size); };
+    glslang_OutputFunc outputFunc = &appendOutputToBuilder;
 
     glslang_CompileRequest_1_3 request;
     memset(&request, 0, sizeof(request));

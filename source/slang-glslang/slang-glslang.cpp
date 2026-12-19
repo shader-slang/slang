@@ -17,6 +17,7 @@
 #endif
 
 #include <cassert>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -1116,15 +1117,13 @@ extern "C"
     return glslang_compile_1_1(&request);
 }
 
-// Link the given SPIR-V modules into one. On success the caller owns request->linkResult and must
-// release it with glslang_freeLinkResult().
-extern "C"
-#ifdef _MSC_VER
-    _declspec(dllexport)
-#else
-    __attribute__((__visibility__("default")))
-#endif
-        int glslang_linkSPIRV(glslang_LinkRequest* request)
+// Link the given SPIR-V modules into one, handing the text of each linker message to `deliver`.
+// On success the caller owns request->linkResult and must release it with glslang_freeLinkResult().
+// The stdout fallback for a null `deliver` lives here, not in the export, so the behavior has one
+// implementation: the export only decides whether a caller-supplied callback replaces it.
+static int linkSPIRVImpl(
+    glslang_LinkRequest* request,
+    const std::function<void(const char* message)>& deliver)
 {
     if (!request || !request->modules || request->linkResult)
         return false;
@@ -1136,14 +1135,23 @@ extern "C"
 
         options.SetUseHighestVersion(true);
 
-        spvtools::MessageConsumer consumer = [](spv_message_level_t level,
-                                                const char* source,
-                                                const spv_position_t& position,
-                                                const char* message)
+        spvtools::MessageConsumer consumer = [&deliver](
+                                                 spv_message_level_t level,
+                                                 const char* source,
+                                                 const spv_position_t& position,
+                                                 const char* message)
         {
-            printf("SPIRV-TOOLS: %s\n", message);
-            printf("SPIRV-TOOLS: %s\n", source);
-            printf("SPIRV-TOOLS: %zu:%zu\n", position.index, position.column);
+            SLANG_UNUSED(level);
+            if (deliver)
+            {
+                deliver(message);
+            }
+            else
+            {
+                printf("SPIRV-TOOLS: %s\n", message);
+                printf("SPIRV-TOOLS: %s\n", source);
+                printf("SPIRV-TOOLS: %zu:%zu\n", position.index, position.column);
+            }
         };
         context.SetMessageConsumer(consumer);
 
@@ -1184,6 +1192,36 @@ extern "C"
         return false;
     }
 #endif
+}
+
+// Link the given SPIR-V modules into one. On success the caller owns request->linkResult and must
+// release it with glslang_freeLinkResult(). When request->diagnosticFunc is set, each linker
+// message is delivered to it as it is produced; a null diagnosticFunc keeps the messages on
+// stdout, which is the behavior this function had before the callback existed.
+extern "C"
+#ifdef _MSC_VER
+    _declspec(dllexport)
+#else
+    __attribute__((__visibility__("default")))
+#endif
+        int glslang_linkSPIRV(glslang_LinkRequest* request)
+{
+    // A null diagnosticFunc is valid input (the header documents it), and delivering through it
+    // would be a null call, so a null callback takes the stdout path instead.
+    if (!request || request->diagnosticFunc == nullptr)
+    {
+        return linkSPIRVImpl(request, nullptr);
+    }
+
+    const glslang_OutputFunc diagnosticFunc = request->diagnosticFunc;
+    void* const diagnosticUserData = request->diagnosticUserData;
+    auto deliver = [diagnosticFunc, diagnosticUserData](const char* message)
+    {
+        std::string line(message);
+        line += "\n";
+        diagnosticFunc(line.c_str(), line.size(), diagnosticUserData);
+    };
+    return linkSPIRVImpl(request, deliver);
 }
 
 // Free a link result returned by glslang_linkSPIRV. A null pointer is accepted and ignored.
