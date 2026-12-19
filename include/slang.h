@@ -5870,7 +5870,7 @@ struct IModule : public IComponentType
     /// Find an entry point defined in this module by name. The search covers only this
     /// module's own entry points; an entry point defined in a module that this module
     /// imports is *not* found — look it up on the module that defines it. A name that is
-    /// not found returns a failure result and leaves `*outEntryPoint` null.
+    /// not found returns a failure result and does not set `*outEntryPoint`.
     ///
     /// Note that this does not work in case the function is not explicitly designated as an entry
     /// point, e.g. using a `[shader("...")]` attribute. In such cases, consider using
