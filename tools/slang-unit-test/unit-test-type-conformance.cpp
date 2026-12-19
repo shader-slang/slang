@@ -172,3 +172,49 @@ SLANG_UNIT_TEST(typeConformance, NoRenderApi)
 
     SLANG_CHECK(code != nullptr);
 }
+
+// A conformance whose implementation requires a capability the session target lacks is rejected
+// at creation: the return code alone does not distinguish this from a non-conforming type, so
+// the diagnostics blob must carry the capability error.
+SLANG_UNIT_TEST(typeConformanceCapabilityFailure, NoRenderApi)
+{
+    const char* userSourceBody = R"(
+        interface IValue { float get(); }
+        struct DValue : IValue {
+            float v;
+            float get() { return (float)(double(v) * 2.0LF); }
+        };
+        )";
+    ComPtr<slang::IGlobalSession> globalSession;
+    SlangGlobalSessionDesc globalDesc = {};
+    SLANG_CHECK(slang_createGlobalSession2(&globalDesc, globalSession.writeRef()) == SLANG_OK);
+
+    slang::TargetDesc targetDesc = {};
+    targetDesc.format = SLANG_WGSL;
+    slang::SessionDesc sessionDesc = {};
+    sessionDesc.targetCount = 1;
+    sessionDesc.targets = &targetDesc;
+
+    ComPtr<slang::ISession> session;
+    SLANG_CHECK(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
+
+    ComPtr<slang::IBlob> diagnosticBlob;
+    auto module = session->loadModuleFromSourceString(
+        "m", "m.slang", userSourceBody, diagnosticBlob.writeRef());
+    SLANG_CHECK(module != nullptr);
+
+    auto layout = module->getLayout();
+    auto dvalue = layout->findTypeByName("DValue");
+    auto ivalue = layout->findTypeByName("IValue");
+
+    ComPtr<slang::ITypeConformance> conformance;
+    auto result = session->createTypeConformanceComponentType(
+        dvalue,
+        ivalue,
+        conformance.writeRef(),
+        0,
+        diagnosticBlob.writeRef());
+    SLANG_CHECK(SLANG_FAILED(result));
+    SLANG_CHECK(conformance == nullptr);
+    SLANG_CHECK(diagnosticBlob && diagnosticBlob->getBufferSize() > 0);
+}

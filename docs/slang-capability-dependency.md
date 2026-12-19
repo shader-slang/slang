@@ -36,7 +36,7 @@ flowchart LR
 
 ## Omitted atoms
 
-The 56 aliases that only abbreviate a list of targets are not drawn, and the
+The 62 aliases that only abbreviate a list of targets are not drawn, and the
 arrows to them are removed. For example, `cuda_glsl_hlsl_spirv` is `cuda | glsl | hlsl | spirv`,
 and it exists only for readability. The atom counts below do not include them.
 
@@ -44,23 +44,24 @@ and it exists only for readability. The atom counts below do not include them.
 
 | Group     |   Atoms | `def` | `alias` | `abstract` |
 | --------- | ------: | ----: | ------: | ---------: |
-| Target    |      12 |    11 |       0 |          1 |
+| Target    |      13 |    12 |       0 |          1 |
 | Stage     |      22 |     7 |      14 |          1 |
 | Version   |      79 |    15 |      64 |          0 |
-| EXT       |     177 |   107 |      70 |          0 |
+| EXT       |     187 |   116 |      71 |          0 |
 | Compound  |     160 |     0 |     160 |          0 |
 | Other     |      32 |     0 |      32 |          0 |
-| Internal  |     125 |   118 |       7 |          0 |
-| **Total** | **607** |       |         |            |
+| Internal  |     126 |   119 |       7 |          0 |
+| **Total** | **619** |       |         |            |
 
 ## Target
 
-Code generation targets. (12 atoms)
+Code generation targets. (13 atoms)
 
 ```mermaid
 flowchart LR
     n_c["c"]:::def
-    n_cpp["cpp"]:::def
+    n_cpu_host_cpp["cpu_host_cpp"]:::def
+    n_cpu_kernel_cpp["cpu_kernel_cpp"]:::def
     n_cuda["cuda"]:::def
     n_glsl["glsl"]:::def
     n_hlsl["hlsl"]:::def
@@ -73,8 +74,10 @@ flowchart LR
     n_wgsl["wgsl"]:::def
     n_c --> n_target
     n_c --> n_textualTarget
-    n_cpp --> n_target
-    n_cpp --> n_textualTarget
+    n_cpu_host_cpp --> n_target
+    n_cpu_host_cpp --> n_textualTarget
+    n_cpu_kernel_cpp --> n_target
+    n_cpu_kernel_cpp --> n_textualTarget
     n_cuda --> n_target
     n_cuda --> n_textualTarget
     n_glsl --> n_target
@@ -402,7 +405,7 @@ flowchart LR
 
 ### Version: sm 1/3
 
-11 atoms.
+12 atoms.
 
 ```mermaid
 flowchart LR
@@ -423,6 +426,7 @@ flowchart LR
     c_sm_6_0_1(("all of")):::helper
     n_sm_6_0_version(["sm_6_0_version"]):::alias
     n_sm_6_1(["sm_6_1"]):::alias
+    n_sm_6_1_version(["sm_6_1_version"]):::alias
     n_SPV_GOOGLE_user_type["SPV_GOOGLE_user_type (EXT)"]:::external
     n_spvMinLod["spvMinLod (EXT)"]:::external
     n_GL_ARB_sparse_texture_clamp["GL_ARB_sparse_texture_clamp (EXT)"]:::external
@@ -437,7 +441,6 @@ flowchart LR
     n__cuda_sm_2_0["_cuda_sm_2_0 (Internal)"]:::external
     n_metal["metal (Target)"]:::external
     n_wgsl["wgsl (Target)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_llvm["llvm (Target)"]:::external
     n_GL_ARB_texture_gather["GL_ARB_texture_gather (EXT)"]:::external
     n_GL_ARB_texture_query_levels["GL_ARB_texture_query_levels (EXT)"]:::external
@@ -461,8 +464,9 @@ flowchart LR
     n__sm_6_0["_sm_6_0 (Internal)"]:::external
     n__GLSL_450["_GLSL_450 (Internal)"]:::external
     n_spirv_1_3["spirv_1_3 (Version)"]:::external
-    n_sm_6_1_version["sm_6_1_version (Version)"]:::external
     n_GL_EXT_fragment_shader_barycentric["GL_EXT_fragment_shader_barycentric (EXT)"]:::external
+    n__sm_6_1["_sm_6_1 (Internal)"]:::external
+    n__cuda_sm_7_0["_cuda_sm_7_0 (Internal)"]:::external
     n_sm_4_0 -.-> n_sm_4_0_version
     n_sm_4_0 -.-> c_sm_4_0_1
     c_sm_4_0_1 --> n_SPV_GOOGLE_user_type
@@ -480,7 +484,6 @@ flowchart LR
     n_sm_4_0_version -.-> n__cuda_sm_2_0
     n_sm_4_0_version -.-> n_metal
     n_sm_4_0_version -.-> n_wgsl
-    n_sm_4_0_version -.-> n_cpp
     n_sm_4_0_version -.-> n_llvm
     n_sm_4_1 -.-> n_sm_4_1_version
     n_sm_4_1 -.-> c_sm_4_1_1
@@ -494,7 +497,6 @@ flowchart LR
     n_sm_4_1_version -.-> n__cuda_sm_6_0
     n_sm_4_1_version -.-> n_metal
     n_sm_4_1_version -.-> n_wgsl
-    n_sm_4_1_version -.-> n_cpp
     n_sm_4_1_version -.-> n_llvm
     n_sm_5_0 -.-> n_sm_5_0_version
     n_sm_5_0 -.-> c_sm_5_0_1
@@ -509,7 +511,6 @@ flowchart LR
     n_sm_5_0_version -.-> n__cuda_sm_6_0
     n_sm_5_0_version -.-> n_metal
     n_sm_5_0_version -.-> n_wgsl
-    n_sm_5_0_version -.-> n_cpp
     n_sm_5_0_version -.-> n_llvm
     n_sm_5_1 -.-> n_sm_5_1_version
     n_sm_5_1 -.-> c_sm_5_1_1
@@ -521,7 +522,6 @@ flowchart LR
     n_sm_5_1_version -.-> n_spirv_1_0
     n_sm_5_1_version -.-> n__cuda_sm_6_0
     n_sm_5_1_version -.-> n_metal
-    n_sm_5_1_version -.-> n_cpp
     n_sm_5_1_version -.-> n_llvm
     n_sm_6_0 -.-> n_sm_6_0_version
     n_sm_6_0 -.-> c_sm_6_0_1
@@ -537,11 +537,16 @@ flowchart LR
     n_sm_6_0_version -.-> n_spirv_1_3
     n_sm_6_0_version -.-> n__cuda_sm_6_0
     n_sm_6_0_version -.-> n_metal
-    n_sm_6_0_version -.-> n_cpp
     n_sm_6_0_version -.-> n_llvm
     n_sm_6_1 -.-> n_sm_6_1_version
     n_sm_6_1 -.-> n_GL_EXT_fragment_shader_barycentric
     n_sm_6_1 -.-> n_sm_6_0
+    n_sm_6_1_version -.-> n__sm_6_1
+    n_sm_6_1_version -.-> n__GLSL_450
+    n_sm_6_1_version -.-> n_spirv_1_3
+    n_sm_6_1_version -.-> n__cuda_sm_7_0
+    n_sm_6_1_version -.-> n_metal
+    n_sm_6_1_version -.-> n_llvm
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef alias fill:#dcfce7,stroke:#166534,color:#111827
     classDef abstract fill:#fef9c3,stroke:#854d0e,color:#111827
@@ -551,11 +556,10 @@ flowchart LR
 
 ### Version: sm 2/3
 
-14 atoms.
+17 atoms.
 
 ```mermaid
 flowchart LR
-    n_sm_6_1_version(["sm_6_1_version"]):::alias
     n_sm_6_2(["sm_6_2"]):::alias
     n_sm_6_2_version(["sm_6_2_version"]):::alias
     n_sm_6_3(["sm_6_3"]):::alias
@@ -572,15 +576,17 @@ flowchart LR
     n_sm_6_7(["sm_6_7"]):::alias
     n_sm_6_7_version(["sm_6_7_version"]):::alias
     n_sm_6_8(["sm_6_8"]):::alias
-    n__sm_6_1["_sm_6_1 (Internal)"]:::external
+    n_sm_6_8_version(["sm_6_8_version"]):::alias
+    n_sm_6_9(["sm_6_9"]):::alias
+    n_sm_6_9_version(["sm_6_9_version"]):::alias
+    n_sm_6_10(["sm_6_10"]):::alias
+    n_sm_6_1["sm_6_1 (Version)"]:::external
+    n__sm_6_2["_sm_6_2 (Internal)"]:::external
     n__GLSL_450["_GLSL_450 (Internal)"]:::external
     n_spirv_1_3["spirv_1_3 (Version)"]:::external
     n__cuda_sm_7_0["_cuda_sm_7_0 (Internal)"]:::external
     n_metal["metal (Target)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_llvm["llvm (Target)"]:::external
-    n_sm_6_1["sm_6_1 (Version)"]:::external
-    n__sm_6_2["_sm_6_2 (Internal)"]:::external
     n_GL_EXT_ray_tracing["GL_EXT_ray_tracing (EXT)"]:::external
     n_GL_EXT_ray_tracing_position_fetch_ray_tracing["GL_EXT_ray_tracing_position_fetch_ray_tracing (EXT)"]:::external
     n__sm_6_3["_sm_6_3 (Internal)"]:::external
@@ -597,14 +603,10 @@ flowchart LR
     n__GL_EXT_shader_atomic_float_min_max["_GL_EXT_shader_atomic_float_min_max (Internal)"]:::external
     n__sm_6_6["_sm_6_6 (Internal)"]:::external
     n__sm_6_7["_sm_6_7 (Internal)"]:::external
-    n_sm_6_8_version["sm_6_8_version (Version)"]:::external
-    n_sm_6_1_version -.-> n__sm_6_1
-    n_sm_6_1_version -.-> n__GLSL_450
-    n_sm_6_1_version -.-> n_spirv_1_3
-    n_sm_6_1_version -.-> n__cuda_sm_7_0
-    n_sm_6_1_version -.-> n_metal
-    n_sm_6_1_version -.-> n_cpp
-    n_sm_6_1_version -.-> n_llvm
+    n__sm_6_8["_sm_6_8 (Internal)"]:::external
+    n_spirv_1_5["spirv_1_5 (Version)"]:::external
+    n__sm_6_9["_sm_6_9 (Internal)"]:::external
+    n_sm_6_10_version["sm_6_10_version (Version)"]:::external
     n_sm_6_2 -.-> n_sm_6_2_version
     n_sm_6_2 -.-> n_sm_6_1
     n_sm_6_2_version -.-> n__sm_6_2
@@ -612,7 +614,6 @@ flowchart LR
     n_sm_6_2_version -.-> n_spirv_1_3
     n_sm_6_2_version -.-> n__cuda_sm_7_0
     n_sm_6_2_version -.-> n_metal
-    n_sm_6_2_version -.-> n_cpp
     n_sm_6_2_version -.-> n_llvm
     n_sm_6_3 -.-> n_sm_6_3_version
     n_sm_6_3 -.-> c_sm_6_3_1
@@ -624,7 +625,6 @@ flowchart LR
     n_sm_6_3_version -.-> n_spirv_1_4
     n_sm_6_3_version -.-> n__cuda_sm_7_0
     n_sm_6_3_version -.-> n_metal
-    n_sm_6_3_version -.-> n_cpp
     n_sm_6_3_version -.-> n_llvm
     n_sm_6_4 -.-> n_sm_6_4_version
     n_sm_6_4 -.-> n_sm_6_3
@@ -633,7 +633,6 @@ flowchart LR
     n_sm_6_4_version -.-> n_spirv_1_4
     n_sm_6_4_version -.-> n__cuda_sm_7_0
     n_sm_6_4_version -.-> n_metal
-    n_sm_6_4_version -.-> n_cpp
     n_sm_6_4_version -.-> n_llvm
     n_sm_6_5 -.-> n_sm_6_5_version
     n_sm_6_5 -.-> c_sm_6_5_1
@@ -646,7 +645,6 @@ flowchart LR
     n_sm_6_5_version -.-> n_spirv_1_4
     n_sm_6_5_version -.-> n__cuda_sm_7_0
     n_sm_6_5_version -.-> n_metal
-    n_sm_6_5_version -.-> n_cpp
     n_sm_6_5_version -.-> n_llvm
     n_sm_6_6 -.-> n_sm_6_6_version
     n_sm_6_6 -.-> c_sm_6_6_1
@@ -660,7 +658,6 @@ flowchart LR
     n_sm_6_6_version -.-> n_spirv_1_4
     n_sm_6_6_version -.-> n__cuda_sm_7_0
     n_sm_6_6_version -.-> n_metal
-    n_sm_6_6_version -.-> n_cpp
     n_sm_6_6_version -.-> n_llvm
     n_sm_6_7 -.-> n_sm_6_7_version
     n_sm_6_7 -.-> n_sm_6_6
@@ -669,10 +666,25 @@ flowchart LR
     n_sm_6_7_version -.-> n_spirv_1_4
     n_sm_6_7_version -.-> n__cuda_sm_7_0
     n_sm_6_7_version -.-> n_metal
-    n_sm_6_7_version -.-> n_cpp
     n_sm_6_7_version -.-> n_llvm
     n_sm_6_8 -.-> n_sm_6_8_version
     n_sm_6_8 -.-> n_sm_6_7
+    n_sm_6_8_version -.-> n__sm_6_8
+    n_sm_6_8_version -.-> n__GLSL_460
+    n_sm_6_8_version -.-> n_spirv_1_5
+    n_sm_6_8_version -.-> n__cuda_sm_7_0
+    n_sm_6_8_version -.-> n_metal
+    n_sm_6_8_version -.-> n_llvm
+    n_sm_6_9 -.-> n_sm_6_9_version
+    n_sm_6_9 -.-> n_sm_6_8
+    n_sm_6_9_version -.-> n__sm_6_9
+    n_sm_6_9_version -.-> n__GLSL_460
+    n_sm_6_9_version -.-> n_spirv_1_5
+    n_sm_6_9_version -.-> n__cuda_sm_7_0
+    n_sm_6_9_version -.-> n_metal
+    n_sm_6_9_version -.-> n_llvm
+    n_sm_6_10 -.-> n_sm_6_10_version
+    n_sm_6_10 -.-> n_sm_6_9
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef alias fill:#dcfce7,stroke:#166534,color:#111827
     classDef abstract fill:#fef9c3,stroke:#854d0e,color:#111827
@@ -682,50 +694,23 @@ flowchart LR
 
 ### Version: sm 3/3
 
-6 atoms.
+2 atoms.
 
 ```mermaid
 flowchart LR
-    n_sm_6_8_version(["sm_6_8_version"]):::alias
-    n_sm_6_9(["sm_6_9"]):::alias
-    n_sm_6_9_version(["sm_6_9_version"]):::alias
-    n_sm_6_10(["sm_6_10"]):::alias
     n_sm_6_10_version(["sm_6_10_version"]):::alias
     n_sm_latest(["sm_latest"]):::alias
-    n__sm_6_8["_sm_6_8 (Internal)"]:::external
+    n__sm_6_10["_sm_6_10 (Internal)"]:::external
     n__GLSL_460["_GLSL_460 (Internal)"]:::external
     n_spirv_1_5["spirv_1_5 (Version)"]:::external
     n__cuda_sm_7_0["_cuda_sm_7_0 (Internal)"]:::external
     n_metal["metal (Target)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_llvm["llvm (Target)"]:::external
-    n_sm_6_8["sm_6_8 (Version)"]:::external
-    n__sm_6_9["_sm_6_9 (Internal)"]:::external
-    n__sm_6_10["_sm_6_10 (Internal)"]:::external
-    n_sm_6_8_version -.-> n__sm_6_8
-    n_sm_6_8_version -.-> n__GLSL_460
-    n_sm_6_8_version -.-> n_spirv_1_5
-    n_sm_6_8_version -.-> n__cuda_sm_7_0
-    n_sm_6_8_version -.-> n_metal
-    n_sm_6_8_version -.-> n_cpp
-    n_sm_6_8_version -.-> n_llvm
-    n_sm_6_9 -.-> n_sm_6_9_version
-    n_sm_6_9 -.-> n_sm_6_8
-    n_sm_6_9_version -.-> n__sm_6_9
-    n_sm_6_9_version -.-> n__GLSL_460
-    n_sm_6_9_version -.-> n_spirv_1_5
-    n_sm_6_9_version -.-> n__cuda_sm_7_0
-    n_sm_6_9_version -.-> n_metal
-    n_sm_6_9_version -.-> n_cpp
-    n_sm_6_9_version -.-> n_llvm
-    n_sm_6_10 -.-> n_sm_6_10_version
-    n_sm_6_10 -.-> n_sm_6_9
     n_sm_6_10_version -.-> n__sm_6_10
     n_sm_6_10_version -.-> n__GLSL_460
     n_sm_6_10_version -.-> n_spirv_1_5
     n_sm_6_10_version -.-> n__cuda_sm_7_0
     n_sm_6_10_version -.-> n_metal
-    n_sm_6_10_version -.-> n_cpp
     n_sm_6_10_version -.-> n_llvm
     n_sm_latest --> n__sm_6_10
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
@@ -746,18 +731,17 @@ flowchart LR
     n_GLSL_150(["GLSL_150"]):::alias
     n_GLSL_330(["GLSL_330"]):::alias
     n_GLSL_400(["GLSL_400"]):::alias
-    c_GLSL_400_7(("all of")):::helper
+    c_GLSL_400_6(("all of")):::helper
     n_GLSL_410(["GLSL_410"]):::alias
     n_GLSL_420(["GLSL_420"]):::alias
     n_GLSL_430(["GLSL_430"]):::alias
-    c_GLSL_430_7(("all of")):::helper
+    c_GLSL_430_6(("all of")):::helper
     n_GLSL_440(["GLSL_440"]):::alias
     n__GLSL_130["_GLSL_130 (Internal)"]:::external
     n__sm_4_0["_sm_4_0 (Internal)"]:::external
     n__cuda_sm_2_0["_cuda_sm_2_0 (Internal)"]:::external
     n_spirv_1_0["spirv_1_0 (Version)"]:::external
     n_metal["metal (Target)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_llvm["llvm (Target)"]:::external
     n__GLSL_140["_GLSL_140 (Internal)"]:::external
     n__sm_4_1["_sm_4_1 (Internal)"]:::external
@@ -771,6 +755,7 @@ flowchart LR
     n_spirv_1_3["spirv_1_3 (Version)"]:::external
     n_GL_ARB_gpu_shader5["GL_ARB_gpu_shader5 (EXT)"]:::external
     n_GL_ARB_texture_gather["GL_ARB_texture_gather (EXT)"]:::external
+    n_GL_ARB_texture_cube_map_array["GL_ARB_texture_cube_map_array (EXT)"]:::external
     n__GLSL_410["_GLSL_410 (Internal)"]:::external
     n__GLSL_420["_GLSL_420 (Internal)"]:::external
     n_GL_ARB_shader_image_load_store["GL_ARB_shader_image_load_store (EXT)"]:::external
@@ -784,14 +769,12 @@ flowchart LR
     n_GLSL_130 -.-> n__cuda_sm_2_0
     n_GLSL_130 -.-> n_spirv_1_0
     n_GLSL_130 -.-> n_metal
-    n_GLSL_130 -.-> n_cpp
     n_GLSL_130 -.-> n_llvm
     n_GLSL_140 -.-> n__GLSL_140
     n_GLSL_140 -.-> n__sm_4_1
     n_GLSL_140 -.-> n__cuda_sm_2_0
     n_GLSL_140 -.-> n_spirv_1_0
     n_GLSL_140 -.-> n_metal
-    n_GLSL_140 -.-> n_cpp
     n_GLSL_140 -.-> n_llvm
     n_GLSL_140 -.-> n_GLSL_130
     n_GLSL_150 -.-> n__GLSL_150
@@ -799,7 +782,6 @@ flowchart LR
     n_GLSL_150 -.-> n__cuda_sm_2_0
     n_GLSL_150 -.-> n_spirv_1_0
     n_GLSL_150 -.-> n_metal
-    n_GLSL_150 -.-> n_cpp
     n_GLSL_150 -.-> n_llvm
     n_GLSL_150 -.-> n_GL_ARB_texture_multisample
     n_GLSL_150 -.-> n_GLSL_140
@@ -808,7 +790,6 @@ flowchart LR
     n_GLSL_330 -.-> n__cuda_sm_6_0
     n_GLSL_330 -.-> n_spirv_1_0
     n_GLSL_330 -.-> n_metal
-    n_GLSL_330 -.-> n_cpp
     n_GLSL_330 -.-> n_llvm
     n_GLSL_330 -.-> n_GLSL_150
     n_GLSL_400 -.-> n__GLSL_400
@@ -816,18 +797,17 @@ flowchart LR
     n_GLSL_400 -.-> n__cuda_sm_6_0
     n_GLSL_400 -.-> n_spirv_1_3
     n_GLSL_400 -.-> n_metal
-    n_GLSL_400 -.-> n_cpp
     n_GLSL_400 -.-> n_llvm
-    n_GLSL_400 -.-> c_GLSL_400_7
-    c_GLSL_400_7 --> n_GL_ARB_gpu_shader5
-    c_GLSL_400_7 --> n_GL_ARB_texture_gather
+    n_GLSL_400 -.-> c_GLSL_400_6
+    c_GLSL_400_6 --> n_GL_ARB_gpu_shader5
+    c_GLSL_400_6 --> n_GL_ARB_texture_gather
+    c_GLSL_400_6 --> n_GL_ARB_texture_cube_map_array
     n_GLSL_400 -.-> n_GLSL_330
     n_GLSL_410 -.-> n__GLSL_410
     n_GLSL_410 -.-> n__sm_5_1
     n_GLSL_410 -.-> n__cuda_sm_6_0
     n_GLSL_410 -.-> n_spirv_1_3
     n_GLSL_410 -.-> n_metal
-    n_GLSL_410 -.-> n_cpp
     n_GLSL_410 -.-> n_llvm
     n_GLSL_410 -.-> n_GLSL_400
     n_GLSL_420 -.-> n__GLSL_420
@@ -835,7 +815,6 @@ flowchart LR
     n_GLSL_420 -.-> n__cuda_sm_6_0
     n_GLSL_420 -.-> n_spirv_1_3
     n_GLSL_420 -.-> n_metal
-    n_GLSL_420 -.-> n_cpp
     n_GLSL_420 -.-> n_llvm
     n_GLSL_420 -.-> n_GL_ARB_shader_image_load_store
     n_GLSL_420 -.-> n_GLSL_410
@@ -844,18 +823,16 @@ flowchart LR
     n_GLSL_430 -.-> n__cuda_sm_6_0
     n_GLSL_430 -.-> n_spirv_1_3
     n_GLSL_430 -.-> n_metal
-    n_GLSL_430 -.-> n_cpp
     n_GLSL_430 -.-> n_llvm
-    n_GLSL_430 -.-> c_GLSL_430_7
-    c_GLSL_430_7 --> n_GL_ARB_shader_image_size
-    c_GLSL_430_7 --> n_GL_ARB_texture_query_levels
+    n_GLSL_430 -.-> c_GLSL_430_6
+    c_GLSL_430_6 --> n_GL_ARB_shader_image_size
+    c_GLSL_430_6 --> n_GL_ARB_texture_query_levels
     n_GLSL_430 -.-> n_GLSL_420
     n_GLSL_440 -.-> n__GLSL_440
     n_GLSL_440 -.-> n__sm_6_0
     n_GLSL_440 -.-> n__cuda_sm_6_0
     n_GLSL_440 -.-> n_spirv_1_3
     n_GLSL_440 -.-> n_metal
-    n_GLSL_440 -.-> n_cpp
     n_GLSL_440 -.-> n_llvm
     n_GLSL_440 -.-> n_GLSL_430
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
@@ -872,7 +849,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     n_GLSL_450(["GLSL_450"]):::alias
-    c_GLSL_450_7(("all of")):::helper
+    c_GLSL_450_6(("all of")):::helper
     n_GLSL_460(["GLSL_460"]):::alias
     n_GLSL_latest(["GLSL_latest"]):::alias
     n_glsl_spirv_1_0["glsl_spirv_1_0"]:::def
@@ -887,7 +864,6 @@ flowchart LR
     n__cuda_sm_6_0["_cuda_sm_6_0 (Internal)"]:::external
     n_spirv_1_3["spirv_1_3 (Version)"]:::external
     n_metal["metal (Target)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_llvm["llvm (Target)"]:::external
     n_GL_ARB_derivative_control["GL_ARB_derivative_control (EXT)"]:::external
     n_GL_ARB_shader_texture_image_samples["GL_ARB_shader_texture_image_samples (EXT)"]:::external
@@ -900,18 +876,16 @@ flowchart LR
     n_GLSL_450 -.-> n__cuda_sm_6_0
     n_GLSL_450 -.-> n_spirv_1_3
     n_GLSL_450 -.-> n_metal
-    n_GLSL_450 -.-> n_cpp
     n_GLSL_450 -.-> n_llvm
-    n_GLSL_450 -.-> c_GLSL_450_7
-    c_GLSL_450_7 --> n_GL_ARB_derivative_control
-    c_GLSL_450_7 --> n_GL_ARB_shader_texture_image_samples
+    n_GLSL_450 -.-> c_GLSL_450_6
+    c_GLSL_450_6 --> n_GL_ARB_derivative_control
+    c_GLSL_450_6 --> n_GL_ARB_shader_texture_image_samples
     n_GLSL_450 -.-> n_GLSL_440
     n_GLSL_460 -.-> n__GLSL_460
     n_GLSL_460 -.-> n__sm_6_6
     n_GLSL_460 -.-> n__cuda_sm_6_0
     n_GLSL_460 -.-> n_spirv_1_3
     n_GLSL_460 -.-> n_metal
-    n_GLSL_460 -.-> n_cpp
     n_GLSL_460 -.-> n_llvm
     n_GLSL_460 -.-> n_GLSL_450
     n_GLSL_latest --> n__GLSL_460
@@ -931,7 +905,7 @@ flowchart LR
 
 ## EXT
 
-Extensions. (177 atoms)
+Extensions. (187 atoms)
 
 ### EXT: gl 1/2
 
@@ -952,6 +926,7 @@ flowchart LR
     n_GL_ARB_sparse_texture(["GL_ARB_sparse_texture"]):::alias
     n_GL_ARB_sparse_texture2(["GL_ARB_sparse_texture2"]):::alias
     n_GL_ARB_sparse_texture_clamp(["GL_ARB_sparse_texture_clamp"]):::alias
+    n_GL_ARB_texture_cube_map_array(["GL_ARB_texture_cube_map_array"]):::alias
     n_GL_ARB_texture_gather(["GL_ARB_texture_gather"]):::alias
     n_GL_ARB_texture_multisample(["GL_ARB_texture_multisample"]):::alias
     n_GL_ARB_texture_query_levels(["GL_ARB_texture_query_levels"]):::alias
@@ -975,8 +950,6 @@ flowchart LR
     c_GL_EXT_shader_atomic_float_1(("all of")):::helper
     n_GL_EXT_shader_atomic_float2(["GL_EXT_shader_atomic_float2"]):::alias
     c_GL_EXT_shader_atomic_float2_1(("all of")):::helper
-    n_GL_EXT_shader_atomic_float_min_max(["GL_EXT_shader_atomic_float_min_max"]):::alias
-    c_GL_EXT_shader_atomic_float_min_max_1(("all of")):::helper
     n_glsl["glsl (Target)"]:::external
     n__GL_ARB_derivative_control["_GL_ARB_derivative_control (Internal)"]:::external
     n_spvDerivativeControl["spvDerivativeControl (EXT)"]:::external
@@ -988,7 +961,7 @@ flowchart LR
     n__GL_ARB_shader_clock["_GL_ARB_shader_clock (Internal)"]:::external
     n_spvShaderClockKHR["spvShaderClockKHR (EXT)"]:::external
     n__GL_ARB_shader_clock64["_GL_ARB_shader_clock64 (Internal)"]:::external
-    n_GL_EXT_shader_image_load_store["GL_EXT_shader_image_load_store (EXT)"]:::external
+    n__GL_ARB_shader_image_load_store["_GL_ARB_shader_image_load_store (Internal)"]:::external
     n__GL_ARB_shader_image_size["_GL_ARB_shader_image_size (Internal)"]:::external
     n_spvImageQuery["spvImageQuery (EXT)"]:::external
     n_metal["metal (Target)"]:::external
@@ -997,6 +970,7 @@ flowchart LR
     n_spvSparseResidency["spvSparseResidency (EXT)"]:::external
     n__GL_ARB_sparse_texture2["_GL_ARB_sparse_texture2 (Internal)"]:::external
     n__GL_ARB_sparse_texture_clamp["_GL_ARB_sparse_texture_clamp (Internal)"]:::external
+    n__GL_ARB_texture_cube_map_array["_GL_ARB_texture_cube_map_array (Internal)"]:::external
     n__GL_ARB_texture_gather["_GL_ARB_texture_gather (Internal)"]:::external
     n_spvImageGatherExtended["spvImageGatherExtended (EXT)"]:::external
     n__GL_ARB_texture_multisample["_GL_ARB_texture_multisample (Internal)"]:::external
@@ -1033,7 +1007,6 @@ flowchart LR
     n__GL_EXT_shader_atomic_float2["_GL_EXT_shader_atomic_float2 (Internal)"]:::external
     n_spvAtomicFloat16AddEXT["spvAtomicFloat16AddEXT (EXT)"]:::external
     n_spvAtomicFloat16MinMaxEXT["spvAtomicFloat16MinMaxEXT (EXT)"]:::external
-    n__GL_EXT_shader_atomic_float_min_max["_GL_EXT_shader_atomic_float_min_max (Internal)"]:::external
     n__GL_EXT_shader_abort --> n_glsl
     n_GL_ARB_derivative_control -.-> n__GL_ARB_derivative_control
     n_GL_ARB_derivative_control -.-> n_spvDerivativeControl
@@ -1046,7 +1019,8 @@ flowchart LR
     n_GL_ARB_shader_clock -.-> n_spvShaderClockKHR
     n_GL_ARB_shader_clock64 -.-> n__GL_ARB_shader_clock64
     n_GL_ARB_shader_clock64 -.-> n_spvShaderClockKHR
-    n_GL_ARB_shader_image_load_store --> n_GL_EXT_shader_image_load_store
+    n_GL_ARB_shader_image_load_store -.-> n__GL_ARB_shader_image_load_store
+    n_GL_ARB_shader_image_load_store -.-> n__spirv_1_0
     n_GL_ARB_shader_image_size -.-> n__GL_ARB_shader_image_size
     n_GL_ARB_shader_image_size -.-> n_spvImageQuery
     n_GL_ARB_shader_image_size -.-> n_metal
@@ -1059,6 +1033,8 @@ flowchart LR
     n_GL_ARB_sparse_texture2 -.-> n_spvSparseResidency
     n_GL_ARB_sparse_texture_clamp -.-> n__GL_ARB_sparse_texture_clamp
     n_GL_ARB_sparse_texture_clamp -.-> n_spvSparseResidency
+    n_GL_ARB_texture_cube_map_array -.-> n__GL_ARB_texture_cube_map_array
+    n_GL_ARB_texture_cube_map_array -.-> n__spirv_1_0
     n_GL_ARB_texture_gather -.-> n__GL_ARB_texture_gather
     n_GL_ARB_texture_gather -.-> n_spvImageGatherExtended
     n_GL_ARB_texture_gather -.-> n_metal
@@ -1109,10 +1085,6 @@ flowchart LR
     c_GL_EXT_shader_atomic_float2_1 --> n_spvAtomicFloat32MinMaxEXT
     c_GL_EXT_shader_atomic_float2_1 --> n_spvAtomicFloat16AddEXT
     c_GL_EXT_shader_atomic_float2_1 --> n_spvAtomicFloat16MinMaxEXT
-    n_GL_EXT_shader_atomic_float_min_max -.-> n__GL_EXT_shader_atomic_float_min_max
-    n_GL_EXT_shader_atomic_float_min_max -.-> c_GL_EXT_shader_atomic_float_min_max_1
-    c_GL_EXT_shader_atomic_float_min_max_1 --> n_spvAtomicFloat32MinMaxEXT
-    c_GL_EXT_shader_atomic_float_min_max_1 --> n_spvAtomicFloat16MinMaxEXT
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef alias fill:#dcfce7,stroke:#166534,color:#111827
     classDef abstract fill:#fef9c3,stroke:#854d0e,color:#111827
@@ -1122,10 +1094,12 @@ flowchart LR
 
 ### EXT: gl 2/2
 
-33 atoms.
+34 atoms.
 
 ```mermaid
 flowchart LR
+    n_GL_EXT_shader_atomic_float_min_max(["GL_EXT_shader_atomic_float_min_max"]):::alias
+    c_GL_EXT_shader_atomic_float_min_max_1(("all of")):::helper
     n_GL_EXT_shader_atomic_int64(["GL_EXT_shader_atomic_int64"]):::alias
     n_GL_EXT_shader_explicit_arithmetic_types(["GL_EXT_shader_explicit_arithmetic_types"]):::alias
     n_GL_EXT_shader_explicit_arithmetic_types_int64(["GL_EXT_shader_explicit_arithmetic_types_int64"]):::alias
@@ -1163,6 +1137,9 @@ flowchart LR
     n_GL_NV_shader_invocation_reorder_motion(["GL_NV_shader_invocation_reorder_motion"]):::alias
     n_GL_NV_shader_subgroup_partitioned(["GL_NV_shader_subgroup_partitioned"]):::alias
     n_GL_NV_shader_texture_footprint(["GL_NV_shader_texture_footprint"]):::alias
+    n__GL_EXT_shader_atomic_float_min_max["_GL_EXT_shader_atomic_float_min_max (Internal)"]:::external
+    n_spvAtomicFloat32MinMaxEXT["spvAtomicFloat32MinMaxEXT (EXT)"]:::external
+    n_spvAtomicFloat16MinMaxEXT["spvAtomicFloat16MinMaxEXT (EXT)"]:::external
     n__GL_EXT_shader_atomic_int64["_GL_EXT_shader_atomic_int64 (Internal)"]:::external
     n_spvInt64Atomics["spvInt64Atomics (EXT)"]:::external
     n__GL_EXT_shader_explicit_arithmetic_types["_GL_EXT_shader_explicit_arithmetic_types (Internal)"]:::external
@@ -1225,6 +1202,10 @@ flowchart LR
     n_spvGroupNonUniformPartitionedNV["spvGroupNonUniformPartitionedNV (EXT)"]:::external
     n__GL_NV_shader_texture_footprint["_GL_NV_shader_texture_footprint (Internal)"]:::external
     n_spvImageFootprintNV["spvImageFootprintNV (EXT)"]:::external
+    n_GL_EXT_shader_atomic_float_min_max -.-> n__GL_EXT_shader_atomic_float_min_max
+    n_GL_EXT_shader_atomic_float_min_max -.-> c_GL_EXT_shader_atomic_float_min_max_1
+    c_GL_EXT_shader_atomic_float_min_max_1 --> n_spvAtomicFloat32MinMaxEXT
+    c_GL_EXT_shader_atomic_float_min_max_1 --> n_spvAtomicFloat16MinMaxEXT
     n_GL_EXT_shader_atomic_int64 -.-> n__GL_EXT_shader_atomic_int64
     n_GL_EXT_shader_atomic_int64 -.-> n_spvInt64Atomics
     n_GL_EXT_shader_explicit_arithmetic_types -.-> n__GL_EXT_shader_explicit_arithmetic_types
@@ -1340,6 +1321,7 @@ flowchart LR
     n_SPV_EXT_shader_atomic_float_add["SPV_EXT_shader_atomic_float_add"]:::def
     n_SPV_EXT_shader_atomic_float_min_max["SPV_EXT_shader_atomic_float_min_max"]:::def
     n_SPV_EXT_shader_invocation_reorder["SPV_EXT_shader_invocation_reorder"]:::def
+    n_SPV_EXT_shader_subgroup_partitioned["SPV_EXT_shader_subgroup_partitioned"]:::def
     n_SPV_GOOGLE_user_type["SPV_GOOGLE_user_type"]:::def
     n_SPV_KHR_abort["SPV_KHR_abort"]:::def
     n_SPV_KHR_bfloat16["SPV_KHR_bfloat16"]:::def
@@ -1378,6 +1360,7 @@ flowchart LR
     n_spvAtomicFloat64MinMaxEXT["spvAtomicFloat64MinMaxEXT"]:::def
     n_spvBFloat16KHR["spvBFloat16KHR"]:::def
     n_spvBindlessTextureNV["spvBindlessTextureNV"]:::def
+    n_spvComputeShaderDerivativesKHR["spvComputeShaderDerivativesKHR"]:::def
     n_spvCooperativeMatrixBlockLoadsNV["spvCooperativeMatrixBlockLoadsNV"]:::def
     n_spvCooperativeMatrixConversionsNV["spvCooperativeMatrixConversionsNV"]:::def
     n_spvCooperativeMatrixKHR["spvCooperativeMatrixKHR"]:::def
@@ -1396,8 +1379,6 @@ flowchart LR
     n_spvFragmentFullyCoveredEXT["spvFragmentFullyCoveredEXT"]:::def
     n_spvFragmentShaderPixelInterlockEXT["spvFragmentShaderPixelInterlockEXT"]:::def
     n_spvGroupNonUniform["spvGroupNonUniform"]:::def
-    n_spvGroupNonUniformArithmetic["spvGroupNonUniformArithmetic"]:::def
-    n_spvGroupNonUniformBallot["spvGroupNonUniformBallot"]:::def
     n__spirv_1_4["_spirv_1_4 (Internal)"]:::external
     n__spirv_1_0["_spirv_1_0 (Internal)"]:::external
     n__spirv_1_3["_spirv_1_3 (Internal)"]:::external
@@ -1418,6 +1399,7 @@ flowchart LR
     n_SPV_EXT_shader_invocation_reorder --> n__spirv_1_4
     n_SPV_EXT_shader_invocation_reorder --> n_SPV_KHR_ray_tracing
     n_SPV_EXT_shader_invocation_reorder --> n_SPV_KHR_physical_storage_buffer
+    n_SPV_EXT_shader_subgroup_partitioned --> n__spirv_1_3
     n_SPV_GOOGLE_user_type --> n__spirv_1_0
     n_SPV_KHR_abort --> n__spirv_1_0
     n_SPV_KHR_bfloat16 --> n__spirv_1_0
@@ -1461,6 +1443,7 @@ flowchart LR
     n_spvAtomicFloat64MinMaxEXT --> n_SPV_EXT_shader_atomic_float_min_max
     n_spvBFloat16KHR --> n_SPV_KHR_bfloat16
     n_spvBindlessTextureNV --> n_SPV_NV_bindless_texture
+    n_spvComputeShaderDerivativesKHR --> n_SPV_KHR_compute_shader_derivatives
     n_spvCooperativeMatrixBlockLoadsNV --> n_SPV_NV_cooperative_matrix2
     n_spvCooperativeMatrixConversionsNV --> n_SPV_NV_cooperative_matrix2
     n_spvCooperativeMatrixKHR --> n_SPV_KHR_cooperative_matrix
@@ -1480,8 +1463,6 @@ flowchart LR
     n_spvFragmentFullyCoveredEXT --> n_SPV_EXT_fragment_fully_covered
     n_spvFragmentShaderPixelInterlockEXT --> n_SPV_EXT_fragment_shader_interlock
     n_spvGroupNonUniform --> n__spirv_1_3
-    n_spvGroupNonUniformArithmetic --> n__spirv_1_3
-    n_spvGroupNonUniformBallot --> n__spirv_1_3
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef alias fill:#dcfce7,stroke:#166534,color:#111827
     classDef abstract fill:#fef9c3,stroke:#854d0e,color:#111827
@@ -1491,11 +1472,14 @@ flowchart LR
 
 ### EXT: spv 2/2
 
-36 atoms.
+45 atoms.
 
 ```mermaid
 flowchart LR
+    n_spvGroupNonUniformArithmetic["spvGroupNonUniformArithmetic"]:::def
+    n_spvGroupNonUniformBallot["spvGroupNonUniformBallot"]:::def
     n_spvGroupNonUniformClustered["spvGroupNonUniformClustered"]:::def
+    n_spvGroupNonUniformPartitionedEXT["spvGroupNonUniformPartitionedEXT"]:::def
     n_spvGroupNonUniformPartitionedNV["spvGroupNonUniformPartitionedNV"]:::def
     n_spvGroupNonUniformQuad["spvGroupNonUniformQuad"]:::def
     n_spvGroupNonUniformRotateKHR["spvGroupNonUniformRotateKHR"]:::def
@@ -1509,6 +1493,9 @@ flowchart LR
     n_spvMaximalReconvergenceKHR["spvMaximalReconvergenceKHR"]:::def
     n_spvMeshShadingEXT["spvMeshShadingEXT"]:::def
     n_spvMinLod["spvMinLod"]:::def
+    n_spvNonSemanticInfoKHR["spvNonSemanticInfoKHR"]:::def
+    n_spvPhysicalStorageBufferEXT["spvPhysicalStorageBufferEXT"]:::def
+    n_spvPhysicalStorageBufferKHR["spvPhysicalStorageBufferKHR"]:::def
     n_spvQuadControlKHR["spvQuadControlKHR"]:::def
     n_spvRayQueryKHR["spvRayQueryKHR"]:::def
     n_spvRayQueryPositionFetchKHR["spvRayQueryPositionFetchKHR"]:::def
@@ -1528,15 +1515,22 @@ flowchart LR
     n_spvShaderNonUniform["spvShaderNonUniform"]:::def
     n_spvShaderNonUniformEXT["spvShaderNonUniformEXT"]:::def
     n_spvSparseResidency["spvSparseResidency"]:::def
+    n_spvSubgroupRotateKHR["spvSubgroupRotateKHR"]:::def
     n_spvTensorAddressingNV["spvTensorAddressingNV"]:::def
+    n_spvUserTypeGOOGLE["spvUserTypeGOOGLE"]:::def
+    n_spvVariablePointersKHR["spvVariablePointersKHR"]:::def
     n_spvVulkanMemoryModelDeviceScopeKHR["spvVulkanMemoryModelDeviceScopeKHR"]:::def
     n_spvVulkanMemoryModelKHR["spvVulkanMemoryModelKHR"]:::def
     n__spirv_1_3["_spirv_1_3 (Internal)"]:::external
+    n_SPV_EXT_shader_subgroup_partitioned["SPV_EXT_shader_subgroup_partitioned (EXT)"]:::external
     n_SPV_NV_shader_subgroup_partitioned["SPV_NV_shader_subgroup_partitioned (EXT)"]:::external
     n_SPV_NV_shader_image_footprint["SPV_NV_shader_image_footprint (EXT)"]:::external
     n__spirv_1_0["_spirv_1_0 (Internal)"]:::external
     n_SPV_KHR_maximal_reconvergence["SPV_KHR_maximal_reconvergence (EXT)"]:::external
     n_SPV_EXT_mesh_shader["SPV_EXT_mesh_shader (EXT)"]:::external
+    n_SPV_KHR_non_semantic_info["SPV_KHR_non_semantic_info (EXT)"]:::external
+    n_SPV_EXT_physical_storage_buffer["SPV_EXT_physical_storage_buffer (EXT)"]:::external
+    n_SPV_KHR_physical_storage_buffer["SPV_KHR_physical_storage_buffer (EXT)"]:::external
     n_SPV_KHR_quad_control["SPV_KHR_quad_control (EXT)"]:::external
     n_SPV_KHR_ray_query["SPV_KHR_ray_query (EXT)"]:::external
     n_SPV_KHR_ray_tracing_position_fetch["SPV_KHR_ray_tracing_position_fetch (EXT)"]:::external
@@ -1550,11 +1544,19 @@ flowchart LR
     n_SPV_EXT_shader_invocation_reorder["SPV_EXT_shader_invocation_reorder (EXT)"]:::external
     n_SPV_NV_shader_invocation_reorder["SPV_NV_shader_invocation_reorder (EXT)"]:::external
     n_SPV_EXT_descriptor_indexing["SPV_EXT_descriptor_indexing (EXT)"]:::external
+    n_SPV_KHR_subgroup_rotate["SPV_KHR_subgroup_rotate (EXT)"]:::external
     n_SPV_NV_tensor_addressing["SPV_NV_tensor_addressing (EXT)"]:::external
+    n_SPV_GOOGLE_user_type["SPV_GOOGLE_user_type (EXT)"]:::external
+    n_SPV_KHR_variable_pointers["SPV_KHR_variable_pointers (Internal)"]:::external
     n_SPV_KHR_vulkan_memory_model["SPV_KHR_vulkan_memory_model (EXT)"]:::external
+    n_spvGroupNonUniformArithmetic --> n__spirv_1_3
+    n_spvGroupNonUniformBallot --> n__spirv_1_3
     n_spvGroupNonUniformClustered --> n__spirv_1_3
+    n_spvGroupNonUniformPartitionedEXT --> n__spirv_1_3
+    n_spvGroupNonUniformPartitionedEXT --> n_SPV_EXT_shader_subgroup_partitioned
     n_spvGroupNonUniformPartitionedNV --> n__spirv_1_3
     n_spvGroupNonUniformPartitionedNV --> n_SPV_NV_shader_subgroup_partitioned
+    n_spvGroupNonUniformPartitionedNV --> n_spvGroupNonUniformPartitionedEXT
     n_spvGroupNonUniformQuad --> n__spirv_1_3
     n_spvGroupNonUniformRotateKHR --> n__spirv_1_3
     n_spvGroupNonUniformShuffle --> n__spirv_1_3
@@ -1567,6 +1569,9 @@ flowchart LR
     n_spvMaximalReconvergenceKHR --> n_SPV_KHR_maximal_reconvergence
     n_spvMeshShadingEXT --> n_SPV_EXT_mesh_shader
     n_spvMinLod --> n__spirv_1_0
+    n_spvNonSemanticInfoKHR --> n_SPV_KHR_non_semantic_info
+    n_spvPhysicalStorageBufferEXT --> n_SPV_EXT_physical_storage_buffer
+    n_spvPhysicalStorageBufferKHR --> n_SPV_KHR_physical_storage_buffer
     n_spvQuadControlKHR --> n_SPV_KHR_quad_control
     n_spvRayQueryKHR --> n_SPV_KHR_ray_query
     n_spvRayQueryPositionFetchKHR --> n_SPV_KHR_ray_tracing_position_fetch
@@ -1591,7 +1596,10 @@ flowchart LR
     n_spvShaderNonUniform --> n_spvShaderNonUniformEXT
     n_spvShaderNonUniformEXT --> n_SPV_EXT_descriptor_indexing
     n_spvSparseResidency --> n__spirv_1_0
+    n_spvSubgroupRotateKHR --> n_SPV_KHR_subgroup_rotate
     n_spvTensorAddressingNV --> n_SPV_NV_tensor_addressing
+    n_spvUserTypeGOOGLE --> n_SPV_GOOGLE_user_type
+    n_spvVariablePointersKHR --> n_SPV_KHR_variable_pointers
     n_spvVulkanMemoryModelDeviceScopeKHR --> n_SPV_KHR_vulkan_memory_model
     n_spvVulkanMemoryModelKHR --> n_SPV_KHR_vulkan_memory_model
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
@@ -1675,7 +1683,6 @@ flowchart LR
     n_hlsl["hlsl (Target)"]:::external
     n_spirv["spirv (Target)"]:::external
     n_wgsl["wgsl (Target)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_llvm["llvm (Target)"]:::external
     n_abort --> n_GL_EXT_shader_abort
     n_amplification_mesh -.-> n_amplification
@@ -1754,7 +1761,6 @@ flowchart LR
     n_atomic_reduce -.-> n_metal
     n_atomic_reduce -.-> n_spirv
     n_atomic_reduce -.-> n_wgsl
-    n_atomic_reduce -.-> n_cpp
     n_atomic_reduce -.-> n_llvm
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef alias fill:#dcfce7,stroke:#166534,color:#111827
@@ -1798,7 +1804,6 @@ flowchart LR
     n_domain_hull(["domain_hull"]):::alias
     n_GL_EXT_shader_atomic_int64["GL_EXT_shader_atomic_int64 (EXT)"]:::external
     n__sm_6_6["_sm_6_6 (Internal)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_cuda["cuda (Target)"]:::external
     n_GL_EXT_shader_atomic_float["GL_EXT_shader_atomic_float (EXT)"]:::external
     n__sm_6_0["_sm_6_0 (Internal)"]:::external
@@ -1838,24 +1843,20 @@ flowchart LR
     n_hull["hull (Stage)"]:::external
     n_atomic64 -.-> n_GL_EXT_shader_atomic_int64
     n_atomic64 -.-> n__sm_6_6
-    n_atomic64 -.-> n_cpp
     n_atomic64 -.-> n_cuda
     n_atomicfloat -.-> n_GL_EXT_shader_atomic_float
     n_atomicfloat -.-> c_atomicfloat_1
     c_atomicfloat_1 --> n__sm_6_0
     c_atomicfloat_1 --> n_hlsl_nvapi
-    n_atomicfloat -.-> n_cpp
     n_atomicfloat -.-> n_cuda
     n_atomicfloat2 -.-> n_GL_EXT_shader_atomic_float2
     n_atomicfloat2 -.-> c_atomicfloat2_1
     c_atomicfloat2_1 --> n__sm_6_6
     c_atomicfloat2_1 --> n_hlsl_nvapi
-    n_atomicfloat2 -.-> n_cpp
     n_atomicfloat2 -.-> n_cuda
     n_breakpoint -.-> n_GL_EXT_debug_printf
     n_breakpoint -.-> n_hlsl
     n_breakpoint -.-> n__cuda_sm_8_0
-    n_breakpoint -.-> n_cpp
     n_breakpoint -.-> n_llvm
     n_bufferreference --> n_GL_EXT_buffer_reference
     n_bufferreference_int64 --> n_bufferreference
@@ -1892,7 +1893,6 @@ flowchart LR
     n_cooperative_matrix_spirv --> n_spvCooperativeMatrixKHR
     n_cooperative_matrix_tensor_addressing --> n_spvCooperativeMatrixTensorAddressingNV
     n_cooperative_vector -.-> n__sm_6_9
-    n_cooperative_vector -.-> n_cpp
     n_cooperative_vector -.-> n__cuda_sm_9_0
     n_cooperative_vector -.-> n_spvCooperativeVectorNV
     n_cooperative_vector -.-> n__GL_NV_cooperative_vector
@@ -1902,7 +1902,6 @@ flowchart LR
     n_cuda_glsl_nvapi -.-> n_glsl
     n_cuda_glsl_nvapi -.-> n_hlsl_nvapi
     n_descriptor_handle -.-> n__sm_6_6
-    n_descriptor_handle -.-> n_cpp
     n_descriptor_handle -.-> n_cuda
     n_descriptor_handle -.-> n_metal
     n_descriptor_handle -.-> n_wgsl
@@ -1915,9 +1914,9 @@ flowchart LR
     classDef external fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#111827
 ```
 
-### Compound: fragmentprocessing, fragmentshaderbarycentric, ..., nvapi
+### Compound: fragmentprocessing, fragmentshaderbarycentric, ..., pack
 
-16 atoms.
+17 atoms.
 
 ```mermaid
 flowchart LR
@@ -1925,7 +1924,6 @@ flowchart LR
     c_fragmentprocessing_0(("all of")):::helper
     c_fragmentprocessing_2(("all of")):::helper
     c_fragmentprocessing_3(("all of")):::helper
-    c_fragmentprocessing_4(("all of")):::helper
     c_fragmentprocessing_5(("all of")):::helper
     c_fragmentprocessing_6(("all of")):::helper
     c_fragmentprocessing_7(("all of")):::helper
@@ -1954,12 +1952,12 @@ flowchart LR
     n_motionblur_nv(["motionblur_nv"]):::alias
     n_nonuniformqualifier(["nonuniformqualifier"]):::alias
     n_nvapi(["nvapi"]):::alias
+    n_pack_vector(["pack_vector"]):::alias
     n_fragment["fragment (Stage)"]:::external
     n__sm_5_0["_sm_5_0 (Internal)"]:::external
     n_raytracingstages_compute_amplification_mesh["raytracingstages_compute_amplification_mesh (Compound)"]:::external
     n_GL_NV_compute_shader_derivatives["GL_NV_compute_shader_derivatives (EXT)"]:::external
     n_metal["metal (Target)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_llvm["llvm (Target)"]:::external
     n_cuda["cuda (Target)"]:::external
     n_wgsl["wgsl (Target)"]:::external
@@ -1983,6 +1981,9 @@ flowchart LR
     n__meshshading["_meshshading (Internal)"]:::external
     n_GL_NV_ray_tracing_motion_blur["GL_NV_ray_tracing_motion_blur (EXT)"]:::external
     n_sm_5_1["sm_5_1 (Version)"]:::external
+    n_GL_ARB_gpu_shader5["GL_ARB_gpu_shader5 (EXT)"]:::external
+    n__sm_6_6["_sm_6_6 (Internal)"]:::external
+    n__cuda_sm_6_0["_cuda_sm_6_0 (Internal)"]:::external
     n_fragmentprocessing -.-> c_fragmentprocessing_0
     c_fragmentprocessing_0 --> n_fragment
     c_fragmentprocessing_0 --> n__sm_5_0
@@ -1993,9 +1994,6 @@ flowchart LR
     n_fragmentprocessing -.-> c_fragmentprocessing_3
     c_fragmentprocessing_3 --> n_fragment
     c_fragmentprocessing_3 --> n_metal
-    n_fragmentprocessing -.-> c_fragmentprocessing_4
-    c_fragmentprocessing_4 --> n_fragment
-    c_fragmentprocessing_4 --> n_cpp
     n_fragmentprocessing -.-> c_fragmentprocessing_5
     c_fragmentprocessing_5 --> n_fragment
     c_fragmentprocessing_5 --> n_llvm
@@ -2057,6 +2055,12 @@ flowchart LR
     n_motionblur_nv -.-> n_cuda
     n_nonuniformqualifier --> n_sm_5_1
     n_nvapi --> n_hlsl_nvapi
+    n_pack_vector -.-> n_GL_ARB_gpu_shader5
+    n_pack_vector -.-> n__sm_6_6
+    n_pack_vector -.-> n__cuda_sm_6_0
+    n_pack_vector -.-> n_wgsl
+    n_pack_vector -.-> n_metal
+    n_pack_vector -.-> n_llvm
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef alias fill:#dcfce7,stroke:#166534,color:#111827
     classDef abstract fill:#fef9c3,stroke:#854d0e,color:#111827
@@ -2064,13 +2068,12 @@ flowchart LR
     classDef external fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#111827
 ```
 
-### Compound: pack, portable, ..., rayquery
+### Compound: portable, printf, ..., rayquery
 
-12 atoms.
+11 atoms.
 
 ```mermaid
 flowchart LR
-    n_pack_vector(["pack_vector"]):::alias
     n_portable_raytracing_call_shader(["portable_raytracing_call_shader"]):::alias
     c_portable_raytracing_call_shader_4(("all of")):::helper
     c_portable_raytracing_call_shader_5(("all of")):::helper
@@ -2093,18 +2096,12 @@ flowchart LR
     n_rayquery_position(["rayquery_position"]):::alias
     n_rayquery_sphere_nv(["rayquery_sphere_nv"]):::alias
     c_rayquery_sphere_nv_2(("all of")):::helper
-    n_GL_ARB_gpu_shader5["GL_ARB_gpu_shader5 (EXT)"]:::external
-    n__sm_6_6["_sm_6_6 (Internal)"]:::external
-    n__cuda_sm_6_0["_cuda_sm_6_0 (Internal)"]:::external
-    n_wgsl["wgsl (Target)"]:::external
-    n_metal["metal (Target)"]:::external
-    n_cpp["cpp (Target)"]:::external
-    n_llvm["llvm (Target)"]:::external
     n_raygen["raygen (Stage)"]:::external
     n_closesthit["closesthit (Stage)"]:::external
     n_miss["miss (Stage)"]:::external
     n_callable["callable (Stage)"]:::external
     n__raygen["_raygen (Internal)"]:::external
+    n_metal["metal (Target)"]:::external
     n_compute["compute (Stage)"]:::external
     n__closesthit["_closesthit (Internal)"]:::external
     n__miss["_miss (Internal)"]:::external
@@ -2115,6 +2112,7 @@ flowchart LR
     n__sm_4_0["_sm_4_0 (Internal)"]:::external
     n__cuda_sm_2_0["_cuda_sm_2_0 (Internal)"]:::external
     n_metallib_3_2["metallib_3_2 (Version)"]:::external
+    n_llvm["llvm (Target)"]:::external
     n__sm_6_7["_sm_6_7 (Internal)"]:::external
     n_GL_EXT_shader_quad_control["GL_EXT_shader_quad_control (EXT)"]:::external
     n_GL_EXT_maximal_reconvergence["GL_EXT_maximal_reconvergence (EXT)"]:::external
@@ -2127,13 +2125,6 @@ flowchart LR
     n_spvRayTracingLinearSweptSpheresGeometryNV["spvRayTracingLinearSweptSpheresGeometryNV (EXT)"]:::external
     n_GL_EXT_ray_tracing_position_fetch_ray_query["GL_EXT_ray_tracing_position_fetch_ray_query (EXT)"]:::external
     n_spvRayTracingSpheresGeometryNV["spvRayTracingSpheresGeometryNV (EXT)"]:::external
-    n_pack_vector -.-> n_GL_ARB_gpu_shader5
-    n_pack_vector -.-> n__sm_6_6
-    n_pack_vector -.-> n__cuda_sm_6_0
-    n_pack_vector -.-> n_wgsl
-    n_pack_vector -.-> n_metal
-    n_pack_vector -.-> n_cpp
-    n_pack_vector -.-> n_llvm
     n_portable_raytracing_call_shader -.-> n_raygen
     n_portable_raytracing_call_shader -.-> n_closesthit
     n_portable_raytracing_call_shader -.-> n_miss
@@ -2169,7 +2160,6 @@ flowchart LR
     n_printf -.-> n__sm_4_0
     n_printf -.-> n__cuda_sm_2_0
     n_printf -.-> n_metallib_3_2
-    n_printf -.-> n_cpp
     n_printf -.-> n_llvm
     n_quad_control -.-> n__sm_6_7
     n_quad_control -.-> c_quad_control_1
@@ -2377,7 +2367,6 @@ flowchart LR
     n_sm_4_0_version["sm_4_0_version (Version)"]:::external
     n_sm_5_0_version["sm_5_0_version (Version)"]:::external
     n_GL_EXT_shader_realtime_clock["GL_EXT_shader_realtime_clock (EXT)"]:::external
-    n_cpp["cpp (Target)"]:::external
     n_subgroup_vote["subgroup_vote (Compound)"]:::external
     n_glsl["glsl (Target)"]:::external
     n__spirv_1_0["_spirv_1_0 (Internal)"]:::external
@@ -2434,7 +2423,6 @@ flowchart LR
     n_shader5_sm_5_0 -.-> n_sm_5_0_version
     n_shaderclock -.-> n_GL_EXT_shader_realtime_clock
     n_shaderclock -.-> n_hlsl_nvapi
-    n_shaderclock -.-> n_cpp
     n_shaderclock -.-> n_cuda
     n_shaderinvocationgroup --> n_subgroup_vote
     n_shadermemorycontrol -.-> n_glsl
@@ -2453,7 +2441,7 @@ flowchart LR
 
 ### Compound: subgroup 1/2
 
-12 atoms.
+11 atoms.
 
 ```mermaid
 flowchart LR
@@ -2473,11 +2461,11 @@ flowchart LR
     n_subgroup_clustered(["subgroup_clustered"]):::alias
     n_subgroup_partitioned(["subgroup_partitioned"]):::alias
     c_subgroup_partitioned_2(("all of")):::helper
+    c_subgroup_partitioned_3(("all of")):::helper
     n_subgroup_quad(["subgroup_quad"]):::alias
     n_subgroup_rotate(["subgroup_rotate"]):::alias
     n_subgroup_shuffle(["subgroup_shuffle"]):::alias
     n_subgroup_shufflerelative(["subgroup_shufflerelative"]):::alias
-    n_subgroup_vote(["subgroup_vote"]):::alias
     n_GL_KHR_shader_subgroup_arithmetic["GL_KHR_shader_subgroup_arithmetic (EXT)"]:::external
     n__sm_6_0["_sm_6_0 (Internal)"]:::external
     n__cuda_sm_7_0["_cuda_sm_7_0 (Internal)"]:::external
@@ -2493,13 +2481,17 @@ flowchart LR
     n_cuda["cuda (Target)"]:::external
     n_GL_KHR_shader_subgroup_clustered["GL_KHR_shader_subgroup_clustered (EXT)"]:::external
     n__sm_6_5["_sm_6_5 (Internal)"]:::external
-    n_GL_NV_shader_subgroup_partitioned["GL_NV_shader_subgroup_partitioned (EXT)"]:::external
+    n__GL_KHR_shader_subgroup_ballot["_GL_KHR_shader_subgroup_ballot (Internal)"]:::external
+    n__GL_KHR_shader_subgroup_arithmetic["_GL_KHR_shader_subgroup_arithmetic (Internal)"]:::external
+    n__GL_NV_shader_subgroup_partitioned["_GL_NV_shader_subgroup_partitioned (Internal)"]:::external
+    n_spvGroupNonUniformBallot["spvGroupNonUniformBallot (EXT)"]:::external
+    n_spvGroupNonUniformArithmetic["spvGroupNonUniformArithmetic (EXT)"]:::external
+    n_spvGroupNonUniformPartitionedEXT["spvGroupNonUniformPartitionedEXT (EXT)"]:::external
     n_GL_KHR_shader_subgroup_quad["GL_KHR_shader_subgroup_quad (EXT)"]:::external
     n_GL_KHR_shader_subgroup_rotate["GL_KHR_shader_subgroup_rotate (EXT)"]:::external
     n__cuda_sm_5_0["_cuda_sm_5_0 (Internal)"]:::external
     n_GL_KHR_shader_subgroup_shuffle["GL_KHR_shader_subgroup_shuffle (EXT)"]:::external
     n_GL_KHR_shader_subgroup_shuffle_relative["GL_KHR_shader_subgroup_shuffle_relative (EXT)"]:::external
-    n_GL_KHR_shader_subgroup_vote["GL_KHR_shader_subgroup_vote (EXT)"]:::external
     n_subgroup_arithmetic -.-> n_GL_KHR_shader_subgroup_arithmetic
     n_subgroup_arithmetic -.-> n__sm_6_0
     n_subgroup_arithmetic -.-> n__cuda_sm_7_0
@@ -2552,9 +2544,13 @@ flowchart LR
     n_subgroup_partitioned -.-> n__sm_6_5
     n_subgroup_partitioned -.-> n__cuda_sm_7_0
     n_subgroup_partitioned -.-> c_subgroup_partitioned_2
-    c_subgroup_partitioned_2 --> n_GL_KHR_shader_subgroup_ballot
-    c_subgroup_partitioned_2 --> n_GL_KHR_shader_subgroup_arithmetic
-    c_subgroup_partitioned_2 --> n_GL_NV_shader_subgroup_partitioned
+    c_subgroup_partitioned_2 --> n__GL_KHR_shader_subgroup_ballot
+    c_subgroup_partitioned_2 --> n__GL_KHR_shader_subgroup_arithmetic
+    c_subgroup_partitioned_2 --> n__GL_NV_shader_subgroup_partitioned
+    n_subgroup_partitioned -.-> c_subgroup_partitioned_3
+    c_subgroup_partitioned_3 --> n_spvGroupNonUniformBallot
+    c_subgroup_partitioned_3 --> n_spvGroupNonUniformArithmetic
+    c_subgroup_partitioned_3 --> n_spvGroupNonUniformPartitionedEXT
     n_subgroup_quad -.-> n_GL_KHR_shader_subgroup_quad
     n_subgroup_quad -.-> n__sm_6_0
     n_subgroup_quad -.-> n__cuda_sm_7_0
@@ -2573,11 +2569,6 @@ flowchart LR
     n_subgroup_shufflerelative -.-> n__cuda_sm_7_0
     n_subgroup_shufflerelative -.-> n_wgsl
     n_subgroup_shufflerelative -.-> n_metal
-    n_subgroup_vote -.-> n_GL_KHR_shader_subgroup_vote
-    n_subgroup_vote -.-> n__sm_6_0
-    n_subgroup_vote -.-> n__cuda_sm_7_0
-    n_subgroup_vote -.-> n_wgsl
-    n_subgroup_vote -.-> n_metal
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef alias fill:#dcfce7,stroke:#166534,color:#111827
     classDef abstract fill:#fef9c3,stroke:#854d0e,color:#111827
@@ -2587,22 +2578,29 @@ flowchart LR
 
 ### Compound: subgroup 2/2
 
-1 atoms.
+2 atoms.
 
 ```mermaid
 flowchart LR
+    n_subgroup_vote(["subgroup_vote"]):::alias
     n_subgroup_workgroup_index(["subgroup_workgroup_index"]):::alias
     c_subgroup_workgroup_index_0(("all of")):::helper
     c_subgroup_workgroup_index_1(("all of")):::helper
     c_subgroup_workgroup_index_2(("all of")):::helper
-    n_GL_KHR_shader_subgroup_basic["GL_KHR_shader_subgroup_basic (EXT)"]:::external
-    n_compute["compute (Stage)"]:::external
-    n_mesh["mesh (Stage)"]:::external
-    n_amplification["amplification (Stage)"]:::external
+    n_GL_KHR_shader_subgroup_vote["GL_KHR_shader_subgroup_vote (EXT)"]:::external
     n__sm_6_0["_sm_6_0 (Internal)"]:::external
     n__cuda_sm_7_0["_cuda_sm_7_0 (Internal)"]:::external
     n_wgsl["wgsl (Target)"]:::external
     n_metal["metal (Target)"]:::external
+    n_GL_KHR_shader_subgroup_basic["GL_KHR_shader_subgroup_basic (EXT)"]:::external
+    n_compute["compute (Stage)"]:::external
+    n_mesh["mesh (Stage)"]:::external
+    n_amplification["amplification (Stage)"]:::external
+    n_subgroup_vote -.-> n_GL_KHR_shader_subgroup_vote
+    n_subgroup_vote -.-> n__sm_6_0
+    n_subgroup_vote -.-> n__cuda_sm_7_0
+    n_subgroup_vote -.-> n_wgsl
+    n_subgroup_vote -.-> n_metal
     n_subgroup_workgroup_index -.-> c_subgroup_workgroup_index_0
     c_subgroup_workgroup_index_0 --> n_GL_KHR_shader_subgroup_basic
     c_subgroup_workgroup_index_0 --> n_compute
@@ -2879,7 +2877,7 @@ flowchart LR
 
 ## Internal
 
-Atoms with no documentation tag. Most of them are internal (`_`) atoms. (125 atoms)
+Atoms with no documentation tag. Most of them are internal (`_`) atoms. (126 atoms)
 
 ### Internal: amplification, anyhit, ..., cuda
 
@@ -2926,9 +2924,9 @@ flowchart LR
     classDef external fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#111827
 ```
 
-### Internal: gl, glsl
+### Internal: gl
 
-76 atoms.
+65 atoms.
 
 ```mermaid
 flowchart LR
@@ -2944,6 +2942,7 @@ flowchart LR
     n__GL_ARB_sparse_texture["_GL_ARB_sparse_texture"]:::def
     n__GL_ARB_sparse_texture2["_GL_ARB_sparse_texture2"]:::def
     n__GL_ARB_sparse_texture_clamp["_GL_ARB_sparse_texture_clamp"]:::def
+    n__GL_ARB_texture_cube_map_array["_GL_ARB_texture_cube_map_array"]:::def
     n__GL_ARB_texture_gather["_GL_ARB_texture_gather"]:::def
     n__GL_ARB_texture_multisample["_GL_ARB_texture_multisample"]:::def
     n__GL_ARB_texture_query_levels["_GL_ARB_texture_query_levels"]:::def
@@ -2996,19 +2995,14 @@ flowchart LR
     n__GL_NV_shader_invocation_reorder_motion(["_GL_NV_shader_invocation_reorder_motion"]):::alias
     n__GL_NV_shader_subgroup_partitioned["_GL_NV_shader_subgroup_partitioned"]:::def
     n__GL_NV_shader_texture_footprint["_GL_NV_shader_texture_footprint"]:::def
-    n__GLSL_130["_GLSL_130"]:::def
-    n__GLSL_140["_GLSL_140"]:::def
-    n__GLSL_150["_GLSL_150"]:::def
-    n__GLSL_330["_GLSL_330"]:::def
-    n__GLSL_400["_GLSL_400"]:::def
-    n__GLSL_410["_GLSL_410"]:::def
-    n__GLSL_420["_GLSL_420"]:::def
-    n__GLSL_430["_GLSL_430"]:::def
-    n__GLSL_440["_GLSL_440"]:::def
-    n__GLSL_450["_GLSL_450"]:::def
-    n__GLSL_460["_GLSL_460"]:::def
-    n__GLSL_latest(["_GLSL_latest"]):::alias
+    n__GLSL_400["_GLSL_400 (Internal)"]:::external
+    n__GLSL_450["_GLSL_450 (Internal)"]:::external
+    n__GLSL_150["_GLSL_150 (Internal)"]:::external
+    n__GLSL_420["_GLSL_420 (Internal)"]:::external
     n_glsl["glsl (Target)"]:::external
+    n__GLSL_130["_GLSL_130 (Internal)"]:::external
+    n__GLSL_140["_GLSL_140 (Internal)"]:::external
+    n__GLSL_460["_GLSL_460 (Internal)"]:::external
     n_glsl_spirv_1_4["glsl_spirv_1_4 (Version)"]:::external
     n__GL_ARB_derivative_control --> n__GLSL_400
     n__GL_ARB_fragment_shader_interlock --> n__GLSL_450
@@ -3023,6 +3017,7 @@ flowchart LR
     n__GL_ARB_sparse_texture --> n_glsl
     n__GL_ARB_sparse_texture2 --> n__GL_ARB_sparse_texture
     n__GL_ARB_sparse_texture_clamp --> n__GL_ARB_sparse_texture2
+    n__GL_ARB_texture_cube_map_array --> n__GLSL_130
     n__GL_ARB_texture_gather --> n__GLSL_130
     n__GL_ARB_texture_multisample --> n__GLSL_140
     n__GL_ARB_texture_query_levels --> n__GLSL_130
@@ -3078,18 +3073,6 @@ flowchart LR
     n__GL_NV_shader_invocation_reorder_motion --> n__GL_NV_ray_tracing_motion_blur
     n__GL_NV_shader_subgroup_partitioned --> n__GLSL_140
     n__GL_NV_shader_texture_footprint --> n__GLSL_450
-    n__GLSL_130 --> n_glsl
-    n__GLSL_140 --> n__GLSL_130
-    n__GLSL_150 --> n__GLSL_140
-    n__GLSL_330 --> n__GLSL_150
-    n__GLSL_400 --> n__GLSL_330
-    n__GLSL_410 --> n__GLSL_400
-    n__GLSL_420 --> n__GLSL_410
-    n__GLSL_430 --> n__GLSL_420
-    n__GLSL_440 --> n__GLSL_430
-    n__GLSL_450 --> n__GLSL_440
-    n__GLSL_460 --> n__GLSL_450
-    n__GLSL_latest --> n__GLSL_460
     classDef def fill:#dbeafe,stroke:#1e40af,color:#111827
     classDef alias fill:#dcfce7,stroke:#166534,color:#111827
     classDef abstract fill:#fef9c3,stroke:#854d0e,color:#111827
@@ -3097,12 +3080,24 @@ flowchart LR
     classDef external fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#111827
 ```
 
-### Internal: intersection, mesh, ..., spv
+### Internal: glsl, intersection, ..., spv
 
-34 atoms.
+46 atoms.
 
 ```mermaid
 flowchart LR
+    n__GLSL_130["_GLSL_130"]:::def
+    n__GLSL_140["_GLSL_140"]:::def
+    n__GLSL_150["_GLSL_150"]:::def
+    n__GLSL_330["_GLSL_330"]:::def
+    n__GLSL_400["_GLSL_400"]:::def
+    n__GLSL_410["_GLSL_410"]:::def
+    n__GLSL_420["_GLSL_420"]:::def
+    n__GLSL_430["_GLSL_430"]:::def
+    n__GLSL_440["_GLSL_440"]:::def
+    n__GLSL_450["_GLSL_450"]:::def
+    n__GLSL_460["_GLSL_460"]:::def
+    n__GLSL_latest(["_GLSL_latest"]):::alias
     n__intersection["_intersection"]:::def
     n__mesh["_mesh"]:::def
     n__meshshading(["_meshshading"]):::alias
@@ -3137,6 +3132,7 @@ flowchart LR
     n__spirv_1_6["_spirv_1_6"]:::def
     n__spirv_latest(["_spirv_latest"]):::alias
     n_SPV_KHR_variable_pointers["SPV_KHR_variable_pointers"]:::def
+    n_glsl["glsl (Target)"]:::external
     n_stage["stage (Stage)"]:::external
     n_GL_EXT_mesh_shader["GL_EXT_mesh_shader (EXT)"]:::external
     n_metal["metal (Target)"]:::external
@@ -3144,6 +3140,18 @@ flowchart LR
     n__cuda_sm_5_0["_cuda_sm_5_0 (Internal)"]:::external
     n_hlsl["hlsl (Target)"]:::external
     n_spirv["spirv (Target)"]:::external
+    n__GLSL_130 --> n_glsl
+    n__GLSL_140 --> n__GLSL_130
+    n__GLSL_150 --> n__GLSL_140
+    n__GLSL_330 --> n__GLSL_150
+    n__GLSL_400 --> n__GLSL_330
+    n__GLSL_410 --> n__GLSL_400
+    n__GLSL_420 --> n__GLSL_410
+    n__GLSL_430 --> n__GLSL_420
+    n__GLSL_440 --> n__GLSL_430
+    n__GLSL_450 --> n__GLSL_440
+    n__GLSL_460 --> n__GLSL_450
+    n__GLSL_latest --> n__GLSL_460
     n__intersection --> n_stage
     n__mesh --> n_stage
     n__meshshading -.-> n_GL_EXT_mesh_shader

@@ -9837,7 +9837,9 @@ matrix<T, N, M> ceil(matrix<T, N, M> x)
 /// @category math
 __generic<let N: int>
 [__readNone]
-[require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm)]
+// WGSL is not in the list: the body is built on 16-bit integers, which WGSL lacks, so the
+// generic `copysign` routes `half` through `float` there instead.
+[require(cpp_cuda_glsl_hlsl_metal_spirv_llvm)]
 vector<half,N> copysign_half(vector<half,N> x, vector<half,N> y)
 {
     let ux = reinterpret<vector<uint16_t,N>>(x);
@@ -9901,7 +9903,8 @@ vector<T,N> copysign(vector<T,N> x, vector<T,N> y)
     case wgsl:
         // The `default` case calls `copysign_double`, which requires `fp64`, so WGSL needs its own
         // case. WGSL has neither `double` nor 16-bit integers, so `half` and `float` both compute
-        // through `float`; the `half` to `float` round trip is exact and keeps the sign of `-0.0`.
+        // through `float`: `copysign_half` is built on `uint16_t`, so `half` cannot go through it.
+        // The `half` to `float` round trip is exact and keeps the sign of `-0.0`.
         return __real_cast<T>(copysign_float(__real_cast<float>(x), __real_cast<float>(y)));
     default:
     {

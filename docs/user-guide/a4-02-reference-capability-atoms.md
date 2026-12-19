@@ -1298,9 +1298,12 @@ Compound Capabilities
 `fp64`
 > Code-generation targets on which Slang supports the 64-bit floating-point type `double`: C++,
 > CUDA, GLSL, HLSL, SPIR-V and LLVM. WGSL and Metal have no such type and no extension that adds
-> one. The C source target (`c`) is not included. The builtin `double` type requires this
-> capability, so a declaration that uses `double` should require `fp64` rather than an equivalent
-> target list.
+> one. The C source target (`c`) is deliberately excluded: no prelude supporting the `double`
+> intrinsics is installed for it, and with `c` in the alias the core module itself fails
+> capability checking, so `double` code is rejected on `-target c`, which
+> tests/language-feature/capability/double-requires-fp64-wgsl-metal.slang pins.
+> The builtin `double` type requires this capability, so a declaration that uses `double`
+> should require `fp64` rather than an equivalent target list.
 
 `fragmentprocessing`
 > Capabilities required to use fragment derivative operations (without GLSL derivativecontrol)

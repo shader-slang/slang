@@ -1547,7 +1547,8 @@ $}
          [__unsafeForceInlineEarly] [Differentiable] This scale<T:__BuiltinFloatingPointType>(T s) { return __mul(this, __realCast<This>(s)); }
 ${
     // The `[require(fp64)]` above is the declared capability set of every `double` member. A member
-    // whose body needs more than that must declare it: `min` and `max` require `sm_4_0_version`.
+    // whose body needs more than that must declare it: the generic `min`/`max` intrinsics these
+    // members call require `sm_4_0_version`, so `double.__min`/`__max` must declare it too.
     // `float` and `half` declare no set of their own, so their members keep their inferred sets.
     const char* minMaxRequire = kBaseTypes[tt].tag == BaseType::Double ? "[require(fp64, sm_4_0_version)]" : "";
 $}
