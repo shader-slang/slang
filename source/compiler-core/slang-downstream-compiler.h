@@ -176,7 +176,8 @@ struct DownstreamCompileOptions
             RequiresOptix = 0x80,        ///< If set the code needs the OptiX headers (for example a
                                          ///< ray-tracing stage or OptiX cooperative vectors)
             LinkOnlyUsedLibraries = 0x100, ///< If set the image depends only on the libraries of
-                                           ///< the link whose symbols it uses
+                                           ///< the link whose symbols it uses. The Visual Studio
+                                           ///< linker always does so, and needs no argument.
         };
     };
 
@@ -311,8 +312,9 @@ struct DownstreamCompileOptions
     FloatingPointDenormalMode denormalModeFp32 = FloatingPointDenormalMode::Any;
     FloatingPointDenormalMode denormalModeFp64 = FloatingPointDenormalMode::Any;
 
-    /// When not empty, the image is freestanding: the compiler links it without its startup code
-    /// and its default libraries, and the image starts at the function with this name.
+    /// When not empty, the image is freestanding: the compiler links it without the startup code
+    /// of a C runtime library and without the default libraries, and the image starts at the
+    /// function with this name.
     TerminatedCharSlice freestandingEntryPointName;
 
     /// The symbol aliases of the link. A freestanding image uses them to take the functions of

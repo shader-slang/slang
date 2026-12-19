@@ -25,6 +25,7 @@ int64_t liveObjectCount()
     }
 }
 
+// A node of a singly linked list, which owns the rest of the list.
 class Node
 {
     int value;
@@ -50,6 +51,7 @@ void testLongChain()
     printf("chain: live %d, head %d\n", int(liveObjectCount()), head.value);
 }
 
+// An object that prints its `id` when it is destroyed, and that owns another such object.
 class Tracer
 {
     int id;
@@ -112,6 +114,8 @@ double sum(Wide wide)
     return wide.values.x + wide.values.y + wide.values.z + wide.values.w;
 }
 
+// Prints the number of live objects while three `Wide` objects exist, and the sum of the
+// `values` of each, which is wrong when an object is not aligned as its field requires.
 [noinline]
 void testWideField()
 {

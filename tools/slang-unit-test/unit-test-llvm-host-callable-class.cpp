@@ -41,6 +41,7 @@ SLANG_UNIT_TEST(llvmHostCallableClass, NoRenderApi)
     const char* source = R"(
         __extern_cpp int64_t _slang_rt_get_live_object_count();
 
+        // An object with a value that the functions below read and add to.
         class Counter
         {
             int value;

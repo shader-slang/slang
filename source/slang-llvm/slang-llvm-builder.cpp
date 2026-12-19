@@ -20,6 +20,7 @@
 #include "llvm/Linker/Linker.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Passes/PassBuilder.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
@@ -162,6 +163,14 @@ public:
     ~LLVMBuilder();
 
     IArtifact* createErrorArtifact(const ArtifactDiagnostic& diagnostic);
+
+    // Creates the artifact that reports `error`, which the JIT returned for the step that
+    // `failedStep` describes, together with `reportedCauses`, the errors that the JIT reported
+    // during that step. The error is handled by this call.
+    IArtifact* createJITErrorArtifact(
+        const char* failedStep,
+        llvm::Error error,
+        const std::string& reportedCauses);
 
     // FP mode flags are set per-instruction, and some of those instructions
     // may be coming from inline IR. This function does a pass over all relevant
@@ -621,6 +630,27 @@ IArtifact* LLVMBuilder::createErrorArtifact(const ArtifactDiagnostic& diagnostic
         ArtifactUtil::createArtifact(ArtifactDesc::make(ArtifactKind::None, ArtifactPayload::None));
     ArtifactUtil::addAssociated(artifact, diagnostics);
     return artifact.detach();
+}
+
+IArtifact* LLVMBuilder::createJITErrorArtifact(
+    const char* failedStep,
+    llvm::Error error,
+    const std::string& reportedCauses)
+{
+    // LLVM requires that an error is handled before it is destroyed, and a build of LLVM with
+    // ABI breaking checks ends the process otherwise. Taking the message of the error handles it.
+    const std::string message = llvm::toString(std::move(error));
+
+    StringBuilder text;
+    text << failedStep << ": " << message.c_str();
+    if (!reportedCauses.empty())
+        text << "\n" << reportedCauses.c_str();
+
+    ArtifactDiagnostic diagnostic;
+    diagnostic.severity = ArtifactDiagnostic::Severity::Error;
+    diagnostic.stage = ArtifactDiagnostic::Stage::Link;
+    diagnostic.text = TerminatedCharSlice(text.getBuffer(), text.getLength());
+    return createErrorArtifact(diagnostic);
 }
 
 void LLVMBuilder::addFPModeFlags()
@@ -2390,6 +2420,13 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
 {
     SLANG_RETURN_ON_FAIL(finalize(outArtifact));
 
+    // The JIT returns only that a step failed. What made the step fail, such as the names of
+    // the functions that nothing defines, it gives to the error reporter of its session, which
+    // writes to the standard error stream by default. We collect these reports while the code
+    // is loaded, so that the diagnostic of a failed load names the cause. The JIT can still
+    // call the reporter while it is destroyed, so the string is declared before the JIT.
+    std::string reportedCauses;
+
     std::unique_ptr<llvm::orc::LLJIT> jit;
     {
         // Construct the LLJIT with Slang's platform configuration; see the
@@ -2398,27 +2435,21 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
 
         if (!expectJit)
         {
-            auto err = expectJit.takeError();
-
-            std::string jitErrorString;
-            llvm::raw_string_ostream jitErrorStream(jitErrorString);
-
-            jitErrorStream << err;
-
-            ArtifactDiagnostic diagnostic;
-
-            StringBuilder buf;
-            buf << "Unable to create JIT engine: " << jitErrorString.c_str();
-
-            diagnostic.severity = ArtifactDiagnostic::Severity::Error;
-            diagnostic.stage = ArtifactDiagnostic::Stage::Link;
-            diagnostic.text = TerminatedCharSlice(buf.getBuffer(), buf.getLength());
-
-            *outArtifact = createErrorArtifact(diagnostic);
+            *outArtifact = createJITErrorArtifact(
+                "Unable to create JIT engine",
+                expectJit.takeError(),
+                reportedCauses);
             return SLANG_FAIL;
         }
         jit = std::move(*expectJit);
     }
+    jit->getExecutionSession().setErrorReporter(
+        [&reportedCauses](llvm::Error error)
+        {
+            if (!reportedCauses.empty())
+                reportedCauses += "\n";
+            reportedCauses += llvm::toString(std::move(error));
+        });
 
     // An executable or a shared library gets `slang-rt` from the link that produces the image.
     // The JIT links its code when it loads it, so it is the JIT that has to know the library.
@@ -2444,13 +2475,35 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
 
     if (auto err = jit->addIRModule(std::move(threadSafeModule)))
     {
+        *outArtifact = createJITErrorArtifact(
+            "Unable to add the module to the JIT",
+            std::move(err),
+            reportedCauses);
         return SLANG_FAIL;
     }
 
+    // Initializing runs the initializers of the global variables, so a module that has them is
+    // linked here, and this step fails when the module needs a function that nothing defines,
+    // such as a function of `slang-rt` when the library is missing.
     if (auto err = jit->initialize(jit->getMainJITDylib()))
     {
+        *outArtifact = createJITErrorArtifact(
+            "Unable to initialize the JIT compiled code",
+            std::move(err),
+            reportedCauses);
         return SLANG_FAIL;
     }
+
+    // A module without initializers is linked later, by the first lookup of one of its
+    // functions, and a lookup has no diagnostic to add to. From here on the session writes its
+    // reports to the standard error stream again, as it does by default, and so does a report
+    // that did not make the load fail.
+    if (!reportedCauses.empty())
+        llvm::errs() << "JIT session error: " << reportedCauses << "\n";
+    jit->getExecutionSession().setErrorReporter(
+        [](llvm::Error error)
+        { llvm::logAllUnhandledErrors(std::move(error), llvm::errs(), "JIT session error: "); });
+
     ComPtr<ISlangSharedLibrary> sharedLibrary(new LLVMJITSharedLibrary(std::move(jit)));
 
     const auto targetDesc = ArtifactDescUtil::makeDescForCompileTarget(options.target);

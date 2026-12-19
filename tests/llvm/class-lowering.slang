@@ -9,6 +9,8 @@
 
 import slang.collections;
 
+// A class with one field, whose offset the test checks, and with a deinitializer, so that its
+// destroy function has the calls around `__deinit`.
 class Counter
 {
     int value;

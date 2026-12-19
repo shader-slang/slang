@@ -2281,9 +2281,11 @@ public:
     // older module can still contain the instruction.
     //
     // Serialized AST tokens also use numeric tags. Changing those assignments requires raising
-    // the minimum version so older tags cannot be decoded as different token kinds.
-    const static UInt k_minSupportedModuleVersion = 60;
-    const static UInt k_maxSupportedModuleVersion = 61;
+    // the minimum version so older tags cannot be decoded as different token kinds. A serialized
+    // `CapabilityAtom` is its sequential number in `slang-capabilities.capdef` as well, so we
+    // also raise the minimum version when a change there renumbers existing atoms.
+    const static UInt k_minSupportedModuleVersion = 61;
+    const static UInt k_maxSupportedModuleVersion = 62;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

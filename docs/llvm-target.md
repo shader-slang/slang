@@ -35,16 +35,19 @@ Slang compiler, the following options are provided:
 
 ## Capabilities
 
-The [capability](user-guide/a4-02-reference-capability-atoms.md) of the target tells a HOST target from a SHADER target:
+The [capability](user-guide/a4-02-reference-capability-atoms.md) of a target that uses LLVM tells a HOST target from a SHADER target:
 
-* `cpu_host_llvm` is the capability of the HOST targets above: `llvm-ir`, `host-object-code`,
+* `cpu_host_llvm` is the capability of the HOST targets: `llvm-ir`, `host-object-code`,
 `SLANG_HOST_HOST_CALLABLE`, `exe` and `sharedlib`.
-* `cpu_kernel_llvm` is the capability of the SHADER targets above: `llvm-shader-ir`,
+* `cpu_kernel_llvm` is the capability of the SHADER targets: `llvm-shader-ir`,
 `shader-object-code` and `SLANG_SHADER_HOST_CALLABLE`.
 
-The capability `llvm` covers both. The capability `cpu_host` covers `cpu_host_llvm` and
-`cpu_host_cpp`, the capability of host code that Slang emits as C++, so a declaration with
-`[require(cpu_host)]` is for host code of either backend.
+A target in these lists that does not use LLVM, such as `exe` without `-emit-cpu-via-llvm`, is
+compiled as C++ and has the capability `cpu_host_cpp` or `cpu_kernel_cpp` instead.
+
+The capability `llvm` covers both LLVM capabilities. The capability `cpu_host` covers
+`cpu_host_llvm` and `cpu_host_cpp`, the capability of host code that Slang emits as C++, so a
+declaration with `[require(cpu_host)]` is for host code of either backend.
 
 ## Features
 
@@ -67,7 +70,8 @@ export __extern_cpp int main(int argc, NativeString* argv)
 }
 ```
 
-`main` is either `int main()` or `int main(int argc, NativeString* argv)`.
+`main` is either `int main()` or `int main(int argc, NativeString* argv)`. The
+`exe` target reports an error for any other signature.
 
 To cross-compile, use `-llvm-target-triple <target-triple>` with
 `-target host-object-code`, and use a compiler or linker for that platform to
@@ -93,17 +97,22 @@ code runs the initializers of the global variables and calls `main`. The image
 depends on `slang-rt` only when it uses one of its functions.
 
 A shared library exports the functions that it defines and that are visible
-outside the module, such as the ones marked `export`. Global variables are not
-exported yet.
+outside the module, such as the ones marked `export`. The export of global
+variables is not supported yet: a library for Windows exports none, and on Linux
+and macOS a variable is visible to other images only when it is visible outside
+the module and its initializer is not a constant.
 
 ### Classes
 
 The HOST targets support `class`. `new` allocates an instance on the heap, and
 the generated code counts the references to the instance, and runs `__deinit`
 and frees the instance when the last reference is gone, as the code of the C++
-based [CPU target](./cpu-target.md) does. An instance has the same layout on
-both backends: an object header with the reference count, followed by the
-fields of the class.
+based [CPU target](./cpu-target.md) does. An instance begins with an object
+header that holds the reference count, and the header is the same on both
+backends. The fields of the class follow the header. They are laid out by the
+rules of the [Application Binary Interface](#application-binary-interface)
+below, so the offset of a field can differ from the C++ based target: a `float`
+field behind a `float3` field is 16 bytes behind it here, and 12 bytes there.
 
 The generated code counts references inline. It calls `slang-rt` to allocate,
 destroy and free an instance, so an image that uses a class depends on
