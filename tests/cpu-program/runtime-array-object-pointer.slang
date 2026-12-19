@@ -59,6 +59,12 @@ uint readThroughUnsigned(Ptr<uint> pointer)
     return pointer[0];
 }
 
+// The pointers into the two array objects that `main` pins and never unpins. The program holds
+// them until it ends, so a leak checker finds both array objects in use at that time and
+// reports no leak, which lets the test run under one.
+static Ptr<int> gPinnedArray;
+static Ptr<uint> gPinnedTemporary;
+
 [noinline]
 Ptr<int> pinNewArray(int count)
 {
@@ -173,13 +179,17 @@ export __extern_cpp int main()
 
     // The two array objects below are pinned and never unpinned. Neither has a reference left
     // once its pointer exists, and both stay alive.
-    let pointer = pinNewArray(4);
-    printf("pinned: %d, live objects: %d\n", sumThrough(pointer, 4), int(liveObjectCount()));
+    gPinnedArray = pinNewArray(4);
+    printf(
+        "pinned: %d, live objects: %d\n",
+        sumThrough(gPinnedArray, 4),
+        int(liveObjectCount()));
     // CHECK-NEXT: pinned: 10, live objects: 1
 
     // The cast hides from the compiler that the pointer leads to the temporary array object,
     // whose reference is released before the call that reads through the pointer.
-    let value = readThroughUnsigned(Ptr<uint>(makeInts(5).pin() + 4));
+    gPinnedTemporary = Ptr<uint>(makeInts(5).pin() + 4);
+    let value = readThroughUnsigned(gPinnedTemporary);
     printf("pinned temporary: %d, live objects: %d\n", int(value), int(liveObjectCount()));
     // CHECK-NEXT: pinned temporary: 5, live objects: 2
     return 0;
