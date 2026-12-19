@@ -4,6 +4,9 @@
 // the C++ backend, and `llvm` is the LLVM backend. The test fails when a target silently falls
 // back to the other backend.
 
+// `main` returns 0, and the process ends with that value.
+// CHECK: result code = 0
+
 int isEmittedByLLVM()
 {
     __target_switch

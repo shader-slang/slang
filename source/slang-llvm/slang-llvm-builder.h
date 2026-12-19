@@ -98,7 +98,8 @@ enum LLVMFuncAttribute : uint32_t
     SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE = 1 << 2,
     SLANG_LLVM_FUNC_ATTR_READNONE = 1 << 3,
     // The function is exported from the shared library that the object code becomes a part of.
-    // A library that has `createLLVMBuilder_V4` knows this attribute; an older one ignores it.
+    // A `slang-llvm` library that has `createLLVMBuilder_V4` knows this attribute; an older
+    // `slang-llvm` library ignores it.
     SLANG_LLVM_FUNC_ATTR_EXPORTED = 1 << 4,
 };
 
