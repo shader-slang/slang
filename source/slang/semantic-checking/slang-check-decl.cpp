@@ -14753,7 +14753,7 @@ void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesOfType(
     // converted, and the bytes of a `Celsius` are not its native form, so a `Reading` cannot
     // cross. The pass that checks the signature needs the conformance of `Celsius` to see that,
     // so we record it for what a value of plain data can hold: the fields of a struct, and the
-    // types that a type names as its arguments.
+    // types that a builtin type names as its arguments.
     if (auto typePack = as<ConcreteTypePack>(type))
     {
         // The elements of a `Tuple<int, Celsius>` are the types of the pack that is its argument.
@@ -14770,7 +14770,8 @@ void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesOfType(
     auto declRefType = as<DeclRefType>(type);
     if (!declRefType)
         return;
-    if (auto structDeclRef = declRefType->getDeclRef().as<StructDecl>())
+    auto typeDeclRef = declRefType->getDeclRef();
+    if (auto structDeclRef = typeDeclRef.as<StructDecl>())
     {
         // A value of a struct starts with a value of the struct that it inherits from.
         registerNativeMarshalWitnessesOfType(
@@ -14789,10 +14790,20 @@ void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesOfType(
         }
     }
 
-    // A type of the core module has no fields that say what its values hold, and holds values
-    // of the types that are its arguments: the elements of an array or a tuple, what a pointer
-    // points to, and the value of an `Optional<Celsius>` or a `Conditional<Celsius, true>`.
-    SubstitutionSet(declRefType->getDeclRef())
+    // The base and the fields of a struct are all that a value of it holds, so we do not look
+    // at a type argument that no field uses. Consider `struct Tag<T> { int id; }` and
+    // `struct Chain<T> { Tag<Chain<Chain<T>>> tag; }`: a `Chain<int>` is one `int`, while the
+    // arguments of the type of its field name a larger `Chain` without end.
+    //
+    // A builtin type has no fields that say what its values hold. The compiler gives it its
+    // representation, which is made of the types that are its arguments: the elements of an
+    // array or a tuple, what a pointer points to, and the value of an `Optional<Celsius>` or
+    // a `Conditional<Celsius, true>`.
+    auto typeDecl = typeDeclRef.getDecl();
+    if (!typeDecl->hasModifier<MagicTypeModifier>() &&
+        !typeDecl->hasModifier<IntrinsicTypeModifier>())
+        return;
+    SubstitutionSet(typeDeclRef)
         .forEachSubstitutionArg(
             [&](Val* arg) {
                 registerNativeMarshalWitnessesOfType(
