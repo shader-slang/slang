@@ -57,11 +57,11 @@
       "watched_paths_digest": "8eb6116b92c8689ce7d0c815d0983bdb429907f1dfd7f57c0eedd415fa0fbd0e"
     },
     "coverage/legalize": {
-      "generated_at": "2026-11-09T10:41:57+00:00",
-      "model": "claude-sonnet-5-5",
-      "source_commit": "ae4e57957a0adad3061b069b0e0eec8217779338",
+      "generated_at": "2026-11-29T20:19:50+00:00",
+      "model": "nv-slang-bot[claude-code]",
+      "source_commit": "4349e919e72f719584bdf9890836efb68d9b311b",
       "source_doc_digest": null,
-      "watched_paths_digest": "288435425b5b32f37f41999cc0391b3d766cdaca63fcad2e25314e5c7f19c8e1"
+      "watched_paths_digest": "be5837180124095ba8ae23cd98c854c785e74232bd055658325d54eefeaae366"
     },
     "coverage/lower-to-ir": {
       "generated_at": "2026-11-09T10:41:57+00:00",
