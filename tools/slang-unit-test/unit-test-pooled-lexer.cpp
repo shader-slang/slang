@@ -292,6 +292,248 @@ SLANG_UNIT_TEST(lexerSharesZeroWidthDirectiveMarkers, NoRenderApi)
     }
 }
 
+SLANG_UNIT_TEST(lexerSourceRangesMatchPooledTrivia, NoRenderApi)
+{
+    // Both token readers should describe the same input bytes and locations.
+    // The input places line splices in a token, a comment, and a newline so we
+    // exercise both physical and logical spellings when reconstructing trivia.
+    NamePool names;
+    TokenPool pool;
+    SourceManager sources;
+    sources.initialize(nullptr, nullptr);
+    const auto input = toSlice("\n  val\\\nue /\\\n* gap\n */\r\n\n>\\\n>\\\n\n\t// end");
+    const auto file = sources.createSourceFileWithString(PathInfo::makeUnknown(), input);
+    const auto view = sources.createSourceView(file, nullptr, SourceLoc());
+    DiagnosticSink sink(&sources, nullptr);
+    Lexer pooled;
+    pooled.initialize(view, &sink, &names, &pool);
+    Lexer source;
+    source.initialize(view, &sink, &names, &pool);
+
+    auto checkTrivia = [](TriviaList actual, TriviaList expected)
+    {
+        SLANG_CHECK_ABORT(actual.getCount() == expected.getCount());
+        auto actualCursor = actual.begin();
+        for (auto expectedPiece : expected)
+        {
+            auto actualPiece = *actualCursor;
+            SLANG_CHECK(actualPiece.getLoc() == expectedPiece.getLoc());
+            SLANG_CHECK(actualPiece.getTypeTag() == expectedPiece.getTypeTag());
+            SLANG_CHECK(actualPiece.getPhysicalSpelling() == expectedPiece.getPhysicalSpelling());
+            SLANG_CHECK(actualPiece.getLogicalSpelling() == expectedPiece.getLogicalSpelling());
+            ++actualCursor;
+        }
+    };
+
+    for (;;)
+    {
+        auto expected = pooled.readToken();
+        auto actual = source.readTokenWithNewlines();
+        // The newline delimiters are additional tokens. We compare the raw
+        // tokens because their attached trivia still includes those newlines.
+        while (actual.is<EndOfDirectiveToken>())
+            actual = source.readTokenWithNewlines();
+        SLANG_CHECK(actual.getTypeTag() == expected.getTypeTag());
+        SLANG_CHECK(actual.getName() == expected.getName());
+        SLANG_CHECK(actual.getLoc() == expected.getLoc());
+        SLANG_CHECK(actual.getFlags() == expected.getFlags());
+        SLANG_CHECK(actual.getPhysicalSpelling() == expected.getPhysicalSpelling());
+        SLANG_CHECK(actual.getLogicalSpelling() == expected.getLogicalSpelling());
+        checkTrivia(pool.materializeLeadingTrivia(actual), pool.materializeLeadingTrivia(expected));
+        checkTrivia(
+            pool.materializeTrailingTrivia(actual),
+            pool.materializeTrailingTrivia(expected));
+        if (expected.is<EndOfFileToken>())
+            break;
+    }
+    SLANG_CHECK(sink.getErrorCount() == 0);
+}
+
+SLANG_UNIT_TEST(lexerSourceRangesSurviveNewBlocks, NoRenderApi)
+{
+    // We fill two blocks and start a third. We then check that the first and
+    // last tokens in the first block still describe their original bytes and
+    // that the first token in the third block describes its own bytes.
+    TokenPool pool;
+    SourceManager sources;
+    sources.initialize(nullptr, nullptr);
+    StringBuilder input;
+    const auto line = toSlice("x /* trail */\n");
+    constexpr UInt tokenCount = 2 * SourceTokenBlock::kCapacity + 1;
+    for (UInt i = 0; i < tokenCount; ++i)
+        input.append(line);
+
+    const auto file =
+        sources.createSourceFileWithString(PathInfo::makeUnknown(), input.produceString());
+    const auto view = sources.createSourceView(file, nullptr, SourceLoc());
+    DiagnosticSink sink(&sources, nullptr);
+    Lexer lexer;
+    lexer.initialize(view, &sink, nullptr, &pool);
+    TokenList tokens;
+    for (UInt i = 0; i < tokenCount; ++i)
+    {
+        tokens.add(lexer.readTokenWithNewlines());
+        SLANG_CHECK(lexer.readTokenWithNewlines().is<EndOfDirectiveToken>());
+    }
+    SLANG_CHECK(lexer.readTokenWithNewlines().is<EndOfFileToken>());
+
+    for (const UInt i : {UInt(0), SourceTokenBlock::kCapacity - 1, tokenCount - 1})
+    {
+        const auto token = tokens.m_tokens[i];
+        SLANG_CHECK(token.getLoc() == view->getRange().begin + Index(i) * line.getLength());
+        SLANG_CHECK(token.getLogicalSpelling() == "x");
+        SLANG_CHECK(pool.materializeLeadingTrivia(token).getCount() == 0);
+        StringBuilder trailing;
+        for (auto piece : pool.materializeTrailingTrivia(token))
+            trailing.append(piece.getPhysicalSpelling());
+        SLANG_CHECK(trailing.getUnownedSlice() == " /* trail */\n");
+    }
+    SLANG_CHECK(sink.getErrorCount() == 0);
+}
+
+SLANG_UNIT_TEST(lexerSourceRangesRetainSpelling, NoRenderApi)
+{
+    // After the source manager goes away, the token pool must still furnish
+    // the input bytes, the separately stored logical spelling, and trivia.
+    NamePool names;
+    TokenPool pool;
+    Token token;
+    {
+        SourceManager sources;
+        sources.initialize(nullptr, nullptr);
+        const String input("/* before */ va\\\nlue /* after */");
+        const auto file = sources.createSourceFileWithString(PathInfo::makeUnknown(), input);
+        const auto view = sources.createSourceView(file, nullptr, SourceLoc());
+        DiagnosticSink sink(&sources, nullptr);
+        Lexer lexer;
+        lexer.initialize(view, &sink, &names, &pool);
+        token = lexer.readTokenWithNewlines();
+        SLANG_CHECK(lexer.readTokenWithNewlines().is<EndOfFileToken>());
+        SLANG_CHECK(sink.getErrorCount() == 0);
+    }
+
+    SLANG_CHECK(token.is<IdentifierToken>());
+    SLANG_CHECK(token.getPhysicalSpelling() == "va\\\nlue");
+    SLANG_CHECK(token.getLogicalSpelling() == "value");
+    SLANG_CHECK(token.getName() == names.getName(toSlice("value")));
+    const auto leading = pool.materializeLeadingTrivia(token);
+    const auto trailing = pool.materializeTrailingTrivia(token);
+    SLANG_CHECK_ABORT(leading.getCount() == 2);
+    SLANG_CHECK_ABORT(trailing.getCount() == 2);
+    SLANG_CHECK((*leading.begin()).getLogicalSpelling() == "/* before */");
+    auto trailingComment = trailing.begin();
+    ++trailingComment;
+    SLANG_CHECK((*trailingComment).getLogicalSpelling() == "/* after */");
+}
+
+SLANG_UNIT_TEST(lexerSourceRangesRetainNames, NoRenderApi)
+{
+    // Both a name that existed before the scan and a name added during it must
+    // remain valid after the lexer and the original `NamePool` go away.
+    TokenPool pool;
+    SourceManager sources;
+    sources.initialize(nullptr, nullptr);
+    const auto file =
+        sources.createSourceFileWithString(PathInfo::makeUnknown(), toSlice("known newName"));
+    const auto view = sources.createSourceView(file, nullptr, SourceLoc());
+    DiagnosticSink sink(&sources, nullptr);
+
+    Token knownToken;
+    Token newToken;
+    RefPtr<Name> knownName;
+    RefPtr<Name> newName;
+    {
+        NamePool names;
+        knownName = names.getName(toSlice("known"));
+
+        Lexer lexer;
+        lexer.initialize(view, &sink, &names, &pool);
+        knownToken = lexer.readTokenWithNewlines();
+        newToken = lexer.readTokenWithNewlines();
+        SLANG_CHECK(knownToken.getName() == knownName.get());
+        newName = newToken.getName();
+        SLANG_CHECK_ABORT(newName.get());
+    }
+
+    // Each local reference keeps its name alive for the ownership check. After
+    // we release both references, only the token pool can keep the names alive.
+    SLANG_CHECK_ABORT(!knownName->isUniquelyReferenced());
+    SLANG_CHECK_ABORT(!newName->isUniquelyReferenced());
+    knownName.setNull();
+    newName.setNull();
+
+    SLANG_CHECK(getUnownedStringSliceText(knownToken.getName()) == "known");
+    SLANG_CHECK(getUnownedStringSliceText(newToken.getName()) == "newName");
+    SLANG_CHECK(sink.getErrorCount() == 0);
+}
+
+SLANG_UNIT_TEST(lexerKeepsTokensFromBorrowedInput, NoRenderApi)
+{
+    // An owning reference to an `UnownedRawBlob` would leave its bytes with
+    // the caller. We check that `SourceFile` makes a copy before we reuse the
+    // original bytes.
+    TokenPool pool;
+    char input[] = "x /* note */";
+    Token token;
+    {
+        SourceManager sources;
+        sources.initialize(nullptr, nullptr);
+        const auto contents = UnownedRawBlob::create(input, sizeof(input) - 1);
+        const auto file = sources.createSourceFileWithBlob(PathInfo::makeUnknown(), contents);
+        SLANG_CHECK_ABORT(file->getContent().begin() != input);
+        const auto view = sources.createSourceView(file, nullptr, SourceLoc());
+        Lexer lexer;
+        lexer.initialize(view, nullptr, nullptr, &pool);
+        token = lexer.readTokenWithNewlines();
+    }
+
+    // The caller can reuse its input after the source manager and lexer go away.
+    for (auto& byte : input)
+        byte = '?';
+
+    SLANG_CHECK(token.getPhysicalSpelling() == "x");
+    StringBuilder trivia;
+    for (auto piece : pool.materializeTrailingTrivia(token))
+        trivia.append(piece.getPhysicalSpelling());
+    SLANG_CHECK(trivia.getUnownedSlice() == " /* note */");
+}
+
+SLANG_UNIT_TEST(lexerDecodesIndexedIntegerSpellings, NoRenderApi)
+{
+    TokenPool pool;
+    SourceManager sources;
+    sources.initialize(nullptr, nullptr);
+    // Only six bytes belong to the source. The next byte happens to be a
+    // hexadecimal digit, so reading past the spelling would change the value.
+    const char input[] = {'0', ' ', '0', 'x', '2', 'a', 'f', '\0'};
+    constexpr size_t sourceSize = sizeof(input) - 2;
+    ScopedAllocation storage;
+    const auto bytes = static_cast<const char*>(storage.set(input, sizeof(input)));
+    SLANG_CHECK_ABORT(bytes);
+    storage.setSizeInBytes(sourceSize);
+    const auto contents = RawBlob::moveCreate(storage);
+    const auto file = sources.createSourceFileWithBlob(PathInfo::makeUnknown(), contents);
+    const auto view = sources.createSourceView(file, nullptr, SourceLoc());
+    Lexer lexer;
+    lexer.initialize(view, nullptr, nullptr, &pool);
+
+    const auto zero = lexer.readTokenWithNewlines();
+    const auto hexadecimal = lexer.readTokenWithNewlines();
+    SLANG_CHECK_ABORT(zero.is<IntegerLiteralToken>());
+    SLANG_CHECK_ABORT(hexadecimal.is<IntegerLiteralToken>());
+    SLANG_CHECK(zero.getLogicalSpelling().begin() == bytes);
+    SLANG_CHECK(hexadecimal.getLogicalSpelling().end() == bytes + sourceSize);
+
+    UnownedStringSlice suffix;
+    bool isDecimal;
+    SLANG_CHECK(getIntegerLiteralValue(zero, nullptr, &suffix, &isDecimal) == 0);
+    SLANG_CHECK(isDecimal);
+    SLANG_CHECK(suffix.getLength() == 0);
+    SLANG_CHECK(getIntegerLiteralValue(hexadecimal, nullptr, &suffix, &isDecimal) == 42);
+    SLANG_CHECK(!isDecimal);
+    SLANG_CHECK(suffix.getLength() == 0);
+}
+
 SLANG_UNIT_TEST(lexerSplitSplicedRightShift, NoRenderApi)
 {
     TokenPool pool;
@@ -303,7 +545,7 @@ SLANG_UNIT_TEST(lexerSplitSplicedRightShift, NoRenderApi)
     Lexer lexer;
     lexer.initialize(view, &sink, nullptr, &pool);
 
-    auto rightShift = lexer.readToken().as<OpRshToken>();
+    auto rightShift = lexer.readTokenWithNewlines().as<OpRshToken>();
     SLANG_CHECK_ABORT(bool(rightShift));
     auto second = pool.splitRightShift(rightShift);
     SLANG_CHECK(second.is<OpGreaterToken>());

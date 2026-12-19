@@ -1,6 +1,8 @@
 // slang-token.cpp
 #include "slang-token.h"
 
+#include "slang-lexer.h"
+
 namespace Slang
 {
 
@@ -71,6 +73,14 @@ struct TokenPool::Impl
     Dictionary<LexemeKey, const LexemeObj*> lexemes;
     Dictionary<TokenKey, const TokenObj*> tokens;
     List<RefPtr<Name>> names;
+
+    struct RetainedSource
+    {
+        ComPtr<ISlangBlob> buffer;
+        RefPtr<NamePool::Storage> names;
+    };
+    List<RetainedSource> sources;
+
     Token directiveEnd;
 
     UnownedStringSlice copySpelling(UnownedStringSlice spelling)
@@ -155,6 +165,7 @@ Token TokenPool::createToken(
     Token token;
     token.m_loc = raw.getLoc();
     token.m_flags = raw.getFlags();
+    token.m_kind = raw.getTypeTag();
     if (auto existing = m_impl->tokens.tryGetValue(key))
     {
         token.m_object = *existing;
@@ -203,6 +214,58 @@ Token TokenPool::createToken(TokenType kind, Name* name, SourceLoc loc, TokenFla
     SLANG_RELEASE_ASSERT(name);
     const auto spelling = name->text.getUnownedSlice();
     return createToken(createLexeme(kind, spelling, spelling, loc, flags, name).as<RawToken>());
+}
+
+void TokenPool::retainSource(ISlangBlob* blob, const NamePool* namePool)
+{
+    m_impl->sources.add(Impl::RetainedSource{
+        .buffer = ComPtr<ISlangBlob>(blob),
+        .names = namePool ? namePool->m_storage.get() : nullptr});
+}
+
+UnownedStringSlice TokenPool::storeScrubbedSpelling(UnownedStringSlice spelling)
+{
+    return m_impl->copySpelling(spelling);
+}
+
+SourceTokenBlock* TokenPool::createSourceTokenBlock(
+    const char* begin,
+    SourceLoc startLoc,
+    const char* leadingStart)
+{
+    auto storage =
+        m_impl->arena.allocateAligned(sizeof(SourceTokenBlock), alignof(SourceTokenBlock));
+    auto block = new (storage) SourceTokenBlock;
+    block->pool = this;
+    block->begin = begin;
+    block->startLoc = startLoc;
+    // The first slot starts at `leadingStart`, the beginning of the first
+    // token's leading trivia. Every later slot starts where the preceding
+    // token's trailing trivia ends.
+    block->splits[0] = uint32_t(leadingStart - begin);
+    return block;
+}
+
+const IndexedScrubbedSpelling* TokenPool::createIndexedScrubbedSpelling(
+    UnownedStringSlice logical,
+    Name* name)
+{
+    auto storage = m_impl->arena.allocateAligned(
+        sizeof(IndexedScrubbedSpelling),
+        alignof(IndexedScrubbedSpelling));
+    return new (storage) IndexedScrubbedSpelling{logical, name};
+}
+
+TriviaList TokenPool::readSourceTrivia(UnownedStringSlice spelling, SourceLoc loc)
+{
+    if (spelling.getLength() == 0)
+        return {};
+    // We copy the pointer array because the temporary list dies when we return.
+    // The lexeme records themselves already belong to the pool.
+    const auto trivia = Lexer::readTriviaRange(this, spelling, loc);
+    const auto count = trivia.getCount();
+    auto objects = m_impl->arena.allocateAndCopyArray(trivia.getBuffer(), count);
+    return TriviaList(makeConstArrayView(objects, count), loc);
 }
 
 Token TokenPool::createDirectiveEnd(SourceLoc loc, TokenFlags flags)
@@ -265,15 +328,28 @@ Token Token::getUnbackedEndOfFile()
     static const TokenObj object(&lexeme, {}, {}, 0);
     Token token;
     token.m_object = &object;
+    token.m_kind = TokenType::EndOfFile;
     return token;
 }
 
 RawToken TokenPool::materializeRawToken(Token token)
 {
-    // A `Token` has a location and flags for the raw lexeme. We pair them
-    // with the stored raw lexeme record to construct the result.
+    // Materializing a raw lexeme preserves the location and flags of the
+    // token. We need to intern a lexeme only for tokens stored by byte range.
     const auto owner = token.getPool();
     SLANG_RELEASE_ASSERT(!owner || owner == this);
+    if (token.hasSourceRanges())
+    {
+        return createLexeme(
+                   token.getTypeTag(),
+                   token.getPhysicalSpelling(),
+                   token.getLogicalSpelling(),
+                   token.getLoc(),
+                   token.getFlags(),
+                   token.getNameOrNull())
+            .as<RawToken>();
+    }
+
     RawToken raw;
     if (token.m_object)
     {
@@ -288,6 +364,16 @@ TriviaList TokenPool::materializeLeadingTrivia(Token token)
 {
     const auto owner = token.getPool();
     SLANG_RELEASE_ASSERT(!owner || owner == this);
+    // Leading trivia ends at the start of the physical spelling. We subtract
+    // the trivia length from the token's location to locate the first lexeme.
+    if (token.hasSourceRanges())
+    {
+        const auto end = token.getSourceSpellingStart();
+        const auto length = token.getSourceLeadingLength();
+        const auto start = end - length;
+        const SourceLoc loc = token.m_loc.isValid() ? token.m_loc + -length : token.m_loc;
+        return readSourceTrivia(UnownedStringSlice(start, end), loc);
+    }
     if (!token.m_object)
         return {};
     // The location points to the start of the spelling. We subtract the
@@ -302,6 +388,14 @@ TriviaList TokenPool::materializeTrailingTrivia(Token token)
 {
     const auto owner = token.getPool();
     SLANG_RELEASE_ASSERT(!owner || owner == this);
+    // The first trailing lexeme follows every byte the lexer consumed for
+    // the raw token, including any escaped newlines.
+    if (token.hasSourceRanges())
+    {
+        const auto start = token.getSourceSpellingStart() + token.getSourceSpellingLength();
+        const UnownedStringSlice trivia(start, token.getSourceTrailingLength());
+        return readSourceTrivia(trivia, token.getSpellingRange().end);
+    }
     if (!token.m_object)
         return {};
     // The first trailing lexeme starts at the byte after the physical spelling.

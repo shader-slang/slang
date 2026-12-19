@@ -4,6 +4,12 @@
 // The lexer recognizes raw tokens and trivia in the input byte stream. Token
 // reads group those lexemes for the parser while preserving the comments and
 // whitespace between raw tokens.
+//
+// The preprocessor reads tokens and newline delimiters in input order. For
+// those reads we record the byte ranges of each raw token and its trivia.
+// That lets the lexer return raw tokens without interning their lexemes or
+// making lists of individual trivia lexemes. The token pool can reconstruct
+// the lexemes from the input bytes if a later caller asks for them.
 
 #include "core/slang-char-encode.h"
 #include "core/slang-string-escape-util.h"
@@ -94,7 +100,10 @@ TokenReader::TokenReader(
         SLANG_RELEASE_ASSERT(excludedToken);
         SLANG_RELEASE_ASSERT(sharedEndOfFile);
         const auto pool = sharedEndOfFile.getPool();
-        SLANG_RELEASE_ASSERT(pool && pool == excludedToken.getPool());
+        // We can move the pooled EOF to the location of the excluded token
+        // because its spelling does not use the location to address input bytes.
+        SLANG_RELEASE_ASSERT(
+            !sharedEndOfFile.hasSourceRanges() && pool && pool == excludedToken.getPool());
         SLANG_ASSERT(!sharedEndOfFile.getNameOrNull());
         SLANG_ASSERT(sharedEndOfFile.getPhysicalSpellingLength() == 0);
         SLANG_ASSERT(sharedEndOfFile.getLogicalSpellingLength() == 0);
@@ -151,13 +160,19 @@ void Lexer::initialize(
     m_tokenPool = tokenPool;
     m_leadingTrivia.clear();
     m_trailingTrivia.clear();
-    m_pendingNewline = {};
 
     auto content = sourceView->getContent();
 
     m_begin = content.begin();
     m_cursor = content.begin();
     m_end = content.end();
+
+    m_sourceLeadingStart = m_begin;
+    m_pendingTrailingNewline = nullptr;
+    m_retainedSource = false;
+    m_sourceCursorAtRawToken = false;
+    m_sourceBlock = nullptr;
+    m_nextSourceSlot = SourceTokenBlock::kCapacity;
 
     // Set the start location
     m_startLoc = sourceView->getRange().begin;
@@ -728,11 +743,11 @@ static TokenType _lexNumber(Lexer* lexer, int base)
     return tokenType;
 }
 
-static int _maybeReadDigit(char const** ioCursor, int base)
+static int _maybeReadDigit(char const** ioCursor, char const* end, int base)
 {
     auto& cursor = *ioCursor;
 
-    for (;;)
+    while (cursor != end)
     {
         int c = *cursor;
         switch (c)
@@ -785,14 +800,18 @@ static int _maybeReadDigit(char const** ioCursor, int base)
             return -1;
         }
     }
+    return -1;
 }
 
-static int _readOptionalBase(char const** ioCursor)
+static int _readOptionalBase(char const** ioCursor, char const* end)
 {
     auto& cursor = *ioCursor;
-    if (*cursor == '0')
+    if (cursor != end && *cursor == '0')
     {
-        cursor++;
+        ++cursor;
+        if (cursor == end)
+            return 10;
+
         switch (*cursor)
         {
         case 'x':
@@ -840,12 +859,14 @@ IntegerLiteralValue getIntegerLiteralValue(
     char const* cursor = content.begin();
     char const* end = content.end();
 
-    int base = _readOptionalBase(&cursor);
+    // The spelling can end immediately before more input bytes, with no
+    // NUL terminator. We pass its end to both the base-prefix and digit readers.
+    int base = _readOptionalBase(&cursor, end);
     bool hasOverflowed = false;
 
     for (;;)
     {
-        int digit = _maybeReadDigit(&cursor, base);
+        int digit = _maybeReadDigit(&cursor, end, base);
         if (digit < 0)
             break;
 
@@ -2042,7 +2063,7 @@ static const char* _getLineSpliceEnd(const char* cursor, const char* end)
     return cursor;
 }
 
-/// Read one trivia lexeme, or return `Unknown` without consuming the next raw token.
+/// Consumes one trivia lexeme, or returns `TokenType::Unknown` without advancing.
 static TokenType _tryLexTrivia(Lexer* lexer)
 {
     // The raw byte is enough for ordinary ASCII. A backslash can splice a
@@ -2050,15 +2071,20 @@ static TokenType _tryLexTrivia(Lexer* lexer)
     // lookahead in those cases so trivia agrees with raw-token recognition.
     const auto byte = _peekRaw(lexer);
     const auto character = (byte == '\\' || isUtf8LeadingByte(Byte(byte))) ? _peek(lexer) : byte;
+
+    // We clear the splice flag when we begin consuming a new lexeme. A probe
+    // that finds no trivia leaves the flag for the last consumed lexeme intact.
     switch (character)
     {
     case '\r':
     case '\n':
+        lexer->m_hasLineSplice = false;
         _handleNewLine(lexer);
         return TokenType::NewLine;
 
     case ' ':
     case '\t':
+        lexer->m_hasLineSplice = false;
         _lexHorizontalSpace(lexer);
         return TokenType::WhiteSpace;
 
@@ -2066,11 +2092,13 @@ static TokenType _tryLexTrivia(Lexer* lexer)
         switch (_peek(lexer, 1))
         {
         case '/':
+            lexer->m_hasLineSplice = false;
             _advance(lexer);
             _advance(lexer);
             _lexLineComment(lexer);
             return TokenType::LineComment;
         case '*':
+            lexer->m_hasLineSplice = false;
             _advance(lexer);
             _advance(lexer);
             _lexBlockComment(lexer);
@@ -2578,10 +2606,10 @@ Lexeme Lexer::readLexeme()
 Lexeme Lexer::_readLexeme(LexemeReadMode mode)
 {
     const char* start = m_cursor;
-    m_hasLineSplice = false;
 
     // The token reader can stop between a run of trivia and the next raw
     // token without diagnosing or consuming any bytes from that token.
+    const auto flags = m_tokenFlags;
     auto kind = TokenType::Unknown;
     if (mode != LexemeReadMode::RawToken)
         kind = _tryLexTrivia(this);
@@ -2589,23 +2617,13 @@ Lexeme Lexer::_readLexeme(LexemeReadMode mode)
     {
         if (mode == LexemeReadMode::Trivia)
             return {};
+        m_hasLineSplice = false;
         kind = _lexTokenImpl(this);
-    }
-
-    const auto flags = m_tokenFlags;
-    switch (kind)
-    {
-    case TokenType::NewLine:
-        m_tokenFlags = TokenFlag::AtStartOfLine | TokenFlag::AfterWhitespace;
-        break;
-    case TokenType::WhiteSpace:
-    case TokenType::BlockComment:
-    case TokenType::LineComment:
-        m_tokenFlags |= TokenFlag::AfterWhitespace;
-        break;
-    default:
         m_tokenFlags = 0;
-        break;
+    }
+    else
+    {
+        _updateTriviaFlags(kind);
     }
 
     const UnownedStringSlice physical(start, m_cursor);
@@ -2618,6 +2636,15 @@ Lexeme Lexer::_readLexeme(LexemeReadMode mode)
         name = m_namePool->getName(logical);
     return m_tokenPool
         ->createLexeme(kind, physical, logical, _getSourceLoc(*this, start), flags, name);
+}
+
+SLANG_FORCE_INLINE void Lexer::_updateTriviaFlags(TokenType kind)
+{
+    SLANG_ASSERT(LexemeTypes::Trivia.contains(kind));
+    if (kind == TokenType::NewLine)
+        m_tokenFlags = TokenFlag::AtStartOfLine | TokenFlag::AfterWhitespace;
+    else
+        m_tokenFlags |= TokenFlag::AfterWhitespace;
 }
 
 UnownedStringSlice Lexer::_getLogicalSpelling(UnownedStringSlice physical)
@@ -2640,47 +2667,15 @@ UnownedStringSlice Lexer::_getLogicalSpelling(UnownedStringSlice physical)
 
 Token Lexer::readToken()
 {
-    return _readToken(false);
-}
-
-Token Lexer::readTokenWithNewlines()
-{
-    return _readToken(true);
-}
-
-Token Lexer::_readToken(bool shouldReturnNewlines)
-{
-    // In `x\n\ny`, the first newline trails `x` and the second leads `y`.
-    // We return the first delimiter before scanning for the second.
-    if (m_pendingNewline)
-    {
-        auto newline = m_pendingNewline;
-        m_pendingNewline = {};
-        return m_tokenPool->createDirectiveEnd(newline.getLoc(), newline.getFlags());
-    }
-
-    // When we return a delimiter from the leading trivia, the accumulated
-    // trivia stays in the list for the next raw token.
     while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
-    {
         m_leadingTrivia.add(trivia.getObject());
-        if (shouldReturnNewlines && trivia.is<NewLineTrivia>())
-            return m_tokenPool->createDirectiveEnd(trivia.getLoc(), trivia.getFlags());
-    }
 
     auto raw = _readLexeme(LexemeReadMode::RawToken).as<RawToken>();
-
-    // An EOF read leaves the cursor where the leading-trivia scan stopped,
-    // so the first trivia probe also finds nothing.
     while (auto trivia = _readLexeme(LexemeReadMode::Trivia))
     {
         m_trailingTrivia.add(trivia.getObject());
         if (trivia.is<NewLineTrivia>())
-        {
-            if (shouldReturnNewlines)
-                m_pendingNewline = trivia.as<NewLineTrivia>();
             break;
-        }
     }
 
     auto token = m_tokenPool->createToken(
@@ -2690,6 +2685,150 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
     m_leadingTrivia.clear();
     m_trailingTrivia.clear();
     return token;
+}
+
+Token Lexer::readTokenWithNewlines()
+{
+    // A single scan produces both raw tokens and newline delimiters. We return
+    // any delimiter from the preceding token's trailing trivia first, then scan
+    // the leading trivia for a delimiter. Once we reach a raw token, we scan its
+    // spelling and trailing trivia before recording their byte ranges together.
+    if (!m_retainedSource)
+    {
+        // Returned tokens can outlive the lexer. The pool keeps the input bytes
+        // and the dictionary that owns the names assigned as we scan.
+        m_tokenPool->retainSource(m_sourceView->getSourceFile()->getContentBlob(), m_namePool);
+        m_retainedSource = true;
+    }
+
+    if (auto start = m_pendingTrailingNewline)
+    {
+        m_pendingTrailingNewline = nullptr;
+        return m_tokenPool->createDirectiveEnd(
+            _getSourceLoc(*this, start),
+            m_pendingTrailingNewlineFlags);
+    }
+
+    // In `x\n\ny`, the first newline trails `x` and the second leads `y`.
+    // After returning the first delimiter above, we continue through the
+    // leading trivia of `y`. Returning the second delimiter leaves
+    // `m_sourceLeadingStart` unchanged so the leading range includes that newline.
+    if (!m_sourceCursorAtRawToken)
+    {
+        for (;;)
+        {
+            const auto start = m_cursor;
+            const auto flags = m_tokenFlags;
+            const auto kind = _scanSourceTrivia();
+            if (kind == TokenType::Unknown)
+                break;
+            if (kind == TokenType::NewLine)
+                return m_tokenPool->createDirectiveEnd(_getSourceLoc(*this, start), flags);
+        }
+    }
+
+    // The cursor is at the next raw token or EOF. The token's flags describe
+    // the whitespace before its spelling, so we capture them before clearing
+    // `m_tokenFlags` for the following trivia.
+    const auto rawStart = m_cursor;
+    const auto rawFlags = m_tokenFlags;
+    m_hasLineSplice = false;
+    const auto rawKind = _lexTokenImpl(this);
+    m_tokenFlags = 0;
+    const UnownedStringSlice physical(rawStart, m_cursor);
+    // If we did not remove any escaped newlines, the logical spelling can
+    // refer to the same input bytes as the physical spelling. Otherwise we
+    // copy the logical spelling into the pool before reusing the scratch buffer.
+    const auto logical = m_hasLineSplice
+                             ? m_tokenPool->storeScrubbedSpelling(_getLogicalSpelling(physical))
+                             : physical;
+    Name* name = nullptr;
+    if (m_namePool && (rawKind == TokenType::Identifier || rawKind == TokenType::CompletionRequest))
+        name = m_namePool->getName(logical);
+
+    // We scan through the first newline trivia lexeme, or up to the next raw
+    // token or EOF. For a newline we save its start and flags so the next call
+    // can return the delimiter. If the scan finds a raw token or EOF, the next
+    // call can start there without probing the same byte again.
+    for (;;)
+    {
+        const auto start = m_cursor;
+        const auto flags = m_tokenFlags;
+        const auto kind = _scanSourceTrivia();
+        if (kind == TokenType::Unknown)
+        {
+            m_sourceCursorAtRawToken = true;
+            break;
+        }
+        if (kind == TokenType::NewLine)
+        {
+            m_sourceCursorAtRawToken = false;
+            m_pendingTrailingNewline = start;
+            m_pendingTrailingNewlineFlags = flags;
+            break;
+        }
+    }
+    if (m_nextSourceSlot == SourceTokenBlock::kCapacity)
+    {
+        // Returned tokens point to the blocks that contain their ranges, so
+        // we allocate a new block when the current one fills. The first offset
+        // in the new block marks the start of this token's leading trivia.
+        m_sourceBlock =
+            m_tokenPool->createSourceTokenBlock(m_begin, m_startLoc, m_sourceLeadingStart);
+        m_nextSourceSlot = 0;
+    }
+    auto token = m_tokenPool->createIndexedSourceToken(
+        *m_sourceBlock,
+        m_nextSourceSlot,
+        rawKind,
+        _getSourceLoc(*this, rawStart),
+        rawFlags,
+        physical,
+        logical,
+        name,
+        m_cursor);
+    // The byte after the recorded trailing trivia is the start of the next
+    // token's leading trivia, which may be empty.
+    ++m_nextSourceSlot;
+    m_sourceLeadingStart = m_cursor;
+    return token;
+}
+
+SLANG_FORCE_INLINE TokenType Lexer::_scanSourceTrivia()
+{
+    const auto kind = _tryLexTrivia(this);
+    if (kind != TokenType::Unknown)
+        _updateTriviaFlags(kind);
+    return kind;
+}
+
+List<const LexemeObj*> Lexer::readTriviaRange(
+    TokenPool* pool,
+    UnownedStringSlice spelling,
+    SourceLoc loc)
+{
+    Lexer lexer;
+    lexer.m_begin = spelling.begin();
+    lexer.m_cursor = spelling.begin();
+    lexer.m_end = spelling.end();
+    lexer.m_startLoc = loc;
+    lexer.m_tokenPool = pool;
+    lexer.m_namePool = nullptr;
+    lexer.m_sink = nullptr;
+    lexer.m_lexerFlags = kLexerFlag_SuppressDiagnostics;
+    lexer.m_tokenFlags = 0;
+
+    // The original scan is responsible for diagnostics. Each range ends after
+    // a complete trivia lexeme, so we can reconstruct its lexemes without
+    // consuming any of the following raw token.
+    List<const LexemeObj*> trivia;
+    while (lexer.m_cursor != lexer.m_end)
+    {
+        auto lexeme = lexer._readLexeme(LexemeReadMode::Trivia);
+        SLANG_RELEASE_ASSERT(lexeme);
+        trivia.add(lexeme.getObject());
+    }
+    return trivia;
 }
 
 TokenList Lexer::readAllTokens()
