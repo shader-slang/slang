@@ -25,7 +25,7 @@ void computeMain(
 //CHECK:                      ^^^^^ keyword 'register' on parameter 'test3' is unsupported on entry point parameters and will be ignored
     float test4 : packoffset(c4),
 //CHECK:  ^^^^^ entry point parameter cannot be varying on this stage
-//CHECK:  ^^^^^ entry point parameter 'test4' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic (resource types are uniform by default)
+//CHECK:  ^^^^^ entry point parameter 'test4' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic
 //CHECK:  ^^^^^ modifier on entry point parameter is unsupported
 //CHECK:  ^^^^^ keyword 'packoffset' on parameter 'test4' is unsupported on entry point parameters and will be ignored
     RWStructuredBuffer<float> output

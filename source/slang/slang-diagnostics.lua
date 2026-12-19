@@ -5184,7 +5184,7 @@ err(
     "entry-point-parameter-cannot-be-varying",
     38049,
     "entry point parameter cannot be varying on this stage",
-    span { loc = "param:Decl", message = "entry point parameter '~param' cannot be varying on the '~stage' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic (resource types are uniform by default)" }
+    span { loc = "param:Decl", message = "entry point parameter '~param' cannot be varying on the '~stage' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic" }
 )
 
 err(
