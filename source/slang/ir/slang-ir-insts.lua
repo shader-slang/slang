@@ -1236,12 +1236,12 @@ local insts = {
 	-- it can if the release runs code of the program: the deinitializer of a class, or the
 	-- `release` of a COM interface (see `canReleaseRunUserCode`). Once the types are
 	-- specialized, `removeUnobservableKeepAliveMarkers` deletes the marker of every other
-	-- `value`, such as a reference to an object of a class without `__deinit`, or a value that
-	-- holds no reference. A deleted marker is not a use, so such a `value` is released after
-	-- the last instruction of the program that uses it. The ownership pass treats each marker
-	-- that remains as a use of `value`, so that the release comes behind the marker, and then
-	-- removes it. The instruction changes no count and generates no code. A target that cannot
-	-- represent class instances removes the instruction right after linking
+	-- `value`, such as a reference to an object whose destruction runs no code of the program,
+	-- or a value that holds no reference. A deleted marker is not a use, so such a `value` is
+	-- released after the last instruction of the program that uses it. The ownership pass
+	-- treats each marker that remains as a use of `value`, so that the release comes behind the
+	-- marker, and then removes it. The instruction changes no count and generates no code. A
+	-- target that cannot represent class instances removes the instruction right after linking
 	-- (`removeLifetimeMarkers`), so no back end sees it.
 	{ keepAliveUntilHere = { operands = { { "value" } } } },
 	-- `keepPinnedUntilHere(value)` marks the earliest point at which the references that `value`
@@ -2988,16 +2988,18 @@ local insts = {
 				NativeMarshalWitnessDecoration = {
 					-- Names the witness of the `__INativeMarshal` conformance of `convertedType`,
 					-- which is the type of a parameter or of the result in a signature that native
-					-- code sees. The decoration is on what declares the signature: a `[DllImport]`
-					-- or `[DllExport]` function, or a `[COM]` interface for the signatures of its
-					-- methods. The passes that marshal native calls read the native type and the
-					-- conversions of a parameter of `convertedType` from the witness, which is a
-					-- witness table once the program has been specialized. The decoration is the
-					-- only reference to the witness in a program that does not use the type as a
-					-- generic argument, so the linker clones the witness table because of it.
-					-- A target that does not run those passes removes the decoration right after
-					-- linking (`removeNativeMarshalDecorations`), because the conversions in the
-					-- witness table can be code that the target cannot represent.
+					-- code sees, or a type that a value of one of them holds. The decoration is on
+					-- what declares the signature: a `[DllImport]` or `[DllExport]` function, or a
+					-- `[COM]` interface for the signatures of its methods. The passes that marshal
+					-- native calls read the native type and the conversions of a parameter of
+					-- `convertedType` from the witness, which is a witness table once the program
+					-- has been specialized, and reject a type that holds a value of
+					-- `convertedType`. The decoration is the only reference to the witness in a
+					-- program that does not use the type as a generic argument, so the linker
+					-- clones the witness table because of it. A target that does not run those
+					-- passes removes the decoration right after linking
+					-- (`removeNativeMarshalDecorations`), because the conversions in the witness
+					-- table can be code that the target cannot represent.
 					operands = { { "convertedType", "IRType" }, { "witness" } },
 				},
 			},
