@@ -94,6 +94,9 @@ enum LLVMFuncAttribute : uint32_t
     SLANG_LLVM_FUNC_ATTR_NOINLINE = 1 << 1,
     SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE = 1 << 2,
     SLANG_LLVM_FUNC_ATTR_READNONE = 1 << 3,
+    // The function is exported from the shared library that the object code becomes a part of.
+    // A builder that does not know this attribute ignores it.
+    SLANG_LLVM_FUNC_ATTR_EXPORTED = 1 << 4,
 };
 
 // Would be nice if we could match these to either Slang or LLVM ops, but we

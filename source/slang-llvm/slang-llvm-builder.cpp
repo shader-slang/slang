@@ -968,6 +968,12 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
     if (attributes & SLANG_LLVM_FUNC_ATTR_READNONE)
         func->setOnlyAccessesArgMemory();
 
+    // Only the COFF format lists the exports of a shared library one by one. In the other
+    // formats, a shared library exports every externally visible symbol.
+    if ((attributes & SLANG_LLVM_FUNC_ATTR_EXPORTED) &&
+        targetMachine->getTargetTriple().isOSBinFormatCOFF())
+        func->setDLLStorageClass(llvm::GlobalValue::DLLExportStorageClass);
+
     return func;
 }
 

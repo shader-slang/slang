@@ -175,6 +175,8 @@ struct DownstreamCompileOptions
             EnableLogging = 0x40,        ///< If set compiles with support for shader logging
             RequiresOptix = 0x80,        ///< If set the code needs the OptiX headers (for example a
                                          ///< ray-tracing stage or OptiX cooperative vectors)
+            LinkOnlyUsedLibraries = 0x100, ///< If set the image depends only on the libraries of
+                                           ///< the link whose symbols it uses
         };
     };
 
@@ -232,6 +234,14 @@ struct DownstreamCompileOptions
         };
         Kind kind;
         SemanticVersion version;
+    };
+
+    /// A name that the linker binds to another symbol: where no input of the link defines
+    /// `name`, a reference to `name` uses `target`.
+    struct SymbolAlias
+    {
+        TerminatedCharSlice name;
+        TerminatedCharSlice target;
     };
 
     // These members must be the first members of the struct!
@@ -300,6 +310,14 @@ struct DownstreamCompileOptions
     FloatingPointDenormalMode denormalModeFp16 = FloatingPointDenormalMode::Any;
     FloatingPointDenormalMode denormalModeFp32 = FloatingPointDenormalMode::Any;
     FloatingPointDenormalMode denormalModeFp64 = FloatingPointDenormalMode::Any;
+
+    /// When not empty, the image is freestanding: the compiler links it without its startup code
+    /// and its default libraries, and the image starts at the function with this name.
+    TerminatedCharSlice freestandingEntryPointName;
+
+    /// The symbol aliases of the link. A freestanding image uses them to take the functions of
+    /// the C library from another library.
+    Slice<SymbolAlias> symbolAliases;
 };
 static_assert(std::is_trivially_copyable_v<DownstreamCompileOptions>);
 

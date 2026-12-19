@@ -332,6 +332,29 @@ static void _addFile(
         cmdLine.addPrefixPathArg("/LIBPATH:", libPath);
     }
 
+    // A freestanding image has only the inputs and the libraries of the command line, and the
+    // loader calls its entry point directly. The linker cannot tell the subsystem of an
+    // executable from an entry point that it does not know, so we name the subsystem.
+    if (options.freestandingEntryPointName.count)
+    {
+        cmdLine.addArg("/NODEFAULTLIB");
+
+        StringBuilder entryPoint;
+        entryPoint << "/ENTRY:" << asStringSlice(options.freestandingEntryPointName);
+        cmdLine.addArg(entryPoint);
+
+        if (options.targetType == SLANG_HOST_EXECUTABLE)
+            cmdLine.addArg("/SUBSYSTEM:CONSOLE");
+    }
+
+    for (const auto& alias : options.symbolAliases)
+    {
+        StringBuilder alternateName;
+        alternateName << "/ALTERNATENAME:" << asStringSlice(alias.name) << "="
+                      << asStringSlice(alias.target);
+        cmdLine.addArg(alternateName);
+    }
+
     // Add compiler specific options from user.
     for (auto compilerSpecificArg : options.compilerSpecificArguments)
     {

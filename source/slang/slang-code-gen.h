@@ -222,6 +222,12 @@ public:
 
     SlangResult emitPrecompiledDownstreamIR(ComPtr<IArtifact>& outArtifact);
 
+    /* Links `objectCode`, which the LLVM backend emitted, to the executable or shared library of
+    the target format, with the C++ compiler of the host as the linker driver. */
+    SlangResult linkLLVMObjectCodeWithDownstream(
+        IArtifact* objectCode,
+        ComPtr<IArtifact>& outArtifact);
+
     void maybeDumpIntermediate(IArtifact* artifact);
 
     // Used to cause instructions available in precompiled blobs to be
@@ -277,6 +283,17 @@ protected:
         RefPtr<ExtensionTracker> extensionTracker;
         Dictionary<String, String> preprocessorDefinitions;
         List<String> includePaths;
+
+        /* The fields below are for an input that is object code, which the downstream compiler
+        only links. `systemLibraries` are the names of libraries of the system that the image
+        can need, and `linkOnlyUsedLibraries` keeps the libraries that it does not use out of its
+        dependencies. A non-empty `freestandingEntryPointName` makes the image a freestanding
+        one, which starts at that function, and `symbolAliases` maps a name that the object code
+        refers to (the key) to the symbol that the linker uses for it. */
+        List<String> systemLibraries;
+        bool linkOnlyUsedLibraries = false;
+        String freestandingEntryPointName;
+        Dictionary<String, String> symbolAliases;
     };
 
     /* Finds and loads the downstream compiler for the source code of `sourceTarget` and the target
