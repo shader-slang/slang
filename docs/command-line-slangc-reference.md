@@ -1523,6 +1523,7 @@ A capability describes an optional feature that a target may or may not support.
 * `spvDescriptorHeapEXT` 
 * `spvShader64BitIndexingEXT` 
 * `ser_hlsl_native` 
+* `spv_webgpu` 
 * `cpp` 
 * `metallib_latest` 
 * `dxil_lib` 

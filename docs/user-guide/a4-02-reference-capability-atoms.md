@@ -1811,3 +1811,16 @@ Other
 
 `optix_multilevel_traversal`
 > Represents capabilities required for optix multi-level traversal support.
+
+`spv_webgpu`
+> Declares that the SPIR-V module is destined for a WebGPU consumer (such as
+> Tint or naga translating to WGSL). WebGPU has no base-vertex/base-instance
+> builtins, so the `DrawParameters` SPIR-V capability — pulled in by
+> `SV_VertexID`/`SV_InstanceID` (lowered to `VertexIndex - BaseVertex` /
+> `InstanceIndex - BaseInstance`), `SV_DrawIndex`, and
+> `SV_StartVertexLocation`/`SV_StartInstanceLocation` — is rejected while
+> this atom is declared; other constructs a WebGPU consumer cannot translate
+> are not yet diagnosed. Use `SV_VulkanVertexID`/`SV_VulkanInstanceID` for
+> the raw vertex/instance index, which includes the base vertex/instance
+> that `SV_VertexID`/`SV_InstanceID` subtract. This atom carries no SPIR-V
+> version; combine it with the version pin from `-profile`.
