@@ -23965,10 +23965,11 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
             // more than one target, and the class only needs one of them, so the requirement
             // is not a declaration that every member supports every host target. Consider:
             //
-            //     class Owner { ArrayList<int> list; }
+            //     [require(cpu_host_cpp)] int onlyHostCpp();
+            //     class Owner { int value; __init() { value = onlyHostCpp(); } }
             //
-            // `ArrayList` requires `cpu_host_cpp`, and so does the constructor of `Owner`
-            // that initializes `list`. The class itself gets the requirement in
+            // `onlyHostCpp` requires `cpu_host_cpp`, and so does the constructor of `Owner`
+            // that calls it. The class itself gets the requirement in
             // `visitClassDecl`, and `visitFunctionDeclBase` joins it into what each function
             // of the class uses.
             if (as<ClassDecl>(parent) && !localDeclaredCaps.isEmpty())

@@ -23,12 +23,14 @@ int64_t liveObjectCount()
     }
 }
 
+// The error of the functions below whose error is plain data.
 enum MakeError
 {
     Negative,
     Missing,
 }
 
+// The class whose references the functions below return.
 class Node
 {
     int value;
@@ -39,12 +41,15 @@ class Node
     }
 }
 
+// A value that holds a reference beside plain data, so that the result of a function has a
+// reference in a field of a struct.
 struct Holder
 {
     Node node;
     int extra;
 }
 
+// An error that is an object, and that holds another object, its message.
 class ErrorInfo
 {
     int code;
@@ -57,6 +62,7 @@ class ErrorInfo
     }
 }
 
+// Returns a new node that holds `value`, and throws `Negative` when `value` is negative.
 Node makeNode(int value) throws MakeError
 {
     // The node is alive when the function throws, so the error path has to release it.
@@ -66,6 +72,8 @@ Node makeNode(int value) throws MakeError
     return node;
 }
 
+// Returns a new node that holds `value`, or `none` when `value` is zero, and throws `Negative`
+// when `value` is negative.
 Optional<Node> findNode(int value) throws MakeError
 {
     if (value < 0)
@@ -75,6 +83,8 @@ Optional<Node> findNode(int value) throws MakeError
     return new Node(value);
 }
 
+// Returns a holder of a new node that holds `value` and of `value + 1`, and throws `Negative`
+// when `value` is negative.
 Holder makeHolder(int value) throws MakeError
 {
     if (value < 0)
@@ -83,6 +93,7 @@ Holder makeHolder(int value) throws MakeError
     return holder;
 }
 
+// Returns a string, and throws `Missing` when `value` is negative.
 String makeName(int value) throws MakeError
 {
     if (value < 0)
@@ -90,6 +101,8 @@ String makeName(int value) throws MakeError
     return "node";
 }
 
+// Returns a string literal as a `NativeString`, which is not an object, and throws `Missing`
+// when `value` is negative.
 NativeString makeNativeName(int value) throws MakeError
 {
     if (value < 0)
@@ -97,6 +110,7 @@ NativeString makeNativeName(int value) throws MakeError
     return "native";
 }
 
+// Returns `value`, and throws an `ErrorInfo` with the code `-value` when `value` is negative.
 int checkedValue(int value) throws ErrorInfo
 {
     if (value < 0)
@@ -104,13 +118,16 @@ int checkedValue(int value) throws ErrorInfo
     return value;
 }
 
+// Throws an `ErrorInfo` with the code `-value` when `value` is negative. The function has no
+// value to return, so its result holds only the error.
 void checkValue(int value) throws ErrorInfo
 {
     if (value < 0)
         throw new ErrorInfo(-value, "negative");
 }
 
-// The error is a string, which is an object as well.
+// Returns `value`, and throws a string when `value` is negative. The error is a string, which
+// is an object as well.
 int parsedValue(int value) throws String
 {
     if (value < 0)
@@ -118,7 +135,8 @@ int parsedValue(int value) throws String
     return value;
 }
 
-// The first node is alive when the second call throws.
+// Returns the sum of the values of two new nodes, and passes on the error of `makeNode` when
+// `first` or `second` is negative. The first node is alive when the second call throws.
 int sumOfNodes(int first, int second) throws MakeError
 {
     let firstNode = try makeNode(first);

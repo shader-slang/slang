@@ -116,9 +116,12 @@ directory of `slang-llvm`.
 The HOST targets support `RuntimeArrayObject<T>`, the `String` type, and the
 containers of the `collections` module, which keep their elements in array
 objects. The generated code counts the references to an array object as it
-counts the references to an instance of a class, and an array object has the
-same layout on both backends: an object header, the number of elements, the
-function that destroys the object, and then the elements.
+counts the references to an instance of a class. An array object begins with
+the same header on both backends: an object header, the number of elements, and
+the function that destroys the object. The elements follow the header in the
+layout that the backend gives the element type (see
+[Application Binary Interface](#application-binary-interface)), so an array of
+bytes has the same layout on both backends, and an array of `float3` does not.
 
 A `String` is a reference to an array object that holds the bytes of the
 string and a zero byte behind them, and the empty string is the null reference.
