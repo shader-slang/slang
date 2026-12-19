@@ -90,13 +90,16 @@ tests/bugs/uav-write-index.hlsl
 tests/bugs/vec-init-list.hlsl
 tests/bugs/vk-structured-buffer-load.hlsl
 
-# tests/collections/: The test builds and runs a host executable, which fails at -g3 like the host executables of tests/cpu-program/ below.
+# tests/collections/: The test builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked.
 tests/collections/array-list-for-in.slang (cpu)
 tests/collections/array-list-pointer-append.slang (cpu)
 tests/collections/array-list-pointer-assign.slang (cpu)
 tests/collections/array-list-pointer.slang (cpu)
 tests/collections/array-list-recursive.slang (cpu)
 tests/collections/array-list.slang (cpu)
+tests/collections/dictionary-recursive.slang (cpu)
+tests/collections/dictionary.slang (cpu)
+tests/collections/hashable.slang (cpu)
 
 # tests/compute/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/compute/comma-operator.slang.2
@@ -113,7 +116,7 @@ tests/compute/nonuniformres-nested-rwstructuredbuf.slang.2
 tests/compute/nonuniformres-nested-rwstructuredbuf.slang.4
 tests/compute/unbounded-array-of-array-syntax.slang.2
 
-# tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
+# tests/cpu-program/: An entry with (cpu) builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked. The other entries check the exact instructions of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/cpu-program/class-com.slang (cpu)
 tests/cpu-program/class-construction.slang (cpu)
 tests/cpu-program/class-field-heap-access.slang (cpu)
@@ -127,6 +130,7 @@ tests/cpu-program/class-reference-counting-import.slang (cpu)
 tests/cpu-program/class-reference-counting-ir.slang.1
 tests/cpu-program/class-reference-counting-ir.slang.2
 tests/cpu-program/class-reference-counting.slang (cpu)
+tests/cpu-program/class-type-marker-name.slang (cpu)
 tests/cpu-program/class.slang (cpu)
 tests/cpu-program/cpu-hello-world-test.slang (cpu)
 tests/cpu-program/dll-import-plain-data-signature.slang (cpu)
@@ -243,8 +247,7 @@ tests/language-feature/descriptor-handle/parameter-block-used-bindless-heap.slan
 tests/language-feature/dynamic-dispatch/late-reached-interface-singleton.slang.1
 tests/language-feature/dynamic-dispatch/self-ref-generic-via-interface.slang
 
-# tests/language-feature/enumerable/: The test checks that a loop over an array reads the elements where the array is stored. At -g3, the compiler keeps the load of a whole local array in front of the loop, so the generated code has a copy of the array.
-tests/language-feature/enumerable/for-in-array-no-copy.slang
+# tests/language-feature/enumerable/: The test checks that the generated code loads no whole array. At -g3, the compiler keeps the value of an array parameter for the debugger, so the function that is specialized for the array in the constant buffer loads the whole array once. The loop over the array has no part in that load.
 tests/language-feature/enumerable/for-in-array-no-copy.slang.1
 tests/language-feature/enumerable/for-in-array-no-copy.slang.2
 

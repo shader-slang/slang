@@ -2914,6 +2914,23 @@ public:
         RefPtr<WitnessTable> witnessTable,
         SynthesisPattern pattern);
 
+    /// Install the synthesized method `witnessDecl` as the witness of `requirementDeclRef`, and
+    /// add it to the declaration that states the conformance. Returns `false` when no reference
+    /// to the method can be formed.
+    bool installSynthesizedMethodWitness(
+        ConformanceCheckingContext* context,
+        DeclRef<Decl> requirementDeclRef,
+        RefPtr<WitnessTable> witnessTable,
+        Decl* witnessDecl);
+
+    /// Attempt to synthesize `isIdenticalTo` or `getHashCode` for a struct type that conforms to
+    /// `IHashable`, from the conformances of the types of its fields.
+    bool trySynthesizeHashableMethodRequirementWitness(
+        ConformanceCheckingContext* context,
+        DeclRef<FuncDecl> requirementDeclRef,
+        RefPtr<WitnessTable> witnessTable,
+        BuiltinRequirementKind requirementKind);
+
     /// Attempt to synthesize `fwd_diff`, `bwd_diff`, `apply`, `get_val` and
     /// other auto-diff related requirements.
     bool trySynthesizeDiffFuncRequirementWitness(

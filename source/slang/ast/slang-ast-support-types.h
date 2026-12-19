@@ -2115,6 +2115,9 @@ FIDDLE() namespace Slang
                                    ///< conformance (witness that the backward-callable context type
                                    ///< conforms to `IBwdCallable`)
 
+        HashableIsIdenticalTo, ///< The `__IHashable.isIdenticalTo` method
+        HashableGetHashCode,   ///< The `__IHashable.getHashCode` method
+
         NativeMarshalNativeType,      ///< The `__INativeMarshal.NativeType` associated type
         NativeMarshalNativeOwner,     ///< The `__INativeMarshal.NativeOwner` associated type
         NativeMarshalGetNativeOwner,  ///< The `__INativeMarshal.getNativeOwner` method
