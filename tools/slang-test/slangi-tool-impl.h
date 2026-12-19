@@ -15,6 +15,7 @@ static SlangResult compileAndInterpret(
     UnownedStringSlice fileName,
     const char* entryPointName,
     bool disasm,
+    bool experimentalFeature,
     int argc,
     const char* const* argv)
 {
@@ -30,10 +31,18 @@ static SlangResult compileAndInterpret(
     slang::IGlobalSession* globalSession = sharedSession;
     slang::TargetDesc targetDesc = {};
     targetDesc.format = SLANG_HOST_VM;
+    slang::CompilerOptionEntry compilerOptions[1] = {};
+    compilerOptions[0].name = slang::CompilerOptionName::ExperimentalFeature;
+    compilerOptions[0].value.kind = slang::CompilerOptionValueKind::Int;
+    compilerOptions[0].value.intValue0 = 1;
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
     sessionDesc.targets = &targetDesc;
-    sessionDesc.compilerOptionEntryCount = 0;
+    if (experimentalFeature)
+    {
+        sessionDesc.compilerOptionEntries = compilerOptions;
+        sessionDesc.compilerOptionEntryCount = 1;
+    }
     String pathName = Path::getParentDirectory(fileName);
     String moduleName = Path::getFileNameWithoutExt(fileName);
     const char* searchPaths[] = {pathName.getBuffer()};
@@ -187,6 +196,7 @@ SlangResult innerMain(
     String entryPointName = toSlice("main");
     UnownedStringSlice fileName;
     bool disasm = false;
+    bool experimentalFeature = false;
     int innerArgIndex = 0;
     if (argc < 2)
     {
@@ -202,6 +212,10 @@ SlangResult innerMain(
         else if (arg == "-disasm")
         {
             disasm = true;
+        }
+        else if (arg == "-experimental-feature")
+        {
+            experimentalFeature = true;
         }
         else if (arg.startsWith("-"))
         {
@@ -225,6 +239,7 @@ SlangResult innerMain(
         fileName,
         entryPointName.getBuffer(),
         disasm,
+        experimentalFeature,
         argc - innerArgIndex,
         argv + innerArgIndex);
 

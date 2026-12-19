@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK): -experimental-feature
 
 // Checks what a `ref` accessor cannot return. The caller writes through the returned location
 // after the accessor has returned, so the accessor has to return a location, and the location

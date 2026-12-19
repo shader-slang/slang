@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK): -experimental-feature
 
 // Checks that a `ref` accessor cannot return an l-value that has no single address. The
 // program can assign to such an l-value, so semantic checking accepts it, and the error comes

@@ -19388,14 +19388,14 @@ static bool _astTypeIncludesDynamicDispatch(
 
 void SemanticsDeclHeaderVisitor::visitAccessorDecl(AccessorDecl* decl)
 {
-    // A `ref` accessor desugars into a function that returns a reference, which
-    // most of our targets cannot express, so a definition of one produces code
-    // that is not valid on those targets. Accessors without a body (the
-    // `__intrinsic_op ... ref;` form used by the core and standard modules) are
-    // lowered by the backend that owns the intrinsic, so they are unaffected.
-    // User code opts in to a definition with '-experimental-feature', matching
-    // the '__ref_readonly' / '__ref_writeonly' parameter keywords; the legacy
-    // 'const __ref' spelling stays available without it.
+    // A `ref` accessor definition desugars into a function that returns a
+    // reference, which most targets cannot express: HLSL gets an invalid
+    // `Ptr<T>` return and SPIR-V fails validation on the call's result type
+    // (issue #9636). Gate bodied definitions behind '-experimental-feature',
+    // matching the '__ref_readonly' / '__ref_writeonly' parameter keyword
+    // gates. Body-less declarations (the `__intrinsic_op ... ref;` form used
+    // by the core and standard modules) produce no function of their own and
+    // are unaffected.
     if (as<RefAccessorDecl>(decl) && decl->body &&
         !getOptionSet().getBoolOption(CompilerOptionName::ExperimentalFeature) &&
         !isFromCoreModule(decl))
@@ -19420,11 +19420,11 @@ void SemanticsDeclHeaderVisitor::visitAccessorDecl(AccessorDecl* decl)
     // By default, the return type of an accessor is treated as
     // the type of the abstract storage location being accessed.
     //
-    // A `ref`  accessor currently relies on this logic even though
-    // it isn't quite correct, because we don't have support
-    // for by-reference return values today. This is a non-issue
-    // for now because we don't support user-defined `ref`
-    // accessors yet.
+    // A `ref` accessor currently relies on this logic even though it isn't
+    // quite correct: the front end models its result as the stored value while
+    // lowering returns an address. User-defined bodied `ref` accessors are
+    // supported only behind '-experimental-feature' (gated above), and that
+    // experimental path still uses this return-type shortcut.
     //
     // TODO: Once we can support the by-reference return value
     // correctly *or* we can move to something like a coroutine-based

@@ -16,7 +16,7 @@
 
 // TODO: Remove `no-downstream-validation` when the WGSL output is valid.
 // The output assigns to the result of a function call, which is not an l-value in WGSL.
-//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry main -stage compute -experimental-feature
 
 struct Cell
 {

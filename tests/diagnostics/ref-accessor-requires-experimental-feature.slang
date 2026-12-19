@@ -35,6 +35,18 @@ struct SubscriptTest
     }
 }
 
+// A body-less `ref` declaration (the intrinsic form used by core and standard
+// modules) is exempt from the gate; it is never called here.
+struct BodylessRef
+{
+    int data[4];
+
+    __subscript(int i) -> int
+    {
+        ref;
+    }
+}
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain(uint3 id : SV_DispatchThreadID)

@@ -1,3 +1,4 @@
+// The `ref` accessor below needs the experimental opt-in for body-bearing ref accessors.
 //TEST:SIMPLE(diag=CHECK): -experimental-feature
 
 // Accessors cannot be declared `throws`, so an error escaping a `get`, `set` or `ref` accessor

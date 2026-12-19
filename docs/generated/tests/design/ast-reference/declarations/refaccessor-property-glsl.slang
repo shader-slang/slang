@@ -17,7 +17,7 @@
 
 // TODO: Remove `no-downstream-validation` when glslang accepts the output. The GLSL assigns to the result of a
 // function call (`Cell_value_ref_0(c_0) = 13;`), which is not an l-value in GLSL.
-//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry main -stage compute -experimental-feature
 
 struct Cell
 {
