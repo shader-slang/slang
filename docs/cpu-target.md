@@ -6,7 +6,7 @@ Slang has preliminary support for producing CPU source and binaries.
 # Features
 
 * Can compile C/C++/Slang source to binaries (executables, shared libraries or [directly executable](#host-callable))
-* Does *not* require a C/C++ compiler to be installed if [slang-llvm](#slang-llvm) is available (as distributed with slang binary distributions)
+* Does *not* require a C/C++ compiler to be installed for [directly executable](#host-callable) code if [slang-llvm](#slang-llvm) is available (as distributed with slang binary distributions). An executable or a shared library always needs the C/C++ compiler of the host, which compiles it or, with `-emit-cpu-via-llvm`, links it (see [LLVM targets](llvm-target.md#executables-and-shared-libraries))
 * Can compile Slang source into C++ source code
 * Supports compute style shaders 
 
@@ -183,7 +183,7 @@ Please look at the [ABI](#abi) section for more specifics around ABI usage espec
 Limitations of using `slang-llvm`
  
 * Can only currently be used for [shader style](#compile-style) 
-  * Cannot produce object files, libraries, OS executables or binaries 
+  * As the JIT for [host-callable](#host-callable) code it cannot produce object files, libraries, OS executables or binaries. The [LLVM targets](llvm-target.md) produce them with `-emit-cpu-via-llvm`
 * Is *limited* because it is not possible to directly access libraries such as the C or C++ standard libraries (see [COM interface](#com-interface) for a work-around)
 * It's not possible to source debug into `slang-llvm` compiled code running on the JIT (see [debugging](#debugging) for a work-around)
 * Not currently possible to return as a ISlangBlob representation 

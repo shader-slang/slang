@@ -1426,7 +1426,8 @@ A capability describes an optional feature that a target may or may not support.
 * `spirv` 
 * `wgsl` 
 * `slangvm` 
-* `llvm` 
+* `cpu_kernel_llvm` 
+* `cpu_host_llvm` 
 * `glsl_spirv_1_0` 
 * `glsl_spirv_1_1` 
 * `glsl_spirv_1_2` 
@@ -1524,6 +1525,8 @@ A capability describes an optional feature that a target may or may not support.
 * `spvShader64BitIndexingEXT` 
 * `ser_hlsl_native` 
 * `cpp` 
+* `llvm` 
+* `cpu_host` 
 * `metallib_latest` 
 * `dxil_lib` 
 * `any_target` 

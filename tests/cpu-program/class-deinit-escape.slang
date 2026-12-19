@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // Checks the error for a deinitializer that leaves a reference to `this` behind. The object
 // is about to be freed, so the reference would dangle; the program ends with an error instead,

@@ -222,6 +222,12 @@ public:
 
     SlangResult emitPrecompiledDownstreamIR(ComPtr<IArtifact>& outArtifact);
 
+    /* Links `objectCode`, which the LLVM backend emitted, to the executable or shared library of
+    the target format, with the C++ compiler of the host as the linker driver. */
+    SlangResult linkLLVMObjectCodeWithDownstream(
+        IArtifact* objectCode,
+        ComPtr<IArtifact>& outArtifact);
+
     void maybeDumpIntermediate(IArtifact* artifact);
 
     // Used to cause instructions available in precompiled blobs to be
@@ -265,11 +271,12 @@ protected:
 
     SlangResult emitEntryPointsSourceFromIR(ComPtr<IArtifact>& outArtifact);
 
-    /* The source code that a downstream compiler compiles, with what the code that produced it
-    knows about it. With pass-through, the source is the original source of the user. Otherwise it
-    is the code that Slang emitted. `extensionTracker` holds what the emitter learned about the
-    code, such as the CUDA shader model that it needs. `preprocessorDefinitions` and `includePaths`
-    are only for pass-through. */
+    /* The input of a downstream compiler, with what the code that produced it knows about it. The
+    input is one of three things: the original source of the user (pass-through), source code
+    that Slang emitted, or object code that the LLVM backend emitted, which the compiler only
+    links. `extensionTracker` holds what the emitter learned about the source that Slang emitted,
+    such as the CUDA shader model that it needs. `preprocessorDefinitions` and `includePaths` are
+    only for pass-through. */
     struct DownstreamCompileInput
     {
         ComPtr<IArtifact> artifact;
@@ -277,6 +284,18 @@ protected:
         RefPtr<ExtensionTracker> extensionTracker;
         Dictionary<String, String> preprocessorDefinitions;
         List<String> includePaths;
+
+        /* The fields below are for an input that is object code, which the downstream compiler
+        only links. `systemLibraries` are the names of libraries of the system that the image
+        can need, and `linkOnlyUsedLibraries` keeps the libraries that it does not use out of its
+        dependencies. A non-empty `freestandingEntryPointName` makes the image a freestanding
+        one, which starts at that function, and `symbolAliases` maps a name that the object code
+        refers to (the key) to the symbol that the linker uses for it where no input of the link
+        defines the name. */
+        List<String> systemLibraries;
+        bool linkOnlyUsedLibraries = false;
+        String freestandingEntryPointName;
+        Dictionary<String, String> symbolAliases;
     };
 
     /* Finds and loads the downstream compiler for the source code of `sourceTarget` and the target

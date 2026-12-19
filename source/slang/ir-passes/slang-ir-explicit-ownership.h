@@ -188,6 +188,12 @@ void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context
 /// `insertExplicitOwnership`.
 void removeLifetimeMarkers(IRModule* module);
 
+/// Remove every `pinInTempScope` instruction and every `keepPinnedUntilHere` marker from
+/// `module`. A pin keeps the array of bytes of a `String` alive for a pointer into it. A target
+/// that counts references but whose `String` is not an array object has nothing to keep alive,
+/// so it removes the pins where the other targets lower `String` (see `lowerStringType`).
+void removePins(IRModule* module);
+
 /// Replace the temp scopes of `module` with local variables that hold the references whose
 /// release the program can observe and the references that the scopes pin, and that are marked
 /// with `keepAliveUntilHere` or `keepPinnedUntilHere` where their scope ends. A target runs this
