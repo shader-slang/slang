@@ -2914,6 +2914,13 @@ err(
     span { loc = "location", message = "the capability for case '~caseName' is '~caseCaps', which conflicts with previous case which requires '~prevCaps'. In target_switch, if two cases are belong to the same target, then one capability set has to be a subset of the other." }
 )
 
+err(
+    "type-alias-adds-capability",
+    36121,
+    "type alias introduces a capability requirement",
+    span { loc = "location", message = "type alias '~decl:Decl' adds a requirement for '~caps' that is lost when it expands to '~type:Type'." }
+)
+
 
 -- Load semantic checking diagnostics (part 4) - Attributes
 -- (inlined from slang-diagnostics-semantic-checking-4.lua)
