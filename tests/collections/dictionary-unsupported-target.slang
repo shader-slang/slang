@@ -3,16 +3,18 @@
 
 // A dictionary requires the capability `cpu_host_cpp`, like a list, and so does the code that
 // makes a string a key. Capability checking rejects an entry point of another target that uses
-// either.
+// either. Reading `gDictionary` runs its initializer, so the entry point is reported through the
+// `Dictionary.init` that the initializer calls.
 
 import slang.collections;
 
-//DICTIONARY: see definition of 'operator[]'
+//DICTIONARY: see definition of 'Dictionary.init'
 //STRING: see definition of 'getHashCode'
 
 RWStructuredBuffer<int> outputBuffer;
 
 static Dictionary<int, int> gDictionary;
+//DICTIONARY:               ^^^^^^^^^^^ see using of 'Dictionary.init'
 
 // This shader reads a dictionary through the subscript and calls no method of it.
 [numthreads(1, 1, 1)]
@@ -23,9 +25,6 @@ void lookUpMain()
 */
 {
     outputBuffer[0] = gDictionary[1].value;
-/*DICTIONARY:
-                                 ^ see using of 'operator[]'
-*/
 }
 
 // Kernel C++ code has the capability `cpp`, but it has no string values.
