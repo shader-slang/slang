@@ -98,3 +98,7 @@ Slang language version 202c brings these changes on top of Slang 2026:
   targets that require a return value (SPIR-V, GLSL and WGSL). To migrate, add an explicit `return` at the end
   of the function where required. See GitHub issue
   [#12264](https://github.com/shader-slang/slang/issues/12264) for details.
+- A type that declares an implicit conversion from `String` no longer converts a `StaticString`, the type of
+  a string literal, through that initializer. Earlier versions pass the `StaticString` to the initializer as a
+  `String` and report the deprecation warning `30124`. To migrate, name the type at the conversion (e.g.,
+  `MyString("text")`), or declare an initializer that takes a `StaticString`.

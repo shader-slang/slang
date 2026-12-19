@@ -2127,6 +2127,16 @@ warning(
     span { loc = "expr:Expr", message = "casting literal 0 to a struct type becomes a conversion in Slang 202c. To keep the current semantics, switch to a constructor with no parameters." }
 )
 
+-- Reported before Slang 202c where a `StaticString`, such as a string literal, converts to a type
+-- through an initializer of that type that converts a `String` implicitly. From Slang 202c on
+-- the same code is a type mismatch (30019).
+warning(
+    "deprecated-static-string-conversion-through-string-initializer",
+    30124,
+    "deprecated conversion of 'StaticString' through an implicit conversion from 'String'",
+    span { loc = "expr:Expr", message = "'~toType:Type' declares an implicit conversion from 'String', and this 'StaticString' is passed to it as a 'String'; this conversion is removed in Slang 202c. Write '~toType:Type(...)', or declare an initializer of '~toType:Type' that takes a 'StaticString'" }
+)
+
 -- try/throw diagnostics
 
 err(

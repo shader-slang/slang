@@ -461,8 +461,8 @@ struct OverloadCandidate
 
     // For an initializer that an implicit conversion calls: the cost of passing the value
     // that is converted to the initializer, when the parameter has another type than the
-    // value (see `isStaticStringPassedAsString`). The conversion costs that much more than
-    // the initializer declares.
+    // value (see `isStaticStringPassedAsString`), and `kConversionCost_None` when the two
+    // types are the same. The conversion costs that much more than the initializer declares.
     ConversionCost implicitConversionArgCost = kConversionCost_None;
 
     // When required, a candidate can store a pre-checked list of

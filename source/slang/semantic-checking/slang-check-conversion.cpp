@@ -3104,6 +3104,19 @@ bool SemanticsVisitor::_coerce(
                 }
             }
 
+            // Before Slang 202c an initializer that converts a `String` takes a `StaticString`
+            // as well (see `isStaticStringPassedAsString`), and we report each such conversion
+            // as deprecated, because Slang 202c has no such conversion.
+            const bool isStaticStringPassedAsString =
+                overloadContext.bestCandidate->implicitConversionArgCost != kConversionCost_None;
+            if (isStaticStringPassedAsString && cost < kConversionCost_Explicit && sink)
+            {
+                sink->diagnose(
+                    Diagnostics::DeprecatedStaticStringConversionThroughStringInitializer{
+                        .toType = toType,
+                        .expr = fromExpr});
+            }
+
             if (site == CoercionSite::Argument && sink)
             {
                 auto builtinConversionKind = getImplicitConversionBuiltinKind(

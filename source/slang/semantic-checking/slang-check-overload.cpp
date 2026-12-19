@@ -829,8 +829,9 @@ static bool canUseOpenedReflectionArgument(
 
 /// Returns whether an initializer that an implicit conversion calls takes a value of the type
 /// `argType` for its parameter of the type `paramType`, because the value is a `StaticString`
-/// and the parameter a `String`.
-static bool isStaticStringPassedAsString(Type* paramType, Type* argType)
+/// and the parameter a `String`. Only a module written in a version before Slang 202c has
+/// this conversion.
+static bool isStaticStringPassedAsString(SemanticsVisitor* visitor, Type* paramType, Type* argType)
 {
     // The search for an implicit conversion among the initializers of a type takes the value
     // as it is, so that conversions do not chain. Consider this example:
@@ -842,9 +843,14 @@ static bool isStaticStringPassedAsString(Type* paramType, Type* argType)
     //     }
     //     HashedString name = "north";
     //
-    // The literal is a `StaticString`, the text of a string literal, and `String` is the type
-    // of every string, so a type that converts from `String` converts from the literal as
-    // well. The same holds for a `StaticString` that is no literal expression.
+    // The literal is a `StaticString`, the text of a string literal, and `HashedString`
+    // declares no conversion from that type. Code that was written when a literal was a
+    // `String` relies on the conversion, so before Slang 202c the initializer takes the
+    // `StaticString` as a `String`, and `_coerce` reports the conversion as deprecated. From
+    // Slang 202c on there is no such conversion: the type declares an initializer that takes
+    // a `StaticString`, or the code names the type, as in `HashedString("north")`.
+    if (isSlang202cOrLater(visitor))
+        return false;
     return as<StringType>(paramType) && as<StaticStringType>(argType);
 }
 
@@ -949,12 +955,15 @@ bool SemanticsVisitor::TryCheckOverloadCandidateTypes(
                 // `StaticString` that is passed as a `String`.
                 if (!paramType->equals(argType))
                 {
-                    if (!isStaticStringPassedAsString(paramType.type, argType.type) ||
+                    if (!isStaticStringPassedAsString(this, paramType.type, argType.type) ||
                         !canCoerce(paramType, argType, arg.argExpr, &cost))
                     {
                         recordArgMismatch(paramType, argType);
                         return {nullptr, nullptr};
                     }
+                    // `_coerce` reads a cost other than `kConversionCost_None` as the sign
+                    // that the initializer takes the value as another type.
+                    SLANG_ASSERT(cost != kConversionCost_None);
                     candidate.implicitConversionArgCost = cost;
                 }
             }
