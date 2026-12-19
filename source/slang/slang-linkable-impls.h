@@ -50,6 +50,7 @@ public:
 
     List<Module*> const& getModuleDependencies() SLANG_OVERRIDE;
     List<SourceFile*> const& getFileDependencies() SLANG_OVERRIDE;
+    slang::DependencyKind getFileDependencyKind(Index index) SLANG_OVERRIDE;
 
     class CompositeSpecializationInfo : public SpecializationInfo
     {
@@ -156,6 +157,11 @@ public:
 
     List<Module*> const& getModuleDependencies() SLANG_OVERRIDE { return m_moduleDependencies; }
     List<SourceFile*> const& getFileDependencies() SLANG_OVERRIDE { return m_fileDependencies; }
+    slang::DependencyKind getFileDependencyKind(Index index) SLANG_OVERRIDE
+    {
+        SLANG_ASSERT(m_fileDependencyKinds.getCount() == m_fileDependencies.getCount());
+        return m_fileDependencyKinds[index];
+    }
 
     RefPtr<IRModule> getIRModule() { return m_irModule; }
 
@@ -187,6 +193,9 @@ private:
 
     List<Module*> m_moduleDependencies;
     List<SourceFile*> m_fileDependencies;
+    // Kind of each entry, index-aligned with m_fileDependencies; the constructor appends to
+    // the two lists in lockstep.
+    List<slang::DependencyKind> m_fileDependencyKinds;
     List<RefPtr<ComponentType>> m_requirements;
 };
 
@@ -266,6 +275,10 @@ public:
     List<SourceFile*> const& getFileDependencies() SLANG_OVERRIDE
     {
         return m_base->getFileDependencies();
+    }
+    slang::DependencyKind getFileDependencyKind(Index index) SLANG_OVERRIDE
+    {
+        return m_base->getFileDependencyKind(index);
     }
 
     SLANG_NO_THROW Index SLANG_MCALL getSpecializationParamCount() SLANG_OVERRIDE
@@ -487,6 +500,7 @@ public:
 
     List<Module*> const& getModuleDependencies() SLANG_OVERRIDE;
     List<SourceFile*> const& getFileDependencies() SLANG_OVERRIDE;
+    slang::DependencyKind getFileDependencyKind(Index index) SLANG_OVERRIDE;
 
     SLANG_NO_THROW Index SLANG_MCALL getSpecializationParamCount() SLANG_OVERRIDE { return 0; }
 

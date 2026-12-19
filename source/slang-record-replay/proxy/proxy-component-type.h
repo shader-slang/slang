@@ -463,6 +463,21 @@ public:
         RECORD_RETURN(result);
     }
 
+    virtual SLANG_NO_THROW slang::DependencyKind SLANG_MCALL
+    getDependencyKind(SlangInt32 index) override
+    {
+        if (!m_module)
+            return slang::DependencyKind::Unknown;
+        RECORD_CALL();
+        RECORD_INPUT(index);
+        auto result = m_module->getDependencyKind(index);
+        // Recorded as its integer value via RECORD_INFO, matching the getDependencyFileCount
+        // precedent: the record/replay stream has no overload for slang::DependencyKind.
+        int32_t recordedResult = static_cast<int32_t>(result);
+        RECORD_INFO(recordedResult);
+        return result;
+    }
+
     virtual SLANG_NO_THROW slang::DeclReflection* SLANG_MCALL getModuleReflection() override
     {
         if (!m_module)

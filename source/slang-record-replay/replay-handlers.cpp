@@ -188,6 +188,7 @@ static void registerAllHandlers()
     REPLAY_REGISTER(ComponentTypeProxy, findAndCheckEntryPoint);
     REPLAY_REGISTER(ComponentTypeProxy, getDependencyFileCount);
     REPLAY_REGISTER(ComponentTypeProxy, getDependencyFilePath);
+    REPLAY_REGISTER(ComponentTypeProxy, getDependencyKind);
     REPLAY_REGISTER(ComponentTypeProxy, getModuleReflection);
     REPLAY_REGISTER(ComponentTypeProxy, precompileForTarget);
     REPLAY_REGISTER(ComponentTypeProxy, disassemble);
