@@ -4,12 +4,14 @@
 // (see `StringTypeLoweringContext::processModule`):
 //
 // 1. Module-scope values that hold a `String` are copied into the code that uses them, because
-//    a string is an object that code allocates and releases. A call or a read of a variable at
-//    module scope runs once, so a copy at each use is no replacement for it, nor for a string
-//    that is made from a pointer that it gives, and the pass reports such a value before it
-//    lowers anything (`StringTypeLoweringContext::reportRunOnceStringConstants`). A call of a
-//    member-wise constructor is the `makeStruct` of its arguments, which the pass replaces it
-//    by.
+//    a string is an object that code allocates and releases. `checkStringConstants` has
+//    rejected the `static const` variables whose type holds a string, so these values are the
+//    ones that the compiler places at module scope, such as the pack of the literal arguments
+//    of a `printf`. A call or a read of a variable at module scope that takes or gives a
+//    string is the value of a constant, and so is a string that is made from a pointer that
+//    such a call or read gives. It runs once, so a copy at each use is no replacement for it,
+//    and the pass reports it before it lowers anything
+//    (`StringTypeLoweringContext::reportRunOnceStringConstants`).
 // 2. Each `String` argument of a `printf` call becomes a `getNativeStr` of that argument. The
 //    next step lowers the instructions that this one adds.
 // 3. `makeString`, `getNativeStr` and `getStringLength` become calls of functions that the pass
@@ -105,8 +107,9 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
         return false;
     }
 
-    /// Return whether `inst` is a value at module scope that the context copies into the code
-    /// that uses it, although a copy is not equal to the value that the program computes once.
+    /// Return whether `inst` is a value at module scope that the context would copy into the
+    /// code that uses it, although a copy is not equal to the value that the program computes
+    /// once.
     bool isRunOnceStringConstant(IRInst* inst)
     {
         if (!as<IRModuleInst>(inst->getParent()))
@@ -117,17 +120,37 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
         case kIROp_Load:
             return shouldInlineInst(inst);
         case kIROp_MakeString:
-            // Consider `static const String kCopy = nativeText();`, where `nativeText` returns
-            // a `NativeString`. The call neither takes nor makes a string, so it stays at
-            // module scope and runs once. The `makeString` of its result is copied into each
-            // use, where it reads the bytes behind the pointer when that use runs, which is
-            // the text of the constant only if nothing has changed the bytes since.
+            // Consider `static const int kLength = String(nativeText()).length;`, where
+            // `nativeText` returns a `NativeString`. The call neither takes nor makes a
+            // string, so it stays at module scope and runs once. The `makeString` of its
+            // result is copied into each use, where it reads the bytes behind the pointer when
+            // that use runs, which is the text of the constant only if nothing has changed the
+            // bytes since.
             return isComputedOnce(inst->getOperand(0));
         default:
             return false;
         }
     }
 };
+
+/// Report each constant under `parent` whose type holds a `String`.
+void checkStringConstantsIn(IRInst* parent, DiagnosticSink* sink)
+{
+    for (auto child : parent->getChildren())
+    {
+        if (auto generic = as<IRGeneric>(child))
+        {
+            // The constant of a `static const` member of a generic type, or of a function of
+            // one, is an instruction of the generic.
+            for (auto block : generic->getBlocks())
+                checkStringConstantsIn(block, sink);
+            continue;
+        }
+        auto constant = as<IRGlobalConstant>(child);
+        if (constant && StringConstantInliningContext::holdsString(constant->getDataType()))
+            sink->diagnose(Diagnostics::ConstantUsesString{.location = constant->sourceLoc});
+    }
+}
 
 /// Implements `lowerStringType`.
 struct StringTypeLoweringContext
@@ -642,37 +665,11 @@ struct StringTypeLoweringContext
         }
     }
 
-    /// Replace each call of a member-wise constructor at module scope whose result holds a
-    /// `String` by the `makeStruct` that it is equal to.
-    void foldConstructorCallsOfStringConstants()
-    {
-        // The initial value of `static const Label kLabel = { "constant", 7 };` is a call of
-        // the constructor that the compiler synthesizes for `Label`, which stores each
-        // argument in its field. A `makeStruct` of the arguments is the same value, and it is
-        // one that `processModule` can copy into each use, while a call runs once (see
-        // `reportRunOnceStringConstants`). We collect the calls before replacing any, because
-        // a replacement changes the list of the module.
-        List<IRCall*> calls;
-        for (auto inst : m_module->getGlobalInsts())
-        {
-            auto call = as<IRCall>(inst);
-            if (call && StringConstantInliningContext::holdsString(call->getDataType()))
-                calls.add(call);
-        }
-        for (auto call : calls)
-        {
-            if (auto makeStruct = tryBuildMakeStructFromSynthesizedConstructorCall(call))
-            {
-                call->replaceUsesWith(makeStruct);
-                call->removeAndDeallocate();
-            }
-        }
-    }
-
-    /// Report each value at module scope that a copy at each use cannot replace (see
-    /// `isRunOnceStringConstant`), and return whether there is any.
+    /// Report each value at module scope that runs once and that the pass would copy into its
+    /// uses (see `isRunOnceStringConstant`), and return whether there is any.
     bool reportRunOnceStringConstants(DiagnosticSink* sink)
     {
+        // `checkStringConstants` rejects a constant whose type it can see holds a string.
         // Consider:
         //
         //     int nameLength()
@@ -684,8 +681,10 @@ struct StringTypeLoweringContext
         // `replaceGlobalConstants` has replaced the constant with its value, so `kLength` is a
         // call at module scope, which runs once, when the program starts. Its argument is a
         // string, which code has to make and release, and module scope is no code. Copying the
-        // call into `nameLength`, as `processModule` copies a table of names, would run
-        // `measure` at each call of `nameLength`, so we reject the constant.
+        // call into `nameLength`, as `processModule` copies the pack of the arguments of a
+        // `printf`, would run `measure` at each call of `nameLength`, so we reject the
+        // constant. The value of `static const T first = T.make();` in a generic that is used
+        // with `String` for `T` is such a call as well.
         //
         // A call can be an operand of another one, as in `measure(makeText())`. We report the
         // outer call, which is the one that no other reported value uses.
@@ -713,17 +712,14 @@ struct StringTypeLoweringContext
     void processModule()
     {
         // A string is an object that the program allocates, so no value at module scope can
-        // hold one. Consider a table of names:
+        // hold one. Consider the arguments of a `printf` that are all literals:
         //
-        //     static const String kNames[2] = { "first", "second" };
-        //     String pick(int index) { return kNames[index]; }
+        //     void greet() { printf("%s %s\n", "hello", "world"); }
         //
-        // The table is the `makeArray("first", "second")` at module scope, which is not
-        // storage: its value is repeated at each use, and no code retains or releases what it
-        // holds. We copy the `makeArray` into `pick`, where the steps below make a string of
-        // each literal and the ownership pass releases the strings that `pick` does not return.
-        // The pack of the arguments of a `printf` is such a value as well when every argument
-        // is a literal.
+        // The pack of the arguments is the `makeValuePack("hello", "world")` at module scope,
+        // which is not storage: its value is repeated at each use, and no code retains or
+        // releases what it holds. We copy the pack into `greet`, where the next step passes
+        // each literal to `printf` as a `NativeString`.
         m_constantInliningContext.wrapReferences = false;
         m_constantInliningContext.inlineGlobalValuesAndRemoveIfUnused(m_module);
 
@@ -786,10 +782,28 @@ struct StringTypeLoweringContext
 
 } // namespace
 
+void checkStringConstants(IRModule* module, DiagnosticSink* sink)
+{
+    // Consider:
+    //
+    //     static const String kName = "name";
+    //     static const String kNames[2] = { "first", "second" };
+    //
+    // A constant is not storage: no code retains or releases what it holds, and its value is
+    // repeated at each use, while a string is an object that the program makes when it runs,
+    // so we reject both. The check looks at the constants themselves, because once
+    // `replaceGlobalConstants` has replaced each with its value, a use of `kName` is the
+    // literal "name", like any other use of that literal.
+    //
+    // A constant whose type holds no string can still be computed from one, as in
+    // `static const int kLength = measure("name");`, and the type of a constant in a generic
+    // can be a type parameter. `lowerStringType` reports those, once the code is specialized.
+    checkStringConstantsIn(module->getModuleInst(), sink);
+}
+
 void lowerStringType(IRModule* module, DiagnosticSink* sink)
 {
     StringTypeLoweringContext context(module);
-    context.foldConstructorCallsOfStringConstants();
     if (context.reportRunOnceStringConstants(sink))
         return;
     context.processModule();

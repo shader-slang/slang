@@ -27,7 +27,11 @@ struct Celsius : __INativeMarshal
     __init(float degrees) { this.degrees = degrees; }
 
     typealias NativeType = int;
-    int getNativeValue() { return int(degrees * 10.0f); }
+
+    // The native value points to no memory, so a temperature is its own owner.
+    typealias NativeOwner = Celsius;
+    Celsius getNativeOwner() { return this; }
+    static int getNativeValue(Celsius owner) { return int(owner.degrees * 10.0f); }
     static Celsius fromNativeValue(int nativeValue) { return Celsius(float(nativeValue) / 10.0f); }
 }
 
@@ -39,12 +43,16 @@ struct Text : __INativeMarshal
 
     typealias NativeType = NativeString;
 
-    // The pointer is valid for as long as this text is alive, although the array is no longer
+    // The pointer points into the array of the text, so a text is its own owner.
+    typealias NativeOwner = Text;
+    Text getNativeOwner() { return this; }
+
+    // The pointer is valid for as long as `owner` is alive, although the array is no longer
     // pinned when the function returns.
-    NativeString getNativeValue()
+    static NativeString getNativeValue(Text owner)
     {
-        let pointer = bytes.pin();
-        bytes.unpin();
+        let pointer = owner.bytes.pin();
+        owner.bytes.unpin();
         return reinterpret<NativeString>(pointer);
     }
 

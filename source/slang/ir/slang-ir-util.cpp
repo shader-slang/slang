@@ -421,6 +421,17 @@ bool isComInterfaceType(IRType* type)
     return false;
 }
 
+IRInst* findNativeMarshalWitness(IRInst* signatureDecl, IRType* type)
+{
+    for (auto decoration : signatureDecl->getDecorations())
+    {
+        auto witnessDecoration = as<IRNativeMarshalWitnessDecoration>(decoration);
+        if (witnessDecoration && witnessDecoration->getConvertedType() == type)
+            return witnessDecoration->getWitness();
+    }
+    return nullptr;
+}
+
 IROp getTypeStyle(IROp op)
 {
     switch (op)

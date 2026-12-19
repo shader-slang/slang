@@ -1256,10 +1256,10 @@ local insts = {
 	-- Three passes emit the marker. `materializeTempScopes` emits it for a reference that a
 	-- temp scope pins (see `pinInTempScope`), and `lowerStringType` behind a call of `printf`
 	-- for each `String` argument. `marshalNativeCall` emits it behind a native call for every
-	-- argument that the call converts: a `String`, and a struct that conforms to
-	-- `__INativeMarshal`, whose native value may point into memory that the struct owns.
-	-- `marshalNativeCall` does not ask what such a struct holds, so `value` can be a struct of
-	-- plain data without any reference. The marker of such a value delays nothing, and the
+	-- argument that the call converts: for a `String`, and for the owner of a value whose type
+	-- conforms to `__INativeMarshal`, which holds the memory that the native value points to.
+	-- `marshalNativeCall` does not ask what such an owner holds, so `value` can be plain data
+	-- without any reference. The marker of such a value delays nothing, and the
 	-- ownership pass removes it like every other one. A target that cannot represent class
 	-- instances removes the instruction right after linking (`removeLifetimeMarkers`).
 	{ keepPinnedUntilHere = { operands = { { "value" } } } },
@@ -2986,14 +2986,19 @@ local insts = {
 			},
 			{
 				NativeMarshalWitnessDecoration = {
-					-- Names the witness table of the `__INativeMarshal` conformance of the decorated
-					-- struct type. The passes that marshal native calls read the native type and
-					-- the two conversions of a parameter of that type from it. The decoration is the
-					-- only reference to the witness table in a program that does not use the struct
-					-- as a generic argument, so the linker clones the table because of it.
-					-- `removeNativeMarshalDecorations` removes the decoration once no pass needs it,
-					-- so that the witness table does not reach a back end.
-					operands = { { "witnessTable" } },
+					-- Names the witness of the `__INativeMarshal` conformance of `convertedType`,
+					-- which is the type of a parameter or of the result in a signature that native
+					-- code sees. The decoration is on what declares the signature: a `[DllImport]`
+					-- or `[DllExport]` function, or a `[COM]` interface for the signatures of its
+					-- methods. The passes that marshal native calls read the native type and the
+					-- conversions of a parameter of `convertedType` from the witness, which is a
+					-- witness table once the program has been specialized. The decoration is the
+					-- only reference to the witness in a program that does not use the type as a
+					-- generic argument, so the linker clones the witness table because of it.
+					-- A target that does not run those passes removes the decoration right after
+					-- linking (`removeNativeMarshalDecorations`), because the conversions in the
+					-- witness table can be code that the target cannot represent.
+					operands = { { "convertedType", "IRType" }, { "witness" } },
 				},
 			},
 			{

@@ -405,7 +405,9 @@ struct GlobalInstLegalizationInliningContext : public GlobalInstInliningContextG
 // function that uses it. After this function folds the calls, the table is
 // `makeArray(makeStruct(1,2), makeStruct(3,4))` and can stay global. Inside a
 // function body the call stays a call, because a local struct is built at run time.
-IRInst* tryBuildMakeStructFromSynthesizedConstructorCall(IRCall* call)
+static IRInst* tryBuildMakeStructFromSynthesizedConstructorCall(
+    GlobalInstLegalizationInliningContext& context,
+    IRCall* call)
 {
     auto callee = as<IRFunc>(getResolvedInstForDecorations(call->getCallee()));
     if (!callee)
@@ -416,6 +418,10 @@ IRInst* tryBuildMakeStructFromSynthesizedConstructorCall(IRCall* call)
 
     auto structType = as<IRStructType>(call->getDataType());
     if (!structType)
+        return nullptr;
+
+    // Fold only a struct that is a simple constant. Other structs are inlined.
+    if (!context.isSimpleConstantType(structType))
         return nullptr;
 
     // A member-wise constructor has one block.
@@ -543,10 +549,7 @@ static void legalizeConstantConstructorCallsForGlobalScope(
     }
     for (auto call : globalCalls)
     {
-        // Fold only a struct that is a simple constant. Other structs are inlined.
-        if (!context.isSimpleConstantType(call->getDataType()))
-            continue;
-        if (auto makeStruct = tryBuildMakeStructFromSynthesizedConstructorCall(call))
+        if (auto makeStruct = tryBuildMakeStructFromSynthesizedConstructorCall(context, call))
         {
             call->replaceUsesWith(makeStruct);
             call->removeAndDeallocate();

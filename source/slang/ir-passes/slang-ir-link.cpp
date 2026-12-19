@@ -643,6 +643,12 @@ void cloneSimpleGlobalValueImpl(
     // we picked as the primary/best).
     //
     cloneExtraDecorations(context, clonedInst, originalValues);
+
+    // `cloneExtraDecorations` takes the source location from the symbols of the value. A value
+    // without linkage, such as the constant of a function-scope `static const` variable, has
+    // no symbol, so we copy its location here.
+    if (!clonedInst->sourceLoc.isValid())
+        clonedInst->sourceLoc = originalInst->sourceLoc;
 }
 
 IRGlobalParam* cloneGlobalParamImpl(

@@ -1011,6 +1011,14 @@ struct SemanticsDeclBodyVisitor : public SemanticsDeclVisitorBase,
 
     SemanticsContext registerDifferentiableTypesForFunc(FunctionDeclBase* funcDecl);
 
+    void registerNativeMarshalWitnessesForFunc(FunctionDeclBase* funcDecl);
+
+    void registerNativeMarshalWitnessesOfType(
+        FunctionDeclBase* funcDecl,
+        Type* type,
+        HashSet<Type*>& visitedTypes,
+        UInt nestingDepth);
+
 private:
     struct DeclAndCtorInfo
     {
@@ -5539,20 +5547,6 @@ void SemanticsDeclHeaderVisitor::visitGenericDecl(GenericDecl* genericDecl)
     }
 }
 
-static List<GenericDecl*> getOuterGenericDecls(Decl* decl);
-
-/// Returns whether an inheritance clause of `parentDecl` may name `__INativeMarshal`. Lowering
-/// records the witness of the conformance on the IR struct of the conforming type, which it can
-/// do only for the declaration of a struct that is not generic.
-static bool canDeclareNativeMarshalConformance(Decl* parentDecl)
-{
-    // The bound of an associated type is a requirement on the type that satisfies it, which
-    // declares a conformance of its own.
-    if (as<AssocTypeDecl>(parentDecl))
-        return true;
-    return as<StructDecl>(parentDecl) && getOuterGenericDecls(parentDecl).getCount() == 0;
-}
-
 void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanceDecl)
 {
     // check the type being inherited from
@@ -5603,15 +5597,6 @@ void SemanticsDeclBasesVisitor::visitInheritanceDecl(InheritanceDecl* inheritanc
                 ensureDecl(newInheritance, DeclCheckState::ReadyForLookup);
             }
         }
-    }
-
-    if (auto baseInterfaceDeclRef = isDeclRefTypeOf<InterfaceDecl>(inheritanceDecl->base.type);
-        baseInterfaceDeclRef &&
-        isKnownBuiltinDecl(baseInterfaceDeclRef.getDecl(), KnownBuiltinDeclName::INativeMarshal) &&
-        !canDeclareNativeMarshalConformance(inheritanceDecl->parentDecl))
-    {
-        getSink()->diagnose(
-            Diagnostics::NativeMarshalConformanceNotOnStructDeclaration{.decl = inheritanceDecl});
     }
 
     // Note: we do not check whether the type being inherited from
@@ -14414,8 +14399,159 @@ SemanticsContext SemanticsDeclBodyVisitor::registerDifferentiableTypesForFunc(
     return newContext;
 }
 
+/// Returns whether native code sees the signature of `decl`, which is then a `[DllImport]`
+/// function, a `[DllExport]` function, or a method or an accessor of a `[COM]` interface.
+static bool hasNativeSignature(FunctionDeclBase* decl)
+{
+    if (decl->hasModifier<DllImportAttribute>() || decl->hasModifier<DllExportAttribute>())
+        return true;
+
+    // An accessor is a method of the interface that declares its property or subscript: the
+    // interface `[COM] interface IThermometer { property Celsius current { get; } }` has one
+    // method, which returns a `Celsius`. A generic method is not in the table of methods that
+    // native code calls, so only a direct member of the interface has a native signature.
+    Decl* memberDecl = as<AccessorDecl>(decl) ? decl->parentDecl : decl;
+    auto interfaceDecl = as<InterfaceDecl>(memberDecl->parentDecl);
+    return interfaceDecl && interfaceDecl->hasModifier<ComInterfaceAttribute>();
+}
+
+/// Record on `decl` the `__INativeMarshal` conformance of `type` and of each type that a value
+/// of `type` holds. A type in `visitedTypes` has been looked at for `decl` already.
+void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesOfType(
+    FunctionDeclBase* decl,
+    Type* type,
+    HashSet<Type*>& visitedTypes,
+    UInt nestingDepth)
+{
+    if (!type || !visitedTypes.add(type))
+        return;
+
+    // The types that a value holds need not be finitely many: each instance of
+    // `struct Chain<T> { Ptr<Chain<Chain<T>>> next; }` points to a larger one. Such a type is
+    // an error wherever the compiler has to look at all of it.
+    if (nestingDepth >= kMaxTypeNestingDepth)
+    {
+        Diagnostics::MaximumTypeNestingLevelExceeded diag = {};
+        diag.location = decl->loc;
+        getSink()->diagnose(diag);
+        return;
+    }
+    nestingDepth++;
+
+    // A value of an interface type gets its conformance from the type of the object that it
+    // holds, which is known only when the program runs, so no conversion can be chosen for it
+    // here. Such a parameter is an error in a native signature like every other parameter of
+    // an interface type that is not a `[COM]` interface.
+    if (isInterfaceType(type))
+        return;
+
+    // The registry of builtin requirements finds a requirement by its role, and the interface
+    // is the parent of its requirements.
+    auto nativeTypeDecl = m_astBuilder->getSharedASTBuilder()->findBuiltinRequirementDecl(
+        BuiltinRequirementKind::NativeMarshalNativeType);
+    auto marshalInterfaceType =
+        DeclRefType::create(m_astBuilder, makeDeclRef<Decl>(nativeTypeDecl->parentDecl));
+    if (auto witness = tryGetSubtypeWitness(type, marshalInterfaceType))
+    {
+        auto modifier = m_astBuilder->create<NativeMarshalWitnessModifier>();
+        modifier->type = type;
+        modifier->witness = witness;
+        addModifier(decl, modifier);
+
+        // Native code sees the `NativeType` of the conformance in place of `type`. The type is
+        // a projection of the requirement through the conformance, which stays as it is when
+        // `type` is a type parameter.
+        auto nativeType = DeclRefType::create(
+            m_astBuilder,
+            m_astBuilder->getLookupDeclRef(witness, nativeTypeDecl));
+        registerNativeMarshalWitnessesOfType(
+            decl,
+            as<Type>(ensureAndResolveRequirementProjection(nativeType).value),
+            visitedTypes,
+            nestingDepth);
+        return;
+    }
+
+    // Consider `void show(Reading reading)` with `struct Reading { Celsius temperature; int id; }`,
+    // where `Celsius` has a conformance. Only a parameter whose own type has a conformance is
+    // converted, and the bytes of a `Celsius` are not its native form, so a `Reading` cannot
+    // cross. The pass that checks the signature needs the conformance of `Celsius` to see that,
+    // so we record it for what a value of plain data can hold: the elements of an array or a
+    // tuple, what a pointer points to, and the fields of a struct.
+    if (auto arrayType = as<ArrayExpressionType>(type))
+    {
+        registerNativeMarshalWitnessesOfType(
+            decl,
+            arrayType->getElementType(),
+            visitedTypes,
+            nestingDepth);
+    }
+    else if (auto ptrType = as<PtrTypeBase>(type))
+    {
+        registerNativeMarshalWitnessesOfType(
+            decl,
+            ptrType->getValueType(),
+            visitedTypes,
+            nestingDepth);
+    }
+    else if (auto tupleType = as<TupleType>(type))
+    {
+        for (Index i = 0; i < tupleType->getMemberCount(); i++)
+        {
+            registerNativeMarshalWitnessesOfType(
+                decl,
+                tupleType->getMember(i),
+                visitedTypes,
+                nestingDepth);
+        }
+    }
+    else if (auto structDeclRef = isDeclRefTypeOf<StructDecl>(type))
+    {
+        // A value of a struct starts with a value of the struct that it inherits from.
+        registerNativeMarshalWitnessesOfType(
+            decl,
+            findBaseStructType(m_astBuilder, structDeclRef),
+            visitedTypes,
+            nestingDepth);
+        for (auto fieldDeclRef :
+             getFields(m_astBuilder, structDeclRef, MemberFilterStyle::Instance))
+        {
+            registerNativeMarshalWitnessesOfType(
+                decl,
+                getType(m_astBuilder, fieldDeclRef),
+                visitedTypes,
+                nestingDepth);
+        }
+    }
+}
+
+/// Record on `decl` the `__INativeMarshal` conformances that its parameter types and its result
+/// type use, if native code sees the signature of `decl`.
+void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesForFunc(FunctionDeclBase* decl)
+{
+    if (!hasNativeSignature(decl))
+        return;
+
+    // The signature of an accessor of a subscript starts with the parameters of the subscript,
+    // and the type of the property or subscript is the result of a getter and the parameter of
+    // a setter.
+    HashSet<Type*> visitedTypes;
+    for (auto paramDeclRef :
+         getParametersForCallableSignature(m_astBuilder, makeDeclRef(decl).as<CallableDecl>()))
+    {
+        registerNativeMarshalWitnessesOfType(
+            decl,
+            paramDeclRef.getDecl()->getType(),
+            visitedTypes,
+            0);
+    }
+    registerNativeMarshalWitnessesOfType(decl, decl->returnType.type, visitedTypes, 0);
+}
+
 void SemanticsDeclBodyVisitor::visitFunctionDeclBase(FunctionDeclBase* decl)
 {
+    registerNativeMarshalWitnessesForFunc(decl);
+
     auto newContext = registerDifferentiableTypesForFunc(decl);
 
     // TODO: Move to a different function.

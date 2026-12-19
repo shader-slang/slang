@@ -9,6 +9,8 @@ struct Incomplete : __INativeMarshal
 {
     int value;
     typealias NativeType = int;
+    typealias NativeOwner = Incomplete;
+    Incomplete getNativeOwner() { return this; }
     static Incomplete fromNativeValue(int nativeValue)
     {
         Incomplete result;

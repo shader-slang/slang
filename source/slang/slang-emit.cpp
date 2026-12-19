@@ -1204,10 +1204,11 @@ Result linkAndOptimizeIR(
     if (!doesTargetSupportClassInstances(targetRequest))
         SLANG_PASS(removeLifetimeMarkers);
 
-    // A struct that conforms to `__INativeMarshal` names the witness table of the conformance
-    // for the passes that marshal native calls. A target without those passes has no use for
-    // the table, and the conversions in it can be code that the target does not support, so we
-    // drop the reference here and the table is removed as dead code.
+    // A function or a `[COM]` interface whose signature native code sees names the witness
+    // table of each `__INativeMarshal` conformance in that signature, for the passes that
+    // marshal native calls. A target without those passes has no use for the table, and the
+    // conversions in it can be code that the target does not support, so we drop the reference
+    // here and the table is removed as dead code.
     if (!doesTargetMarshalNativeCalls(target))
         SLANG_PASS(removeNativeMarshalDecorations);
 
@@ -1241,6 +1242,16 @@ Result linkAndOptimizeIR(
     // Torch emits host bindings and does not compute shader parameter layouts.
     if (target != CodeGenTarget::PyTorchCppBinding)
         SLANG_PASS(translateEntryPointInParamToBorrow, sink);
+
+    // On a target that counts references a `String` is an object, which a constant cannot
+    // hold. The check comes before the constants are replaced, because a use of a constant is
+    // a use of its value afterwards.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(checkStringConstants, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
 
     // Replace any global constants with their values.
     //
@@ -1834,10 +1845,6 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
         SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
         SLANG_PASS(generateDllExportFuncs, sink);
-
-        // The three passes above are the ones that read the `__INativeMarshal` conformance of
-        // a struct, so the witness tables are not needed from here on.
-        SLANG_PASS(removeNativeMarshalDecorations);
     }
 
     // A target that counts references represents a `String` as a reference to an array object

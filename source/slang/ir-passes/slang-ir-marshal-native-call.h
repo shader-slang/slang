@@ -14,6 +14,8 @@ struct IRFuncType;
 struct IRCall;
 struct IRInst;
 
+struct IRWitnessTable;
+
 /// The direction of a call that crosses a native boundary.
 enum class NativeCallDirection
 {
@@ -26,18 +28,23 @@ enum class NativeCallDirection
     NativeToSlang,
 };
 
-/// Decides which types the signature of a call across a native boundary can use, and converts
-/// the arguments and the result of such a call. The passes for `[DllImport]`, `[DllExport]` and
-/// `[COM]` interfaces share it, so that a type crosses every native boundary in one form.
+/// Decides which types one signature that native code sees can use, and converts the arguments
+/// and the result of its calls. The passes for `[DllImport]`, `[DllExport]` and `[COM]`
+/// interfaces share it, so that a type crosses every native boundary in one form.
 class NativeCallMarshallingContext
 {
 public:
     DiagnosticSink* diagnosticSink = nullptr;
 
-    /// Whether `marshalNativeCall` marks each argument that it converts, such as a `String`,
-    /// with `keepPinnedUntilHere` behind the call. A pass sets it when the target counts
-    /// references, because only such a target runs the ownership pass, which reads the markers
-    /// and removes them.
+    /// What declares the signature: the function of a `[DllImport]` or `[DllExport]`, or the
+    /// `[COM]` interface whose method is called or implemented. It names the `__INativeMarshal`
+    /// conformance of each type that the signature converts (`NativeMarshalWitnessDecoration`).
+    IRInst* signatureDecl = nullptr;
+
+    /// Whether `marshalNativeCall` marks what each argument that it converts needs alive, such
+    /// as a `String`, with `keepPinnedUntilHere` behind the call. A pass sets it when the
+    /// target counts references, because only such a target runs the ownership pass, which
+    /// reads the markers and removes them.
     bool pinsConvertedArguments = false;
 
 public:
@@ -59,17 +66,17 @@ public:
     /// fixed-size arrays of them) and `[COM]` interfaces, whose ownership follows
     /// `AddRef`/`Release`.
     ///
-    /// A `String`, and a struct that conforms to `__INativeMarshal`, is additionally accepted
+    /// A `String`, and a type that conforms to `__INativeMarshal`, is additionally accepted
     /// where the call converts it, and crosses as a `NativeString` or as the `NativeType` of the
-    /// struct. A by-value input parameter is converted in both directions of `direction`: an
-    /// import borrows the bytes of a `String` as a `const char*`, and an export builds a new
+    /// conformance. A by-value input parameter is converted in both directions of `direction`:
+    /// an import borrows the bytes of a `String` as a `const char*`, and an export builds a new
     /// `String` of them. A result and a by-reference parameter are converted only in a call of
     /// native code, which copies what native code gives back while that is still valid. Native
     /// code that calls Slang code would get a native value that can point into a managed value
     /// that is released when the Slang function returns, so those positions are rejected there.
     /// A `ref` parameter of such a type is rejected in both directions, because a conversion
     /// gives native code a copy and not the variable of the caller.
-    /// Any other `String` or such struct, and any class, resource, ordinary interface, or
+    /// Any other `String` or such type, and any class, resource, ordinary interface, or
     /// aggregate containing one, is rejected.
     bool isFunctionSignatureValidForNativeCall(IRFunc* func, NativeCallDirection direction);
 
@@ -100,8 +107,10 @@ public:
         Int argCount,
         IRInst* const* originalArgs);
 
-    // Marshal a managed value to a native value for input into a native functions.
-    void marshalManagedValueToNativeValue(
+    /// Marshal a managed value to a native value for input into a native function, and return
+    /// the value that has to stay alive while native code uses the native value, or null if
+    /// the native value is `originalArg` itself.
+    IRInst* marshalManagedValueToNativeValue(
         IRBuilder& builder,
         IRType* originalParamType,
         IRInst* originalArg,
@@ -138,9 +147,10 @@ private:
         /// The variable that holds the native value while the native function runs.
         IRInst* nativeVar = nullptr;
 
-        /// The value at `managedAddress` before the call, or null for an `out` parameter, whose
-        /// memory has no value then.
-        IRInst* managedValueBeforeCall = nullptr;
+        /// The owner of the native value that `nativeVar` holds before the call (see
+        /// `marshalManagedValueToNativeValue`), or null for an `out` parameter, whose memory has
+        /// no value then.
+        IRInst* nativeOwner = nullptr;
 
         /// Whether native code can write the value. A `__constref` parameter is only read.
         bool isWritable = false;
@@ -164,10 +174,32 @@ private:
         IRBuilder& builder,
         IRType* originalParamType,
         IRInst* originalArg);
+
+    /// Returns whether `paramType` is the type of a `ref` parameter whose value a call converts.
+    bool isRefParamOfConvertedType(IRBuilder& builder, IRType* paramType);
+
+    /// Returns the witness table of the `__INativeMarshal` conformance of `type`, or null if
+    /// the signature converts no value of `type` by such a conformance.
+    IRWitnessTable* findNativeMarshalWitnessTable(IRType* type);
+
+    /// Returns the type that native code sees for a value of `type` that crosses by a
+    /// conversion: `NativeString` for `String`, and `NativeType` for a type that conforms to
+    /// `__INativeMarshal`. Returns null for every other type, whose values cross as they are.
+    IRType* findConvertedNativeType(IRBuilder& builder, IRType* type);
+
+    /// Returns whether a value of `type` is plain old data for a native call; see the
+    /// definition for what qualifies and for `visitedAggregates`.
+    bool isPlainOldDataForNativeCall(IRType* type, HashSet<IRType*>& visitedAggregates);
+
+    /// Returns whether a value of `type` crosses a native boundary as it is, which makes it
+    /// valid in any position of a signature: it is plain old data, or a `[COM]` interface,
+    /// whose ownership COM reference counting defines.
+    bool isValueTypeValidForNativeCall(IRType* type);
 };
 
-/// Remove from every struct of `module` the decoration that names the witness table of its
-/// `__INativeMarshal` conformance. A target runs the pass once nothing marshals a native call
-/// any more, so that a witness table that only the decoration refers to is removed as dead code.
+/// Remove from every function and `[COM]` interface of `module` the decorations that name the
+/// witness tables of the `__INativeMarshal` conformances in its signature. A target that
+/// marshals no native call runs the pass right after linking, so that a witness table that only
+/// such a decoration refers to is removed as dead code.
 void removeNativeMarshalDecorations(IRModule* module);
 } // namespace Slang

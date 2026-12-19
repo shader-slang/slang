@@ -17,7 +17,9 @@ struct Celsius : __INativeMarshal
     float degrees;
 
     typealias NativeType = int;
-    int getNativeValue() { return int(degrees * 10.0f); }
+    typealias NativeOwner = Celsius;
+    Celsius getNativeOwner() { return this; }
+    static int getNativeValue(Celsius owner) { return int(owner.degrees * 10.0f); }
     static Celsius fromNativeValue(int nativeValue)
     {
         Celsius result;
@@ -63,10 +65,33 @@ void readThrough(IThermometer thermometer, out Celsius temperature)
     thermometer.read(temperature);
 }
 
-// The body that an import gets for an `inout` parameter puts the native value of the argument
-// into the variable. The native function can leave the pointer to the bytes of the argument in
-// the variable, so the argument stays alive until the call has made a string of what the
-// variable holds.
+// The body that an import gets for an `inout` parameter of a type that conforms to
+// `__INativeMarshal` converts the argument in the two steps of the interface. The native value
+// can point into the memory of the owner, so the owner is what stays alive until the call has
+// made a value of what the variable holds.
+//
+// IR-LABEL: nameHint("warm")
+// IR: func %warm{{.*}}: Func(Void, BorrowInOutParam(%Celsius))
+// IR: param [[TEMPERATURE:%[0-9a-zA-Z_]+]]{{.*}}: BorrowInOutParam(%Celsius)
+// IR: [[NATIVE:%[0-9a-zA-Z_]+]]{{.*}}: Ptr(Int){{.*}}= var
+// IR-NEXT: [[BEFORE:%[0-9a-zA-Z_]+]]{{.*}}: %Celsius{{.*}}= load([[TEMPERATURE]])
+// IR-NEXT: [[OWNER:%[0-9a-zA-Z_]+]]{{.*}}= call %Celsius{{.*}}getNativeOwner([[BEFORE]])
+// IR-NEXT: [[TENTHS:%[0-9a-zA-Z_]+]]{{.*}}= call %Celsius{{.*}}getNativeValue([[OWNER]])
+// IR-NEXT: store([[NATIVE]], [[TENTHS]])
+// IR-NEXT: call {{.*}}([[NATIVE]])
+// IR-NEXT: [[WRITTEN:%[0-9a-zA-Z_]+]]{{.*}}= load([[NATIVE]])
+// IR-NEXT: [[AFTER:%[0-9a-zA-Z_]+]]{{.*}}= call %Celsius{{.*}}fromNativeValue([[WRITTEN]])
+// IR-NEXT: keepPinnedUntilHere([[OWNER]])
+// IR-NEXT: store([[TEMPERATURE]], [[AFTER]])
+//
+// CPP-DAG: slang_bit_cast<Slang_FuncType<void, int32_t *> >(
+[DllImport("platform", "warmStation")]
+void warm(inout Celsius temperature);
+
+// The body that an import gets for an `inout` parameter of a `String` puts the pointer to the
+// bytes of the argument into the variable. The native function can leave that pointer in the
+// variable, so the argument stays alive until the call has made a string of what the variable
+// holds.
 //
 // IR-LABEL: nameHint("rename")
 // IR: func %rename{{.*}}: Func(Void, BorrowInOutParam(String))
@@ -107,6 +132,7 @@ void computeMain()
 {
     Celsius temperature;
     readThrough(makeThermometer(), temperature);
+    warm(temperature);
     String name = "station";
     rename(name);
     outputBuffer[0] = int(temperature.degrees) + skipSpaces(name).length;

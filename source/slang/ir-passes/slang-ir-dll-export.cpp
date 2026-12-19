@@ -18,6 +18,7 @@ struct DllExportContext
     {
         NativeCallMarshallingContext marshalContext;
         marshalContext.diagnosticSink = diagnosticSink;
+        marshalContext.signatureDecl = func;
         if (!marshalContext.isFunctionSignatureValidForNativeCall(
                 func,
                 NativeCallDirection::NativeToSlang))

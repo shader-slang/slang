@@ -2,10 +2,13 @@
 
 // Checks `__INativeMarshal`: a parameter whose type is a struct that conforms to the interface
 // crosses the boundary to native code as a value of the struct's `NativeType`. A call of native
-// code converts the argument with `getNativeValue` and keeps the argument alive until the call
-// has returned, and code that native code calls makes its parameter with `fromNativeValue`.
+// code gets the owner of the argument with `getNativeOwner`, passes the native value of the
+// owner and keeps the owner alive until the call has returned, and code that native code calls
+// makes its parameter with `fromNativeValue`.
 //
-// `native-marshal-interface-ir.slang` checks the instructions that the compiler generates.
+// `native-marshal-interface-ir.slang` checks the instructions that the compiler generates, and
+// `native-marshal-generic.slang` covers a generic type, an extension and an owner that holds
+// more than the argument.
 
 import slang.collections;
 
@@ -27,7 +30,11 @@ struct Celsius : __INativeMarshal
     __init(int wholeDegrees) { degrees = float(wholeDegrees); }
 
     typealias NativeType = int;
-    int getNativeValue() { return int(degrees * 10.0f); }
+
+    // The native value points to no memory, so a temperature is its own owner.
+    typealias NativeOwner = Celsius;
+    Celsius getNativeOwner() { return this; }
+    static int getNativeValue(Celsius owner) { return int(owner.degrees * 10.0f); }
     static Celsius fromNativeValue(int nativeValue) { return Celsius(float(nativeValue) / 10.0f); }
 }
 
@@ -39,12 +46,16 @@ struct Text : __INativeMarshal
 
     typealias NativeType = NativeString;
 
-    // The pointer is valid for as long as this text is alive, although the array is no longer
+    // The pointer points into the array of the text, so a text is its own owner.
+    typealias NativeOwner = Text;
+    Text getNativeOwner() { return this; }
+
+    // The pointer is valid for as long as `owner` is alive, although the array is no longer
     // pinned when the function returns.
-    NativeString getNativeValue()
+    static NativeString getNativeValue(Text owner)
     {
-        let pointer = bytes.pin();
-        bytes.unpin();
+        let pointer = owner.bytes.pin();
+        owner.bytes.unpin();
         return reinterpret<NativeString>(pointer);
     }
 
@@ -128,7 +139,7 @@ class Station : IStation
 {
     int report(Celsius temperature, Text site)
     {
-        printf("%.1f at %s (live %d)\n", temperature.degrees, site.getNativeValue(), int(liveObjectCount()));
+        printf("%.1f at %s (live %d)\n", temperature.degrees, Text.getNativeValue(site), int(liveObjectCount()));
         return site.bytes.getCount() - 1;
     }
 }
@@ -140,9 +151,36 @@ void makeStation(out IStation station)
     station = new Station();
 }
 
-// An import converts its argument with `getNativeValue`, and an export makes its parameter
-// with `fromNativeValue`: 37 tenths are 3.7 degrees, where the initializer that takes an `int`
-// would make 37 degrees of them.
+// A COM interface that has a subscript and no method, so the getter of the subscript is the
+// only signature of the interface that has a `Celsius`.
+[COM("E6A1D4F8-3C57-4B92-A80E-6F2B9D71C345")]
+interface IArchive
+{
+    // The number of readings above `threshold`.
+    __subscript(Celsius threshold) -> int { get; }
+}
+
+class Archive : IArchive
+{
+    __subscript(Celsius threshold) -> int
+    {
+        get
+        {
+            printf("above %.2f\n", threshold.degrees);
+            return threshold.degrees < 0.0f ? 2 : 1;
+        }
+    }
+}
+
+// Makes an `Archive` that its caller knows only as the interface.
+void makeArchive(out IArchive archive)
+{
+    archive = new Archive();
+}
+
+// An import converts its argument with `getNativeOwner` and `getNativeValue`, and an export
+// makes its parameter with `fromNativeValue`: 37 tenths are 3.7 degrees, where the initializer
+// that takes an `int` would make 37 degrees of them.
 void testPlainData()
 {
     Celsius temperature = Celsius(21.5f);
@@ -168,13 +206,18 @@ void testExport()
 }
 
 // A call of a COM method passes the native values, and the method makes its own parameters of
-// them, so the station and both texts are alive while the method runs.
+// them, so the station and both texts are alive while the method runs. The getter of a
+// subscript is such a method: it gets the 12 tenths that 1.27 degrees cross as.
 void testCom()
 {
     IStation station;
     makeStation(station);
     int count = station.report(Celsius(-4.5f), makeText());
     printf("%d\n", count);
+
+    IArchive archive;
+    makeArchive(archive);
+    printf("%d\n", archive[Celsius(1.27f)]);
 }
 
 export __extern_cpp int main()
@@ -202,6 +245,8 @@ export __extern_cpp int main()
 
     // CHECK-NEXT: -4.5 at made (live 3)
     // CHECK-NEXT: 4
+    // CHECK-NEXT: above 1.20
+    // CHECK-NEXT: 1
     // CHECK-NEXT: live 0
     testCom();
     printf("live %d\n", int(liveObjectCount()));
