@@ -7,7 +7,10 @@
 // (CASE 16, 21). The default value of an omitted argument counts at the call (CASE 11-12), and
 // the initializer of a static variable counts where the variable is read (CASE 19-20). A
 // conformance linked with `-conformance` is checked against the target when it is created
-// (CASE 22-23). CASE 15-17 and 24 must compile.
+// (CASE 22-23), including through an inherited interface's witness table (CASE 25). An array
+// of handles counts through its element type as a single handle does (CASE 28). The C source
+// target has no `fp64` either (the CASE 0 line run with `-target c`). CASE 15-17, 24 and 27
+// must compile.
 //DIAGNOSTIC_TEST:SIMPLE(diag=BUFFER, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=0
 //DIAGNOSTIC_TEST:SIMPLE(diag=BUFFER, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=0
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARAM, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=1
@@ -60,6 +63,13 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target wgsl -entry computeMain -stage compute -DCASE=24 -conformance "FloatValue:IValue=0" -conformance "IntValue:IValue=1"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target metal -entry computeMain -stage compute -DCASE=24 -conformance "FloatValue:IValue=0" -conformance "IntValue:IValue=1"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target spirv -entry computeMain -stage compute -DCASE=22 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFRECUR, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=25 -conformance "SDerived:IBase=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFRECUR, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=25 -conformance "SDerived:IBase=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFRECUROK, exit-code=0): -target wgsl -entry computeMain -stage compute -DCASE=27 -conformance "SDerived:IBase=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFRECUROK, exit-code=0): -target metal -entry computeMain -stage compute -DCASE=27 -conformance "SDerived:IBase=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=ARRAYPB, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=28
+//DIAGNOSTIC_TEST:SIMPLE(diag=ARRAYPB, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=28
+//DIAGNOSTIC_TEST:SIMPLE(diag=BUFFER, non-exhaustive): -target c -entry computeMain -stage compute -DCASE=0
 
 #if (CASE == 0)
 
@@ -546,7 +556,7 @@ void computeMain()
     globals.output[0] = 1.0f;
 }
 
-#elif (CASE >= 22)
+#elif (CASE >= 22 && CASE <= 24)
 
 // No entry point names `DoubleValue` or `IntValue`, but `-conformance` links each of them, with
 // its fields and methods, for dynamic dispatch.
@@ -598,6 +608,65 @@ void computeMain(uniform int id)
 {
     IValue value = createDynamicObject<IValue>(id, 1.0f);
     outputBuffer[0] = value.get();
+}
+
+#elif (CASE == 25 || CASE == 27)
+
+// A conformance for a base interface satisfied through an intermediate interface reaches the
+// implementation through the inherited witness table; CASE 27 is the same chain with no double.
+interface IBase
+{
+    float get();
+}
+
+interface IDerived : IBase
+{
+}
+
+#if (CASE == 25)
+struct SDerived : IDerived
+/*CONFRECUR:
+       ^^^^^^^^ dependencies not compatible on target
+*/
+{
+    float get() { return (float)(1.0LF); }
+//CONFRECUR:        ^ see using of 'double'
+};
+#else
+struct SDerived : IDerived
+{
+    float get() { return 1.0f; }
+};
+#endif
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = 1.0f;
+}
+
+#elif (CASE == 28)
+
+// An array of handles unwraps to its element type, so the double element of an unused
+// array-of-buffer field of a parameter block counts.
+struct ArrayGlobals
+{
+    RWStructuredBuffer<double> wide[2];
+//ARRAYPB:                     ^^^^ see using of 'double'
+    RWStructuredBuffer<float> output;
+};
+
+ParameterBlock<ArrayGlobals> arrayGlobals;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+/*ARRAYPB:
+     ^^^^^^^^^^^ unavailable features in entry point
+*/
+{
+    arrayGlobals.output[0] = 1.0f;
 }
 
 #endif
