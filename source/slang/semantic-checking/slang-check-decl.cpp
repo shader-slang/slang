@@ -1539,6 +1539,10 @@ struct SemanticsDeclCapabilityVisitor : public SemanticsDeclVisitorBase,
 
     void visitInheritanceDecl(InheritanceDecl* inheritanceDecl);
 
+    // Returns how the requirements of `decl` are compared with the requirements of the type or
+    // the interface member that `decl` conforms to.
+    CheckCapabilityRequirementOptions getConformanceCheckOptions(Decl* decl);
+
     // Check that a callable or property extension member's own [require(...)] attributes are
     // compatible with the extension's target type capabilities. Shared by
     // visitFunctionDeclBase (functions and constructors), visitSubscriptDecl, and
@@ -24285,6 +24289,33 @@ void SemanticsDeclCapabilityVisitor::visitPropertyDecl(PropertyDecl* propertyDec
     _checkExtensionMemberCapConflict(propertyDecl);
 }
 
+CheckCapabilityRequirementOptions SemanticsDeclCapabilityVisitor::getConformanceCheckOptions(
+    Decl* decl)
+{
+    // The targets that `[require]` attributes give a declaration are a statement that it
+    // supports each of them, so they have to be the targets of what the declaration conforms
+    // to. A class and its functions also require `cpu_host` with no attribute (see
+    // `getDeclaredCapabilitySet`). That requirement limits them to host code and names no
+    // target that they support, so without attributes they only have to exist on each target
+    // of what they conform to. Consider:
+    //
+    //     [require(cpu_host_cpp)]
+    //     interface IHost { int get(); }
+    //
+    //     class Host : IHost { int get() { return 3; } }
+    //
+    // `Host` and `Host.get` require `cpu_host`, which names the targets `cpu_host_cpp` and
+    // `cpu_host_llvm`, while `IHost` and `IHost.get` exist on `cpu_host_cpp` alone. The
+    // conformance is valid: code that uses `Host` through `IHost` requires `cpu_host_cpp`,
+    // because it uses `IHost`.
+    auto classDecl = as<ClassDecl>(decl);
+    if (!classDecl)
+        classDecl = as<ClassDecl>(getParentAggTypeDecl(decl));
+    if (classDecl && getDeclaredCapabilitySet(decl).isEmpty())
+        return CheckCapabilityRequirementOptions::AvailableCanHaveSubsetOfAbstractAtoms;
+    return CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms;
+}
+
 void SemanticsDeclCapabilityVisitor::visitInheritanceDecl(InheritanceDecl* inheritanceDecl)
 {
     auto inheritanceParentDecl = inheritanceDecl->parentDecl;
@@ -24343,7 +24374,7 @@ void SemanticsDeclCapabilityVisitor::visitInheritanceDecl(InheritanceDecl* inher
             CapabilityAtomSet failedAvailableCapabilityConjunction;
             CheckCapabilityRequirementResult checkCapabilityResult;
             CapabilitySet::checkCapabilityRequirement(
-                CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms,
+                getConformanceCheckOptions(implDecl),
                 CapabilitySet{requirementDecl->inferredCapabilityRequirements},
                 CapabilitySet{implDecl->inferredCapabilityRequirements},
                 failedAvailableCapabilityConjunction,
@@ -24390,7 +24421,7 @@ void SemanticsDeclCapabilityVisitor::visitInheritanceDecl(InheritanceDecl* inher
     CapabilityAtomSet failedAvailableCapabilityConjunction;
     CheckCapabilityRequirementResult checkCapabilityResult;
     CapabilitySet::checkCapabilityRequirement(
-        CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms,
+        getConformanceCheckOptions(inheritanceParentDecl),
         CapabilitySet{inheritanceDecl->inferredCapabilityRequirements},
         CapabilitySet{inheritanceParentDecl->inferredCapabilityRequirements},
         failedAvailableCapabilityConjunction,
