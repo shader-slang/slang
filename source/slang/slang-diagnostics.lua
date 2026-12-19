@@ -4286,6 +4286,27 @@ err(
 )
 
 err(
+    "class-cannot-conform-to-value-type-only-interface",
+    30823,
+    "a class type cannot declare a conformance to '~interfaceType:Type'",
+    span { loc = "inheritanceDecl:Decl", message = "'~interfaceType' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it" }
+)
+
+err(
+    "cannot-synthesize-hashable-method-for-field",
+    30824,
+    "cannot provide '~methodName:Name' for '~type:Type' because the type of a field does not conform to '~interfaceType:Type'",
+    span { loc = "field:Decl", message = "the type '~fieldType:Type' of field '~field' does not conform to '~interfaceType'; make it conform, or declare '~methodName' in '~type'" }
+)
+
+err(
+    "cannot-synthesize-hashable-method-for-derived-struct",
+    30825,
+    "cannot provide '~methodName:Name' for a struct that inherits from another struct",
+    span { loc = "typeDecl:Decl", message = "the compiler cannot provide '~methodName' for '~typeDecl' because it inherits from '~baseType:Type'; declare '~methodName' in '~typeDecl'" }
+)
+
+err(
     "cannot-inherit-from-explicitly-sealed-declaration-in-another-module",
     30830,
     "cannot inherit from type '~baseType:Type' marked 'sealed' in module '~moduleName:Name'",
