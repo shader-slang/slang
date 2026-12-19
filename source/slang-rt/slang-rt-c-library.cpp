@@ -173,6 +173,11 @@ extern "C"
         return memset(dst, value, size);
     }
 
+    SLANG_RT_API size_t _slang_rt_strlen(const char* text)
+    {
+        return strlen(text);
+    }
+
     SLANG_RT_API float _slang_rt_extendhfsf2(float halfInRegister)
     {
         return HalfToFloat(uint16_t(FloatAsInt(halfInRegister)));
