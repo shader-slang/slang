@@ -290,8 +290,9 @@ IDownstreamCompiler* getFakeSpirvOptCompiler(
         desc);
 }
 
-// Two minimal, well-formed SPIR-V headers. `link` forwards them verbatim, so the contents only
-// matter to the fake linker, which echoes the first one back.
+// Two minimal SPIR-V headers with no `OpMemoryModel`. `link` forwards them verbatim: the fake
+// linker echoes the first one back, and the real linker rejects them for the missing memory
+// model.
 const uint32_t kSpirvModuleA[] = {0x07230203, 0x00010000, 0x00080001, 1, 0};
 const uint32_t kSpirvModuleB[] = {0x07230203, 0x00010000, 0x00080001, 2, 0};
 
