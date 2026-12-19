@@ -1,5 +1,6 @@
 #include "slang-ir-propagate-func-properties.h"
 
+#include "slang-ir-explicit-ownership.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -121,6 +122,17 @@ public:
                         preventsReadNone = true;
                         break;
                     }
+                }
+
+                // Consider `void clear(inout Optional<Node> slot) { slot = none; }` with a class
+                // `Node` that declares `__deinit`. The store names only memory of the parameter,
+                // but it releases the object that `slot` referred to, and the deinitializer that
+                // the release runs can read and write any memory. `insertExplicitOwnership` makes
+                // that release an instruction of its own only after the last run of this analysis.
+                if (auto store = as<IRStore>(inst); store && canStoreRunUserCode(store))
+                {
+                    preventsReadNone = true;
+                    break;
                 }
 
                 if (doesInstUseGlobalOrUnknownMutableAddress(f, inst))
@@ -305,6 +317,14 @@ public:
                         preventsNoSideEffect = true;
                         break;
                     }
+                }
+
+                // A store that releases the value it overwrites runs the code of that release, as
+                // described for `ReadNone` above.
+                if (auto store = as<IRStore>(inst); store && canStoreRunUserCode(store))
+                {
+                    preventsNoSideEffect = true;
+                    break;
                 }
 
                 if (doesInstUseGlobalOrUnknownMutableAddress(f, inst))
