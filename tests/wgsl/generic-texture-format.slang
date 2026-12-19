@@ -5,6 +5,7 @@
 // specialized element type, the same as a texture declared with that element type.
 // GitHub issue: https://github.com/shader-slang/slang/issues/15270
 
+// A storage texture whose element type is only known after specialization.
 struct Writer<T : ITexelElement>
 {
     RWTexture2D<T> tex;

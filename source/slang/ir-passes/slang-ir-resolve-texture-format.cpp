@@ -1,3 +1,8 @@
+// Give each global texture (or array of textures) the storage format it needs in its IR type.
+// The format comes from the variable's `[format]` decoration when it has one; otherwise, when
+// inference is on and the type's format is still unknown, it is inferred from the element type.
+// The texture type is then rebuilt with that format, and the new type is propagated to the
+// instructions whose types were derived from it.
 #include "slang-ir-resolve-texture-format.h"
 
 #include "slang/ir/slang-ir-clone.h"
@@ -96,6 +101,9 @@ static ImageFormat inferImageFormatFromElementType(IRType* elementType)
     }
 }
 
+// Rebuild `textureInst`'s texture type with its resolved format and update the types of the
+// instructions that use it. A `[format]` decoration wins. Without one, `inferFormat` lets an
+// unknown format be inferred from the element type; otherwise nothing changes.
 static void resolveTextureFormatForParameter(
     IRInst* textureInst,
     IRTextureTypeBase* textureType,
