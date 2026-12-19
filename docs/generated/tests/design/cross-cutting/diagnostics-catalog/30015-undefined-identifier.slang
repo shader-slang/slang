@@ -15,7 +15,7 @@
 // pins the undefined-identifier error, which is the checker's report for an
 // empty lookup result.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = notDefinedAnywhereXyz; }
 
 //CHECK: E30015

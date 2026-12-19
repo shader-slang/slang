@@ -14,7 +14,7 @@
 // is an r-value, so it cannot appear on the left of `=`. CHECK pins
 // E30011 and puts the caret on the `=` token the checker reports.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int makeValue() { return 3; }
 

@@ -2,7 +2,7 @@
 // storage itself. The load through the returned pointer still makes this initializer depend on
 // when it executes.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[2];
 static uint textureIndex = 0;

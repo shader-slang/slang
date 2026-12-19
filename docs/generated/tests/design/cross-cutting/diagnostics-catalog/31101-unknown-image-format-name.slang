@@ -11,7 +11,7 @@
 //META: catalog_name=unknown-image-format-name
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [format("not_a_format")]
 RWTexture2D<float4> tex;

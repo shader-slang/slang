@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Test for error 31148 (cannot resolve derivative function).
 // Referencing a nonexistent function in the derivative attribute triggers this error.

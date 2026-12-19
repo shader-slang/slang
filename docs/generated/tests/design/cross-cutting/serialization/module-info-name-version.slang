@@ -18,8 +18,8 @@
 // Both the version integer and the compiler description change from
 // build to build, so they are matched as wildcards rather than pinned.
 
-//TEST:COMPILE: docs/generated/tests/design/cross-cutting/serialization/module-info-name-version.slang -o docs/generated/tests/design/cross-cutting/serialization/module-info-name-version.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -get-module-info docs/generated/tests/design/cross-cutting/serialization/module-info-name-version.slang-module
+//TEST:COMPILE(id=compile): docs/generated/tests/design/cross-cutting/serialization/module-info-name-version.slang -o docs/generated/tests/design/cross-cutting/serialization/module-info-name-version.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -get-module-info docs/generated/tests/design/cross-cutting/serialization/module-info-name-version.slang-module
 
 module module_info_name_version;
 

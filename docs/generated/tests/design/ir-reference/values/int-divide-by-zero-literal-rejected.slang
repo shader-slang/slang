@@ -14,7 +14,7 @@
 // undefined behavior and Slang rejects it at semantic check
 // rather than lowering it to a `div` opcode.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform int a;
 uniform RWStructuredBuffer<int> buf;

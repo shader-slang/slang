@@ -1,10 +1,10 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_CONFLICT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCONFLICT
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_CONFLICT_REVERSE,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCONFLICT_REVERSE
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_CONFLICT_DOUBLE_MAX,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCONFLICT_DOUBLE_MAX
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_THREAD,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DTHREAD
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_THREAD_MAX,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DTHREAD_MAX
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_COALESCING,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCOALESCING
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_COALESCING_MAX,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCOALESCING_MAX
+//TEST:SIMPLE(diag=CHECK_CONFLICT,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCONFLICT
+//TEST:SIMPLE(diag=CHECK_CONFLICT_REVERSE,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCONFLICT_REVERSE
+//TEST:SIMPLE(diag=CHECK_CONFLICT_DOUBLE_MAX,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCONFLICT_DOUBLE_MAX
+//TEST:SIMPLE(diag=CHECK_THREAD,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DTHREAD
+//TEST:SIMPLE(diag=CHECK_THREAD_MAX,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DTHREAD_MAX
+//TEST:SIMPLE(diag=CHECK_COALESCING,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCOALESCING
+//TEST:SIMPLE(diag=CHECK_COALESCING_MAX,non-exhaustive): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DCOALESCING_MAX
 import experimental.workgraph;
 
 [shader("node")]

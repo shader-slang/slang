@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 // The diagnostic for __ref/__constref with interface types in dynamic
 // dispatch is applied recursively: if a struct contains an array whose

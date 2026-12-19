@@ -14,7 +14,7 @@ import tempfile
 
 from history import import_records, regenerate
 from publish_data import publish_site, publish_snapshot
-from track import gh_json
+from track import gh_json, standard_test_job_id
 
 
 REPO = "shader-slang/slang"
@@ -37,8 +37,8 @@ def latest_test_run():
             "run", "view", str(candidate["databaseId"]), "-R", REPO, "--json",
             "databaseId,attempt,createdAt,status,conclusion,jobs",
         ])
-        jobs = [job for job in run["jobs"] if job["name"].endswith(" / test-slang")]
-        all_systems = all(any(job["name"].startswith(f"test-{system}-") for job in jobs)
+        jobs = [job for job in run["jobs"] if standard_test_job_id(job["name"])]
+        all_systems = all(any(standard_test_job_id(job["name"]).startswith(f"test-{system}-") for job in jobs)
                           for system in SYSTEMS)
         if (run["status"] == "completed" and run["conclusion"] == "success"
                 and all_systems
@@ -63,7 +63,7 @@ def collect(source, work, previous, run):
     subprocess.run([
         sys.executable, str(Path(__file__).with_name("track.py")), "--source", str(source),
         "--run", run_id, "--out", str(out),
-        *(arg for job in run["jobs"] if job["name"].endswith(" / test-slang")
+        *(arg for job in run["jobs"] if standard_test_job_id(job["name"])
           for arg in ("--expected-test-job", job["name"])),
     ], check=True)
     record = out / "history/runs" / f"{run_id}-{run['attempt']}.json"

@@ -3,6 +3,7 @@
 
 #include "slang-ir-call-graph.h"
 #include "slang-ir-check-push-constant-blocks.h"
+#include "slang-ir-check-specialization-constant-defaults.h"
 #include "slang-ir-dce.h"
 #include "slang-ir-dominators.h"
 #include "slang-ir-eliminate-undefined-opaque-handles.h"
@@ -2198,9 +2199,8 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
 
     /// Lower an `Abort` instruction into the form expected by the SPIRV emitter.
     ///
-    /// The front end produces `Abort(format, args...)`, where `format` must be a
-    /// string literal and the variadic arguments arrive either as a single
-    /// `MakeStruct` (the usual variadic-pack lowering) or as a flat operand list.
+    /// The instruction arrives as `Abort(format, args...)`, where `format` must be a
+    /// string literal and each variadic argument is an operand of its own.
     /// `OpAbortKHR` takes a single message operand: a struct whose first member is
     /// the format string packed as a `uint` array (little-endian bytes, including
     /// the null terminator) followed by the argument values. This function builds
@@ -2260,9 +2260,10 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
         auto formatArray =
             builder.emitMakeArray(arrayType, (UInt)words.getCount(), words.getBuffer());
 
-        // Flatten the variadic arguments.
+        // The variadic arguments follow the format string.
         List<IRInst*> args;
-        collectFlattenedVariadicOperands(inst, 1, args);
+        for (UInt i = 1; i < inst->getOperandCount(); i++)
+            args.add(inst->getOperand(i));
 
         // The message struct uses explicit layout, and `OpTypeBool` has no
         // physical size in SPIRV, so widen bool arguments (scalar or vector)
@@ -2590,7 +2591,7 @@ struct SPIRVLegalizationContext : public SourceEmitterBase
     {
         // Determine minimum spirv version from target request.
         auto targetCaps = m_sharedContext->m_targetProgram->getTargetReq()->getTargetCaps();
-        for (auto targetAtomSet : targetCaps.getAtomSets())
+        for (const auto& targetAtomSet : targetCaps.getAtomSets())
         {
             for (auto atom : targetAtomSet)
             {
@@ -3543,6 +3544,10 @@ void legalizeIRForSPIRV(
     // An undefined opaque handle that is still present would be emitted as an `OpUndef` that
     // Vulkan forbids (VUID-StandaloneSpirv-OpUndef-12464), so we report it instead.
     diagnoseUndefinedOpaqueHandles(module, codeGenContext->getSink());
+
+    // `OpSpecConstant` takes its default value as a literal, so we report a default value that
+    // the simplification above did not fold to one.
+    checkSpecializationConstantDefaultValues(module, codeGenContext->getSink());
 
     buildEntryPointReferenceGraph(context->m_referencingEntryPoints, module);
 

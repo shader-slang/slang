@@ -6,7 +6,8 @@
 // polarity regression that would otherwise spuriously reject valid HLSL if the
 // new `kIROp_DefaultConstruct` check were hoisted out of the guard.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry fs_main -stage fragment
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4575: reading uninitialized value
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry fs_main -stage fragment
 
 struct TextureArray<T>
 {

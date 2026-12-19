@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E20017.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 const int* p;
 void main() {}
 

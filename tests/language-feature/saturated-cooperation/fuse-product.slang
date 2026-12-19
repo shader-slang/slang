@@ -1,5 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK):-target hlsl -profile cs_6_5 -entry computeMain -line-directive-mode none
-//TEST:SIMPLE(filecheck=CHECK):-target glsl -profile cs_6_5 -entry computeMain -line-directive-mode none
+// TODO(#14281): Remove `no-downstream-validation` when #14281 is fixed.
+// The GLSL uses `subgroupPartitionNV` without `#extension GL_NV_shader_subgroup_partitioned`.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target glsl -profile cs_6_5 -entry computeMain -line-directive-mode none
 
 //
 // This test checks that we fuse calls to saturated cooperation, even with different input values

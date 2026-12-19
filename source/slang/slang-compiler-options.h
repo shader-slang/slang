@@ -120,7 +120,7 @@ struct CompilerOptionSet
 
     OrderedDictionary<CompilerOptionName, List<CompilerOptionValue>> options;
 
-    bool hasOption(CompilerOptionName name) { return options.containsKey(name); }
+    bool hasOption(CompilerOptionName name) const { return options.containsKey(name); }
 
     void set(CompilerOptionName name, CompilerOptionValue value)
     {
@@ -284,7 +284,7 @@ struct CompilerOptionSet
     }
 
     static CompilerOptionValue getDefault(CompilerOptionName name);
-    bool getBoolOption(CompilerOptionName name)
+    bool getBoolOption(CompilerOptionName name) const
     {
         if (auto result = options.tryGetValue(name))
         {
@@ -294,7 +294,7 @@ struct CompilerOptionSet
         }
         return getDefault(name).intValue != 0;
     }
-    int getIntOption(CompilerOptionName name)
+    int getIntOption(CompilerOptionName name) const
     {
         if (auto result = options.tryGetValue(name))
         {
@@ -316,7 +316,7 @@ struct CompilerOptionSet
     }
 
     template<typename EnumType>
-    EnumType getEnumOption(CompilerOptionName name)
+    EnumType getEnumOption(CompilerOptionName name) const
     {
         static_assert(std::is_enum<EnumType>::value);
         return (EnumType)getIntOption(name);
@@ -379,7 +379,7 @@ struct CompilerOptionSet
 
     bool shouldDumpIntermediates() { return getBoolOption(CompilerOptionName::DumpIntermediates); }
 
-    bool shouldDumpIR() { return getBoolOption(CompilerOptionName::DumpIr); }
+    bool shouldDumpIR() const { return getBoolOption(CompilerOptionName::DumpIr); }
 
     bool shouldObfuscateCode() { return getBoolOption(CompilerOptionName::Obfuscate); }
 
@@ -395,7 +395,7 @@ struct CompilerOptionSet
 
     bool shouldHaveSourceMap() { return !getBoolOption(CompilerOptionName::DisableSourceMap); }
 
-    bool shouldEmitSeparateDebugInfo()
+    bool shouldEmitSeparateDebugInfo() const
     {
         return getBoolOption(CompilerOptionName::EmitSeparateDebug);
     }
@@ -420,7 +420,7 @@ struct CompilerOptionSet
         return getEnumOption<FloatingPointMode>(CompilerOptionName::FloatingPointMode);
     }
 
-    FloatingPointDenormalMode getDenormalModeFp16()
+    FloatingPointDenormalMode getDenormalModeFp16() const
     {
         if (!hasOption(CompilerOptionName::DenormalModeFp16))
         {
@@ -429,7 +429,7 @@ struct CompilerOptionSet
         return getEnumOption<FloatingPointDenormalMode>(CompilerOptionName::DenormalModeFp16);
     }
 
-    FloatingPointDenormalMode getDenormalModeFp32()
+    FloatingPointDenormalMode getDenormalModeFp32() const
     {
         if (!hasOption(CompilerOptionName::DenormalModeFp32))
         {
@@ -438,7 +438,7 @@ struct CompilerOptionSet
         return getEnumOption<FloatingPointDenormalMode>(CompilerOptionName::DenormalModeFp32);
     }
 
-    FloatingPointDenormalMode getDenormalModeFp64()
+    FloatingPointDenormalMode getDenormalModeFp64() const
     {
         if (!hasOption(CompilerOptionName::DenormalModeFp64))
         {
@@ -457,7 +457,7 @@ struct CompilerOptionSet
         return getEnumOption<OptimizationLevel>(CompilerOptionName::Optimization);
     }
 
-    DebugInfoLevel getDebugInfoLevel()
+    DebugInfoLevel getDebugInfoLevel() const
     {
         return getEnumOption<DebugInfoLevel>(CompilerOptionName::DebugInformation);
     }

@@ -1,6 +1,7 @@
 // slang-ir-specialize-function-call.cpp
 #include "slang-ir-specialize-function-call.h"
 
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-ssa-simplification.h"
 #include "slang/ir/slang-ir-clone.h"
 #include "slang/ir/slang-ir-insts.h"
@@ -678,19 +679,20 @@ struct FunctionParameterSpecializationContext
             //
             ioInfo.key.vals.add(structKey);
         }
-        else if (oldArg->getOp() == kIROp_Load)
+        else if (auto load = as<IRLoad>(oldArg))
         {
-            auto oldBase = oldArg->getOperand(0);
-            getCallInfoForArg(ioInfo, oldBase);
+            getCallInfoForArg(ioInfo, load->getPtr());
         }
-        else if (
-            oldArg->getOp() == kIROp_CastDynamicResource ||
-            oldArg->getOp() == kIROp_SizedBufferToUnsizedBuffer)
+        else if (auto cast = as<IRCastDynamicResource>(oldArg))
         {
-            // Resource views are reconstructed in the callee with the original result
-            // type. Their underlying resource determines the specialization key.
-            auto oldBase = oldArg->getOperand(0);
-            getCallInfoForArg(ioInfo, oldBase);
+            getCallInfoForArg(ioInfo, cast->getResource());
+        }
+        else if (auto unsizedView = as<IRSizedBufferToUnsizedBuffer>(oldArg))
+        {
+            // Include the view type in the key so that loads from a sized buffer and its
+            // unsized view get distinct specializations.
+            ioInfo.key.vals.add(unsizedView->getFullType());
+            getCallInfoForArg(ioInfo, unsizedView->getBuffer());
         }
         else if (auto oldCombined = as<IRMakeCombinedTextureSampler>(oldArg))
         {
@@ -1261,6 +1263,13 @@ struct FunctionParameterSpecializationContext
         }
 
         funcInfo.newBodyInsts->removeAndDeallocate();
+
+        // The cloned parameter debug variables still carry the positions of the old parameters.
+        // An old parameter whose replacement is one of the new parameters moves to that
+        // parameter's position; one that is replaced by another value, such as the global
+        // resource passed at the call site, is no longer a parameter.
+        //
+        remapDebugVarArgIndices(newFunc, funcInfo.replacementsForOldParameters.getArrayView());
 
         // We need to handle a corner case where the new argument of
         // the callee of this specialized function could be a use of

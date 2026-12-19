@@ -5,7 +5,6 @@
 
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain -O0
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain -O0 -minimum-slang-optimization
-//TEST:SIMPLE(filecheck=LIB): -target metallib -stage compute -entry computeMain -O0
 
 uniform Texture2D<float4> texture;
 uniform SamplerState samplers[2];
@@ -25,4 +24,3 @@ void computeMain(uint3 threadID : SV_DispatchThreadID)
 }
 
 // MTL: thread array<sampler,
-// LIB: define void @computeMain

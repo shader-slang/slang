@@ -11,7 +11,7 @@
 //META: catalog_name=initializer-list-member-visibility-mismatch
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 public struct S {
     private int x;

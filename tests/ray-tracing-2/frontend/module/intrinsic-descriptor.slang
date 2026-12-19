@@ -1,12 +1,12 @@
 //TEST:SIMPLE(filecheck=CHECK): -experimental-feature -entry main -stage compute -dump-ir -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=OPTIONAL_ALIAS): -experimental-feature -DTEST_OPTIONAL_ALIAS -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=OPTIONAL_STRUCT): -experimental-feature -DTEST_OPTIONAL_STRUCT -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=STATIC): -experimental-feature -DTEST_STATIC -no-codegen
+//TEST:SIMPLE(diag=OPTIONAL_ALIAS): -experimental-feature -DTEST_OPTIONAL_ALIAS -no-codegen
+//TEST:SIMPLE(diag=OPTIONAL_STRUCT): -experimental-feature -DTEST_OPTIONAL_STRUCT -no-codegen
+//TEST:SIMPLE(diag=STATIC): -experimental-feature -DTEST_STATIC -no-codegen
 //TEST:COMPILE(id=compile): tests/ray-tracing-2/frontend/module/descriptor_library.slang -experimental-feature -o tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module
 //TEST:SIMPLE(filecheck=CHECK, wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module -entry main -stage compute -dump-ir -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=OPTIONAL_ALIAS, wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module -DTEST_OPTIONAL_ALIAS -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=OPTIONAL_STRUCT, wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module -DTEST_OPTIONAL_STRUCT -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=STATIC, wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module -DTEST_STATIC -no-codegen
+//TEST:SIMPLE(diag=OPTIONAL_ALIAS, wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module -DTEST_OPTIONAL_ALIAS -no-codegen
+//TEST:SIMPLE(diag=OPTIONAL_STRUCT, wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module -DTEST_OPTIONAL_STRUCT -no-codegen
+//TEST:SIMPLE(diag=STATIC, wait=compile): -experimental-feature -r tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module -DTEST_STATIC -no-codegen
 //TEST:SIMPLE_EX(filecheck=CHECK, wait=compile): -experimental-feature -lang glsl tests/ray-tracing-2/frontend/module/intrinsic-descriptor.slang -r tests/ray-tracing-2/frontend/module/descriptor-cache.slang-module -entry main -stage compute -dump-ir -no-codegen
 
 import slang.raytracing.portable;

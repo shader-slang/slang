@@ -14,7 +14,7 @@
 // own diagnostic rather than silently parsed as an unrelated type
 // constraint. CHECK pins the diagnostic code E30437.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void reversed<let N : int, each T>() where N == countof(T)
 //CHECK:                                        ^^^^^^^ error E30437

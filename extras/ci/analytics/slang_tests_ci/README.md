@@ -1,6 +1,6 @@
 # slang-test CI analytics
 
-The [daily CI analytics workflow](../../../../.github/workflows/ci-analytics.yml)
+The [daily CI analytics workflow](../../../../.github/workflows/nightly-ci-analytics.yml)
 collects per-case slang-test results from the latest successful merge-queue
 run with test jobs on Linux, Windows, and macOS. The workflow uses its own
 GITHUB_TOKEN to read Slang runs and the existing CI_ANALYTICS_PAT checkout
@@ -51,8 +51,8 @@ The full-history charts use the sample date to place a replay in its week.
 
 ## Counting
 
-The collector reads results for tests under tests/ from the standard jobs
-ending in / test-slang. Passed, failed, and expected-failure results count
+The collector reads results for tests under tests/ from the standard
+slang-test jobs of ci.yml (the "test-<tier>" jobs, not the RHI jobs). Passed, failed, and expected-failure results count
 as execution. Ignored results contribute to the denominator. The collector
 deduplicates case names across jobs and uses the render API or execution-path
 labels reported by the runner. The resulting percentages measure case

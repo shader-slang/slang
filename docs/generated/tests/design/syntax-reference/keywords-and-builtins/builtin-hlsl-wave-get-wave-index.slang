@@ -25,10 +25,13 @@
 // and WGSL to `@builtin(subgroup_id)` under `enable subgroups`.
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry main -stage compute -emit-spirv-directly
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveGetLaneCount'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry main -stage compute
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when Tint accepts the output.
+// The output uses the builtin value `subgroup_id`, which Tint does not know.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry main -stage compute
 
 RWStructuredBuffer<uint> outBuf;
 

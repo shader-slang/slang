@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -stage vertex
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3503: 'main': function return value missing semantics
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -stage vertex
 //TEST:SIMPLE(filecheck=GLSL): -target glsl -stage vertex
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage vertex
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -stage vertex

@@ -32,9 +32,7 @@ struct Slots
 
 export __extern_cpp int main()
 {
-    Slots slots;
-    slots.first = new Counter(1);
-    slots.second = new Counter(2);
+    var slots = Slots(new Counter(1), new Counter(2));
     Counter alias = slots.first;
 
     slots[0].value = 10;

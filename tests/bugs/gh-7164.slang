@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target wgsl
+//TEST:SIMPLE(diag=CHECK):-target wgsl
 
 // RWTexture2D with rgba16f format generates texture_storage_2d<rgba16float, read_write>
 // in WGSL, but the WGSL spec only allows read and write (not read_write) for rgba16float.

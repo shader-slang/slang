@@ -541,7 +541,7 @@ Allowed directives (any of these — pick what fits the claim):
 | `//TEST:SIMPLE(filecheck=CHECK):-target cuda`                             | Compile to CUDA C++ text and FileCheck the emitted code.             |
 | `//TEST:SIMPLE(filecheck=CHECK):-target cpp`                              | Compile to CPU C++ text and FileCheck the emitted code.              |
 | `//TEST:SIMPLE(filecheck=CHECK):-target dxil`                             | Compile to DXIL bytecode and FileCheck the emitted code (CI-only).   |
-| `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`                                   | Verify a diagnostic is emitted with the expected text/severity/code. |
+| `//TEST:SIMPLE(diag=CHECK):`                                   | Verify a diagnostic is emitted with the expected text/severity/code. |
 | `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`  | CPU compute kernel; verify the buffer values.                        |
 | `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -output-using-type`   | Vulkan compute kernel; verify the buffer values (CI-only).           |
 | `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-dx12 -output-using-type` | D3D12 compute kernel; verify the buffer values (CI-only).            |
@@ -559,14 +559,14 @@ nothing.
 ### Exit code of `filecheck=` tests (READ — `slang-test` enforces it)
 
 A `SIMPLE`, `SIMPLE_EX`, `INTERPRET` or `REFLECTION` test with
-`filecheck=PREFIX` (including the `//DIAGNOSTIC_TEST:SIMPLE(filecheck=...)`
+`filecheck=PREFIX` (including the `//TEST:SIMPLE(filecheck=...)`
 spelling) fails when the tool's exit code is not the expected one. The
 expected exit code is `0` unless the directive says otherwise with
 `exit-code=N`:
 
 ```
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv -entry main -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2):
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):
 ```
 
 - A test whose claim is "the compiler rejects X" (an error diagnostic)
@@ -652,7 +652,7 @@ correspond to a real, recurring failure class — follow every one.
    pins the diagnostic, or record it in `## Untested claims` — **never**
    weaken the CHECK to force green.
 
-7. **`DIAGNOSTIC_TEST`: annotate the compiler's _actual_ message, and use
+7. **`TEST`: annotate the compiler's _actual_ message, and use
    `non-exhaustive` deliberately.** Do not invent diagnostic wording —
    most diagnostics emit a **short + long message pair** at the same caret
    span, plus secondary notes (`candidate: ...`, `argument N does not
@@ -976,7 +976,7 @@ These are not lint-enforced, but skip them only with a
   are verifying. This single rule prevents the most common
   agent-generated FileCheck failure: ordered CHECKs against tokens
   the compiler emits on one line.
-- **DIAGNOSTIC_TEST CHECK lines** without a caret are also
+- **TEST CHECK lines** without a caret are also
   unordered substring matches; the same `CHECK-DAG` discipline
   applies if you write multiple of them. With carets, position
   anchors the match — order between caret-anchored CHECKs is not
@@ -1177,12 +1177,12 @@ name (`streamOutputTypeLayout`); when the test fails because the
 expected substring isn't there, check the actual `-dump-ir` output
 for the dump-printer spelling.
 
-#### `DIAGNOSTIC_TEST` directive (for negative / "is rejected" claims)
+#### `TEST` directive (for negative / "is rejected" claims)
 
 - The `non-exhaustive` flag is an **argument** to the directive's
   argument list, not a directive prefix:
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` — not
-  `//DIAGNOSTIC_TEST(non-exhaustive):SIMPLE(diag=CHECK):`.
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` — not
+  `//TEST(non-exhaustive):SIMPLE(diag=CHECK):`.
 - **Default to omitting `non-exhaustive`.** The runner errors with
   `Unnecessary 'non-exhaustive': All N diagnostic(s) were matched
 by annotations` when the flag is set but every emitted diagnostic
@@ -1239,10 +1239,10 @@ the bundle and reports three buckets:
 
 The two most common causes of a FAILED result on first verify are:
 
-1. **`DIAGNOSTIC_TEST` with `non-exhaustive` set when the compiler
+1. **`TEST` with `non-exhaustive` set when the compiler
    emits exactly the diagnostics you annotated.** The runner enforces
    "don't say there might be more diagnostics when there aren't" — see
-   the [DIAGNOSTIC_TEST](#diagnostic_test-directive-for-negative--is-rejected-claims)
+   the [TEST](#test-directive-for-negative--is-rejected-claims)
    section. Default to omitting the flag; only add it after a verify
    run shows leftover unmatched diagnostics.
 2. **CHECK lines that don't match the actual output.** Often the
@@ -1348,7 +1348,7 @@ When to write a finding:
 
 - `slangc` crashes (SIGSEGV, internal compiler error, abort)
 - A documented diagnostic does not fire on input that should trigger it
-- A `DIAGNOSTIC_TEST` row in the catalog goes silent
+- A `TEST` row in the catalog goes silent
 - Generated code is observably wrong against the cited expectation
 - A `//TEST` previously passing now fails after a `slangc` update
 

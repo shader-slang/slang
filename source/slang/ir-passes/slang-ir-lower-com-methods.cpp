@@ -151,8 +151,11 @@ struct ComMethodLoweringContext : public InstPassBase
             entry->setOperand(1, nativeFunc);
         }
 
-        auto classType = witnessTable->getConcreteType();
-        builder.addCOMWitnessDecoration(classType, witnessTable);
+        // The type that conforms to a COM interface is a reference to a class, and the class
+        // itself lists the interfaces that its instances implement.
+        auto classDataType = getReferencedClassDataType(witnessTable->getConcreteType());
+        SLANG_RELEASE_ASSERT(classDataType);
+        builder.addCOMWitnessDecoration(classDataType, witnessTable);
     }
 
     void processModule()
@@ -183,11 +186,14 @@ struct ComMethodLoweringContext : public InstPassBase
     }
 };
 
-void lowerComMethods(IRModule* module, DiagnosticSink* sink)
+void lowerComMethods(IRModule* module, ArtifactStyle artifactStyle, DiagnosticSink* sink)
 {
     ComMethodLoweringContext context(module);
     context.diagnosticSink = sink;
     context.marshal.diagnosticSink = sink;
+    // Only a host target counts references (see `lowerComInterfaces`), and a `String` that a
+    // call passes to native code is a counted array of bytes there.
+    context.marshal.pinsStringArguments = (artifactStyle == ArtifactStyle::Host);
 
     return context.processModule();
 }

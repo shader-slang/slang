@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 // `getStringHash` hashes the bytes of a string at compile time, so by the time
 // the string-hash check runs its argument must have folded down to a string

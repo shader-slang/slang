@@ -463,14 +463,24 @@ struct ASTIterator
         void visitTargetSwitchStmt(TargetSwitchStmt* stmt)
         {
             iterator->maybeDispatchCallback(stmt);
-            for (auto c : stmt->targetCases)
-                dispatchIfNotNull(c);
+
+            // Several cases can share a body, as with `case a: case b:` or a `case cpp:` that
+            // semantic checking expanded into one `case` per target. We report every case to
+            // the callback and visit each body once, because a callback that saw a shared body
+            // once per case would repeat its results, as the inlay hints of the language server
+            // did.
+            HashSet<Stmt*> visitedBodies;
+            for (auto targetCase : stmt->targetCases)
+            {
+                iterator->maybeDispatchCallback(targetCase);
+                if (visitedBodies.add(targetCase->body))
+                    iterator->visitStmt(targetCase->body);
+            }
         }
 
-        void visitTargetCaseStmt(TargetCaseStmt* stmt)
+        void visitTargetCaseStmt(TargetCaseStmt*)
         {
-            iterator->maybeDispatchCallback(stmt);
-            iterator->visitStmt(stmt->body);
+            SLANG_UNREACHABLE("a target case is visited through its target switch");
         }
 
         void visitIntrinsicAsmStmt(IntrinsicAsmStmt*) {}

@@ -213,6 +213,15 @@ class ExprWithArgsBase : public Expr
 {
     FIDDLE(...)
     FIDDLE() List<Expr*> arguments;
+
+    // Indicates whether a constant fold failure of this expression has been
+    // diagnosed. This avoids diagnosing the same issue by subsequent AST/IR
+    // passes. This is translated as IRConstantFoldFailureDiagnosed in the
+    // AST-to-IR lowering.
+    //
+    // For example, '123 << -1' has a target-defined result and cannot be
+    // constant-folded.
+    bool foldFailureDiagnosed{false};
 };
 
 // An aggregate type constructor

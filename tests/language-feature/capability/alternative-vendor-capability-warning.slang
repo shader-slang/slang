@@ -3,10 +3,10 @@
 // Regression test for https://github.com/shader-slang/slang/issues/9756
 
 // Test 1: Specifying NV+EXT together should not warn
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK_BOTH): -target spirv -capability spvShaderInvocationReorderNV+spvShaderInvocationReorderEXT
+//TEST:SIMPLE(filecheck=CHECK_BOTH): -target spirv -capability spvShaderInvocationReorderNV+spvShaderInvocationReorderEXT
 
 // Test 2: Specifying NV should not warn about EXT (NV is superset of EXT)
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK_NV): -target spirv -capability spvShaderInvocationReorderNV
+//TEST:SIMPLE(filecheck=CHECK_NV): -target spirv -capability spvShaderInvocationReorderNV
 
 // CHECK_BOTH-NOT: warning 41012
 

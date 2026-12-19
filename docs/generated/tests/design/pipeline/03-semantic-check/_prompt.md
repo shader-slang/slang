@@ -28,7 +28,7 @@ inheritance, and modifier checking.
    behavior of `slangc`:
    - "X is accepted" — write a positive test (`//TEST:SIMPLE(filecheck=CHECK):`).
    - "X is rejected with diagnostic D" — write a diagnostic test
-     (`//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`).
+     (`//TEST:SIMPLE(diag=CHECK):`).
    - "X means semantically Y" — write a CPU compute test
      (`//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type`)
      or an interpreter test (`//TEST:INTERPRET(filecheck=CHECK):`)
@@ -91,7 +91,7 @@ claims that the doc does not make.
 - `source/slang/slang-diagnostics.lua` (for diagnostic codes and
   message text)
 
-## DIAGNOSTIC_TEST lessons (gotchas observed during this bundle)
+## TEST lessons (gotchas observed during this bundle)
 
 - Caret columns are matched **exactly**. The `^` (or `^^^...`) on
   every `//CHECK:` / `/*CHECK:` line must align to the actual
@@ -104,7 +104,7 @@ claims that the doc does not make.
   fresh lines under the source line they pin.
 - `non-exhaustive` is **an argument inside the `(diag=CHECK, ...)`
   parens**, not a top-level prefix:
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):`.
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):`.
 - Exhaustive mode rejects a test that has `non-exhaustive` but
   annotates every emitted diagnostic ("Unnecessary 'non-exhaustive'").
   Use `non-exhaustive` only when there are companion diagnostics

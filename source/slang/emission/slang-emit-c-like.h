@@ -470,7 +470,26 @@ public:
     // This is used independently of `emitStruct` by some GLSL parameter group
     // output functionality
     void emitStructDeclarationsBlock(IRStructType* structType, bool allowOffsetLayout);
-    void emitClass(IRClassType* structType);
+    void emitClass(IRClassDataType* classType);
+
+    /// Emit the `ComInterfaces` member of `classType`, which implements the COM interfaces that
+    /// `comWitnessTables` say the class conforms to.
+    ///
+    /// Consider `class MyClass : IFoo { int value; }` where `IFoo` is a COM interface. The class
+    /// is emitted as:
+    ///
+    ///     struct MyClass : SlangObjectHeader
+    ///     {
+    ///         struct ComInterfaces : public IFoo { ... };
+    ///         ComInterfaces comInterfaces;
+    ///         int value;
+    ///     };
+    ///
+    /// A reference to the object points at its header, and a COM reference to it points at
+    /// `comInterfaces`, which begins with the virtual table pointer that COM requires.
+    void emitComInterfacesOfClass(
+        IRClassDataType* classType,
+        List<IRWitnessTable*> const& comWitnessTables);
 
     void emitStructDeclarationSeparator() { emitStructDeclarationSeparatorImpl(); }
     virtual void emitStructDeclarationSeparatorImpl();
@@ -511,17 +530,40 @@ public:
     void emitGlobalInst(IRInst* inst);
     virtual void emitGlobalInstImpl(IRInst* inst);
 
-    void ensureInstOperand(
+    /// Schedule `inst` to be emitted at `requiredLevel` if it is a global instruction. The result
+    /// is false when `inst` cannot be defined yet (see `ensureGlobalInst`).
+    bool ensureInstOperand(
         ComputeEmitActionsContext* ctx,
         IRInst* inst,
         EmitAction::Level requiredLevel = EmitAction::Level::Definition);
 
-    void ensureInstOperandsRec(ComputeEmitActionsContext* ctx, IRInst* inst);
+    /// Schedule everything that the definition of `inst` needs. The result is false when one of
+    /// those things cannot be defined yet (see `ensureGlobalInst`).
+    bool ensureInstOperandsRec(ComputeEmitActionsContext* ctx, IRInst* inst);
 
-    void ensureGlobalInst(
+    /// Schedule the global instruction `inst` to be emitted at `requiredLevel`, after everything
+    /// it needs. The result is false when `requiredLevel` is a definition and the definition
+    /// needs an instruction that is still being defined; nothing is scheduled for `inst` then.
+    bool ensureGlobalInst(
         ComputeEmitActionsContext* ctx,
         IRInst* inst,
         EmitAction::Level requiredLevel);
+
+    /// Schedule the definition of `inst`, a global instruction that no definition in progress
+    /// depends on.
+    void ensureGlobalInstDefinition(ComputeEmitActionsContext* ctx, IRInst* inst);
+
+    /// Schedule the definition of `pointee`, the type that a pointer type points to. If the
+    /// definition cannot be emitted yet, `pointee` is declared now and defined later.
+    void ensurePointeeOfPointerType(ComputeEmitActionsContext* ctx, IRInst* pointee);
+
+    /// Schedule a forward declaration of every struct and class that the spelling of `type`
+    /// names.
+    void ensureNamedTypesDeclared(ComputeEmitActionsContext* ctx, IRInst* type);
+
+    /// Schedule the definition of every pointee whose definition was put off and can be emitted
+    /// by now.
+    void ensureDeferredPointees(ComputeEmitActionsContext* ctx);
 
     void emitForwardDeclaration(IRInst* inst);
 
@@ -849,6 +891,10 @@ protected:
     // duplicates
     HashSet<String> m_reportedDiagnosticKeys;
 };
+
+/// Return whether the declaration and definition of `func` are wrapped in `extern "C" { ... }`,
+/// which is the case when it has an `ExternCDecoration`.
+bool shouldWrapInExternCBlock(IRFunc* func);
 
 } // namespace Slang
 #endif

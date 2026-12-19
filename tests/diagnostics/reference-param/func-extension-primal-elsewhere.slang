@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute -experimental-feature
 
 // A `__func_extension` in this module that declares a forward derivative, a backward derivative or
 // a custom forward pass for a function with a reference parameter from another module is

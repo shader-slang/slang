@@ -1773,6 +1773,31 @@ static void _routeVulkanValidationMessagesToDebugCallback()
 #endif
 }
 
+/// Releases the cached device of a test unless the test runs to its end, because a failed test
+/// can leave its device unusable.
+struct FailedTestDeviceRelease
+{
+    explicit FailedTestDeviceRelease(rhi::IDevice* device)
+        : m_device(device)
+    {
+    }
+
+    ~FailedTestDeviceRelease()
+    {
+        // A CUDA kernel that reads an illegal address, for example, puts the CUDA context into an
+        // error state, and every later call on that context returns the same error. The cache
+        // would give that device to the tests that follow, and they would all fail.
+        if (!m_testCompleted)
+            DeviceCache::releaseDevice(m_device);
+    }
+
+    void setTestCompleted() { m_testCompleted = true; }
+
+private:
+    rhi::IDevice* m_device;
+    bool m_testCompleted = false;
+};
+
 /// Run one render-test command line with the global session `session`. `isSharedSession` is
 /// true when `session` is the global session that the process keeps for all requests.
 static SlangResult _innerMain(
@@ -2201,6 +2226,9 @@ static SlangResult _innerMain(
     }
 
     {
+        // We declare the release before the app, so that the app gives up its resources of the
+        // device before the cache gives up the device.
+        FailedTestDeviceRelease failedTestDeviceRelease(deviceWrapper.get());
         RenderTestApp app;
         renderDocBeginFrame();
         SLANG_RETURN_ON_FAIL(app.initialize(session, deviceWrapper.get(), options, input));
@@ -2217,6 +2245,7 @@ static SlangResult _innerMain(
         if (updateResult == SLANG_E_NOT_AVAILABLE)
             updateResult = SLANG_FAIL;
         SLANG_RETURN_ON_FAIL(updateResult);
+        failedTestDeviceRelease.setTestCompleted();
     }
 
     return SLANG_OK;

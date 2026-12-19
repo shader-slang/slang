@@ -4,7 +4,7 @@
 // temporary. A matrix or tuple element of a read-only location is itself read-only, while a swizzle
 // of several matrix or tuple elements does not name a memory location.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -experimental-feature
 
 struct S { int a; int4 v; property int p { get { return a; } } }
 

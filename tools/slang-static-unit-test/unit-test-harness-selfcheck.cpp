@@ -14,7 +14,7 @@
 // ordinary run stays green and reports them as ignored. CI runs the binary again with
 // that variable set and the `harnessSelfCheck` filter, and requires the specific
 // outcome each one is named for; see the "Run slang-static-unit-test" step in
-// ci-slang-static-unit-test.yml.
+// nightly-slang-static.yml.
 //
 // Order matters here. Tests run in registration order, which within one file is
 // declaration order, and `ContinuesAfterAThrow` must be declared *after* the tests that

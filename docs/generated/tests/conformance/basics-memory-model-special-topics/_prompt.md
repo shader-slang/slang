@@ -43,7 +43,7 @@ The doc (≈72 lines, 2 sections) covers two special-topic corners of the Slang 
   diagnostic surface. Mark untested with reason `gpu-other`.
 - **Aliasing UB / W30051 (C7)**: Normative and compiler-observable — the compiler emits
   `W30051` when the same variable appears as two `out`/`inout` arguments. Test with
-  `DIAGNOSTIC_TEST` pinning `E30051`. Cover two sub-cases: inout+inout (from the doc's
+  `TEST` pinning `E30051`. Cover two sub-cases: inout+inout (from the doc's
   own example) and in+out (the "at least one is out/inout" minimum case).
 - **Aliasing via binding (C8–C10)**: The fact that `ConstantBuffer<T>` and `RWStructuredBuffer<T>`
   can alias is a runtime concern, but the compilability and emission shape of the two resource

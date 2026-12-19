@@ -13,7 +13,7 @@
 
 // `each` applied to a non-pack scalar parameter is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void f<T>()
 {

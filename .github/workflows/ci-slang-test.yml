@@ -33,9 +33,20 @@ on:
         type: string
         default: ""
         description: "GPU tier of the runner: 't4', 'sm80plus', 'metal' (macOS), or 'nogpu' (no GPU). Empty runs all tests. It chooses the tests that the job runs."
+      slang-test-args:
+        required: false
+        type: string
+        default: ""
+        description: "Extra slang-test options, separated by spaces (for example '-g3'). The weekly compiler-options workflow uses them to run the tests with one more compiler option."
+      skip-list:
+        required: false
+        type: string
+        default: ""
+        description: "Path of an extra skip list for slang-test (for example 'tests/skip-force-g3.txt'). It lists the tests that expect the behavior of one specific option."
 
 jobs:
   test-slang:
+    name: test-${{ inputs.gpu-tier }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 120
     defaults:
@@ -65,7 +76,7 @@ jobs:
           git reset --hard HEAD
 
       - name: Checkout OptiX headers
-        if: inputs.gpu-tier == 't4' || inputs.gpu-tier == 'sm80plus'
+        if: inputs.gpu-tier == 't4' || inputs.gpu-tier == 'sm80plus' || inputs.gpu-tier == 'nogpu'
         run: |
           git submodule sync -- external/optix-dev
           git submodule update --init --depth=1 external/optix-dev
@@ -88,6 +99,16 @@ jobs:
           platform: ${{ inputs.platform }}
           config: ${{ inputs.config }}
           artifact-suffix: ${{ inputs.artifact-suffix }}
+
+      # A job without a GPU runs on a GitHub-hosted runner, which has no CUDA
+      # toolkit. slang-test needs NVRTC there to validate the CUDA code that the
+      # tests emit. NVIDIA publishes no NVRTC for Windows on ARM64.
+      - name: Install NVRTC
+        if: inputs.gpu-tier == 'nogpu' && !(inputs.os == 'windows' && inputs.platform == 'aarch64')
+        uses: ./.github/actions/install-nvrtc
+        with:
+          os: ${{ inputs.os }}
+          platform: ${{ inputs.platform }}
 
       - name: Check supported APIs
         uses: ./.github/actions/check-supported-apis
@@ -117,9 +138,10 @@ jobs:
           -I prelude -o "${{ runner.temp }}/cuda-prelude-vec1-make.obj"
 
       - name: Test Slang
+        env:
+          EXTRA_SLANG_TEST_ARGS: ${{ inputs.slang-test-args }}
+          EXTRA_SKIP_LIST: ${{ inputs.skip-list }}
         run: |
-          # SPIR-V emission / validation don't need a GPU — keep on all tiers.
-          export SLANG_RUN_SPIRV_VALIDATION=1
           export SLANG_USE_SPV_SOURCE_LANGUAGE_UNKNOWN=1
           # The validation layers run in the release jobs only. The results are the
           # same, and the debug jobs are slower, so this spreads the work.
@@ -212,9 +234,27 @@ jobs:
             slang_test_args+=("-expected-failure-list" "tests/expected-failure-linux.txt")
           fi
 
+          # The downstream compilers validate the emitted code in the release
+          # jobs only. The code that Slang emits does not depend on the build
+          # configuration, and the debug jobs are slower.
+          if [[ "${{ inputs.config }}" == "release" ]]; then
+            slang_test_args+=("-validate-with-downstream-compiler" "true")
+          else
+            slang_test_args+=("-validate-with-downstream-compiler" "false")
+          fi
+
           # Skip most neural tests in debug builds to reduce CI time
           if [[ "${{ inputs.config }}" == "debug" ]]; then
             slang_test_args+=("-skip-list" "tests/skip-list-debug.txt")
+          fi
+
+          # The caller can add slang-test options and one more skip list.
+          if [[ -n "$EXTRA_SLANG_TEST_ARGS" ]]; then
+            read -r -a extra_args <<<"$EXTRA_SLANG_TEST_ARGS"
+            slang_test_args+=("${extra_args[@]}")
+          fi
+          if [[ -n "$EXTRA_SKIP_LIST" ]]; then
+            slang_test_args+=("-skip-list" "$EXTRA_SKIP_LIST")
           fi
 
           # Execute slang-test with all arguments. Print the fully-resolved

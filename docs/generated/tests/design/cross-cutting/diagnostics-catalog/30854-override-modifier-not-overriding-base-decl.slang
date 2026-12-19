@@ -11,7 +11,7 @@
 //META: catalog_name=override-modifier-not-overriding-base-decl
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S {
     override int f() { return 1; }

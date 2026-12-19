@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -specialize int -specialize float -specialize bool -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -specialize int -specialize float -specialize bool -stage compute
 
 // Providing more specialization arguments than a generic entry point requires
 // should produce error 38025.

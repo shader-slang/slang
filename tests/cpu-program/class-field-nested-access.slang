@@ -68,8 +68,7 @@ export __extern_cpp int main()
     addNested(second, 5);
     printf("shared after add through second: %d\n", first.inner.x);
 
-    Holder holder;
-    holder.outer = first;
+    Holder holder = Holder(first);
     setThroughHolder(holder, 9);
     printf("shared after write through holder: %d\n", shared.x);
 
