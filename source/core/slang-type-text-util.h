@@ -57,6 +57,8 @@ struct TypeTextUtil
     static ConstArrayView<NamesDescriptionValue> getFpDenormalModeInfos();
     /// Get the bitfield packing rules with their command-line names and descriptions.
     static ConstArrayView<NamesDescriptionValue> getBitfieldPackingRulesInfos();
+    /// Get the SPIR-V optimizer's inlining modes with their command-line names and descriptions.
+    static ConstArrayView<NamesDescriptionValue> getSPIRVInlineModeInfos();
     // Get the line directive infos
     static ConstArrayView<NamesDescriptionValue> getLineDirectiveInfos();
     /// Get the optimization level info

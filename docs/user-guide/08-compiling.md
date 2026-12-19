@@ -303,6 +303,8 @@ The main other options are:
 
 * `-O<level>` can be used to control optimization levels when the Slang compiler invokes a downstream code generator.
 
+* `-spirv-inline <mode>` selects the function inlining pass of the SPIR-V optimizer at `-O1` and above. By default (`exhaustive`) every call is inlined, so a function called from N call sites is copied N times, and nested call chains multiply the copies. A large shader can become one function far larger than its source, which can make Vulkan pipeline creation slow. `opaque` inlines only calls that pass or return an image, a sampler or a sampled image, and `none` inlines nothing beyond what Slang always inlines, such as `[ForceInline]` functions. The other passes of the optimization level run either way.
+
 See [slangc command line reference](https://github.com/shader-slang/slang/blob/master/docs/command-line-slangc-reference.md) for a complete list of compiler options supported by the `slangc` tool.
 
 ### Downstream Arguments
@@ -1147,6 +1149,7 @@ meanings of their `CompilerOptionValue` encodings.
 | EmitSpirvViaGLSL | When set will emit SPIR-V by emitting GLSL first and then use glslang to produce the final SPIR-V code. `intValue0` specifies a bool value for the setting. |
 | EmitSpirvDirectly | When set will use Slang's direct-to-SPIR-V backend to generate SPIR-V directly from Slang IR. `intValue0` specifies a bool value for the setting. |
 | SPIRVCoreGrammarJSON | When set will use the provided SPIR-V grammar file to parse SPIR-V assembly blocks. `stringValue0` specifies a path to the spirv core grammar json file. |
+| SPIRVInlineMode | Specifies the `-spirv-inline` option: the function inlining pass of the SPIR-V optimizer at `-O1` and above. `intValue0` encodes a `slang::SPIRVInlineMode` value; the default is `Exhaustive`. |
 | IncompleteLibrary | When set will not issue an error when the linked program has unresolved extern function symbols. `intValue0` specifies a bool value for the setting. |
 | DownstreamArgs | Provide additional arguments to a downstream compiler. `stringValue0` names the downstream compiler and `stringValue1` holds its argument list, one argument per line. See [Downstream Arguments in the Compilation API](#downstream-arguments-in-the-compilation-api) for how entries from different levels combine. |
 | DumpIntermediates | When set will dump the intermediate source output. `intValue0` specifies a bool value for the setting. |
