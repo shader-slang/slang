@@ -3557,8 +3557,7 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     {
         StringBuilder pathSB;
         Expect(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
-        while (PeekRawTokenType(context) != TokenType::OpGreater &&
-               PeekRawTokenType(context) != TokenType::EndOfFile)
+        while (!IsEndOfLine(context) && PeekRawTokenType(context) != TokenType::OpGreater)
         {
             pathSB << AdvanceRawToken(context).getLogicalSpelling();
         }
@@ -4345,9 +4344,14 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 }
                 else
                 {
-                    GetSink(context)->diagnose(Diagnostics::UnexpectedToken{
-                        .tokenType = end.getLogicalSpelling(),
-                        .location = endLoc});
+                    // The marker has no spelling. Use the diagnostic name
+                    // for its kind when the line ends before the closing parenthesis.
+                    const auto unexpected =
+                        end.is<EndOfDirectiveToken>()
+                            ? UnownedStringSlice(TokenTypeToString(TokenType::EndOfDirective))
+                            : end.getLogicalSpelling();
+                    GetSink(context)->diagnose(
+                        Diagnostics::UnexpectedToken{.tokenType = unexpected, .location = endLoc});
                     return finish();
                 }
             }
