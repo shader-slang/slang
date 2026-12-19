@@ -9905,10 +9905,44 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         }
     }
 
-    /// Return true if the module-scope `irInst` is emitted as a specialization constant.
-    /// Like `emitOperand`, this emits `irInst` through `ensureInst` if it has not been
-    /// emitted yet, so it must not be called on a function-local instruction.
-    bool isSpecConstant(IRInst* irInst) { return isSpecConstant(ensureInst(irInst)); }
+    /// Return true if `irInst` is emitted as a specialization-constant instruction:
+    /// either it carries the SpecConst rate, or it is a composite some of whose
+    /// constituents do. This is a pure query over the IR and never emits anything,
+    /// so unlike `emitOperand` it is also safe to call while an instruction is only
+    /// being inspected.
+    ///
+    /// The SpecConst rate is the IR's own record of spec-const-ness: lowering marks
+    /// each `[vk::constant_id]` global with it, `shouldHaveSpecConstRate` propagates
+    /// it to every operation that becomes an `OpSpecConstantOp`, and the global
+    /// dispatch emits exactly the rate-qualified instructions as spec constants.
+    /// Composite makers never carry the rate (`canOperationBeSpecConst` excludes
+    /// them), so for the maker ops that the constants-section dispatch routes to
+    /// `emitCompositeConstruct` we recurse into the operands instead, mirroring
+    /// how `emitCompositeConstruct` itself will emit each nested composite.
+    bool isSpecConstant(IRInst* irInst)
+    {
+        if (isSpecConstRateType(irInst->getFullType()))
+            return true;
+        switch (irInst->getOp())
+        {
+        case kIROp_MakeVector:
+        case kIROp_MakeCoopVector:
+        case kIROp_MakeArray:
+        case kIROp_MakeStruct:
+        case kIROp_MakeCoopMatrixFromScalar:
+        case kIROp_MakeArrayFromElement:
+        case kIROp_MakeMatrixFromScalar:
+        case kIROp_MakeMatrix:
+            for (UInt i = 0; i < irInst->getOperandCount(); i++)
+            {
+                if (isSpecConstant(irInst->getOperand(i)))
+                    return true;
+            }
+            return false;
+        default:
+            return false;
+        }
+    }
 
     /// Return true if any of `constituents` (module-scope IR instructions or
     /// already-emitted SPIR-V instructions) is a specialization constant.
@@ -9939,12 +9973,10 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
     /// specialization constant, and OpConstantComposite otherwise, because SPIR-V does not
     /// allow a specialization constant as an OpConstantComposite constituent.
     ///
-    /// We decide from the emitted SPIR-V opcodes, not from the IR: a composite never has a
-    /// spec-constant rate (`canOperationBeSpecConst` excludes it), and the row vectors that
-    /// `emitMakeMatrix` builds have no IR instruction at all. Checking only the direct
-    /// constituents is enough, because an inner composite was emitted before this one, by
-    /// this function or by `emitSpecializationConstant`, and so is already
-    /// OpSpecConstantComposite if it depends on a specialization constant.
+    /// IR constituents are decided by the pure IR query `isSpecConstant`; the row vectors
+    /// that `emitMakeMatrix` and `emitMakeMatrixFromScalar` build have no IR instruction,
+    /// so they arrive as already-emitted SPIR-V instructions whose opcode carries the
+    /// decision this function made when it emitted them.
     template<typename T, typename Ts>
     SpvInst* emitCompositeConstruct(
         SpvInstParent* parent,
