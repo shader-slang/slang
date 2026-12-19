@@ -2176,9 +2176,12 @@ public:
     // parameter's declared type rather than the expression's own type. This
     // keeps an implicitly defaulted argument and an explicitly written
     // argument of the same value equal under `Val::equals`, since both fold
-    // to the one canonical form. Callers extracting an argument with no value
-    // parameter in scope pass `nullptr`, leaving the fold to the expression's
-    // own type.
+    // to the one canonical form. Consider `struct Payload<uint32_t x = 16>`:
+    // without the expected type, the unsuffixed `16` folds to an `Int`-typed
+    // constant that compares unequal to the `uint32_t`-typed constant an
+    // explicit `Payload<16>` produces, even though both print as `16`.
+    // Callers extracting an argument with no value parameter in scope pass
+    // `nullptr`, leaving the fold to the expression's own type.
     Val* ExtractGenericArgVal(
         Expr* exp,
         Type* genericParamType,
