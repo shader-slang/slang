@@ -406,6 +406,23 @@ public:
     SLANG_NO_THROW SlangResult SLANG_MCALL generateAssembly(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) override;
+
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicLoad(
+        LLVMType* type,
+        LLVMInst* ptr,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) override;
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicStore(
+        LLVMInst* value,
+        LLVMInst* ptr,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) override;
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicReadModifyWrite(
+        LLVMAtomicReadModifyWriteOp op,
+        LLVMInst* ptr,
+        LLVMInst* value,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) override;
 };
 
 LLVMBuilder::LLVMBuilder(LLVMBuilderOptions options, IArtifact** outErrorArtifact)
@@ -2428,6 +2445,71 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
     return SLANG_OK;
 }
 
+static llvm::AtomicOrdering getLLVMAtomicOrdering(LLVMAtomicOrdering ordering)
+{
+    switch (ordering)
+    {
+    case LLVMAtomicOrdering::Relaxed:
+        return llvm::AtomicOrdering::Monotonic;
+    case LLVMAtomicOrdering::Acquire:
+        return llvm::AtomicOrdering::Acquire;
+    case LLVMAtomicOrdering::Release:
+        return llvm::AtomicOrdering::Release;
+    case LLVMAtomicOrdering::AcquireRelease:
+        return llvm::AtomicOrdering::AcquireRelease;
+    case LLVMAtomicOrdering::SequentiallyConsistent:
+        return llvm::AtomicOrdering::SequentiallyConsistent;
+    }
+    SLANG_UNEXPECTED("unknown atomic ordering");
+}
+
+LLVMInst* LLVMBuilder::emitAtomicLoad(
+    LLVMType* type,
+    LLVMInst* ptr,
+    int64_t alignment,
+    LLVMAtomicOrdering ordering)
+{
+    auto load = llvmBuilder->CreateAlignedLoad(type, ptr, llvm::MaybeAlign(alignment));
+    load->setAtomic(getLLVMAtomicOrdering(ordering));
+    return load;
+}
+
+LLVMInst* LLVMBuilder::emitAtomicStore(
+    LLVMInst* value,
+    LLVMInst* ptr,
+    int64_t alignment,
+    LLVMAtomicOrdering ordering)
+{
+    auto store = llvmBuilder->CreateAlignedStore(value, ptr, llvm::MaybeAlign(alignment));
+    store->setAtomic(getLLVMAtomicOrdering(ordering));
+    return store;
+}
+
+LLVMInst* LLVMBuilder::emitAtomicReadModifyWrite(
+    LLVMAtomicReadModifyWriteOp op,
+    LLVMInst* ptr,
+    LLVMInst* value,
+    int64_t alignment,
+    LLVMAtomicOrdering ordering)
+{
+    llvm::AtomicRMWInst::BinOp llvmOp = llvm::AtomicRMWInst::Add;
+    switch (op)
+    {
+    case LLVMAtomicReadModifyWriteOp::Add:
+        llvmOp = llvm::AtomicRMWInst::Add;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Sub:
+        llvmOp = llvm::AtomicRMWInst::Sub;
+        break;
+    }
+    return llvmBuilder->CreateAtomicRMW(
+        llvmOp,
+        ptr,
+        value,
+        llvm::MaybeAlign(alignment),
+        getLLVMAtomicOrdering(ordering));
+}
+
 } // namespace slang_llvm
 
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
@@ -2453,6 +2535,18 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
 // the functions with `SLANG_LLVM_FUNC_ATTR_EXPORTED`, so the compiler asks for it when it emits a
 // shared library. An older library ignores the attribute, and would emit one without exports.
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
+    const SlangUUID& intfGuid,
+    Slang::ILLVMBuilder** out,
+    Slang::LLVMBuilderOptions options,
+    Slang::IArtifact** outErrorArtifact)
+{
+    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
+}
+
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
+// the atomic operations of `ILLVMBuilder`, which follow the methods of the earlier versions, so
+// the compiler looks for it before it emits one.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V5(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
     Slang::LLVMBuilderOptions options,
