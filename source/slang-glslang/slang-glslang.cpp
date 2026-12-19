@@ -1229,6 +1229,13 @@ extern "C"
         return _linkSPIRV(request, nullptr);
     }
 
+    // A null diagnosticFunc is valid input (the header documents it), and delivering through it
+    // would be a null call, so route to the stdout path instead.
+    if (request->diagnosticFunc == nullptr)
+    {
+        return _linkSPIRV(request, nullptr);
+    }
+
     const glslang_OutputFunc diagnosticFunc = request->diagnosticFunc;
     void* const diagnosticUserData = request->diagnosticUserData;
     auto deliver = [diagnosticFunc, diagnosticUserData](const char* message)

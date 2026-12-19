@@ -3922,11 +3922,14 @@ static SlangResult createArtifactFromIR(
                 // sink's error count, so the failure would stay invisible: exit 0, no
                 // output written.
                 String linkMessage;
-                if (auto diagnostics =
-                        findAssociatedRepresentation<IArtifactDiagnostics>(linkedArtifact))
+                if (linkedArtifact)
                 {
-                    const TerminatedCharSlice raw = diagnostics->getRaw();
-                    linkMessage = String(UnownedStringSlice(raw.data, raw.count).trim());
+                    if (auto diagnostics =
+                            findAssociatedRepresentation<IArtifactDiagnostics>(linkedArtifact))
+                    {
+                        const TerminatedCharSlice raw = diagnostics->getRaw();
+                        linkMessage = String(UnownedStringSlice(raw.data, raw.count).trim());
+                    }
                 }
                 if (linkMessage.getLength() == 0)
                 {
