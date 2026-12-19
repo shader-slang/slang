@@ -6463,6 +6463,13 @@ err(
 )
 
 err(
+    "executable-main-signature-not-supported",
+    55220,
+    "unsupported signature of 'main' in an executable",
+    span { loc = "location", message = "the function 'main' of an executable that the LLVM backend emits must be 'int main()' or 'int main(int argc, NativeString* argv)'" }
+)
+
+err(
     "multisampled-texture-not-supported-on-target",
     55215,
     "multisampled texture is not supported on this target",

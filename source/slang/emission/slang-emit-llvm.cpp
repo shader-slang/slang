@@ -694,7 +694,9 @@ struct LLVMEmitter
     List<IRGlobalVar*> deferredGlobalVars;
 
     // The function that runs the initializers of `deferredGlobalInsts` and
-    // `deferredGlobalVars`. It is null when the module has no such initializer.
+    // `deferredGlobalVars`. `emitGlobalInstructionCtor` sets it, and it stays null when the
+    // module has no such initializer. The entry point of a freestanding image calls the
+    // function, so `processModule` emits that entry point after the constructor.
     LLVMInst* globalConstructor = nullptr;
 
     // Stack allocations are done in the function header block. They must be
@@ -750,8 +752,11 @@ struct LLVMEmitter
             Slang::IArtifact** outErrorArtifact);
 
         // A shared library needs a builder that exports functions, which `slang-llvm` has from
-        // version 4 on. A developer build can run with the prebuilt library of an older release;
-        // that library serves every other target.
+        // version 4 on. A developer build can run with the prebuilt library of an older release,
+        // and that library serves every other target. We ask for a new version only where a
+        // target cannot do without a capability of the builder. A fix inside the builder, such as
+        // a global variable that is zero until its initializer has run, comes with the library
+        // for all of its targets alike, so an executable does not ask for it.
         const bool isSharedLibrary =
             codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
         auto builderFunc = (BuilderFunc)library->findFuncByName(
@@ -3063,7 +3068,9 @@ struct LLVMEmitter
         for (auto [inst, globalVar] : deferredGlobalInsts)
         {
             // Emit the instructions needed to construct the value, and store
-            // the results into the variable as appropriate.
+            // the results into the variable as appropriate. `findValue` emits a call
+            // that several promoted values share only once
+            // (`globalConstructorCallResults`).
             auto llvmInst = findValue(inst);
             emitStore(globalVar, llvmInst, inst->getDataType(), defaultPointerRules);
         }
@@ -3081,6 +3088,19 @@ struct LLVMEmitter
         builder->emitBranch(initBlock);
         stackHeaderBlock = nullptr;
     }
+
+    // The functions from here to `emitImageStartup` emit what an executable or a shared library
+    // needs in order to start.
+    //
+    // An image that links the C library of the system starts in the startup code of that
+    // library, which runs the global constructors that the module registers and calls `main`.
+    // The module needs nothing more. A freestanding image links no C runtime library, so
+    // nothing runs before the code of the module: the module defines the entry point of the
+    // image, which calls the global constructor and, in an executable, calls `main` and ends
+    // the process. Such a module does not register the constructor
+    // (`declareGlobalInitializerFunc`). The link names the entry point to the linker
+    // (`CodeGenContext::linkLLVMObjectCodeWithDownstream`). docs/llvm-target.md describes the
+    // images of each platform.
 
     // Returns true if the target is an executable or a shared library that is linked without
     // the startup code of a C runtime library, so that the module defines its own entry point.
@@ -3116,6 +3136,34 @@ struct LLVMEmitter
         return nullptr;
     }
 
+    // Checks that `mainFunc` is `int main()` or `int main(int argc, NativeString* argv)`, the
+    // two ways in which the startup code of an executable calls `main`, and reports an error
+    // for any other signature. `outTakesArguments` tells which of the two it is.
+    SlangResult checkMainFuncSignature(IRFunc* mainFunc, bool& outTakesArguments)
+    {
+        auto mainType = as<IRFuncType>(mainFunc->getDataType());
+        const UInt paramCount = mainType->getParamCount();
+
+        bool hasArgumentParams = false;
+        if (paramCount == 2)
+        {
+            auto argvType = as<IRPtrType>(mainType->getParamType(1));
+            hasArgumentParams = mainType->getParamType(0)->getOp() == kIROp_IntType && argvType &&
+                                argvType->getValueType()->getOp() == kIROp_NativeStringType;
+        }
+
+        if ((paramCount != 0 && !hasArgumentParams) ||
+            mainType->getResultType()->getOp() != kIROp_IntType)
+        {
+            getSink()->diagnose(
+                Diagnostics::ExecutableMainSignatureNotSupported{.location = mainFunc->sourceLoc});
+            return SLANG_FAIL;
+        }
+
+        outTakesArguments = hasArgumentParams;
+        return SLANG_OK;
+    }
+
     // Declares the function `name` that the image takes from outside of the module, such as a
     // function of `slang-rt`. It has the calling convention of C.
     LLVMInst* declareExternalFunction(
@@ -3149,8 +3197,9 @@ struct LLVMEmitter
     // Emits the function at which a freestanding executable starts. The function does the work
     // that the startup code of a C runtime library does for other executables: it runs the
     // initializers of the global variables, calls `main`, and ends the process with the result
-    // of `main`.
-    void emitFreestandingExecutableEntryPoint(IRModule* irModule)
+    // of `main`. `mainFunc` is the function `main` of the module, or null if the module does
+    // not define it, and `mainTakesArguments` is what `checkMainFuncSignature` found.
+    void emitFreestandingExecutableEntryPoint(IRFunc* mainFunc, bool mainTakesArguments)
     {
         LLVMType* voidType = builder->getVoidType();
         LLVMType* ptrType = builder->getPointerType();
@@ -3158,34 +3207,8 @@ struct LLVMEmitter
 
         // An executable without `main` fails to link, as it does when the C++ compiler builds
         // it, so the entry point calls `main` whether or not the module defines it.
-        LLVMInst* llvmMain = nullptr;
-        bool mainTakesArguments = false;
-        if (IRFunc* mainFunc = findMainFunc(irModule))
-        {
-            auto mainType = as<IRFuncType>(mainFunc->getDataType());
-            const UInt paramCount = mainType->getParamCount();
-
-            // `main` has the parameters `(int argc, NativeString* argv)`, or none.
-            const bool hasArgumentParams = paramCount == 2 &&
-                                           mainType->getParamType(0)->getOp() == kIROp_IntType &&
-                                           as<IRPtrTypeBase>(mainType->getParamType(1));
-            if ((paramCount != 0 && !hasArgumentParams) ||
-                mainType->getResultType()->getOp() != kIROp_IntType)
-            {
-                getSink()->diagnose(Diagnostics::Unimplemented{
-                    .feature = "a `main` function of an executable that is not `int main()` or "
-                               "`int main(int argc, NativeString* argv)`",
-                    .location = mainFunc->sourceLoc});
-                return;
-            }
-
-            llvmMain = ensureFuncDecl(mainFunc);
-            mainTakesArguments = hasArgumentParams;
-        }
-        else
-        {
-            llvmMain = declareExternalFunction("main", int32Type, noParams);
-        }
+        LLVMInst* llvmMain = mainFunc ? ensureFuncDecl(mainFunc)
+                                      : declareExternalFunction("main", int32Type, noParams);
 
         LLVMInst* getArgc = nullptr;
         LLVMInst* getArgv = nullptr;
@@ -3263,21 +3286,45 @@ struct LLVMEmitter
         builder->endFunction(entryPoint);
     }
 
-    // Emits what a freestanding image needs instead of the startup code of a C runtime
-    // library: the entry point of the image, and the symbol `_fltused`, which the linker
-    // requires in an image that has floating-point code.
-    void emitFreestandingImageStartup(IRModule* irModule)
+    // Defines the symbol `_fltused`, which the linker requires in an image that has
+    // floating-point code and which the C runtime library defines in other images. Every
+    // freestanding image defines it, with or without such code: the symbol is four bytes.
+    void defineFltused()
     {
-        LLVMInst* fltused = builder->declareGlobalVariable(int64_t(4), int64_t(4), true);
+        const int64_t size = 4;
+        const int64_t alignment = 4;
+        const bool externallyVisible = true;
+        LLVMInst* fltused = builder->declareGlobalVariable(size, alignment, externallyVisible);
         builder->setName(fltused, CharSlice("_fltused"));
-
-        if (codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary)
-            emitFreestandingSharedLibraryEntryPoint();
-        else
-            emitFreestandingExecutableEntryPoint(irModule);
     }
 
-    void processModule(IRModule* irModule)
+    // Emits what an executable or a shared library needs in order to start, and does nothing
+    // for another target. The function fails for an executable whose `main` the startup code
+    // cannot call.
+    SlangResult emitImageStartup(IRModule* irModule)
+    {
+        const bool isExecutable =
+            codeGenContext->getTargetFormat() == CodeGenTarget::HostExecutable;
+
+        // The startup code calls `main` in one of two ways on every platform, whether that
+        // code is the entry point below or the C runtime library of the system.
+        IRFunc* mainFunc = isExecutable ? findMainFunc(irModule) : nullptr;
+        bool mainTakesArguments = false;
+        if (mainFunc)
+            SLANG_RETURN_ON_FAIL(checkMainFuncSignature(mainFunc, mainTakesArguments));
+
+        if (!isFreestandingImageTarget())
+            return SLANG_OK;
+
+        defineFltused();
+        if (isExecutable)
+            emitFreestandingExecutableEntryPoint(mainFunc, mainTakesArguments);
+        else
+            emitFreestandingSharedLibraryEntryPoint();
+        return SLANG_OK;
+    }
+
+    SlangResult processModule(IRModule* irModule)
     {
         {
             IRBuilder irBuilder(irModule);
@@ -3290,14 +3337,14 @@ struct LLVMEmitter
         emitGlobalDeclarations(irModule);
         emitGlobalFunctions(irModule);
         emitGlobalInstructionCtor();
-        if (isFreestandingImageTarget())
-            emitFreestandingImageStartup(irModule);
+        SLANG_RETURN_ON_FAIL(emitImageStartup(irModule));
 
         // Some debug types may have been left as forward declared if they
         // were self-referential (e.g., struct containing a pointer to itself).
         // We have to resolve these last.
         for (auto [fwdDecl, concrete] : types->forwardDeclaredDebugTypes)
             builder->replaceDebugForwardDeclareType(fwdDecl, concrete);
+        return SLANG_OK;
     }
 };
 
@@ -3308,7 +3355,7 @@ SlangResult emitLLVMAssemblyFromIR(
 {
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext));
-    emitter.processModule(irModule);
+    SLANG_RETURN_ON_FAIL(emitter.processModule(irModule));
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateAssembly(artifact.writeRef());
     SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
@@ -3323,7 +3370,7 @@ SlangResult emitLLVMObjectFromIR(
 {
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext));
-    emitter.processModule(irModule);
+    SLANG_RETURN_ON_FAIL(emitter.processModule(irModule));
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateObjectCode(artifact.writeRef());
     SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
@@ -3338,7 +3385,7 @@ SlangResult emitLLVMJITFromIR(
 {
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext, true));
-    emitter.processModule(irModule);
+    SLANG_RETURN_ON_FAIL(emitter.processModule(irModule));
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateJITLibrary(artifact.writeRef());
     SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));

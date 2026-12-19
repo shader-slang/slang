@@ -4,11 +4,23 @@
 // The object code that LLVM emits for a host program calls functions of the C library: the math
 // functions that LLVM does not expand inline, the conversions of `half`, the stack probe of a
 // large stack frame, `printf` and the functions that the optimizer replaces it with, and the
-// functions that copy and fill memory, which the optimizer makes from loops. On Windows, an
+// functions that copy, fill and scan memory, which the optimizer makes from loops. On Windows, an
 // executable that the LLVM backend builds does not link the C runtime library, and `slang-rt`
 // provides these functions, so the link fails if `slang-rt` lacks one of them. This test uses
 // each function and compares the result with the known value. The line with `-O2` covers the
 // functions that only the optimizer introduces.
+
+// `main` returns 0, and the process ends with that value.
+// CHECK: result code = 0
+
+// `rint` rounds a tie to the even integer. The C++ that Slang emits rounds a tie away from zero
+// (#15268), so `main` moves the arguments of the tie checks off the tie by this offset in the
+// executable of the C++ backend.
+#if defined(TARGETS_LLVM)
+static const float kTieOffset = 0.0f;
+#else
+static const float kTieOffset = 0.2f;
+#endif
 
 // Prints `name`, and whether `value` is `expected`.
 void check(NativeString name, double value, double expected)
@@ -57,6 +69,18 @@ void clearDest(int count)
 {
     for (int i = 0; i < count; i++)
         gDest[i] = 0;
+}
+
+static uint8_t gText[64];
+
+// The optimizer turns the loop of `countBytes`, which looks for a zero byte, into `strlen`.
+[noinline]
+int64_t countBytes(uint8_t* bytes)
+{
+    int64_t count = 0;
+    while (bytes[count] != 0)
+        count++;
+    return count;
 }
 
 export __extern_cpp int main(int argc, Ptr<NativeString> argv)
@@ -145,6 +169,14 @@ export __extern_cpp int main(int argc, Ptr<NativeString> argv)
     // CHECK: roundeven ok
     check("roundeven", rint(d * 5.4) + rint(d * 4.4), 5.0);
 
+    // The ties 2.5 and 3.5 round to 2 and 4. A function that rounds a tie away from zero gives
+    // 3 and 4.
+    float tieOffset = kTieOffset * one;
+    // CHECK: roundevenf tie ok
+    check("roundevenf tie", rint(x * 5.0f - tieOffset) + rint(x * 7.0f + tieOffset), 6.0);
+    // CHECK: roundeven tie ok
+    check("roundeven tie", rint(d * 5.0 - tieOffset) + rint(d * 7.0 + tieOffset), 6.0);
+
     // CHECK: powf ok
     check("powf", pow(x, x * 5.0f), 0.176777);
     // CHECK: pow ok
@@ -197,6 +229,11 @@ export __extern_cpp int main(int argc, Ptr<NativeString> argv)
     clearDest(199 + argc);
     // CHECK: memset ok
     check("memset", gDest[0] + gDest[199] + gDest[200], 200.0);
+
+    for (int i = 0; i < 64; i++)
+        gText[i] = i < 39 + argc ? uint8_t(96 + argc) : uint8_t(0);
+    // CHECK: strlen ok
+    check("strlen", double(countBytes((uint8_t*)__getAddress(gText))), 40.0);
 
     // The optimizer replaces a `printf` of a text without a format with `puts` or `putchar`.
     // CHECK: puts

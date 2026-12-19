@@ -5,6 +5,9 @@
 // backend stores its result in a global variable, which the global constructor initializes
 // before the initializers of the global variables that use the constant.
 
+// `main` returns 0, and the process ends with that value.
+// CHECK: result code = 0
+
 static int gCallCount = 0;
 
 // `makeValue` counts its calls, so the compiler cannot compute the result of a call.
@@ -12,6 +15,13 @@ int makeValue(int value)
 {
     gCallCount++;
     return value;
+}
+
+// `makeFlag` returns whether `value` is not zero, and counts its calls like `makeValue`.
+bool makeFlag(int value)
+{
+    gCallCount++;
+    return value != 0;
 }
 
 // `Pair` is the aggregate type of the constants below. The LLVM backend passes an aggregate by
@@ -45,6 +55,10 @@ struct Holder
     // A function, `main`, and another constant use this constant.
     static const int kShared = makeValue(30);
     static const Pair kUsesShared = makePair(kShared, kShared + 1);
+
+    // `main` uses this `bool` constant. The global variable of a `bool` holds it as a byte, so
+    // the store in the global constructor and the load in `main` both convert the value.
+    static const bool kFlag = makeFlag(1);
 }
 
 static int gSum = Holder.kPair.a + Holder.kPair.b;
@@ -75,9 +89,11 @@ export __extern_cpp int main()
     printf("scalar %d\n", gScalar);
     // CHECK: shared 91 30
     printf("shared %d %d\n", readShared(), Holder.kShared);
+    // CHECK: flag 1
+    printf("flag %d\n", Holder.kFlag ? 1 : 0);
 
-    // Each of the four initializers ran once.
-    // CHECK: calls 4
+    // Each of the five initializers ran once.
+    // CHECK: calls 5
     printf("calls %d\n", gCallCount);
 
     // CHECK: self 0 5

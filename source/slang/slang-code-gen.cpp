@@ -572,6 +572,10 @@ SlangResult CodeGenContext::linkLLVMObjectCodeWithDownstream(
     // that library when it runs.
     input.linkOnlyUsedLibraries = true;
 
+    // This function links only executables and shared libraries. For these targets the LLVM
+    // emitter defines the entry point of the image exactly when the name of that entry point is
+    // not empty (`isFreestandingImageTarget` in slang-emit-llvm.cpp), so the name alone tells the
+    // two kinds of link apart here.
     const UnownedStringSlice entryPointName = getLLVMFreestandingEntryPointName();
     if (entryPointName.getLength())
     {
