@@ -307,6 +307,8 @@ A call from Slang code to native code, which is a call of a `[DllImport]` functi
 
 Code that native code calls, which is a function with `[DllExport]` or a method of a COM interface that a Slang `class` implements, cannot have a `String` result or a by-reference `String` parameter, because the `const char*` would point into a string that is released when the function returns. Such code can hand out what it allocates as a COM interface.
 
+The compiler checks a method of a COM interface where the interface declares it, by the rules of a call from Slang code to native code, because native code can implement the interface. A method whose parameters or result such a call cannot pass is an error also when the program does not call it.
+
 Some limited String-like support is available via `NativeString` type which for C/C++ CPU targets is equivalent to `const char*`. For GPU targets this will use the same hash mechanism as normally available. 
 
 `NativeString` is supported by all [shader compilation styles](#compile-style) including [slang-llvm](#slang-llvm).

@@ -89,10 +89,11 @@ public:
     /// the interface pointer.
     bool isComMethodSignatureValidForNativeCall(IRFunc* implFunc);
 
-    /// Diagnoses at `call` each `ref` parameter of `calleeType` whose value a call converts.
-    /// `calleeType` is the type of the `[COM]` interface method that `call` calls, and `callee`
-    /// names the method in the diagnostic.
-    void diagnoseRefParamsOfConvertedType(IRFuncType* calleeType, IRInst* callee, IRCall* call);
+    /// Returns whether a call through a `[COM]` interface can pass the parameters and the result
+    /// of `methodType`, the declared type of the method with the requirement key `method`, and
+    /// diagnoses each one that it cannot. The rules are those of a call of native code, because
+    /// native code can implement the interface.
+    bool isComMethodDeclValidForNativeCall(IRInst* method, IRFuncType* methodType);
 
     // Insert a call at builder's current position into a native func with original arguments.
     // `originalArgs` will be marshalled to native args before the actual call.
@@ -160,10 +161,12 @@ private:
         IRInst* managedValueAfterCall = nullptr;
     };
 
-    /// Returns whether the parameters of `func` from `firstCheckedParamIndex` on, and its result,
-    /// can cross a native boundary in `direction`, and diagnoses each one that cannot.
+    /// Returns whether the parameters of `funcType` from `firstCheckedParamIndex` on, and its
+    /// result, can cross a native boundary in `direction`, and diagnoses each one that cannot.
+    /// `func` is what declares the signature; the diagnostics name it and point at it.
     bool areParamsAndResultValidForNativeCall(
-        IRFunc* func,
+        IRInst* func,
+        IRFuncType* funcType,
         UInt firstCheckedParamIndex,
         NativeCallDirection direction);
 

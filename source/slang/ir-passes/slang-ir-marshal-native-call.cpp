@@ -196,9 +196,6 @@ static IRType* getValueTypeOfReferenceParam(IRType* paramType)
     return ptrType->getValueType();
 }
 
-/// The name of a `ref` parameter in the diagnostic of a signature.
-static const char* const kRefParamPosition = "'ref' parameter";
-
 bool NativeCallMarshallingContext::isRefParamOfConvertedType(IRBuilder& builder, IRType* paramType)
 {
     // A `ref` parameter is the address of its argument, so that the function and its caller
@@ -215,12 +212,12 @@ bool NativeCallMarshallingContext::isRefParamOfConvertedType(IRBuilder& builder,
 }
 
 bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
-    IRFunc* func,
+    IRInst* func,
+    IRFuncType* funcType,
     UInt firstCheckedParamIndex,
     NativeCallDirection direction)
 {
     bool isSupported = true;
-    auto funcType = func->getDataType();
     IRBuilder builder(func->getModule());
 
     // Reports that `type` cannot be used in `position` of the signature.
@@ -256,7 +253,7 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     {
         auto paramType = funcType->getParamType(i);
         if (isRefParamOfConvertedType(builder, paramType))
-            reject(getValueTypeOfReferenceParam(paramType), kRefParamPosition);
+            reject(getValueTypeOfReferenceParam(paramType), "'ref' parameter");
         else if (auto valueType = getValueTypeOfReferenceParam(paramType))
             check(valueType, "by-reference parameter", convertsOutputs);
         else
@@ -266,37 +263,38 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
     return isSupported;
 }
 
-void NativeCallMarshallingContext::diagnoseRefParamsOfConvertedType(
-    IRFuncType* calleeType,
-    IRInst* callee,
-    IRCall* call)
-{
-    IRBuilder builder(calleeType->getModule());
-    for (UInt i = 0; i < calleeType->getParamCount(); ++i)
-    {
-        auto paramType = calleeType->getParamType(i);
-        if (!isRefParamOfConvertedType(builder, paramType))
-            continue;
-        diagnosticSink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
-            .func = callee,
-            .type = getValueTypeOfReferenceParam(paramType),
-            .position = kRefParamPosition,
-            .location = call->sourceLoc});
-    }
-}
-
 bool NativeCallMarshallingContext::isFunctionSignatureValidForNativeCall(
     IRFunc* func,
     NativeCallDirection direction)
 {
-    return areParamsAndResultValidForNativeCall(func, 0, direction);
+    return areParamsAndResultValidForNativeCall(func, func->getDataType(), 0, direction);
 }
 
 bool NativeCallMarshallingContext::isComMethodSignatureValidForNativeCall(IRFunc* implFunc)
 {
     // A `[COM]` method's implementation takes its receiver as the first parameter.
     SLANG_ASSERT(implFunc->getParamCount() >= 1);
-    return areParamsAndResultValidForNativeCall(implFunc, 1, NativeCallDirection::NativeToSlang);
+    return areParamsAndResultValidForNativeCall(
+        implFunc,
+        implFunc->getDataType(),
+        1,
+        NativeCallDirection::NativeToSlang);
+}
+
+bool NativeCallMarshallingContext::isComMethodDeclValidForNativeCall(
+    IRInst* method,
+    IRFuncType* methodType)
+{
+    // A method takes its receiver, a value of the `ThisType` of the interface, as its first
+    // parameter, which native code gets as the interface pointer. A static method has none.
+    UInt firstCheckedParamIndex = 0;
+    if (methodType->getParamCount() != 0 && as<IRThisType>(methodType->getParamType(0)))
+        firstCheckedParamIndex = 1;
+    return areParamsAndResultValidForNativeCall(
+        method,
+        methodType,
+        firstCheckedParamIndex,
+        NativeCallDirection::SlangToNative);
 }
 
 IRFuncType* NativeCallMarshallingContext::getNativeFuncType(

@@ -1950,6 +1950,11 @@ IRInst* getInterfaceRequirementKey(IRGenContext* context, Decl* requirementDecl)
     requirementKey = builder->createStructKey();
     context->shared->interfaceRequirementKeys.add(requirementDecl, requirementKey);
 
+    // The key is what stands for the requirement in the IR, so we give it the location of the
+    // declaration: a pass that reports a requirement, as `lowerComMethods` does for a method of
+    // a `[COM]` interface, points at the key.
+    requirementKey->sourceLoc = requirementDecl->loc;
+
     StringBuilder sb;
     sb << "key_" << getMangledName(context->astBuilder, requirementDecl);
     addLinkageDecoration(context, requirementKey, requirementDecl, sb.getUnownedSlice());

@@ -228,8 +228,9 @@ void importThermometer(IThermometer thermometer);
 void importRecorder(IRecorder recorder);
 
 // A `ref` parameter is the variable of the caller itself, and a conversion gives native code a
-// copy, so the type is rejected there: in the declaration of an import, and at the call of a
-// method of a `[COM]` interface, which can have no implementation in Slang code to report.
+// copy, so the type is rejected there: in the declaration of an import, and in the declaration
+// of a method of a `[COM]` interface (`com-method-declaration-signature.slang` covers the other
+// positions of such a method).
 //
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'importRefCelsius' cannot use 'Celsius' as a 'ref' parameter;
@@ -239,7 +240,15 @@ void importRefCelsius(__ref Celsius temperature);
 [COM("3B7E9C52-6A14-4D80-B3F7-2C5A8E1D9046")]
 interface IGauge
 {
+    // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+2]]:
+    // CHECK-DAG: 'IGauge.adjust' cannot use 'Celsius' as a 'ref' parameter;
     void adjust(__ref Celsius temperature);
+
+    // The program does not call this method, and its declaration is reported.
+    //
+    // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+2]]:
+    // CHECK-DAG: 'IGauge.record' cannot use 'Reading' as a parameter;
+    void record(Reading reading);
 }
 
 [DllImport("native", "importGauge")]
@@ -249,8 +258,6 @@ export __extern_cpp int main()
 {
     Celsius temperature = Celsius.fromNativeValue(215);
     importRefCelsius(temperature);
-    // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+2]]:
-    // CHECK-DAG: 'IGauge.adjust' cannot use 'Celsius' as a 'ref' parameter;
     importGauge().adjust(temperature);
     Title title = importTitleResult();
     importOutTitle(title);

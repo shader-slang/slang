@@ -23,6 +23,10 @@ struct ComMethodLoweringContext : public InstPassBase
     /// call of it has been rewritten.
     OrderedDictionary<IRLookupWitnessMethod*, IRFuncType*> comCallees;
 
+    /// The requirement keys of the methods of `[COM]` interfaces whose declared signature cannot
+    /// cross a native boundary, which `processInterfaceType` has reported.
+    HashSet<IRInst*> invalidMethods;
+
     ComMethodLoweringContext(IRModule* inModule)
         : InstPassBase(inModule)
     {
@@ -63,10 +67,6 @@ struct ComMethodLoweringContext : public InstPassBase
         }
         auto calleeType = as<IRFuncType>(callee->getDataType());
         SLANG_ASSERT(calleeType);
-
-        // The method can have no implementation in Slang code, whose signature
-        // `processWitnessTable` checks, so the call is where we report it.
-        marshal.diagnoseRefParamsOfConvertedType(calleeType, callee->getRequirementKey(), comCall);
 
         auto nativeFuncType = marshal.getNativeFuncType(builder, calleeType);
         comCallees.addIfNotExists(callee, nativeFuncType);
@@ -123,6 +123,8 @@ struct ComMethodLoweringContext : public InstPassBase
         }
     }
 
+    /// Check the signature of each method that the `[COM]` interface `interfaceType` declares,
+    /// and give the method its native type.
     void processInterfaceType(IRInterfaceType* interfaceType)
     {
         if (!interfaceType->findDecoration<IRComInterfaceDecoration>())
@@ -136,6 +138,12 @@ struct ComMethodLoweringContext : public InstPassBase
                 continue;
             if (auto funcType = as<IRFuncType>(entry->getRequirementVal()))
             {
+                // Slang code can call every method through the interface, and the object can
+                // be one that only native code implements, so the declaration is the one place
+                // that sees the signature of every method.
+                auto method = entry->getRequirementKey();
+                if (!marshal.isComMethodDeclValidForNativeCall(method, funcType))
+                    invalidMethods.add(method);
                 builder.setInsertBefore(funcType);
                 entry->setRequirementVal(marshal.getNativeFuncType(builder, funcType));
             }
@@ -160,6 +168,10 @@ struct ComMethodLoweringContext : public InstPassBase
                 continue;
             auto implFunc = as<IRFunc>(entry->getSatisfyingVal());
             if (!implFunc)
+                continue;
+            // A method whose declaration no call can pass is reported there (see
+            // `processInterfaceType`), and its implementation repeats the signature.
+            if (invalidMethods.contains(entry->getRequirementKey()))
                 continue;
             // Native code calls `implFunc` through the interface, so its signature follows the
             // same rules as a `[DllExport]` function before any wrapper marshals it.
@@ -192,7 +204,7 @@ struct ComMethodLoweringContext : public InstPassBase
         for (auto& callee : comCallees)
             callee.key->setFullType(callee.value);
 
-        // Update func types of COM interfaces.
+        // Check and update the func types of COM interfaces.
         processInstsOfType<IRInterfaceType>(
             kIROp_InterfaceType,
             [this](IRInterfaceType* inst) { processInterfaceType(inst); });
