@@ -968,6 +968,12 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
     if (attributes & SLANG_LLVM_FUNC_ATTR_READNONE)
         func->setOnlyAccessesArgMemory();
 
+    // Only the COFF format lists the exports of a shared library one by one. In the other
+    // formats, a shared library exports every externally visible symbol.
+    if ((attributes & SLANG_LLVM_FUNC_ATTR_EXPORTED) &&
+        targetMachine->getTargetTriple().isOSBinFormatCOFF())
+        func->setDLLStorageClass(llvm::GlobalValue::DLLExportStorageClass);
+
     return func;
 }
 
@@ -1018,7 +1024,10 @@ LLVMInst* LLVMBuilder::declareGlobalVariable(
         llvmType,
         false,
         externallyVisible ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::PrivateLinkage);
-    llvmVar->setInitializer(llvm::PoisonValue::get(llvmType));
+    // A global variable without a constant initializer is zero until code stores its value, as
+    // an object with static storage is in C++. Code that runs during global initialization can
+    // read the variable before its own initializer has run.
+    llvmVar->setInitializer(llvm::Constant::getNullValue(llvmType));
     llvmVar->setAlignment(llvm::Align(alignment));
     llvmModule->insertGlobalVariable(llvmVar);
     return llvmVar;
@@ -2438,4 +2447,16 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
     }
 
     return SLANG_E_NO_INTERFACE;
+}
+
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function exports
+// the functions with `SLANG_LLVM_FUNC_ATTR_EXPORTED`, so the compiler asks for it when it emits a
+// shared library. An older library ignores the attribute, and would emit one without exports.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
+    const SlangUUID& intfGuid,
+    Slang::ILLVMBuilder** out,
+    Slang::LLVMBuilderOptions options,
+    Slang::IArtifact** outErrorArtifact)
+{
+    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
 }
