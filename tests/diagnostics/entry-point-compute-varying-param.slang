@@ -126,6 +126,8 @@ void computeMain(
     Conditional<float, false> condArr[2] : TEXCOORD0,
 //CHECK:                      ^^^^^^^ entry point parameter cannot be varying on this stage
 //CHECK:                      ^^^^^^^ entry point parameter 'condArr' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic
+    // `kCond` is an extern (link-time) constant: the exemption requires a condition that
+    // resolves to a compile-time constant here, so this parameter is rejected.
     Conditional<float, kCond> condFlag : TEXCOORD0,
 //CHECK:                      ^^^^^^^^ entry point parameter cannot be varying on this stage
 //CHECK:                      ^^^^^^^^ entry point parameter 'condFlag' cannot be varying on the 'compute' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic
