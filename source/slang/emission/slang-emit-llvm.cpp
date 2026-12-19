@@ -743,15 +743,26 @@ struct LLVMEmitter
             return SLANG_FAIL;
         }
 
-        using BuilderFuncV3 = SlangResult (*)(
+        using BuilderFunc = SlangResult (*)(
             const SlangUUID& intfGuid,
             Slang::ILLVMBuilder** out,
             Slang::LLVMBuilderOptions options,
             Slang::IArtifact** outErrorArtifact);
 
-        auto builderFunc = (BuilderFuncV3)library->findFuncByName("createLLVMBuilder_V3");
+        // A shared library needs a builder that exports functions, which `slang-llvm` has from
+        // version 4 on. A developer build can run with the prebuilt library of an older release;
+        // that library serves every other target.
+        const bool isSharedLibrary =
+            codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
+        auto builderFunc = (BuilderFunc)library->findFuncByName(
+            isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3");
         if (!builderFunc)
+        {
+            codeGenContext->getSink()->diagnose(Diagnostics::UnableToGenerateCodeForTarget{
+                .target = TypeTextUtil::getCompileTargetName(
+                    SlangCompileTarget(codeGenContext->getTargetFormat()))});
             return SLANG_FAIL;
+        }
 
         auto targetTripleOption =
             getOptions().getStringOption(CompilerOptionName::LLVMTargetTriple).getUnownedSlice();

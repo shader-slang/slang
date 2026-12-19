@@ -2448,3 +2448,15 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
 
     return SLANG_E_NO_INTERFACE;
 }
+
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function exports
+// the functions with `SLANG_LLVM_FUNC_ATTR_EXPORTED`, so the compiler asks for it when it emits a
+// shared library. An older library ignores the attribute, and would emit one without exports.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
+    const SlangUUID& intfGuid,
+    Slang::ILLVMBuilder** out,
+    Slang::LLVMBuilderOptions options,
+    Slang::IArtifact** outErrorArtifact)
+{
+    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
+}
