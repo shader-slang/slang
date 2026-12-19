@@ -3324,6 +3324,9 @@ struct LLVMEmitter
         return SLANG_OK;
     }
 
+    // Emits `irModule` and the startup code of the image into the LLVM module of the builder,
+    // after a successful `init`. The function fails after it reports a diagnostic, and the
+    // caller then does not ask the builder for output.
     SlangResult processModule(IRModule* irModule)
     {
         {
