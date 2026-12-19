@@ -91,6 +91,7 @@
 #include "slang/ir-passes/slang-ir-lower-binding-query.h"
 #include "slang/ir-passes/slang-ir-lower-bit-cast.h"
 #include "slang/ir-passes/slang-ir-lower-buffer-element-type.h"
+#include "slang/ir-passes/slang-ir-lower-class-types.h"
 #include "slang/ir-passes/slang-ir-lower-combined-texture-sampler.h"
 #include "slang/ir-passes/slang-ir-lower-conditional-type.h"
 #include "slang/ir-passes/slang-ir-lower-coopvec.h"
@@ -1219,10 +1220,10 @@ Result linkAndOptimizeIR(
     if (target != CodeGenTarget::PyTorchCppBinding)
         SLANG_PASS(translateEntryPointInParamToBorrow, sink);
 
-    // On a target that counts references a `String` is an object, which a constant cannot
-    // hold. The check comes before the constants are replaced, because a use of a constant is
-    // a use of its value afterwards.
-    if (doesTargetSupportClassInstances(targetRequest))
+    // On a target that supports array objects a `String` is an object, which a constant
+    // cannot hold. The check comes before the constants are replaced, because a use of a
+    // constant is a use of its value afterwards.
+    if (doesTargetSupportArrayObjects(targetRequest))
     {
         SLANG_PASS(checkStringConstants, sink);
         if (sink->getErrorCount() != 0)
@@ -1739,13 +1740,13 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerMatrixSwizzleStores);
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
 
-    // Only host C++ code can create and use class instances. Every class requires the capability
-    // `cpu_host_cpp`, so capability checking has already rejected an entry point of any other
+    // Only host code can create and use class instances. Every class requires the capability
+    // `cpu_host`, so capability checking has already rejected an entry point of any other
     // target that refers to a class. Capability checking can be turned off, and it does not see
     // a class that code reaches only through the type of a struct field. The classes that remain
-    // at this point are the ones that the generated code uses, so on every target but host C++
-    // such a class is an error. A class that nothing uses is gone, together with its destroy
-    // function, so no later pass of those targets sees a `freeObject`.
+    // at this point are the ones that the generated code uses, so on every target but a host
+    // code target such a class is an error. A class that nothing uses is gone, together with
+    // its destroy function, so no later pass of those targets sees a `freeObject`.
     SLANG_PASS(checkUnsupportedClassTypes, targetRequest, sink);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
@@ -1831,16 +1832,23 @@ Result linkAndOptimizeIR(
         break;
     }
 
-    // A target that counts references represents a `String` as a reference to an array object
-    // of bytes, so that strings are counted like every other reference. The passes above give
-    // native calls their signatures, in which a `String` parameter is still a `String`, and
-    // `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
+    // A target that supports array objects represents a `String` as a reference to an array
+    // object of bytes, so that strings are counted like every other reference. The passes above
+    // give native calls their signatures, in which a `String` parameter is still a `String`,
+    // and `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
     // variable, so the lowering sits between them.
-    if (doesTargetSupportClassInstances(targetRequest))
+    if (doesTargetSupportArrayObjects(targetRequest))
     {
         SLANG_PASS(lowerStringType, sink);
         if (sink->getErrorCount() != 0)
             return SLANG_FAIL;
+    }
+    else if (doesTargetSupportClassInstances(targetRequest))
+    {
+        // A `String` is a `NativeString` on such a target, which the LLVM back end is for now.
+        // No reference keeps its bytes alive, so the pins of strings have nothing to hold, and
+        // `materializeTempScopes` expects a pinned value to be a counted reference.
+        SLANG_PASS(removePins);
     }
 
     // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a
@@ -3004,6 +3012,15 @@ Result linkAndOptimizeIR(
         SLANG_PASS(foldRetainRelease, ownershipContext);
         SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy(ownershipContext));
         validateIRModuleIfEnabled(codeGenContext, irModule);
+
+        // The passes above tell a counted reference by its `ClassRef` type, so the classes are
+        // lowered to structs and pointers after them. The LLVM emitter implements those and no
+        // class; host C++ still emits a class through the host C++ prelude.
+        if (isCPUTargetViaLLVM(targetRequest))
+        {
+            SLANG_PASS(lowerClassTypes, targetProgram);
+            validateIRModuleIfEnabled(codeGenContext, irModule);
+        }
     }
 
     // Most targets need block parameters lowered to explicit temporary variables before emission.

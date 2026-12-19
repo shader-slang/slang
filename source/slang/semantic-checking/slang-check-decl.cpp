@@ -1521,6 +1521,8 @@ struct SemanticsDeclCapabilityVisitor : public SemanticsDeclVisitorBase,
     void checkVarDeclCommon(VarDeclBase* varDecl);
     void visitContainerDecl(ContainerDecl* decl);
 
+    void visitClassDecl(ClassDecl* classDecl);
+
     void visitVarDecl(VarDecl* varDecl) { checkVarDeclCommon(varDecl); }
 
     void visitParamDecl(ParamDecl* paramDecl) { checkVarDeclCommon(paramDecl); }
@@ -23929,7 +23931,12 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
     {
         CapabilitySet localDeclaredCaps;
         bool shouldBreak = false;
-        if (!as<AggTypeDeclBase>(parent) || !parent->inferredCapabilityRequirements ||
+
+        // The inferred requirements of a class include the host code requirement that every
+        // class implies, which no attribute declares, so for a class we read the attributes
+        // instead of the inferred requirements.
+        if (!as<AggTypeDeclBase>(parent) || as<ClassDecl>(parent) ||
+            !parent->inferredCapabilityRequirements ||
             parent->inferredCapabilityRequirements->isEmpty())
         {
             for (auto mod : parent->modifiers)
@@ -23945,16 +23952,29 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
                                       : CapabilityAtom::Invalid;
             }
 
-            // An instance of a class is a reference-counted heap object, which only host C++
-            // code can allocate and free, so every class requires the host C++ target, and its
-            // `[require]` attributes narrow that requirement further. If the attributes name
-            // only other targets, as in `[require(hlsl)] class`, the two have no target in
-            // common, and the requirement is the invalid set, which no target satisfies. We
-            // return the invalid set here because `nonDestructiveJoin` below leaves it out.
-            if (as<ClassDecl>(parent))
+            // An instance of a class is a reference-counted heap object, which only host code
+            // can allocate and free, so every class requires a host code target (`cpu_host`),
+            // and its `[require]` attributes narrow that requirement further. If the attributes
+            // name only other targets, as in `[require(hlsl)] class`, the two have no target in
+            // common, and the requirement is the invalid set, which no target satisfies.
+            // `nonDestructiveJoin` below leaves an invalid set out, so we return it here for the
+            // class itself; the members of such a class declare nothing through it, because the
+            // error belongs to the code that uses the class.
+            //
+            // A class without attributes declares nothing for its members: `cpu_host` names
+            // more than one target, and the class only needs one of them, so the requirement
+            // is not a declaration that every member supports every host target. Consider:
+            //
+            //     class Owner { ArrayList<int> list; }
+            //
+            // `ArrayList` requires `cpu_host_cpp`, and so does the constructor of `Owner`
+            // that initializes `list`. The class itself gets the requirement in
+            // `visitClassDecl`, and `visitFunctionDeclBase` joins it into what each function
+            // of the class uses.
+            if (as<ClassDecl>(parent) && !localDeclaredCaps.isEmpty())
             {
-                localDeclaredCaps.join(CapabilitySet(CapabilityName::cpu_host_cpp));
-                if (localDeclaredCaps.isInvalid())
+                localDeclaredCaps.join(CapabilitySet(CapabilityName::cpu_host));
+                if (localDeclaredCaps.isInvalid() && parent == decl)
                     return localDeclaredCaps;
             }
         }
@@ -23982,6 +24002,15 @@ void SemanticsDeclCapabilityVisitor::visitContainerDecl(ContainerDecl* decl)
 {
     // Any potential child must get it's capabilities from `getDeclaredCapabilitySet`.
     decl->inferredCapabilityRequirements = getDeclaredCapabilitySet(decl).freeze(getASTBuilder());
+}
+
+void SemanticsDeclCapabilityVisitor::visitClassDecl(ClassDecl* classDecl)
+{
+    // A class requires a host code target whether or not it has `[require]` attributes (see
+    // `getDeclaredCapabilitySet`), so code that uses the class requires one as well.
+    auto requiredCaps = getDeclaredCapabilitySet(classDecl);
+    requiredCaps.join(CapabilitySet(CapabilityName::cpu_host));
+    classDecl->inferredCapabilityRequirements = requiredCaps.freeze(getASTBuilder());
 }
 
 void SemanticsDeclCapabilityVisitor::visitExtensionDecl(ExtensionDecl* extensionDecl)
@@ -24086,9 +24115,13 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
 
     // non-static function join's capabilities with parent
     // to become a superset of the parent.
-    if (!isEffectivelyStatic(funcDecl))
+    //
+    // Every function of a class does so, including a constructor and a static function: no
+    // attribute declares the host code requirement of a class, so `getDeclaredCapabilitySet`
+    // does not give it to the members of the class.
+    auto parentAggTypeDecl = getParentAggTypeDecl(funcDecl);
+    if (!isEffectivelyStatic(funcDecl) || as<ClassDecl>(parentAggTypeDecl))
     {
-        auto parentAggTypeDecl = getParentAggTypeDecl(funcDecl);
         if (parentAggTypeDecl)
         {
             ensureDecl(parentAggTypeDecl, DeclCheckState::CapabilityChecked);
@@ -24746,10 +24779,10 @@ static ClassDecl* findEnclosingClassDecl(Decl* decl)
 /// clear. `decl` is the declaration that a capability error blames.
 ///
 /// The notes this function knows are:
-/// * A class, or a member of one, on a target other than host C++. Every class requires
-///   `cpu_host_cpp` (see `getDeclaredCapabilitySet`), and the members of a class inherit that
-///   requirement. A user who writes `class` in shader code may expect the HLSL keyword, so the
-///   note says what a Slang class is and where it is supported.
+/// * A class, or a member of one, on a target other than a host code target. Every class
+///   requires `cpu_host` (see `visitClassDecl`), and the functions of a class inherit that
+///   requirement. A user who writes `class` in shader code may expect the HLSL keyword, so
+///   the note says what a Slang class is and where it is supported.
 static void maybeProvideDetailedExplanationForCapabilityError(
     CompilerOptionSet& optionSet,
     DiagnosticSink* sink,
@@ -24757,13 +24790,13 @@ static void maybeProvideDetailedExplanationForCapabilityError(
     CapabilitySet const& setToFind)
 {
     if (auto classDecl = findEnclosingClassDecl(decl);
-        classDecl && setToFind.isIncompatibleWith(CapabilityName::cpu_host_cpp))
+        classDecl && setToFind.isIncompatibleWith(CapabilityName::cpu_host))
     {
         maybeDiagnose(
             sink,
             optionSet,
             DiagnosticCategory::Capability,
-            Diagnostics::ClassRequiresHostCpp{.decl = classDecl});
+            Diagnostics::ClassRequiresHostCode{.decl = classDecl});
     }
 }
 

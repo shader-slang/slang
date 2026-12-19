@@ -98,12 +98,21 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq);
 
 /// Return whether code generated for `targetReq` can create and use instances of a class.
 ///
-/// A class instance is a reference-counted heap object. Generated code allocates it, counts its
-/// references and frees it through the object header and the functions of the host C++ prelude
-/// (`slang-cpp-host-prelude.h`), so only the targets that emit C++ with that prelude support
-/// class instances. They are the targets that have the capability `cpu_host_cpp`, which every
-/// class requires.
+/// A class instance is a reference-counted heap object, which only host code can allocate, so
+/// the targets that support class instances are the ones that have the capability `cpu_host`,
+/// which every class requires. Host C++ implements the object with the host C++ prelude
+/// (`slang-cpp-host-prelude.h`). For the LLVM backend, `lowerClassTypes` lowers a class to a
+/// struct and a reference to a pointer, and the generated code calls `slang-rt`
+/// (`slang-rt-object.h`); both use the object header of `slang-host-object-runtime.h`.
 bool doesTargetSupportClassInstances(TargetRequest* targetReq);
+
+/// Return whether code generated for `targetReq` can create and use array objects.
+///
+/// An array object (`RuntimeArrayObject<T>`) is a reference-counted heap object like a class
+/// instance, and a `String` is a reference to one on a target that supports them. The LLVM
+/// backend implements class instances and not array objects, so a `String` is a `NativeString`
+/// there.
+bool doesTargetSupportArrayObjects(TargetRequest* targetReq);
 
 bool isCUDATarget(CodeGenTarget target);
 

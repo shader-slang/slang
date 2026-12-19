@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // A class reference gives access to an object that other references share, so the optimizer
 // must treat a reference like a pointer: an access through it can be observed outside the

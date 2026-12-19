@@ -34,18 +34,15 @@ bool isHeterogeneousTarget(CodeGenTarget target)
 
 bool doesTargetSupportClassInstances(TargetRequest* targetReq)
 {
-    switch (targetReq->getTarget())
-    {
-    case CodeGenTarget::HostCPPSource:
-        return true;
-    case CodeGenTarget::HostExecutable:
-    case CodeGenTarget::HostSharedLibrary:
-    case CodeGenTarget::HostHostCallable:
-        // These targets are built from host C++ unless the user asks for LLVM.
-        return !isCPUTargetViaLLVM(targetReq);
-    default:
-        return false;
-    }
+    // A target without any capability is compatible with every capability, and it is not a
+    // host code target.
+    auto targetCaps = targetReq->getTargetCaps();
+    return !targetCaps.isEmpty() && !targetCaps.isIncompatibleWith(CapabilityName::cpu_host);
+}
+
+bool doesTargetSupportArrayObjects(TargetRequest* targetReq)
+{
+    return doesTargetSupportClassInstances(targetReq) && !isCPUTargetViaLLVM(targetReq);
 }
 
 void printDiagnosticArg(StringBuilder& sb, CodeGenTarget val)
@@ -216,8 +213,9 @@ CapabilitySet TargetRequest::getTargetCaps()
     // target for host code and one for a kernel: `cpu_host_cpp` and `cpu_kernel_cpp`,
     // which the capability `cpp` covers together, and `cpu_host_llvm` and `cpu_kernel_llvm`,
     // which the capability `llvm` covers together. The capability `cpu_host` covers the two
-    // host targets. Only host C++ has the object model of the host prelude, which declarations
-    // such as classes require.
+    // host targets. Every class requires `cpu_host`, so these are the targets for which the
+    // compiler generates the reference counting of class instances; see
+    // `doesTargetSupportClassInstances`.
     case CodeGenTarget::HostCPPSource:
     case CodeGenTarget::HostExecutable:
     case CodeGenTarget::HostSharedLibrary:
@@ -230,9 +228,6 @@ CapabilitySet TargetRequest::getTargetCaps()
         }
         else
         {
-            // Every class requires `cpu_host_cpp`, so a target that has this capability is one
-            // for which the compiler generates the reference counting of class instances.
-            SLANG_ASSERT(doesTargetSupportClassInstances(this));
             atoms.add(CapabilityName::cpu_host_cpp);
         }
         break;

@@ -6459,7 +6459,7 @@ err(
     "class-type-not-supported-on-target",
     55219,
     "'class' is not supported on this target",
-    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host C++ code (for example an executable or a host shared library)" }
+    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host code (for example an executable or a host shared library)" }
 )
 
 err(
@@ -7101,9 +7101,9 @@ standalone_note(
 )
 
 standalone_note(
-    "class-requires-host-cpp",
+    "class-requires-host-code",
     -1,
-    "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets",
+    "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host code targets (cpu_host), not on GPU targets",
     span { loc = "decl:Decl" }
 )
 
