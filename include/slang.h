@@ -5871,9 +5871,9 @@ program only when it is composed in explicitly as an `IEntryPoint` component, fo
 with `findEntryPointByName`, `findAndCheckEntryPoint`, or `getDefinedEntryPoint`.
 One exception applies at code generation: code generated for a linked program that
 has no composed entry points includes every entry point defined in the linked
-modules, imports included — even though its reflection reports none. A linked
-program's entry points can then be enumerated through its reflection (see
-`IComponentType::getLayout` and `ProgramLayout::getEntryPointCount`).
+modules, imports included — even though its reflection reports none. After explicit
+composition, a linked program's entry points can be enumerated through its
+reflection (see `IComponentType::getLayout` and `ProgramLayout::getEntryPointCount`).
 */
 struct IModule : public IComponentType
 {

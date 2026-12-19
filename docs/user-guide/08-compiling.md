@@ -975,7 +975,7 @@ Second, it establishes an ordering for the code in a program, which can be used 
 A module's entry points do not automatically become part of a program that the module is composed into — composing a module by itself exposes its code and parameters, but not its entry points.
 An entry point becomes part of a program only when it is composed in explicitly, as an `IEntryPoint` component found with `IModule::findEntryPointByName()`, `IModule::findAndCheckEntryPoint()`, or `IModule::getDefinedEntryPoint()`.
 One exception applies when generating code: code generated for a linked program that has no composed entry points includes every entry point defined in the linked modules, imports included — even though the program's reflection reports none.
-A linked program's entry points can then be enumerated through its reflection, for example with `ProgramLayout::getEntryPointCount()` and `ProgramLayout::findEntryPointByName()` (see [Using the Reflection API](reflection)).
+After explicit composition, a linked program's entry points can be enumerated through its reflection, for example with `ProgramLayout::getEntryPointCount()` and `ProgramLayout::findEntryPointByName()` (see [Using the Reflection API](reflection)).
 
 ### Layout and Reflection
 
