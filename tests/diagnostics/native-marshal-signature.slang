@@ -199,6 +199,13 @@ void importCelsiusPointer(Ptr<Celsius> temperature);
 [DllImport("native", "importCelsiusTuple")]
 void importCelsiusTuple(Tuple<Celsius, int> labelled);
 
+// An `Optional` has no field for its value, and holds a `Celsius` all the same.
+//
+// CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importOptionalCelsius' cannot use '{{.*}}' as a parameter;
+[DllImport("native", "importOptionalCelsius")]
+void importOptionalCelsius(Optional<Celsius> temperature);
+
 // CHECK-DAG: native-marshal-signature.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'importCelsiusPair' cannot use 'Pair' as a parameter;
 [DllImport("native", "importCelsiusPair")]
@@ -274,6 +281,8 @@ export __extern_cpp int main()
     importCelsiusArray(temperatures);
     importCelsiusPointer(nullptr);
     importCelsiusTuple(makeTuple(temperature, 7));
+    Optional<Celsius> optionalTemperature = temperature;
+    importOptionalCelsius(optionalTemperature);
     Pair<Celsius> range;
     range.first = temperature;
     range.second = temperature;

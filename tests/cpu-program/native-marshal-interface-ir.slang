@@ -155,6 +155,13 @@ void showThroughGauge(IGauge gauge, Celsius temperature)
 [DllImport("platform", "showLabeled")]
 void showLabeled(String label, Celsius temperature);
 
+// A `Conditional` that has its value is the value itself in the generated code, so the import
+// converts the parameter as it converts a `Celsius`, and the native function takes two `int`s.
+//
+// CPP-DAG: slang_bit_cast<Slang_FuncType<void, int32_t, int32_t> >(
+[DllImport("platform", "showWhenPresent")]
+void showWhenPresent(Conditional<Celsius, true> temperature, int id);
+
 // An accessor is a method of the interface that declares its property or subscript, so the
 // interface names the conformance for the result of the getter and for the parameter of the
 // subscript, which are both the native type.
@@ -224,6 +231,8 @@ void computeMain()
     makeGauge(gauge);
     showThroughGauge(gauge, temperature);
     showLabeled("outside", temperature);
+    Conditional<Celsius, true> presentTemperature = temperature;
+    showWhenPresent(presentTemperature, 7);
     IProbe probe;
     makeProbe(probe);
     outputBuffer[3] = readThroughProbe(probe);
