@@ -919,8 +919,17 @@ void WGSLSourceEmitter::emitVarKeywordImpl(IRType* type, IRInst* varDecl)
         // Arrays of structured/byte-address buffers are not representable in WGSL
         // because the buffer types themselves map to runtime-sized arrays, and WGSL
         // does not allow runtime-sized arrays as element types of fixed-size arrays.
+        // Name the variable by its source-level name hint: an array that resource
+        // legalization split out of a struct may have no source location to point at.
+        String name;
+        if (auto nameHint = varDecl->findDecoration<IRNameHintDecoration>())
+            name = nameHint->getName();
+        else
+            name = getName(varDecl);
         diagnoseOnce(
-            Diagnostics::ArrayOfResourceTypeNotSupportedInWgsl{.location = varDecl->sourceLoc});
+            Diagnostics::ArrayOfResourceTypeNotSupportedInWgsl{
+                .name = name,
+                .location = varDecl->sourceLoc});
         // Emit a placeholder to avoid cascading errors in the emitter.
         m_writer->emit("<storage, read_write>");
     }
