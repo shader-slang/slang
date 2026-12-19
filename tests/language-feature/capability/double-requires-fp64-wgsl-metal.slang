@@ -7,10 +7,11 @@
 // (CASE 16, 21). The default value of an omitted argument counts at the call (CASE 11-12), and
 // the initializer of a static variable counts where the variable is read (CASE 19-20). A
 // conformance linked with `-conformance` is checked against the target when it is created
-// (CASE 22-23), including through an inherited interface's witness table (CASE 25). An array
-// of handles counts through its element type as a single handle does (CASE 28). The C source
-// target has no `fp64` either (the CASE 0 line run with `-target c`). CASE 15-17, 24 and 27
-// must compile.
+// (CASE 22-23), including through an inherited interface's witness table (CASE 25) and once
+// per conformance witness (CASE 32). An array of handles counts through its element type as a
+// single handle does (CASE 28), and a texture's element too (CASE 33). The C source target has
+// no `fp64` either (the CASE 0 line run with `-target c`). CASE 15-17, 24 and 27 must compile,
+// and the CASE 16 (cuda) and CASE 22/23 (spirv) lines run as fp64-target controls.
 //DIAGNOSTIC_TEST:SIMPLE(diag=BUFFER, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=0
 //DIAGNOSTIC_TEST:SIMPLE(diag=BUFFER, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=0
 //DIAGNOSTIC_TEST:SIMPLE(diag=PARAM, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=1
@@ -60,6 +61,7 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFMETHOD, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=22 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFFIELD, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=23 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFFIELD, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=23 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFFIELDOK, exit-code=0): -target spirv -entry computeMain -stage compute -DCASE=23 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target wgsl -entry computeMain -stage compute -DCASE=24 -conformance "FloatValue:IValue=0" -conformance "IntValue:IValue=1"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target metal -entry computeMain -stage compute -DCASE=24 -conformance "FloatValue:IValue=0" -conformance "IntValue:IValue=1"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target spirv -entry computeMain -stage compute -DCASE=22 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
@@ -80,6 +82,10 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFGEN, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=30 -conformance "SCalc:ICalc=0"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFSPEC, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=31 -conformance "SBar:IBar=0"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFSPEC, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=31 -conformance "SBar:IBar=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFSAME, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=32 -conformance "SBox:IBoxPair=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFSAME, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=32 -conformance "SBox:IBoxPair=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=TEXPB, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=33
+//DIAGNOSTIC_TEST:SIMPLE(diag=TEXPB, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=33
 
 #if (CASE == 0)
 
@@ -684,6 +690,9 @@ void computeMain()
 // An associated type is satisfied through a val witness, which links the satisfying type — and,
 // when the type has a constraint, the methods of the type satisfying the constraint. No entry
 // point names `DGetter`, `DBoxG` or the `double` of `DBoxT`.
+// The two runs share the CONFVAL expectations on purpose: the constraint-witness run and the
+// bare-type run must each emit both lines, so a regression that stops diagnosing either path
+// fails its lane.
 //CONFVAL: dependencies not compatible on target
 //CONFVAL: see using of 'double'
 interface IGetter
@@ -775,7 +784,8 @@ void computeMain()
 #elif (CASE == 31)
 
 // Two associated types constrained to different specializations of one generic interface are
-// walked separately; the visited set is keyed by specialization, not by declaration.
+// walked separately: the walk is bounded per (witness, interface) pair, so the same
+// interface reached through two different conformance witnesses is walked for each.
 //CONFSPEC: dependencies not compatible on target
 //CONFSPEC: see using of 'double'
 interface IFoo<T>
@@ -811,6 +821,68 @@ RWStructuredBuffer<float> outputBuffer;
 void computeMain()
 {
     outputBuffer[0] = 1.0f;
+}
+
+#elif (CASE == 32)
+
+// Two associated types constrained to the same interface resolve their requirements through
+// two different conformance witnesses; each witness's implementations are walked, so the
+// double in DGetB.get counts too.
+interface IGetterPair
+{
+    float get();
+}
+
+interface IBoxPair
+{
+    associatedtype A : IGetterPair;
+    associatedtype B : IGetterPair;
+}
+
+struct DGetA : IGetterPair
+{
+    float get() { return 1.0f; }
+};
+
+struct DGetB : IGetterPair
+{
+    float get() { return (float)(1.0LF); }
+};
+
+struct SBox : IBoxPair
+{
+    typedef DGetA A;
+    typedef DGetB B;
+};
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = 1.0f;
+}
+
+#elif (CASE == 33)
+
+// A texture is a resource whose element type counts through the same rule as a buffer's; this
+// pins the branch of the element-type helper that a buffer does not reach.
+struct TexGlobals
+{
+    Texture2D<double> tex;
+//TEXPB:              ^^^ see using of 'double'
+    RWStructuredBuffer<float> output;
+};
+
+ParameterBlock<TexGlobals> texGlobals;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+/*TEXPB:
+     ^^^^^^^^^^^ unavailable features in entry point
+*/
+{
+    texGlobals.output[0] = 1.0f;
 }
 
 #endif

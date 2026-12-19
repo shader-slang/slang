@@ -4812,7 +4812,10 @@ struct ISession : public ISlangUnknown
         automatically assign IDs to implementation types. The automatically assigned IDs can be
         queried via `ISession::getTypeConformanceWitnessSequentialID`.
 
-        Returns SLANG_OK if succeeds, or SLANG_FAIL if `type` does not conform to `interfaceType`.
+        Returns SLANG_OK if succeeds, or SLANG_FAIL if `type` does not conform to `interfaceType`,
+        or if the capabilities required by the conforming type or its interface-requirement
+        implementations are incompatible with a target of this session; the latter is reported
+        as capability diagnostics in `outDiagnostics`.
     */
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL createTypeConformanceComponentType(
         slang::TypeReflection* type,
