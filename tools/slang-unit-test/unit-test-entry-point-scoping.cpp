@@ -9,8 +9,6 @@
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
 
-#include <stdio.h>
-
 using namespace Slang;
 
 // Both modules are loaded from source strings in the same session, so `import nested0;`
@@ -28,6 +26,8 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
         }
     )";
 
+    // `clear_main` calls `nestedValue` so that `main` is a genuine consumer of `nested0`'s
+    // code, rather than a module carrying an unused import.
     const char* mainSource = R"(
         import nested0;
 
@@ -83,9 +83,14 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
         SLANG_OK);
     SLANG_CHECK_ABORT(nestedEntryPoint != nullptr);
 
-    // Each module reports exactly the entry points defined in its own source.
+    // Each module reports exactly the entry points defined in its own source, and the
+    // by-index accessor exposes the same own-module entry points.
     SLANG_CHECK_ABORT(mainModule->getDefinedEntryPointCount() == 1);
     SLANG_CHECK_ABORT(nestedModule->getDefinedEntryPointCount() == 1);
+    ComPtr<slang::IEntryPoint> definedEntryPoint;
+    SLANG_CHECK_ABORT(
+        mainModule->getDefinedEntryPoint(0, definedEntryPoint.writeRef()) == SLANG_OK);
+    SLANG_CHECK_ABORT(definedEntryPoint != nullptr);
 
     // A linked program contains only the entry points explicitly composed into it, so linking
     // a module by itself exposes none, even though the module (and everything it imports) is
@@ -97,9 +102,11 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
 
     // Composing the two entry points explicitly exposes exactly those two in the linked
     // program's reflection, reachable by name through `ProgramLayout::findEntryPointByName`.
+    // `nestedModule` is deliberately not a component: composing an entry point brings its
+    // defining module's code into the program on its own.
     slang::IComponentType* components[] = {
         mainModule.get(),
-        mainEntryPoint.get(),
+        definedEntryPoint.get(),
         nestedEntryPoint.get()};
     ComPtr<slang::IComponentType> program;
     SLANG_CHECK_ABORT(

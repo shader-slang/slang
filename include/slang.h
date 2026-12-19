@@ -5867,22 +5867,19 @@ struct IModule : public IComponentType
 {
     SLANG_COM_INTERFACE(0xc720e64, 0x8722, 0x4d31, {0x89, 0x90, 0x63, 0x8a, 0x98, 0xb1, 0xc2, 0x79})
 
-    /// Find an entry point defined in this module by name.
-    ///
-    /// The search covers only the entry points defined in this module itself. An entry point
-    /// defined in a module that this module imports is *not* found here; look it up on the
-    /// module that defines it, and compose the returned `IEntryPoint` into a program
-    /// explicitly (e.g. with `ISession::createCompositeComponentType`) to include it in a
-    /// linked program.
+    /// Find an entry point defined in this module by name. The search covers only this
+    /// module's own entry points; an entry point defined in a module that this module
+    /// imports is *not* found — look it up on the module that defines it. A name that is
+    /// not found returns a failure result and leaves `*outEntryPoint` null.
     ///
     /// Note that this does not work in case the function is not explicitly designated as an entry
     /// point, e.g. using a `[shader("...")]` attribute. In such cases, consider using
-    /// `IModule::findAndCheckEntryPoint` instead.
+    /// `IModule::findAndCheckEntryPoint` instead, which applies the same module scoping.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     findEntryPointByName(char const* name, IEntryPoint** outEntryPoint) = 0;
 
-    /// Get the number of entry points defined in the module. This counts only the entry
-    /// points defined in this module itself, not the ones defined in modules it imports.
+    /// Get the number of entry points defined in the module, counting only this module's own
+    /// entry points and not those of modules it imports.
     ///
     /// An entry point defined in a module is by default not included in the linkage: an entry
     /// point becomes part of a program only when it is composed in explicitly as an
@@ -5891,8 +5888,9 @@ struct IModule : public IComponentType
     /// through its reflection (see `IComponentType::getLayout` and
     /// `ProgramLayout::getEntryPointCount`).
     virtual SLANG_NO_THROW SlangInt32 SLANG_MCALL getDefinedEntryPointCount() = 0;
-    /// Get an entry point defined in the module by index, where `index` is less than
-    /// `getDefinedEntryPointCount()`.
+    /// Get an entry point defined in the module by index. `index` must be in
+    /// `[0, getDefinedEntryPointCount())`; an out-of-range index fails with
+    /// `SLANG_E_INVALID_ARG`.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     getDefinedEntryPoint(SlangInt32 index, IEntryPoint** outEntryPoint) = 0;
 
