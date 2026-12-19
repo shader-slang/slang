@@ -287,11 +287,11 @@ bool DeclRefIntVal::_isLinkTimeValOverride()
     return getDeclRef().getDecl()->hasModifier<ExternModifier>();
 }
 
-Val* DeclRefIntVal::_linkTimeResolveOverride(Dictionary<String, IntVal*>& map)
+Val* DeclRefIntVal::_linkTimeResolveOverride(LinkTimeResolveContext& context)
 {
     auto name = getMangledName(getCurrentASTBuilder(), getDeclRef().declRefBase);
     IntVal* v;
-    if (map.tryGetValue(name, v))
+    if (context.mapMangledNameToVal.tryGetValue(name, v))
         return v;
     return this;
 }
@@ -1732,6 +1732,21 @@ void PolynomialIntVal::_toTextOverride(StringBuilder& out)
     }
 }
 
+// Polynomial coefficients are accumulated in 64 bits. Unsigned arithmetic gives
+// defined wrapping on overflow; the builder then narrows constant results to their
+// declared type. For example, uint(0xffffffff) + 1 wraps to 0.
+static IntegerLiteralValue wrapMul(IntegerLiteralValue a, IntegerLiteralValue b)
+{
+    using UInt = std::make_unsigned_t<IntegerLiteralValue>;
+    return (IntegerLiteralValue)(UInt(a) * UInt(b));
+}
+
+static IntegerLiteralValue wrapAdd(IntegerLiteralValue a, IntegerLiteralValue b)
+{
+    using UInt = std::make_unsigned_t<IntegerLiteralValue>;
+    return (IntegerLiteralValue)(UInt(a) + UInt(b));
+}
+
 struct PolynomialIntValBuilder
 {
     ASTBuilder* astBuilder;
@@ -1749,16 +1764,16 @@ struct PolynomialIntValBuilder
     {
         if (auto c = as<ConstantIntVal>(operand))
         {
-            constantTerm += c->getValue() * multiplier;
+            constantTerm = wrapAdd(constantTerm, wrapMul(c->getValue(), multiplier));
             return true;
         }
         else if (auto poly = as<PolynomialIntVal>(operand))
         {
-            constantTerm += poly->getConstantTerm() * multiplier;
+            constantTerm = wrapAdd(constantTerm, wrapMul(poly->getConstantTerm(), multiplier));
             for (auto term : poly->getTerms())
             {
                 auto newTerm = astBuilder->getOrCreate<PolynomialIntValTerm>(
-                    multiplier * term->getConstFactor(),
+                    wrapMul(multiplier, term->getConstFactor()),
                     term->getParamFactors());
                 terms.add(newTerm);
             }
@@ -1787,7 +1802,7 @@ struct PolynomialIntValBuilder
                 if (term->canCombineWith(*newTerm))
                 {
                     term = astBuilder->getOrCreate<PolynomialIntValTerm>(
-                        term->getConstFactor() + newTerm->getConstFactor(),
+                        wrapAdd(term->getConstFactor(), newTerm->getConstFactor()),
                         term->getParamFactors());
                     return;
                 }
@@ -1819,7 +1834,7 @@ struct PolynomialIntValBuilder
                         }
                         newFactor = astBuilder->getOrCreate<PolynomialIntValFactor>(
                             newFactor->getParam(),
-                            newFactor->getPower() + factor->getPower());
+                            wrapAdd(newFactor->getPower(), factor->getPower()));
                         factorFound = true;
                         break;
                     }
@@ -1839,7 +1854,7 @@ struct PolynomialIntValBuilder
             }
             if (newFactors2.getCount() == 0)
             {
-                newConstantTerm += term->getConstFactor();
+                newConstantTerm = wrapAdd(newConstantTerm, term->getConstFactor());
                 continue;
             }
             newFactors2.sort([](PolynomialIntValFactor* t1, PolynomialIntValFactor* t2)
@@ -1913,18 +1928,27 @@ Val* PolynomialIntVal::_substituteImplOverride(
     builder.constantTerm = getConstantTerm();
     for (auto& term : getTerms())
     {
-        IntegerLiteralValue evaluatedTermConstFactor;
+        IntegerLiteralValue evaluatedTermConstFactor = term->getConstFactor();
         List<PolynomialIntValFactor*> evaluatedTermParamFactors;
-        evaluatedTermConstFactor = term->getConstFactor();
         for (auto& factor : term->getParamFactors())
         {
             auto substResult = factor->getParam()->substituteImpl(astBuilder, subst, &diff);
 
             if (auto constantVal = as<ConstantIntVal>(substResult))
             {
+                // Repeated squaring takes one step per exponent bit, even when
+                // symbolic squaring has made the exponent large.
+                IntegerLiteralValue cPow = 1;
+                IntegerLiteralValue base = constantVal->getValue();
                 auto power = factor->getPower();
-                for (IntegerLiteralValue i = 0; i < power; i++)
-                    evaluatedTermConstFactor *= constantVal->getValue();
+                while (power > 0)
+                {
+                    if (power & 1)
+                        cPow = wrapMul(cPow, base);
+                    base = wrapMul(base, base);
+                    power >>= 1;
+                }
+                evaluatedTermConstFactor = wrapMul(evaluatedTermConstFactor, cPow);
             }
             else if (auto intResult = as<IntVal>(substResult))
             {
@@ -1935,7 +1959,7 @@ Val* PolynomialIntVal::_substituteImplOverride(
         }
         if (evaluatedTermParamFactors.getCount() == 0)
         {
-            builder.constantTerm += evaluatedTermConstFactor;
+            builder.constantTerm = wrapAdd(builder.constantTerm, evaluatedTermConstFactor);
         }
         else
         {
@@ -1997,14 +2021,14 @@ IntVal* PolynomialIntVal::mul(ASTBuilder* astBuilder, IntVal* op0, IntVal* op1)
         {
             PolynomialIntValBuilder builder(astBuilder);
             // add poly0.constant * poly1.constant
-            builder.constantTerm = poly0->getConstantTerm() * poly1->getConstantTerm();
+            builder.constantTerm = wrapMul(poly0->getConstantTerm(), poly1->getConstantTerm());
             // add poly0.constant * poly1.terms
             if (poly0->getConstantTerm() != 0)
             {
                 for (auto term : poly1->getTerms())
                 {
                     auto newTerm = astBuilder->getOrCreate<PolynomialIntValTerm>(
-                        poly0->getConstantTerm() * term->getConstFactor(),
+                        wrapMul(poly0->getConstantTerm(), term->getConstFactor()),
                         term->getParamFactors());
                     builder.terms.add(newTerm);
                 }
@@ -2015,7 +2039,7 @@ IntVal* PolynomialIntVal::mul(ASTBuilder* astBuilder, IntVal* op0, IntVal* op1)
                 for (auto term : poly0->getTerms())
                 {
                     auto newTerm = astBuilder->getOrCreate<PolynomialIntValTerm>(
-                        poly1->getConstantTerm() * term->getConstFactor(),
+                        wrapMul(poly1->getConstantTerm(), term->getConstFactor()),
                         term->getParamFactors());
                     builder.terms.add(newTerm);
                 }
@@ -2031,7 +2055,7 @@ IntVal* PolynomialIntVal::mul(ASTBuilder* astBuilder, IntVal* op0, IntVal* op1)
                     for (auto f : term1->getParamFactors())
                         newFactors.add(f);
                     auto newTerm = astBuilder->getOrCreate<PolynomialIntValTerm>(
-                        term0->getConstFactor() * term1->getConstFactor(),
+                        wrapMul(term0->getConstFactor(), term1->getConstFactor()),
                         newFactors.getArrayView());
                     builder.terms.add(newTerm);
                 }
@@ -2041,11 +2065,11 @@ IntVal* PolynomialIntVal::mul(ASTBuilder* astBuilder, IntVal* op0, IntVal* op1)
         else if (auto cVal1 = as<ConstantIntVal>(op1))
         {
             PolynomialIntValBuilder builder(astBuilder);
-            builder.constantTerm = poly0->getConstantTerm() * cVal1->getValue();
+            builder.constantTerm = wrapMul(poly0->getConstantTerm(), cVal1->getValue());
             for (auto term : poly0->getTerms())
             {
                 auto newTerm = astBuilder->getOrCreate<PolynomialIntValTerm>(
-                    term->getConstFactor() * cVal1->getValue(),
+                    wrapMul(term->getConstFactor(), cVal1->getValue()),
                     term->getParamFactors());
                 builder.terms.add(newTerm);
             }
@@ -2187,13 +2211,25 @@ Val* TypeCastIntVal::tryFoldImpl(
     return nullptr;
 }
 
-Val* TypeCastIntVal::_linkTimeResolveOverride(Dictionary<String, IntVal*>& map)
+Val* TypeCastIntVal::_linkTimeResolveOverride(LinkTimeResolveContext& context)
 {
+    // A base such as B in `int64_t(B)`, where B = A + 1, may remain symbolic
+    // after one pass. Rebuilding the cast preserves that progress for the next pass.
     auto intValBase = as<IntVal>(getBase());
     if (!intValBase)
         return this;
-    auto resolvedBase = intValBase->linkTimeResolve(map);
-    return tryFoldImpl(getCurrentASTBuilder(), getType(), resolvedBase, nullptr);
+    auto resolvedBase = intValBase->linkTimeResolve(context);
+    if (resolvedBase == intValBase)
+        return this;
+    if (auto newVal = tryFoldImpl(getCurrentASTBuilder(), getType(), resolvedBase, nullptr))
+        return newVal;
+    auto resolvedIntValBase = as<IntVal>(resolvedBase);
+    SLANG_ASSERT(resolvedIntValBase);
+    // Rebuild the cast directly rather than through getTypeCastIntVal, which unwraps nested
+    // casts. The base is still symbolic here (the fold above returned null), and a nested cast
+    // such as the int(...) in int64_t(int(A)) is a narrowing that must survive until the base
+    // resolves; dropping it would widen the value and misresolve the binding.
+    return getCurrentASTBuilder()->getOrCreate<TypeCastIntVal>(getType(), resolvedIntValBase);
 }
 
 Val* TypeCastIntVal::_substituteImplOverride(
@@ -2806,12 +2842,29 @@ Val* BuiltinOperationIntVal::_substituteImplOverride(
     return this;
 }
 
-Val* BuiltinOperationIntVal::_linkTimeResolveOverride(Dictionary<String, IntVal*>& map)
+Val* BuiltinOperationIntVal::_linkTimeResolveOverride(LinkTimeResolveContext& context)
 {
+    // An argument may resolve only partway along an extern chain. Keeping the
+    // updated arguments lets the next pass continue instead of losing that progress.
+    bool diff = false;
     List<IntVal*> newArgs;
     for (auto arg : getArgs())
-        newArgs.add(as<IntVal>(arg->linkTimeResolve(map)));
-    return tryFoldImpl(getCurrentASTBuilder(), getType(), getOp(), newArgs, nullptr, nullptr);
+    {
+        auto resolvedArg = as<IntVal>(arg->linkTimeResolve(context));
+        SLANG_ASSERT(resolvedArg);
+        if (resolvedArg != arg)
+            diff = true;
+        newArgs.add(resolvedArg);
+    }
+    if (!diff)
+        return this;
+    if (auto newVal =
+            tryFoldImpl(getCurrentASTBuilder(), getType(), getOp(), newArgs, nullptr, nullptr))
+        return newVal;
+    return getCurrentASTBuilder()->getOrCreate<BuiltinOperationIntVal>(
+        getType(),
+        getOp(),
+        newArgs.getArrayView());
 }
 
 // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! SizeOfIntVal !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -3589,14 +3642,107 @@ Val* PolynomialIntVal::_resolveImplOverride()
     return this;
 }
 
+// Resolves polynomial factors using the linked program's exported constants.
+// For example, in `extern static const int V = 3;`, the expression V * V + 1
+// starts with a symbolic factor V. Once V resolves to 3, its power folds into the
+// constant term and the builder returns 10, narrowed to the expression's type.
+// Unresolved factors remain symbolic for the next pass. Arithmetic and
+// canonicalization use the same rules as _substituteImplOverride.
+Val* PolynomialIntVal::_linkTimeResolveOverride(LinkTimeResolveContext& context)
+{
+    auto astBuilder = getCurrentASTBuilder();
+
+    bool diff = false;
+    PolynomialIntValBuilder builder(astBuilder);
+    builder.constantTerm = getConstantTerm();
+    for (auto& term : getTerms())
+    {
+        IntegerLiteralValue evaluatedTermConstFactor = term->getConstFactor();
+        List<PolynomialIntValFactor*> evaluatedTermParamFactors;
+        for (auto& factor : term->getParamFactors())
+        {
+            auto resolvedResult = as<IntVal>(factor->getParam()->linkTimeResolve(context));
+            SLANG_ASSERT(resolvedResult);
+            if (!resolvedResult)
+                return this;
+
+            if (resolvedResult != factor->getParam())
+                diff = true;
+
+            if (auto constantVal = as<ConstantIntVal>(resolvedResult))
+            {
+                // Repeated squaring keeps the work logarithmic in the exponent.
+                IntegerLiteralValue cPow = 1;
+                IntegerLiteralValue base = constantVal->getValue();
+                auto power = factor->getPower();
+                while (power > 0)
+                {
+                    if (power & 1)
+                        cPow = wrapMul(cPow, base);
+                    base = wrapMul(base, base);
+                    power >>= 1;
+                }
+                evaluatedTermConstFactor = wrapMul(evaluatedTermConstFactor, cPow);
+            }
+            else
+            {
+                auto newFactor = astBuilder->getOrCreate<PolynomialIntValFactor>(
+                    resolvedResult,
+                    factor->getPower());
+                evaluatedTermParamFactors.add(newFactor);
+            }
+        }
+        if (evaluatedTermParamFactors.getCount() == 0)
+        {
+            builder.constantTerm = wrapAdd(builder.constantTerm, evaluatedTermConstFactor);
+        }
+        else
+        {
+            // A chain such as B = A + 1 can resolve to another polynomial.
+            // A lone factor with power 1 can be merged directly into this builder.
+            if (evaluatedTermParamFactors.getCount() == 1 &&
+                evaluatedTermParamFactors[0]->getPower() == 1)
+            {
+                if (auto polyTerm = as<PolynomialIntVal>(evaluatedTermParamFactors[0]->getParam()))
+                {
+                    builder.addToPolynomialTerm(polyTerm, evaluatedTermConstFactor);
+                    continue;
+                }
+            }
+            auto newTerm = astBuilder->getOrCreate<PolynomialIntValTerm>(
+                evaluatedTermConstFactor,
+                evaluatedTermParamFactors.getArrayView());
+            builder.terms.add(newTerm);
+        }
+    }
+
+    // Even a constant result goes through the builder to preserve type width:
+    // with uint V = 0xffffffff, V + 1 must become 0 rather than 4294967296.
+    if (builder.terms.getCount() == 0)
+        return builder.getIntVal(getType());
+    if (diff)
+    {
+        return builder.getIntVal(getType());
+    }
+    return this;
+}
+
 bool IntVal::isLinkTimeVal()
 {
     SLANG_AST_NODE_VIRTUAL_CALL(IntVal, isLinkTimeVal, ());
 }
 
-Val* IntVal::linkTimeResolve(Dictionary<String, IntVal*>& mapMangledNameToVal)
+Val* IntVal::linkTimeResolve(LinkTimeResolveContext& context)
 {
-    SLANG_AST_NODE_VIRTUAL_CALL(IntVal, linkTimeResolve, (mapMangledNameToVal));
+    Val* result;
+    if (context.resolvedValues.tryGetValue(this, result))
+        return result;
+
+    result = ASTNodeDispatcher<IntVal, Val*>::dispatch(
+        this,
+        [&](auto obj) { return obj->_linkTimeResolveOverride(context); });
+    context.resolvedValues.add(this, result);
+    return result;
 }
 
 //

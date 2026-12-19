@@ -733,28 +733,49 @@ Modifier* SemanticsVisitor::validateAttribute(
         //
         // Binding attribute may also be created from GLSL style layout qualifiers where only one of
         // the args are specified, hence check for each individually.
-        ConstantIntVal* binding = nullptr;
+        // The link-time constant checker is silent on failure. Diagnose an invalid
+        // argument and discard the attribute so it cannot silently become binding 0.
+        bool anyInvalidArgument = false;
+        IntVal* binding = nullptr;
         if (attr->args[0])
-            binding = checkConstantIntVal(attr->args[0]);
+        {
+            binding = checkLinkTimeConstantIntVal(attr->args[0]);
+            if (!binding)
+            {
+                // An error expression already has a diagnostic.
+                if (!IsErrorExpr(attr->args[0]))
+                    getSink()->diagnose(Diagnostics::ExpectedIntegerConstantNotConstant{
+                        .location = attr->args[0]->loc});
+                anyInvalidArgument = true;
+            }
+        }
 
-        ConstantIntVal* set = nullptr;
+        IntVal* set = nullptr;
         if (attr->args[1])
-            set = checkConstantIntVal(attr->args[1]);
+        {
+            set = checkLinkTimeConstantIntVal(attr->args[1]);
+            if (!set)
+            {
+                if (!IsErrorExpr(attr->args[1]))
+                    getSink()->diagnose(Diagnostics::ExpectedIntegerConstantNotConstant{
+                        .location = attr->args[1]->loc});
+                anyInvalidArgument = true;
+            }
+        }
 
-        if (!binding && !set)
+        if (anyInvalidArgument || (!binding && !set))
         {
             return nullptr;
         }
 
+        // Keep arguments symbolic until parameter binding resolves linked overrides.
+        // GLSL `layout(binding = N)` and `layout(set = M)` merge into one attribute,
+        // so a missing argument must preserve the value from an earlier qualifier.
+        // An argument that is never supplied stays null and defaults to 0.
         if (binding)
-        {
-            bindingAttr->binding = int32_t(binding->getValue());
-        }
-
+            bindingAttr->binding = binding;
         if (set)
-        {
-            bindingAttr->set = int32_t(set->getValue());
-        }
+            bindingAttr->set = set;
     }
     else if (auto simpleLayoutAttr = as<GLSLSimpleIntegerLayoutAttribute>(attr))
     {
@@ -2639,17 +2660,36 @@ void SemanticsVisitor::checkModifiers(ModifiableSyntaxNode* syntaxNode)
     {
         if (const auto glslBindingAttribute = syntaxNode->findModifier<GLSLBindingAttribute>())
         {
-            if (glslOffsetAttribute->args.getCount() == 0)
+            // Offset tracking runs only at check time and needs a concrete binding.
+            // This applies to both explicit and implicit offsets. A missing binding,
+            // as in `layout(set = N, offset = M)`, uses index 0.
+            IntegerLiteralValue bindingIndex = 0;
+            bool canTrackOffsets = true;
+            if (auto bindingConst = as<ConstantIntVal>(glslBindingAttribute->binding))
             {
-                glslOffsetAttribute->offset = getGLSLBindingOffsetTracker()->getNextBindingOffset(
-                    glslBindingAttribute->binding);
+                bindingIndex = bindingConst->getValue();
             }
-            else if (const auto constVal = checkConstantIntVal(glslOffsetAttribute->args[0]))
+            else if (glslBindingAttribute->binding)
             {
-                glslOffsetAttribute->offset = uint64_t(constVal->getValue());
-                getGLSLBindingOffsetTracker()->setBindingOffset(
-                    glslBindingAttribute->binding,
-                    glslOffsetAttribute->offset);
+                canTrackOffsets = false;
+                getSink()->diagnose(Diagnostics::GlslOffsetRequiresConcreteBinding{
+                    .location = glslBindingAttribute->loc});
+            }
+            // The existing tracker stores binding indices as 32-bit int keys.
+            if (canTrackOffsets)
+            {
+                if (glslOffsetAttribute->args.getCount() == 0)
+                {
+                    glslOffsetAttribute->offset =
+                        getGLSLBindingOffsetTracker()->getNextBindingOffset(int(bindingIndex));
+                }
+                else if (const auto constVal = checkConstantIntVal(glslOffsetAttribute->args[0]))
+                {
+                    glslOffsetAttribute->offset = uint64_t(constVal->getValue());
+                    getGLSLBindingOffsetTracker()->setBindingOffset(
+                        int(bindingIndex),
+                        glslOffsetAttribute->offset);
+                }
             }
         }
         else
