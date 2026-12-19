@@ -2660,7 +2660,12 @@ Result linkAndOptimizeIR(
     if (requiredLoweringPassSet.dynamicResource && isKhronosTarget(targetRequest))
         SLANG_PASS(legalizeDynamicResourcesForGLSL, codeGenContext);
 
-    // Legalize `ImageSubscript` loads and stores.
+    // HLSL source can assign through a texture subscript (`tex[i].w = v`). The HLSL target keeps
+    // that form; for these targets we rewrite such writes into whole-texel image loads and stores.
+    // WGSL needs the same rewriting and is not handled yet (shader-slang/slang#13361); the CPU
+    // target's partial writes do not compile yet (shader-slang/slang#13365).
+    // `target` is the format we generate source for, so `-target ptx` reaches here as
+    // `CUDASource`.
     switch (target)
     {
     case CodeGenTarget::MetalLibAssembly:
@@ -2669,6 +2674,8 @@ Result linkAndOptimizeIR(
     case CodeGenTarget::GLSL:
     case CodeGenTarget::SPIRV:
     case CodeGenTarget::SPIRVAssembly:
+    case CodeGenTarget::CUDASource:
+    case CodeGenTarget::CUDAHeader:
         {
             SLANG_PASS(legalizeImageSubscript, targetRequest, sink);
 
