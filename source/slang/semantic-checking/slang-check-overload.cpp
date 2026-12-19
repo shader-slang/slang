@@ -827,6 +827,27 @@ static bool canUseOpenedReflectionArgument(
     return paramType->equals(openedArg->type.type);
 }
 
+/// Returns whether an initializer that an implicit conversion calls takes a value of the type
+/// `argType` for its parameter of the type `paramType`, because the value is a `StaticString`
+/// and the parameter a `String`.
+static bool isStaticStringPassedAsString(Type* paramType, Type* argType)
+{
+    // The search for an implicit conversion among the initializers of a type takes the value
+    // as it is, so that conversions do not chain. Consider this example:
+    //
+    //     struct HashedString
+    //     {
+    //         int hash;
+    //         __implicit_conversion(1) __init(String text) { hash = getStringHash(text); }
+    //     }
+    //     HashedString name = "north";
+    //
+    // The literal is a `StaticString`, the text of a string literal, and `String` is the type
+    // of every string, so a type that converts from `String` converts from the literal as
+    // well. The same holds for a `StaticString` that is no literal expression.
+    return as<StringType>(paramType) && as<StaticStringType>(argType);
+}
+
 bool SemanticsVisitor::TryCheckOverloadCandidateTypes(
     OverloadResolveContext& context,
     OverloadCandidate& candidate)
@@ -924,11 +945,17 @@ bool SemanticsVisitor::TryCheckOverloadCandidateTypes(
             ConversionCost cost = kConversionCost_None;
             if (context.disallowNestedConversions)
             {
-                // We need an exact match in this case.
+                // The argument has to have the type of the parameter, or to be a
+                // `StaticString` that is passed as a `String`.
                 if (!paramType->equals(argType))
                 {
-                    recordArgMismatch(paramType, argType);
-                    return {nullptr, nullptr};
+                    if (!isStaticStringPassedAsString(paramType.type, argType.type) ||
+                        !canCoerce(paramType, argType, arg.argExpr, &cost))
+                    {
+                        recordArgMismatch(paramType, argType);
+                        return {nullptr, nullptr};
+                    }
+                    candidate.implicitConversionArgCost = cost;
                 }
             }
             else if (!canCoerce(paramType, argType, arg.argExpr, &cost))

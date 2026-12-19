@@ -2243,7 +2243,8 @@ struct NativeRef
 /// Represents the text of a string literal.
 /// The value of a `StaticString` is always the text of a string literal of the program, and
 /// only a literal makes one. `getStringHash` turns it into an integer, and it converts to
-/// `String` and to `NativeString`.
+/// `String` and to `NativeString`. A type that declares an implicit conversion from `String`
+/// converts a `StaticString` as well.
 /// On a CPU target a `StaticString` is a pointer to the bytes of the text, which end with a
 /// zero byte and exist for as long as the program runs, so the program can select one when it
 /// runs, store it and pass it on. A shader target has no such pointers: there each use of a

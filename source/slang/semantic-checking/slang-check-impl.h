@@ -459,6 +459,12 @@ struct OverloadCandidate
     // when ranking candidates.
     ConversionCost conversionCostSum = kConversionCost_None;
 
+    // For an initializer that an implicit conversion calls: the cost of passing the value
+    // that is converted to the initializer, when the parameter has another type than the
+    // value (see `isStaticStringPassedAsString`). The conversion costs that much more than
+    // the initializer declares.
+    ConversionCost implicitConversionArgCost = kConversionCost_None;
+
     // When required, a candidate can store a pre-checked list of
     // arguments so that we don't have to repeat work across checking
     // phases. Currently this is only needed for generics.

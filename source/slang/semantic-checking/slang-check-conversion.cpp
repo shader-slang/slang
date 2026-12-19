@@ -2813,6 +2813,14 @@ bool SemanticsVisitor::_coerce(
     overloadContext.baseExpr = nullptr;
     overloadContext.mode = OverloadResolveContext::Mode::JustTrying;
 
+    // The conversion through the initializer of `candidate` costs what the initializer
+    // declares, and what it costs to pass `fromExpr` to that initializer.
+    auto getCostOfConversionThrough = [&](const OverloadCandidate& candidate)
+    {
+        return getImplicitConversionCostWithKnownArg(candidate.item.declRef, toType, fromExpr) +
+               candidate.implicitConversionArgCost;
+    };
+
     // Since the lookup and resolution of all possible implicit conversions
     // can be very costly, we use a cache to store the checking results.
     ImplicitCastMethodKey implicitCastKey = ImplicitCastMethodKey(fromType, toType, fromExpr);
@@ -2895,8 +2903,7 @@ bool SemanticsVisitor::_coerce(
         ImplicitCastMethod method;
         for (auto candidate : overloadContext.bestCandidates)
         {
-            ConversionCost candidateCost =
-                getImplicitConversionCostWithKnownArg(candidate.item.declRef, toType, fromExpr);
+            ConversionCost candidateCost = getCostOfConversionThrough(candidate);
             if (candidateCost < bestCost)
             {
                 method.conversionFuncOverloadCandidate = candidate;
@@ -2966,10 +2973,7 @@ bool SemanticsVisitor::_coerce(
         // Next, we need to look at the implicit conversion
         // cost associated with the initializer we are invoking.
         //
-        ConversionCost cost = getImplicitConversionCostWithKnownArg(
-            overloadContext.bestCandidate->item.declRef,
-            toType,
-            fromExpr);
+        ConversionCost cost = getCostOfConversionThrough(*overloadContext.bestCandidate);
 
         // If the cost is too high to be usable as an
         // implicit conversion, then we will report the
@@ -3157,9 +3161,9 @@ bool SemanticsVisitor::_coerce(
             // reload it from `args[0]` to make sure that we
             // got the arguments *after* any transformations
             // were applied.
-            // For right now this probably doesn't matter,
-            // because we don't allow nested implicit conversions,
-            // but I'd rather play it safe.
+            // The two differ when the initializer takes the value as
+            // another type, which is the case for a `StaticString` that
+            // is passed as a `String`.
             //
             castExpr->arguments.clear();
             castExpr->arguments.add(args[0]);
