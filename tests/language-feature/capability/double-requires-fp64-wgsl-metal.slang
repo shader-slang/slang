@@ -630,7 +630,7 @@ struct SDerived : IDerived
 */
 {
     float get() { return (float)(1.0LF); }
-//CONFRECUR:        ^ see using of 'double'
+//CONFRECUR:                    ^ see using of 'double'
 };
 #else
 struct SDerived : IDerived

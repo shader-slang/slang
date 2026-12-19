@@ -1788,20 +1788,27 @@ struct GenericStructTypeUse
 // `visited` guards against cycles in the `Val` graph.
 //
 // This is needed because the general capability-inference walk
-// (`SemanticsDeclReferenceVisitor`) records a type's requirements only when its
+// (`SemanticsDeclReferenceVisitor`) records a struct's *own declared* requirements only when its
 // decl-ref is a `DirectDeclRef`; a generic specialization uses a
 // `GenericAppDeclRef` and is skipped, so a `[require(...)]` on a generic struct
 // used in an entry-point signature is otherwise dropped. The non-generic spelling
 // `Foo` is already handled by that walk, so only the generic case is collected
-// here (to avoid duplicate reporting).
+// here (to avoid duplicate reporting). The *fields* of a struct type are a
+// different, complementary rule: the general walk now joins field types'
+// requirements at every value-use of a struct type, including specializations
+// (`CapabilityDeclReferenceVisitor::visitDeclRefType`), while a struct's own
+// `[require]` stays entry-point-signature-only per the paragraph below — the
+// two mechanisms meet in the entry-point check.
 //
 // This deliberately lives in entry-point validation rather than in the general
-// inference walk: inferring a generic struct type's requirements for *every*
+// inference walk: inferring a generic struct type's *own declared* requirements for *every*
 // function that names such a type would require many core-module library
 // functions (e.g. the cooperative vector/matrix/tensor `Load`/`Store` helpers,
 // which take `CoopVec<T,N>` etc.) to redeclare those capabilities. Restricting
 // the check to entry-point signatures matches the reported defect without
-// changing library-function inference.
+// changing library-function inference. Field requirements are exempt from this
+// concern because a field type's requirements come from the *use* of the struct
+// value, not from the struct's declared set that member functions inherit.
 //
 // Only the struct decl itself is filtered for `MagicTypeModifier`/
 // `IntrinsicTypeModifier`: builtin generic types (e.g. `LineStream<T>`,
@@ -2059,9 +2066,12 @@ bool validateTypeConformanceCapabilities(
     SubtypeWitness* witness,
     DiagnosticSink* sink)
 {
+    // The conforming type is an API-supplied reflection type. It is usually a declared type —
+    // builtin vectors are `DeclRefType`s too — but `createTypeConformanceComponentType` also
+    // accepts a type with no declaration of its own, such as a type parameter or a non-nominal
+    // type. Those have no declaration to report at, so the top-level diagnostic is skipped for
+    // them; the per-use notes below still name the declarations that carry the requirements.
     auto typeDecl = isDeclRefTypeOf<Decl>(witness->getSub()).getDecl();
-    if (!typeDecl)
-        return true;
     List<CapabilityRequirementUse> uses;
     auto requirements = getTypeConformanceCapabilityRequirements(visitor, witness, uses);
     auto errorCountBefore = sink->getErrorCount();
@@ -2072,21 +2082,23 @@ bool validateTypeConformanceCapabilities(
         if (!targetCaps.isIncompatibleWith(requirements))
             continue;
         auto compileTarget = targetCaps.getCompileTarget();
-        maybeDiagnose(
-            sink,
-            targetOptionSet,
-            DiagnosticCategory::Capability,
-            Diagnostics::DeclHasDependenciesNotCompatibleOnTarget{
-                .target = capabilityNameToString((CapabilityName)compileTarget),
-                .decl = typeDecl});
-        // A method's provenance leads to the code in its body. A type that a field or the
-        // conforming type itself names has no use site of its own, so point at the field.
+        if (typeDecl)
+            maybeDiagnose(
+                sink,
+                targetOptionSet,
+                DiagnosticCategory::Capability,
+                Diagnostics::DeclHasDependenciesNotCompatibleOnTarget{
+                    .target = capabilityNameToString((CapabilityName)compileTarget),
+                    .decl = typeDecl});
         CapabilitySet failedSet((CapabilityName)compileTarget);
         for (auto& use : uses)
         {
             if (!targetCaps.isIncompatibleWith(
                     CapabilitySet{use.decl->inferredCapabilityRequirements}))
                 continue;
+            // A method's provenance walk leads into the code in its body. A type that a field
+            // names has no use site of its own, so point at the field. A declaration reached as
+            // part of the conforming type's identity has no location, so walk its provenance.
             if (as<FunctionDeclBase>(use.decl) || !use.loc.isValid())
             {
                 diagnoseMissingCapabilityProvenance(targetOptionSet, sink, use.decl, failedSet);

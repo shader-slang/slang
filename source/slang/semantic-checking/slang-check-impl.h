@@ -4939,7 +4939,10 @@ CapabilitySet getDeclRefCapabilityRequirements(
     DeclRef<Decl> declRef,
     List<Decl*>& outReferencedDecls);
 
-// A declaration whose requirements contribute to a set, and where it is used.
+// A declaration whose requirements contribute to a set, and where it is used. The location is
+// invalid when the declaration was reached as part of a type's identity rather than at a use
+// site — the conforming type itself, or a field's type — and a consumer then reports the
+// declaration's provenance instead of a use.
 struct CapabilityRequirementUse
 {
     Decl* decl;

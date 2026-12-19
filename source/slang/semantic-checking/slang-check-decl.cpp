@@ -23363,7 +23363,11 @@ static FunctionDeclBase* _getUserDefinedDerivativeFuncDecl(UserDefinedDerivative
 }
 
 // Returns the element type of an opaque handle type, such as `double` for
-// `RWStructuredBuffer<double>` or `float4` for `Texture2D<float4>`, or null if it has none.
+// `RWStructuredBuffer<double>` or `float4` for `Texture2D<float4>`, or null if it has none. The
+// caller must have established `isOpaqueHandleType` on the type: the helper reads the element type
+// of any `BuiltinGenericType`, and classes such as `PointerLikeType` are generic but not handles.
+// Handle classes without an element type here — a sampler, an untyped buffer, a feedback type —
+// contribute no requirements through this path; only buffers and textures carry one.
 static Type* _getOpaqueHandleElementType(Type* type)
 {
     while (auto modifiedType = as<ModifiedType>(type))
@@ -23423,8 +23427,11 @@ struct CapabilityDeclReferenceVisitor
     // functions. Walking the specialized type also covers generic structs (`G<double>`), nested
     // structs (`G<int>.Inner`) and base structs. Every struct type the walk reaches takes part,
     // including one named only as a generic argument, just as naming `double` there does; a
-    // generic struct that only qualifies a name, as in `G<float>.f()`, is not a type here and adds
-    // nothing.
+    // generic struct that only qualifies a name, as in `G<float>.f()`, is not a type here and
+    // adds nothing — that use arrives wrapped in a `TypeType`, which the sibling
+    // `visitTypeType` below handles; the two overrides partition value-uses of a type from
+    // qualifier-uses, and a plain dispatch of the `TypeType`'s inner type here would wrongly join
+    // the struct's fields.
     void visitDeclRefType(DeclRefType* type)
     {
         if (this->visitedVals.contains(type))
@@ -23437,7 +23444,11 @@ struct CapabilityDeclReferenceVisitor
     // as the base `Outer<float>` of the static call `Outer<float>.one()`. No value of the named
     // type is declared, so a struct's fields add nothing here; its generic arguments still count,
     // as they do wherever the type is named. The named type itself is not recorded as visited, so
-    // a later use of a value of that type still joins its fields.
+    // a later use of a value of that type still joins its fields — the counterpart override is
+    // `visitDeclRefType`, which records the type and joins the fields. The manual operand loop
+    // below mirrors `SemanticsDeclReferenceVisitor::visitVal`'s operand policy on purpose and
+    // must stay in step with it; dispatching the named type instead would route it through
+    // `visitDeclRefType` and join the fields.
     void visitTypeType(TypeType* type)
     {
         if (!this->visitedVals.add(type))
@@ -23478,9 +23489,15 @@ struct CapabilityDeclReferenceVisitor
         for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
         {
             auto fieldType = getType(astBuilder, fieldDeclRef);
+            // An array of handles is unwrapped to its element first, so a field such as
+            // `RWStructuredBuffer<double> wide[2]` gets the handle treatment — element type only —
+            // for its element rather than for the whole array; a field whose element is not a
+            // handle keeps the array type, and the ordinary operand walk reaches its element.
             Type* elementType = fieldType;
             while (auto arrayType = as<ArrayExpressionType>(elementType))
                 elementType = arrayType->getElementType();
+            // The pushed location makes a requirement a field contributes point at the field
+            // declaration in the diagnostics, which is what the tests pin.
             typename Base::PushSourceLocRAII fieldLoc(
                 this->sourceLocStack,
                 fieldDeclRef.getDecl()->loc);
@@ -24019,14 +24036,113 @@ CapabilitySet getDeclRefCapabilityRequirements(
     return requirements;
 }
 
-// Visit the declarations that satisfy the requirements in `witnessTable`, and in the tables of
-// the interfaces it inherits, because linking the conformance for dynamic dispatch emits each
-// of them.
-template<typename VisitDeclRef>
+// Visit the declarations and types that satisfy the requirements in `witnessTable`, and in the
+// tables of the interfaces it inherits, because linking the conformance for dynamic dispatch
+// emits each of them. A `val` entry carries the satisfying value — an associated type's
+// satisfying type, or the witness proving an associated type's constraint — and a `witnessTable`
+// entry is the table of a nested interface group. A `none` entry contributes nothing.
+template<typename VisitDeclRef, typename VisitType>
 static void _visitWitnessTableImplementations(
+    SemanticsVisitor* visitor,
     WitnessTable* witnessTable,
+    HashSet<Decl*>& visitedInterfaces,
     HashSet<WitnessTable*>& visitedTables,
-    const VisitDeclRef& visitDeclRef)
+    const VisitDeclRef& visitDeclRef,
+    const VisitType& visitType);
+
+// Resolve each requirement of `interfaceDeclRef` — and of the interfaces it inherits — through
+// the conformance `witness`, and visit what each requirement resolves to. Resolution goes
+// through `tryLookUpRequirementWitness`, the same path code generation takes, because a
+// requirement can be satisfied through an intermediate interface. Consider:
+//
+//     interface IBase { float get(); }
+//     interface IDerived : IBase {}
+//     struct SDerived : IDerived { float get() { ... } }
+//
+// The witness for `-conformance "SDerived:IBase=0"` decomposes into per-step witnesses whose
+// own tables do not hold `SDerived.get`; only the resolver composes them into the declaration
+// that will be emitted, so following the decomposition would silently miss it.
+template<typename VisitDeclRef, typename VisitType>
+static void _visitInterfaceRequirementImplementations(
+    SemanticsVisitor* visitor,
+    SubtypeWitness* witness,
+    DeclRef<InterfaceDecl> interfaceDeclRef,
+    HashSet<Decl*>& visitedInterfaces,
+    HashSet<WitnessTable*>& visitedTables,
+    const VisitDeclRef& visitDeclRef,
+    const VisitType& visitType)
+{
+    if (!interfaceDeclRef.getDecl() || !visitedInterfaces.add(interfaceDeclRef.getDecl()))
+        return;
+    auto astBuilder = visitor->getASTBuilder();
+    for (auto memberDeclRef : getMembers(astBuilder, interfaceDeclRef, MemberFilterStyle::Instance))
+    {
+        // A requirement declared inside a generic wrapper — `static float calc<let N : uint>(...)`
+        // — is keyed by its inner declaration, and the requirement-witness lookup resolves such a
+        // key only through a `declRef` witness; the lookup asserts on the other flavors those
+        // entries can hold, because a value cannot absorb the wrapper. The implementation of a
+        // generic requirement is skipped here rather than asserted on; its requirements are
+        // still collected whenever a requirement resolves to a whole table, which reads the
+        // table's own entries by their own keys.
+        auto memberDecl = memberDeclRef.getDecl();
+        if (as<GenericDecl>(memberDecl) || as<GenericDecl>(memberDecl->parentDecl))
+            continue;
+        auto requirementWitness = tryLookUpRequirementWitness(astBuilder, witness, memberDecl);
+        switch (requirementWitness.getFlavor())
+        {
+        case RequirementWitness::Flavor::declRef:
+            visitDeclRef(requirementWitness.getDeclRef());
+            break;
+        case RequirementWitness::Flavor::witnessTable:
+            _visitWitnessTableImplementations(
+                visitor,
+                requirementWitness.getWitnessTable(),
+                visitedInterfaces,
+                visitedTables,
+                visitDeclRef,
+                visitType);
+            break;
+        case RequirementWitness::Flavor::val:
+            if (auto constraintWitness = as<SubtypeWitness>(requirementWitness.getVal()))
+                _visitInterfaceRequirementImplementations(
+                    visitor,
+                    constraintWitness,
+                    isDeclRefTypeOf<InterfaceDecl>(constraintWitness->getSup()),
+                    visitedInterfaces,
+                    visitedTables,
+                    visitDeclRef,
+                    visitType);
+            else if (auto satisfyingType = as<Type>(requirementWitness.getVal()))
+                visitType(satisfyingType);
+            break;
+        default:
+            break;
+        }
+    }
+    // The requirements of an inherited interface are satisfied by the same conforming type, so
+    // resolve them through the same witness; the resolver composes the chain.
+    for (auto inheritanceDecl : interfaceDeclRef.getDecl()->getMembersOfType<InheritanceDecl>())
+    {
+        auto baseType = getBaseType(astBuilder, DeclRef<InheritanceDecl>(inheritanceDecl));
+        _visitInterfaceRequirementImplementations(
+            visitor,
+            witness,
+            isDeclRefTypeOf<InterfaceDecl>(baseType),
+            visitedInterfaces,
+            visitedTables,
+            visitDeclRef,
+            visitType);
+    }
+}
+
+template<typename VisitDeclRef, typename VisitType>
+static void _visitWitnessTableImplementations(
+    SemanticsVisitor* visitor,
+    WitnessTable* witnessTable,
+    HashSet<Decl*>& visitedInterfaces,
+    HashSet<WitnessTable*>& visitedTables,
+    const VisitDeclRef& visitDeclRef,
+    const VisitType& visitType)
 {
     if (!witnessTable || !visitedTables.add(witnessTable))
         return;
@@ -24040,40 +24156,29 @@ static void _visitWitnessTableImplementations(
             break;
         case RequirementWitness::Flavor::witnessTable:
             _visitWitnessTableImplementations(
+                visitor,
                 witness.getWitnessTable(),
+                visitedInterfaces,
                 visitedTables,
-                visitDeclRef);
+                visitDeclRef,
+                visitType);
+            break;
+        case RequirementWitness::Flavor::val:
+            if (auto constraintWitness = as<SubtypeWitness>(witness.getVal()))
+                _visitInterfaceRequirementImplementations(
+                    visitor,
+                    constraintWitness,
+                    isDeclRefTypeOf<InterfaceDecl>(constraintWitness->getSup()),
+                    visitedInterfaces,
+                    visitedTables,
+                    visitDeclRef,
+                    visitType);
+            else if (auto satisfyingType = as<Type>(witness.getVal()))
+                visitType(satisfyingType);
             break;
         default:
             break;
         }
-    }
-}
-
-template<typename VisitDeclRef>
-static void _visitSubtypeWitnessImplementations(
-    SubtypeWitness* witness,
-    HashSet<WitnessTable*>& visitedTables,
-    const VisitDeclRef& visitDeclRef)
-{
-    if (auto declaredWitness = as<DeclaredSubtypeWitness>(witness))
-    {
-        if (auto inheritanceDeclRef = declaredWitness->getDeclRef().template as<InheritanceDecl>())
-            _visitWitnessTableImplementations(
-                inheritanceDeclRef.getDecl()->witnessTable,
-                visitedTables,
-                visitDeclRef);
-    }
-    else if (auto transitiveWitness = as<TransitiveSubtypeWitness>(witness))
-    {
-        _visitSubtypeWitnessImplementations(
-            transitiveWitness->getSubToMid(),
-            visitedTables,
-            visitDeclRef);
-        _visitSubtypeWitnessImplementations(
-            transitiveWitness->getMidToSup(),
-            visitedTables,
-            visitDeclRef);
     }
 }
 
@@ -24089,7 +24194,9 @@ CapabilitySet getTypeConformanceCapabilityRequirements(
     // No entry point names `DoubleValue` or its `get`, but linking the conformance emits both,
     // so their requirements apply to every target of the program. Collect the requirements of
     // the conforming type, which include its fields, and of each declaration that satisfies a
-    // requirement of the interface.
+    // requirement of the interface. An associated type's satisfying type is emitted with the
+    // table too, so its requirements count as well — a `typedef DGetter G` in a conformance to
+    // an `associatedtype G` requirement links everything `DGetter` brings.
     CapabilitySet requirements;
     auto processFunc = [&](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc loc)
     {
@@ -24106,16 +24213,31 @@ CapabilitySet getTypeConformanceCapabilityRequirements(
         processFunc,
         parentDiagnosticFunc);
 
+    HashSet<Decl*> visitedInterfaces;
     HashSet<WitnessTable*> visitedTables;
-    _visitSubtypeWitnessImplementations(
+    auto visitDeclRefImpl = [&](DeclRef<Decl> implDeclRef)
+    {
+        auto implDecl = implDeclRef.getDecl();
+        visitor->ensureDecl(implDecl, DeclCheckState::CapabilityChecked);
+        processFunc(implDecl, implDecl->inferredCapabilityRequirements, implDecl->loc);
+    };
+    auto visitTypeImpl = [&](Type* type) {
+        visitReferencedDecls(
+            *visitor,
+            type,
+            SourceLoc(),
+            nullptr,
+            processFunc,
+            parentDiagnosticFunc);
+    };
+    _visitInterfaceRequirementImplementations(
+        visitor,
         witness,
+        isDeclRefTypeOf<InterfaceDecl>(witness->getSup()),
+        visitedInterfaces,
         visitedTables,
-        [&](DeclRef<Decl> implDeclRef)
-        {
-            auto implDecl = implDeclRef.getDecl();
-            visitor->ensureDecl(implDecl, DeclCheckState::CapabilityChecked);
-            processFunc(implDecl, implDecl->inferredCapabilityRequirements, implDecl->loc);
-        });
+        visitDeclRefImpl,
+        visitTypeImpl);
     return requirements;
 }
 
