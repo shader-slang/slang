@@ -4,7 +4,8 @@
 // pointer-taking function, so both SPIR-V modules use the Logical addressing model and the link
 // step succeeds. The compile must keep exiting 0 and linking; `runCompile` only checks the exit
 // code, so the linked output itself is pinned at unit level, where the accepted-link tests verify
-// the artifact's blob contents. The second command skips downstream validation because validation
+// the artifact's blob contents. `-O0` keeps the SPIR-V optimizer out of the run, so the downstream
+// step under test is exactly the link. The second command skips downstream validation because validation
 // examines the shader's own pre-link module, whose import of the library emits `OpCapability
 // Linkage`, which SPIR-V validation rejects -- the linked module itself has the Linkage
 // capability removed by SPIRV-Tools and is never validated here.

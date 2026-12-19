@@ -3952,7 +3952,7 @@ static SlangResult createArtifactFromIR(
                     {
                         const TerminatedCharSlice raw = diagnostics->getRaw();
                         // Each delivered chunk ends with a newline, and `trim()` alone strips only
-                        // horizontal whitespace, so strip the trailing newline explicitly; the
+                        // horizontal whitespace, so strip the framing newlines at both ends; the
                         // interior newlines that separate multiple linker messages stay.
                         linkMessage =
                             String(UnownedStringSlice(raw.data, raw.count).trim('\n').trim());

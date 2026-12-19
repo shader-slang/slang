@@ -455,6 +455,10 @@ SlangResult GlslangDownstreamCompiler::link(
         // diagnostics channel -- the same channel `compile` uses -- so the caller can report
         // why the link failed, not only that it failed. A library that predates the
         // diagnostic callback delivers nothing, so `diagnosticOutput` stays empty there.
+        // The artifact is a carrier for those diagnostics only: it keeps the target desc a
+        // successful link would produce but never gains a blob. Unlike `compile`'s failure
+        // path there is nothing to parse -- SPIRV-Tools link messages carry no `file:line:`
+        // locations -- so the raw text travels verbatim.
         auto artifact = ArtifactUtil::createArtifactForCompileTarget(SLANG_SPIRV);
         auto diagnostics = ArtifactDiagnostics::create();
         diagnostics->setRaw(SliceUtil::asCharSlice(diagnosticOutput));

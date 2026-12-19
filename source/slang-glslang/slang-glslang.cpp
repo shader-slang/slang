@@ -1117,11 +1117,11 @@ extern "C"
     return glslang_compile_1_1(&request);
 }
 
-// Link the given SPIR-V modules into one, handing each linker message text to `deliver`. On
-// success the caller owns request->linkResult and must release it with glslang_freeLinkResult().
-// A null `deliver` prints the messages to stdout in the format glslang_linkSPIRV always used, so
-// that export's behavior is unchanged.
-static int _linkSPIRV(
+// Link the given SPIR-V modules into one, handing the text of each linker message to `deliver`.
+// On success the caller owns request->linkResult and must release it with glslang_freeLinkResult().
+// The stdout fallback for a null `deliver` lives here, not in the export, so the behavior has one
+// implementation: the export only decides whether a caller-supplied callback replaces it.
+static int linkSPIRVImpl(
     glslang_LinkRequest* request,
     const std::function<void(const char* message)>& deliver)
 {
@@ -1207,10 +1207,10 @@ extern "C"
         int glslang_linkSPIRV(glslang_LinkRequest* request)
 {
     // A null diagnosticFunc is valid input (the header documents it), and delivering through it
-    // would be a null call, so route to the stdout path instead.
+    // would be a null call, so a null callback takes the stdout path instead.
     if (!request || request->diagnosticFunc == nullptr)
     {
-        return _linkSPIRV(request, nullptr);
+        return linkSPIRVImpl(request, nullptr);
     }
 
     const glslang_OutputFunc diagnosticFunc = request->diagnosticFunc;
@@ -1221,7 +1221,7 @@ extern "C"
         line += "\n";
         diagnosticFunc(line.c_str(), line.size(), diagnosticUserData);
     };
-    return _linkSPIRV(request, deliver);
+    return linkSPIRVImpl(request, deliver);
 }
 
 // Free a link result returned by glslang_linkSPIRV. A null pointer is accepted and ignored.
