@@ -737,7 +737,7 @@ void CUDASourceEmitter::_emitSurfaceAccess(IRInst* inst)
 {
     auto imageStore = as<IRImageStore>(inst);
     auto imageLoad = as<IRImageLoad>(inst);
-    SLANG_RELEASE_ASSERT(imageStore || imageLoad);
+    SLANG_RELEASE_ASSERT((bool)imageStore != (bool)imageLoad);
     const bool isWrite = imageStore != nullptr;
     IRInst* image = isWrite ? imageStore->getImage() : imageLoad->getImage();
     IRInst* coord = isWrite ? imageStore->getCoord() : imageLoad->getCoord();

@@ -824,10 +824,6 @@ protected:
     /// `shouldFoldInstIntoUseSites`.
     void _emitSwizzleAssignmentPerElement(IRInst* inst);
 
-    /// Return true if the target can assign to a multi-component swizzle such as `v.xy = ...`.
-    /// The C++, CUDA and WGSL vector types have no such l-value.
-    bool _doesTargetSupportSwizzleAssignment();
-
     /// Return true if `inst` is a multi-component `swizzledStore` or `swizzleSet` on a target
     /// without swizzle assignment, which we spell one component at a time with
     /// `_emitSwizzleAssignmentPerElement`. A one-component swizzle has a scalar source, and

@@ -13,7 +13,10 @@
 namespace Slang
 {
 // Return true if `swizzledStore` assigns every component of a value of type `writtenType`
-// exactly once, as `t[i].xyzw = v` does, or `t[i].yx = v` with a two-component `writtenType`.
+// exactly once, so the store replaces the whole value rather than part of it. The swizzle must
+// name each of the value's channels once: `.xyzw = v` on a four-component `writtenType` does,
+// and so does `.yx = v` on a two-component one — coverage is measured against `writtenType`'s
+// own channel count.
 static bool doesSwizzleAssignEveryComponent(IRSwizzledStore* swizzledStore, IRType* writtenType)
 {
     const UInt componentCount = UInt(getIRVectorElementSize(writtenType));
@@ -26,34 +29,6 @@ static bool doesSwizzleAssignEveryComponent(IRSwizzledStore* swizzledStore, IRTy
         writtenComponentMask |= UInt(1) << UInt(index->getValue());
     }
     return writtenComponentMask == (UInt(1) << componentCount) - 1;
-}
-
-// Return the value that a store satisfying `doesSwizzleAssignEveryComponent` writes: its component
-// `c` is the source component that the swizzle assigns to `c`. For `t[i].yzwx = v`, that is
-// `v.wxyz`.
-static IRInst* emitValueOfFullSwizzle(
-    IRBuilder& builder,
-    IRSwizzledStore* swizzledStore,
-    IRType* writtenType)
-{
-    const UInt componentCount = swizzledStore->getElementCount();
-    SLANG_ASSERT(componentCount <= 4);
-    UInt sourceIndexOfComponent[4] = {};
-    bool isIdentity = true;
-    for (UInt i = 0; i < componentCount; i++)
-    {
-        auto component = UInt(cast<IRIntLit>(swizzledStore->getElementIndex(i))->getValue());
-        SLANG_ASSERT(component < componentCount);
-        sourceIndexOfComponent[component] = i;
-        isIdentity = isIdentity && component == i;
-    }
-    if (isIdentity)
-        return swizzledStore->getSource();
-    return builder.emitSwizzle(
-        writtenType,
-        swizzledStore->getSource(),
-        componentCount,
-        sourceIndexOfComponent);
 }
 
 /// Return `loadedTexel` with the component that the runtime `index` selects replaced by
@@ -128,7 +103,8 @@ static void diagnoseUnavailableCUDASurfaceAccess(
     // for every element the prelude instantiates, and writes of other elements are left to
     // fail in the CUDA toolchain, as `getCUDASurfaceAccessInfo` documents — so there
     // is no write-side check to make.
-    if (readsTexel && !getCUDASurfaceAccessInfo(image, /*isWrite=*/false).isConversionAvailable)
+    const CUDASurfaceAccessInfo access = getCUDASurfaceAccessInfo(image, /*isWrite=*/false);
+    if (readsTexel && !access.isConversionAvailable)
     {
         sink->diagnose(Diagnostics::CudaSurfaceFormatConversionUnavailable{
             .location = storeInst->sourceLoc,
@@ -156,12 +132,14 @@ void legalizeStore(
     IRTextureType* textureType = as<IRTextureType>(imageSubscript->getImage()->getFullType());
     SLANG_ASSERT(textureType);
     auto imageElementType = cast<IRPtrTypeBase>(imageSubscript->getDataType())->getValueType();
-    // Metal, GLSL and SPIR-V image loads and stores always operate on 4-component texels. A CUDA
-    // `surf*read<T>`/`surf*write<T>` accesses exactly `sizeof(T)` bytes, so on CUDA the texel keeps
-    // the texture's own element type.
-    IRType* texelType = isCUDATarget(target)
-                            ? imageElementType
-                            : builder.getVectorType(getIRVectorBaseType(imageElementType), 4);
+    // A CUDA `surf*read<T>`/`surf*write<T>` accesses exactly `sizeof(T)` bytes, so on CUDA the
+    // texel keeps the texture's own element type.
+    IRType* texelType = imageElementType;
+    if (!isCUDATarget(target))
+    {
+        // Metal, GLSL and SPIR-V image loads and stores always operate on 4-component texels.
+        texelType = builder.getVectorType(getIRVectorBaseType(imageElementType), 4);
+    }
     IRType* coordType = imageSubscript->getCoord()->getDataType();
     int coordVectorSize = getIRVectorElementSize(coordType);
 
@@ -173,7 +151,8 @@ void legalizeStore(
     // capability check normally rejects it earlier, and this diagnostic is the backstop for
     // compilations that suppress capability diagnostics, so the emitter never receives a
     // multisample it cannot spell.
-    if (textureType->isMultisample() && (isMetalTarget(target) || isCUDATarget(target)))
+    if (textureType->isMultisample() &&
+        (isMetalTarget(target) || isCUDATarget(target) || isCPUTarget(target)))
     {
         sink->diagnose(Diagnostics::MultiSampledTextureDoesNotAllowWrites{
             .target = target->getTarget(),
@@ -187,9 +166,11 @@ void legalizeStore(
     // `RWTexture2D<float2>` still reads the texel, so that the backing format's other channels
     // survive.
     auto swizzledStore = as<IRSwizzledStore>(storeInst);
-    const bool readsTexel = swizzledStore
-                                ? !doesSwizzleAssignEveryComponent(swizzledStore, texelType)
-                                : getElementPtr != nullptr;
+    bool readsTexel = (bool)getElementPtr;
+    if (swizzledStore)
+    {
+        readsTexel = !doesSwizzleAssignEveryComponent(swizzledStore, texelType);
+    }
 
     if (isCUDATarget(target))
     {
@@ -314,8 +295,41 @@ void legalizeStore(
     }
     else
     {
-        newTexel = swizzledStore ? emitValueOfFullSwizzle(builder, swizzledStore, texelType)
-                                 : storeInst->getOperand(1);
+        if (swizzledStore)
+        {
+            // The swizzle names every component of the texel, so the store writes the swizzled
+            // source directly. The value it writes is the source with each component `c` taken
+            // from the position the swizzle assigns to `c`: for `t[i].yzwx = v`, that is
+            // `v.wxyz`.
+            const UInt componentCount = swizzledStore->getElementCount();
+            SLANG_ASSERT(componentCount <= 4);
+            UInt sourceIndexOfComponent[4] = {};
+            bool isIdentity = true;
+            for (UInt i = 0; i < componentCount; i++)
+            {
+                auto component =
+                    UInt(cast<IRIntLit>(swizzledStore->getElementIndex(i))->getValue());
+                SLANG_ASSERT(component < componentCount);
+                sourceIndexOfComponent[component] = i;
+                isIdentity = isIdentity && component == i;
+            }
+            if (isIdentity)
+            {
+                newTexel = swizzledStore->getSource();
+            }
+            else
+            {
+                newTexel = builder.emitSwizzle(
+                    texelType,
+                    swizzledStore->getSource(),
+                    componentCount,
+                    sourceIndexOfComponent);
+            }
+        }
+        else
+        {
+            newTexel = storeInst->getOperand(1);
+        }
         if (getIRVectorElementSize(imageElementType) != getIRVectorElementSize(texelType))
         {
             newTexel = builder.emitVectorReshape(texelType, newTexel);

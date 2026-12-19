@@ -552,27 +552,23 @@ void CLikeSourceEmitter::_emitSwizzleAssignmentPerElement(IRInst* inst)
     }
 }
 
-bool CLikeSourceEmitter::_doesTargetSupportSwizzleAssignment()
+bool CLikeSourceEmitter::_isSwizzleAssignmentSpelledPerElement(IRInst* inst)
 {
     auto targetReq = getTargetReq();
 
-    // The C++, CUDA and WGSL languages give their vector types no swizzle l-value, so those
-    // targets cannot take a swizzled assignment as one statement; we explicitly exclude them:
+    // The C++, CUDA and WGSL languages give their vector types no swizzle l-value, so a
+    // multi-component swizzle assignment on those targets is spelled one component at a
+    // time. A one-component swizzle is a scalar assignment, which every target can spell.
+    bool targetHasSwizzleAssignment = true;
     if (isCPUTarget(targetReq))
-        return false;
+        targetHasSwizzleAssignment = false;
     if (isCUDATarget(targetReq))
-        return false;
+        targetHasSwizzleAssignment = false;
     if (isWGPUTarget(targetReq))
+        targetHasSwizzleAssignment = false;
+    if (targetHasSwizzleAssignment)
         return false;
 
-    // By default, we assume that all other targets support swizzled stores and sets.
-    return true;
-}
-
-bool CLikeSourceEmitter::_isSwizzleAssignmentSpelledPerElement(IRInst* inst)
-{
-    if (_doesTargetSupportSwizzleAssignment())
-        return false;
     if (auto swizzledStore = as<IRSwizzledStore>(inst))
         return swizzledStore->getElementCount() > 1;
     if (auto swizzleSet = as<IRSwizzleSet>(inst))
