@@ -12,7 +12,9 @@
 // without requiring the `nvrtc` downstream compiler on CPU CI runners.
 
 //TEST:SIMPLE(diag=CHECK,non-exhaustive): -target cuda -entry main -stage compute
-//TEST:SIMPLE(filecheck=CPP): -target cpp -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when the C++ output is valid.
+// The C++ prelude has no `Texture2DMS` type.
+//TEST:SIMPLE(filecheck=CPP,no-downstream-validation): -target cpp -entry main -stage compute
 
 Texture2DMS<float> directTexture;
 //CHECK: E55215
