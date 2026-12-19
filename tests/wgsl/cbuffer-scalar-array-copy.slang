@@ -11,7 +11,7 @@
 //     out2_0[i32(0)].a_0[i32(1)] = _S1;
 //
 // The regression guard is the `-NOT` lines (no constant-buffer read left as a bare statement)
-// together with each `var` declaration bound to its later use. The element-0 store records the
+// together with each `let` declaration bound to its later use. The element-0 store records the
 // current output shape, in which the first read is inlined into its store.
 
 struct S2 { float a[2]; };
@@ -27,7 +27,7 @@ RWStructuredBuffer<S2> outMember;
 
 // CHECK2-LABEL: fn copy2
 // CHECK2-NOT: {{^ *}}C2_0.{{.*}};
-// CHECK2: var [[T1:_S[0-9]+]] : f32 = C2_0.a2_0.data_0[i32(1)].x;
+// CHECK2: let [[T1:_S[0-9]+]] : f32 = C2_0.a2_0.data_0[i32(1)].x;
 // CHECK2-NOT: {{^ *}}C2_0.{{.*}};
 // CHECK2: out2_0[i32(0)].a_0[i32(0)] = C2_0.a2_0.data_0[i32(0)].x;
 // CHECK2: out2_0[i32(0)].a_0[i32(1)] = [[T1]];
@@ -38,9 +38,9 @@ void copy2() { out2[0].a = a2; }
 
 // CHECK3-LABEL: fn copy3
 // CHECK3-NOT: {{^ *}}C3_0.{{.*}};
-// CHECK3: var [[T1:_S[0-9]+]] : f32 = C3_0.a3_0.data_0[i32(1)].x;
+// CHECK3: let [[T1:_S[0-9]+]] : f32 = C3_0.a3_0.data_0[i32(1)].x;
 // CHECK3-NOT: {{^ *}}C3_0.{{.*}};
-// CHECK3: var [[T2:_S[0-9]+]] : f32 = C3_0.a3_0.data_0[i32(2)].x;
+// CHECK3: let [[T2:_S[0-9]+]] : f32 = C3_0.a3_0.data_0[i32(2)].x;
 // CHECK3-NOT: {{^ *}}C3_0.{{.*}};
 // CHECK3: out3_0[i32(0)].a_0[i32(0)] = C3_0.a3_0.data_0[i32(0)].x;
 // CHECK3: out3_0[i32(0)].a_0[i32(1)] = [[T1]];
@@ -52,7 +52,7 @@ void copy3() { out3[0].a = a3; }
 
 // MEMBER-LABEL: fn copyMember
 // MEMBER-NOT: {{^ *}}CS_0.{{.*}};
-// MEMBER: var [[T1:_S[0-9]+]] : f32 = CS_0.s_0.a_0.data_0[i32(1)].x;
+// MEMBER: let [[T1:_S[0-9]+]] : f32 = CS_0.s_0.a_0.data_0[i32(1)].x;
 // MEMBER-NOT: {{^ *}}CS_0.{{.*}};
 // MEMBER: outMember_0[i32(0)].a_0[i32(0)] = CS_0.s_0.a_0.data_0[i32(0)].x;
 // MEMBER: outMember_0[i32(0)].a_0[i32(1)] = [[T1]];
