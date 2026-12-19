@@ -25,6 +25,9 @@ static IRInst* getNativeMarshalRequirement(IRWitnessTable* witness, BuiltinRequi
     builder.setInsertInto(witness->getModule());
     auto satisfyingValue =
         findWitnessTableEntry(witness, builder.getBuiltinRequirementKey(IRIntegerValue(kind)));
+
+    // A conformance that the checker accepted satisfies every requirement, and the linker
+    // clones the entries of builtin requirements together with their table.
     SLANG_RELEASE_ASSERT(satisfyingValue);
     return satisfyingValue;
 }
@@ -47,8 +50,9 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     if (auto convertedNativeType = findConvertedNativeType(builder, type))
         return convertedNativeType;
 
-    // Only the type of a parameter is converted. A type that holds a converted type, such as
-    // an array of `Celsius`, is no valid type of a signature (see
+    // A value of a converted type crosses as a parameter that is passed by value, or as the
+    // result of a call of a method of a `[COM]` interface. A type that holds a converted type,
+    // such as an array of `Celsius`, is no valid type of a signature (see
     // `isPlainOldDataForNativeCall`), so every other type is its own native type.
     switch (type->getOp())
     {
@@ -197,7 +201,7 @@ bool NativeCallMarshallingContext::areParamsAndResultValidForNativeCall(
             // parameter may have a type that is converted. Native code sees its native type,
             // which is the type that has to be valid.
             if (!isValueTypeValidForNativeCall(convertedNativeType))
-                diagnose(convertedNativeType, "parameter");
+                diagnose(convertedNativeType, "native type of a parameter");
         }
         else if (!isValueTypeValidForNativeCall(paramType))
         {

@@ -2458,10 +2458,13 @@ extension<Access access> Ptr<void, access>
 /// such a pointer after it has returned: a list shares its elements with its copies, and the
 /// memory can be freed once the call has returned.
 ///
-/// @remarks Only a parameter that is passed by value is converted. A result and an `out`,
-/// `inout` or `ref` parameter of a conforming type are errors in a native signature. A value
-/// of a conforming type inside another type, such as a field or an array element, is not
-/// converted either, so a type that holds one is an error in a native signature as well.
+/// @remarks A parameter that is passed by value is converted. The result of a method of a
+/// `[COM]` interface is converted where Slang code calls the method, with `fromNativeValue`.
+/// In the signature of a `[DllImport]` function, of a `[DllExport]` function and of a method
+/// that Slang code implements for a `[COM]` interface, a result and an `out`, `inout` or
+/// `ref` parameter of a conforming type are errors. A value of a conforming type inside
+/// another type, such as a field or an array element, is not converted either, so a type that
+/// holds one is an error in a native signature as well.
 interface __INativeMarshal
 {
     /// The type of the parameter in the native signature, which has to be a type that native

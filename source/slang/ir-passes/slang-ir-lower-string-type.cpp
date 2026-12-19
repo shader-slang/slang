@@ -86,9 +86,9 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
 
     IRInst* getOutsideASM(IRInst* beforeInst) override { return beforeInst; }
 
-    /// Return whether `inst` is a call or a read of a variable at module scope, or a value
-    /// that is computed from one.
-    static bool isComputedOnce(IRInst* inst)
+    /// Return whether `inst` is a computation at module scope, which runs once: a call or a
+    /// read of a variable there, or a value that is computed from one.
+    static bool isModuleScopeComputation(IRInst* inst)
     {
         if (!as<IRModuleInst>(inst->getParent()))
             return false;
@@ -102,7 +102,7 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
         }
         for (UInt i = 0; i < inst->getOperandCount(); i++)
         {
-            if (isComputedOnce(inst->getOperand(i)))
+            if (isModuleScopeComputation(inst->getOperand(i)))
                 return true;
         }
         return false;
@@ -127,7 +127,7 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
             // result is copied into each use, where it reads the bytes behind the pointer when
             // that use runs, which is the text of the constant only if nothing has changed the
             // bytes since.
-            return isComputedOnce(inst->getOperand(0));
+            return isModuleScopeComputation(inst->getOperand(0));
         default:
             return false;
         }

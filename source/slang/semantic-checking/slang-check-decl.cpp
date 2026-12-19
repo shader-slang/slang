@@ -14691,8 +14691,9 @@ static bool hasNativeSignature(FunctionDeclBase* decl)
     return interfaceDecl && interfaceDecl->hasModifier<ComInterfaceAttribute>();
 }
 
-/// Record on `decl` the `__INativeMarshal` conformance of `type` and of each type that a value
-/// of `type` holds. A type in `visitedTypes` has been looked at for `decl` already.
+/// Record on `decl` the `__INativeMarshal` conformance of `type`, of each type that a value of
+/// `type` holds, and of what the `NativeType` of such a conformance holds, which is the type
+/// that native code sees. A type in `visitedTypes` has been looked at for `decl` already.
 void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesOfType(
     FunctionDeclBase* decl,
     Type* type,
@@ -14735,8 +14736,10 @@ void SemanticsDeclBodyVisitor::registerNativeMarshalWitnessesOfType(
         addModifier(decl, modifier);
 
         // Native code sees the `NativeType` of the conformance in place of `type`. The type is
-        // a projection of the requirement through the conformance, which stays as it is when
-        // `type` is a type parameter.
+        // a projection of the requirement through the conformance. A projection that cannot be
+        // resolved stays as it is and names no type to look into, so its status needs no
+        // check: it is the projection of a type parameter, or of a conformance whose failed
+        // check has been reported.
         auto nativeType = DeclRefType::create(
             m_astBuilder,
             m_astBuilder->getLookupDeclRef(witness, nativeTypeDecl));

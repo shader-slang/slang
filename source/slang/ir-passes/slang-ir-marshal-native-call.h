@@ -16,7 +16,8 @@ struct IRInst;
 
 struct IRWitnessTable;
 
-/// Marshals the calls of one signature that native code sees.
+/// Marshals native calls for the signatures that `signatureDecl` declares: the one of a
+/// function, or those of the methods of a `[COM]` interface.
 class NativeCallMarshallingContext
 {
 public:

@@ -151,9 +151,9 @@
 //   `lowerStringType` marks the string with `keepPinnedUntilHere` behind the call.
 //
 // The pass treats a `keepPinnedUntilHere` marker as a use of its operand whatever the type of
-// the operand is, and removes the markers when it is done. The markers of plain data are the
-// reason why the pass removes them from a module without any type of counted references as
-// well, where it has nothing else to do.
+// the operand is, and removes the markers when it is done. A module without any type of
+// counted references needs no counting, but it can still have the markers of owners of plain
+// data, so the pass removes the markers from such a module as well.
 //
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
 // and before `eliminatePhis`. Every later pass has to keep three properties of the result: a

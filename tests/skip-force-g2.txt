@@ -40,8 +40,6 @@ tests/bugs/13074/13074-static-resource-namespace.slang
 tests/bugs/14238-global-const-force-inline-used-call.slang
 tests/bugs/14238-global-const-force-inline-used-call.slang.1
 tests/bugs/14238-global-const-force-inline-used-call.slang.2
-tests/bugs/cyclic-type-2.slang
-tests/bugs/cyclic-type.slang
 tests/bugs/gh-11021-hlsl-whole-program-profile.slang
 tests/bugs/gh-11021-hlsl-whole-program-profile.slang.1
 tests/bugs/gh-11021-hlsl-whole-program-profile.slang.2
@@ -98,11 +96,10 @@ tests/compute/nonuniformres-as-function-parameter.slang.4
 tests/compute/nonuniformres-nested-rwstructuredbuf.slang.4
 tests/compute/unbounded-array-of-array-syntax.slang.2
 
-# tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match. The two tests of native-marshal-unheld-type-argument.slang fail before that: at -g2, the compiler overflows its stack (DebugValueStoreContext::isDebuggableType) on a struct whose field names larger instances of the struct as type arguments, with or without a native signature.
+# tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 tests/cpu-program/class-reference-counting-ir.slang.1
 tests/cpu-program/class-reference-counting-ir.slang.2
 tests/cpu-program/native-marshal-interface-ir.slang
-tests/cpu-program/native-marshal-unheld-type-argument.slang (cpu)
 tests/cpu-program/native-marshal-unheld-type-argument.slang.1
 tests/cpu-program/runtime-array-object-ir.slang.2
 
@@ -133,7 +130,6 @@ tests/diagnostics/opaque-local-resource-select.slang.1
 tests/diagnostics/opaque-local-resource-struct.slang
 tests/diagnostics/opaque-local-resource-struct.slang.1
 tests/diagnostics/parameter-group-special-type-leak-location-cross-module.slang.1
-tests/diagnostics/recursive-type.slang
 tests/diagnostics/unbound-loop.slang
 
 # tests/fp-denormal-mode/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
@@ -191,7 +187,6 @@ tests/language-feature/descriptor-handle/parameter-block-used-bindless-heap.slan
 
 # tests/language-feature/dynamic-dispatch/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 tests/language-feature/dynamic-dispatch/late-reached-interface-singleton.slang.1
-tests/language-feature/dynamic-dispatch/self-ref-generic-via-interface.slang
 
 # tests/language-feature/enumerable/: The test checks that the generated code loads no whole array. At -g2, the compiler keeps the value of an array parameter for the debugger, so the function that is specialized for the array in the constant buffer loads the whole array once. The loop over the array has no part in that load.
 tests/language-feature/enumerable/for-in-array-no-copy.slang.1
@@ -410,7 +405,6 @@ tests/spirv/spirv-version-option.slang.5
 tests/spirv/tessellation-patch-constant-decoration.slang.1
 tests/spirv/texture-array-texel-write.slang
 tests/spirv/unsized-buffer-after-abort.slang.1
-tests/spirv/vk-buffer-pointer-1.slang
 
 # tests/vkray/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 tests/vkray/hitobject-empty-payload-optional-operands.slang
