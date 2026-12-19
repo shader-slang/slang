@@ -303,12 +303,12 @@ void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink)
         });
 }
 
-// True if `target` is a C++/CUDA *kernel* output target. A `String` value is a
-// reference to a reference-counted array of bytes, which host C++ output
-// implements, and the LLVM-backed CPU path treats it as a `NativeString`. The
-// C++/CUDA kernel targets implement neither, so emitting a `String` value for
-// one of them would reference an undefined `String` type/method (issue #11297),
-// and it must be diagnosed instead. (CUDA/PTX `String` usage is usually also
+// True if `target` is a C++/CUDA *kernel* output target. A string of the running
+// program is a reference to a reference-counted array of bytes, which host C++
+// output implements, and the LLVM-backed CPU path treats it as a `NativeString`.
+// The C++/CUDA kernel targets implement neither, so an operation that needs such
+// a string would be emitted as code that does not compile (issue #11297), and it
+// must be diagnosed instead. (CUDA/PTX use of these operations is usually also
 // rejected earlier by capability checks, since `String`'s members are
 // `[require(cpp)]`; this is the backend-agnostic safety net.)
 static bool isKernelCPPOrCUDASourceTarget(TargetRequest* target)
@@ -359,50 +359,12 @@ static bool doesTargetSupportFuncTypedValue(TargetRequest* target)
     }
 }
 
-// True if `funcType` has any parameter or result of type `String`.
-static bool funcTypeReferencesStringType(IRFuncType* funcType)
+// Return whether `inst` is an operation of a string that the program computes: it makes a
+// `String` from a `NativeString`, or it reads the length of a `String`, as `String.getLength`
+// does.
+static bool needsStringAtRunTime(IRInst* inst)
 {
-    if (as<IRStringType>(funcType->getResultType()))
-        return true;
-    for (UInt i = 0; i < funcType->getParamCount(); i++)
-    {
-        if (as<IRStringType>(funcType->getParamType(i)))
-            return true;
-    }
-    return false;
-}
-
-// True if `inst` produces or consumes a `String` value that requires the (host-
-// only) `String` runtime. This is an inst whose result type is `String`
-// (e.g. `MakeString`, or reading a `String` local), a call to a function
-// whose signature takes/returns `String`, or `getStringLength`, which is what
-// `String.getLength` lowers to.
-//
-// We key a call on the *callee's parameter type*, and `getStringLength` on its
-// opcode, rather than on the types of the operands: a string literal is a
-// constant of the module and not an instruction of the function, so
-// `let s : String = "1"; s.getLength()` leaves no `String`-typed instruction
-// besides the one that consumes the literal, and instructions that read a
-// literal when the program is compiled (e.g. `getStringHash`) take a
-// `String`-typed literal as well.
-static bool instReferencesStringType(IRInst* inst)
-{
-    if (as<IRStringType>(inst->getDataType()))
-        return true;
-
-    if (inst->getOp() == kIROp_GetStringLength)
-        return true;
-
-    if (auto call = as<IRCall>(inst))
-    {
-        if (auto callee = call->getCalleeUse()->get())
-        {
-            if (auto funcType = as<IRFuncType>(callee->getFullType()))
-                return funcTypeReferencesStringType(funcType);
-        }
-    }
-
-    return false;
+    return inst->getOp() == kIROp_MakeString || inst->getOp() == kIROp_GetStringLength;
 }
 
 // Return true if `inst` is a `Constexpr*` instruction that constant folding did not evaluate.
@@ -479,9 +441,9 @@ void checkUnevaluatedConstExprInst(IRInst* inst, DiagnosticSink* sink)
 void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* sink)
 {
     // We perform four independent checks. We diagnose unsupported function-typed values,
-    // `GetArrayLength`, Khronos/WGSL opaque local storage and default construction, and `String`
-    // values on kernel C++ or CUDA targets. We establish the target rules first, then scan the
-    // function parameters and instructions once.
+    // `GetArrayLength`, Khronos/WGSL opaque local storage and default construction, and the
+    // operations that need a string at run time on kernel C++ or CUDA targets. We establish the
+    // target rules first, then scan the function parameters and instructions once.
 
     // Resource specialization and SSA simplification run before this check. A resource value may
     // remain as an SSA instruction, which needs no local storage, or phi elimination may place it
@@ -490,11 +452,11 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
     // run in minimum-optimization mode, which skips this general check.
     const bool shouldUseKhronosOrWGSLOpaqueDiagnostic =
         isKhronosTarget(target) || isWGPUTarget(target);
-    // The `String` type has no runtime representation in kernel C++/CUDA output;
-    // a use there (e.g. `let s : String = "1"; s.getLength();`) would otherwise
-    // emit uncompilable code referencing an undefined `String`/method instead of
-    // any diagnostic.
-    const bool rejectString = isKernelCPPOrCUDASourceTarget(target);
+    // A `String` in kernel C++/CUDA code is the text of a string literal, and
+    // `replaceStringTypeWithStaticStringType` has given it the type `StaticString`. An
+    // operation of a string that the program computes, as in
+    // `let s : String = "1"; s.getLength();`, would be emitted as code that does not compile.
+    const bool rejectStringAtRunTime = isKernelCPPOrCUDASourceTarget(target);
 
     const bool supportsFuncTypedValue = doesTargetSupportFuncTypedValue(target);
 
@@ -581,14 +543,11 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
                 break;
             }
 
-            // A `String` value has no valid lowering for a kernel C++/CUDA
-            // target. Diagnose a `String`-typed result or a call into a
-            // `String`-signature function (e.g. `String.getLength`) rather than
-            // emitting uncompilable code referencing an undefined `String`.
-            if (rejectString && instReferencesStringType(inst))
+            if (rejectStringAtRunTime && needsStringAtRunTime(inst))
             {
                 auto loc = inst->sourceLoc.isValid() ? inst->sourceLoc : findFirstUseLoc(inst);
-                sink->diagnose(Diagnostics::StringTypeNotSupportedOnKernelTarget{.location = loc});
+                sink->diagnose(
+                    Diagnostics::StringAtRunTimeNotSupportedOnKernelTarget{.location = loc});
             }
         }
     }

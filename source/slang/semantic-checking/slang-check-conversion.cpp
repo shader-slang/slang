@@ -1811,6 +1811,18 @@ static bool isMatrixLayoutConversion(Type* toType, Type* fromType)
     return false;
 }
 
+/// Returns the cost of using a string literal whose type is `literalType` as a constant of
+/// another string type `toType`, which is the cost of converting a value of `literalType`.
+static ConversionCost getStringLiteralExprConversionCost(Type* literalType, Type* toType)
+{
+    // A literal that a cast has made a `String`, as in `(String)"text"`, converts to
+    // `NativeString` at the cost that every `String` does: `canCoerce` caches the cost of a
+    // pair of types, so a literal and a value of one type have to agree.
+    if (as<StringType>(literalType) && as<NativeStringType>(toType))
+        return kConversionCost_None;
+    return kConversionCost_StaticStringConversion;
+}
+
 bool SemanticsVisitor::_coerce(
     CoercionSite site,
     Type* toType,
@@ -1976,8 +1988,14 @@ bool SemanticsVisitor::_coerce(
     // A string literal is a constant of whichever string type its context asks for: `"text"`
     // passed for a `NativeString` parameter is a `NativeString` literal, a pointer to constant
     // bytes, and no `String` that would have to be converted.
+    //
+    // A literal that a cast has made a `NativeString`, as in `(NativeString)"text"`, is such a
+    // pointer from then on, and it converts as every other `NativeString` does, which has no
+    // conversion to `StaticString`. Every literal that is left has a type whose values
+    // convert to `toType` as well, at the cost that the literal has, so the conversion costs
+    // that `canCoerce` caches for a pair of types hold for a literal and for a value alike.
     if (auto stringLiteral = as<StringLiteralExpr>(fromExpr);
-        stringLiteral && as<StringTypeBase>(toType))
+        stringLiteral && as<StringTypeBase>(toType) && !as<NativeStringType>(fromType))
     {
         if (outToExpr)
         {
@@ -1990,7 +2008,7 @@ bool SemanticsVisitor::_coerce(
             *outToExpr = typedLiteral;
         }
         if (outCost)
-            *outCost = kConversionCost_None;
+            *outCost = getStringLiteralExprConversionCost(fromType, toType);
         setWitnessOfConversionToBuiltinConversion();
         return true;
     }
@@ -2795,9 +2813,21 @@ bool SemanticsVisitor::_coerce(
     overloadContext.baseExpr = nullptr;
     overloadContext.mode = OverloadResolveContext::Mode::JustTrying;
 
+    // The conversion through the initializer of `candidate` costs what the initializer
+    // declares, and what it costs to pass `fromExpr` to that initializer.
+    auto getCostOfConversionThrough = [&](const OverloadCandidate& candidate)
+    {
+        return getImplicitConversionCostWithKnownArg(candidate.item.declRef, toType, fromExpr) +
+               candidate.implicitConversionArgCost;
+    };
+
     // Since the lookup and resolution of all possible implicit conversions
     // can be very costly, we use a cache to store the checking results.
-    ImplicitCastMethodKey implicitCastKey = ImplicitCastMethodKey(fromType, toType, fromExpr);
+    ImplicitCastMethodKey implicitCastKey = ImplicitCastMethodKey(
+        fromType,
+        toType,
+        fromExpr,
+        overloadContext.disallowNestedConversions);
     ImplicitCastMethod* cachedMethod = getShared()->tryGetImplicitCastMethod(implicitCastKey);
 
     if (cachedMethod)
@@ -2877,8 +2907,7 @@ bool SemanticsVisitor::_coerce(
         ImplicitCastMethod method;
         for (auto candidate : overloadContext.bestCandidates)
         {
-            ConversionCost candidateCost =
-                getImplicitConversionCostWithKnownArg(candidate.item.declRef, toType, fromExpr);
+            ConversionCost candidateCost = getCostOfConversionThrough(candidate);
             if (candidateCost < bestCost)
             {
                 method.conversionFuncOverloadCandidate = candidate;
@@ -2948,10 +2977,7 @@ bool SemanticsVisitor::_coerce(
         // Next, we need to look at the implicit conversion
         // cost associated with the initializer we are invoking.
         //
-        ConversionCost cost = getImplicitConversionCostWithKnownArg(
-            overloadContext.bestCandidate->item.declRef,
-            toType,
-            fromExpr);
+        ConversionCost cost = getCostOfConversionThrough(*overloadContext.bestCandidate);
 
         // If the cost is too high to be usable as an
         // implicit conversion, then we will report the
@@ -3082,6 +3108,19 @@ bool SemanticsVisitor::_coerce(
                 }
             }
 
+            // Before Slang 202c an initializer that converts a `String` takes a `StaticString`
+            // as well (see `isStaticStringPassedAsString`), and we report each such conversion
+            // as deprecated, because Slang 202c has no such conversion.
+            const bool isStaticStringPassedAsString =
+                overloadContext.bestCandidate->implicitConversionArgCost != kConversionCost_None;
+            if (isStaticStringPassedAsString && cost < kConversionCost_Explicit && sink)
+            {
+                sink->diagnose(
+                    Diagnostics::DeprecatedStaticStringConversionThroughStringInitializer{
+                        .toType = toType,
+                        .expr = fromExpr});
+            }
+
             if (site == CoercionSite::Argument && sink)
             {
                 auto builtinConversionKind = getImplicitConversionBuiltinKind(
@@ -3139,9 +3178,9 @@ bool SemanticsVisitor::_coerce(
             // reload it from `args[0]` to make sure that we
             // got the arguments *after* any transformations
             // were applied.
-            // For right now this probably doesn't matter,
-            // because we don't allow nested implicit conversions,
-            // but I'd rather play it safe.
+            // The two differ when the initializer takes the value as
+            // another type, which is the case for a `StaticString` that
+            // is passed as a `String`.
             //
             castExpr->arguments.clear();
             castExpr->arguments.add(args[0]);

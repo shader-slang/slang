@@ -927,5 +927,8 @@ return {
 	["IsFloat"] = 955,
 	["keepPinnedUntilHere"] = 956,
 	["pinInTempScope"] = 957,
-	["getStringLength"] = 958
+	["getStringLength"] = 958,
+	["Decoration.NativeMarshalWitnessDecoration"] = 959,
+	["Type.StringTypeBase.StaticString"] = 960,
+	["castStaticString"] = 961
 }

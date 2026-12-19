@@ -3400,8 +3400,8 @@ public:
     /// to constant bytes that end with a zero byte.
     IRStringLit* getNativeStringValue(const UnownedStringSlice& slice);
 
-    /// Return the string literal with the text `slice` whose type is `type`, which is `String`
-    /// or `NativeString`.
+    /// Return the string literal with the text `slice` whose type is `type`, which is `String`,
+    /// `NativeString` or `StaticString`.
     IRStringLit* getStringValue(IRType* type, const UnownedStringSlice& slice);
     IRBlobLit* getBlobValue(ISlangBlob* blob);
     IRPtrLit* getPtrValue(IRType* type, void* ptr);
@@ -5327,6 +5327,11 @@ $(type_info.return_type) $(type_info.method_name)(
     void addCOMWitnessDecoration(IRInst* value, IRInst* witnessTable)
     {
         addDecoration(value, kIROp_COMWitnessDecoration, &witnessTable, 1);
+    }
+
+    void addNativeMarshalWitnessDecoration(IRInst* value, IRType* convertedType, IRInst* witness)
+    {
+        addDecoration(value, kIROp_NativeMarshalWitnessDecoration, convertedType, witness);
     }
 
     void addDllImportDecoration(

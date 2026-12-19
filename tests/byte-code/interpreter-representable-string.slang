@@ -2,9 +2,9 @@
 
 // Values the interpreter can represent must still print. A `NativeString` is a plain
 // pointer with a HostVM layout, so even a genuinely runtime `NativeString` selected by
-// a runtime ternary (the pointer-sized counterpart of a runtime `String`, which is
-// rejected -- see interpreter-runtime-string-diagnostic.slang) works; and a
-// constant-foldable ternary folds to a string literal.
+// a runtime ternary works (interpreter-no-layout-diagnostic.slang covers a type that
+// has no layout, which is rejected); and a constant-foldable ternary folds to a string
+// literal.
 
 bool cmpF(float a, float b)
 {
