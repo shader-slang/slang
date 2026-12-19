@@ -4,7 +4,7 @@
 // The object code that LLVM emits for a host program calls functions of the C library: the math
 // functions that LLVM does not expand inline, the conversions of `half`, the stack probe of a
 // large stack frame, `printf` and the functions that the optimizer replaces it with, and the
-// functions that copy and fill memory, which the optimizer makes from loops. On Windows, an
+// functions that copy, fill and scan memory, which the optimizer makes from loops. On Windows, an
 // executable that the LLVM backend builds does not link the C runtime library, and `slang-rt`
 // provides these functions, so the link fails if `slang-rt` lacks one of them. This test uses
 // each function and compares the result with the known value. The line with `-O2` covers the
@@ -57,6 +57,18 @@ void clearDest(int count)
 {
     for (int i = 0; i < count; i++)
         gDest[i] = 0;
+}
+
+static uint8_t gText[64];
+
+// The optimizer turns the loop of `countBytes`, which looks for a zero byte, into `strlen`.
+[noinline]
+int64_t countBytes(uint8_t* bytes)
+{
+    int64_t count = 0;
+    while (bytes[count] != 0)
+        count++;
+    return count;
 }
 
 export __extern_cpp int main(int argc, Ptr<NativeString> argv)
@@ -197,6 +209,11 @@ export __extern_cpp int main(int argc, Ptr<NativeString> argv)
     clearDest(199 + argc);
     // CHECK: memset ok
     check("memset", gDest[0] + gDest[199] + gDest[200], 200.0);
+
+    for (int i = 0; i < 64; i++)
+        gText[i] = i < 39 + argc ? uint8_t(96 + argc) : uint8_t(0);
+    // CHECK: strlen ok
+    check("strlen", double(countBytes((uint8_t*)__getAddress(gText))), 40.0);
 
     // The optimizer replaces a `printf` of a text without a format with `puts` or `putchar`.
     // CHECK: puts
