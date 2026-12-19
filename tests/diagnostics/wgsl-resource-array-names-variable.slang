@@ -4,12 +4,16 @@
 
 //TEST:SIMPLE(diag=CHECK):-target wgsl -entry main -stage compute
 
+// A resource next to uniform data: `arr` lands in the global uniform buffer, so its
+// split-out buffer array is named through `globalParams`.
 struct S
 {
     StructuredBuffer<float> b;
     float k;
 };
 
+// Only a resource array: `t` needs no uniform buffer, so its split-out array keeps
+// the plain `t.c` name.
 struct T
 {
     StructuredBuffer<float> c[2];
