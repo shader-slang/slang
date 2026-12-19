@@ -973,7 +973,7 @@ First, it establishes which code is part of a compiled shader program and which 
 Second, it establishes an ordering for the code in a program, which can be used for layout.
 
 A module's entry points do not automatically become part of a program that the module is composed into.
-An entry point becomes part of a program only when it is composed in explicitly, as an `IEntryPoint` component found with `IModule::findEntryPointByName()` (or `IModule::getDefinedEntryPoint()`).
+An entry point becomes part of a program only when it is composed in explicitly, as an `IEntryPoint` component found with one of the module's discovery methods — `IModule::findEntryPointByName()`, `IModule::findAndCheckEntryPoint()`, or `IModule::getDefinedEntryPoint()`.
 A linked program's entry points can be enumerated through its reflection (see [Layout and Reflection](#layout-and-reflection) below).
 A linked program that did not compose any `IEntryPoint` components has none — composing a module by itself exposes its code and parameters, but not its entry points.
 

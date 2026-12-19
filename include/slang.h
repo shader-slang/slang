@@ -5883,8 +5883,9 @@ struct IModule : public IComponentType
     ///
     /// An entry point defined in a module is by default not included in the linkage: an entry
     /// point becomes part of a program only when it is composed in explicitly as an
-    /// `IEntryPoint` component, found with `IModule::findEntryPointByName` or
-    /// `IModule::getDefinedEntryPoint`. A linked program's entry points can then be enumerated
+    /// `IEntryPoint` component, found with `IModule::findEntryPointByName`,
+    /// `IModule::findAndCheckEntryPoint`, or `IModule::getDefinedEntryPoint`. A linked
+    /// program's entry points can then be enumerated
     /// through its reflection (see `IComponentType::getLayout` and
     /// `ProgramLayout::getEntryPointCount`).
     virtual SLANG_NO_THROW SlangInt32 SLANG_MCALL getDefinedEntryPointCount() = 0;
