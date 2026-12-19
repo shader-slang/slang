@@ -3820,11 +3820,24 @@ public:
     // bool/number inference (e.g. `?:`/`select` arms) compiling the way
     // built-in operators already promote `bool`.
     //
-    // `allowEnumScalarJoin` opts in to decaying an enum to its tag type so it can
-    // join with a scalar; it is enabled only for common-type/convertibility
-    // inference of ordinary call arguments (e.g. the arms of `?:`/`select`), and
-    // left off for the witness/subtype/equality constraint solver, where a
-    // fabricated enum->tag join would wrongly constrain a type parameter.
+    // `allowEnumScalarJoin` opts in to decaying an enum to its tag type so it
+    // can join with a scalar; the single call site that enables it is the
+    // ordinary-type-argument merge in `GenericArgumentSolver::mergeTypeConstraint`,
+    // which folds the type arguments discovered while solving a generic's
+    // constraints. Common-type inference of ordinary call arguments (e.g. the
+    // arms of `?:`/`select`, which are stdlib generics) reaches the flag
+    // through that same merge. A witness constraint `T : SomeInterface` is not
+    // a common-type join: decaying an enum here would fabricate a conformance
+    // and wrongly constrain the type parameter against an arbitrary interface.
+    // The one witness case that does decay — an enum subject joined against a
+    // built-in interface such as `__BuiltinIntegerType`, where only the tag
+    // type can conform — is handled directly in
+    // `GenericArgumentSolver::tryJoinWithEnumTagTypeAsSubject`, gated on the
+    // interface being built-in and on the subject having been solved from
+    // ordinary argument inference (so a value argument is typically present
+    // for coercion to check, and the witness re-proof guards the remaining
+    // facet-discovery path); as with all joins, the result only nominates,
+    // and argument coercion decides whether the call applies.
     Type* TryJoinTypes(
         GenericInferenceContext* constraints,
         QualType left,
