@@ -24045,7 +24045,7 @@ template<typename VisitDeclRef, typename VisitType>
 static void _visitWitnessTableImplementations(
     SemanticsVisitor* visitor,
     WitnessTable* witnessTable,
-    HashSet<Decl*>& visitedInterfaces,
+    HashSet<DeclRefBase*>& visitedInterfaces,
     HashSet<WitnessTable*>& visitedTables,
     const VisitDeclRef& visitDeclRef,
     const VisitType& visitType);
@@ -24067,27 +24067,38 @@ static void _visitInterfaceRequirementImplementations(
     SemanticsVisitor* visitor,
     SubtypeWitness* witness,
     DeclRef<InterfaceDecl> interfaceDeclRef,
-    HashSet<Decl*>& visitedInterfaces,
+    HashSet<DeclRefBase*>& visitedInterfaces,
     HashSet<WitnessTable*>& visitedTables,
     const VisitDeclRef& visitDeclRef,
     const VisitType& visitType)
 {
-    if (!interfaceDeclRef.getDecl() || !visitedInterfaces.add(interfaceDeclRef.getDecl()))
+    if (!interfaceDeclRef.getDecl() || !visitedInterfaces.add(interfaceDeclRef.declRefBase))
         return;
     auto astBuilder = visitor->getASTBuilder();
-    for (auto memberDeclRef : getMembers(astBuilder, interfaceDeclRef, MemberFilterStyle::Instance))
+    // Static requirements take part too — they are in the linked witness table — so every member
+    // is enumerated, not just instance members.
+    for (auto memberDeclRef : getMembers(astBuilder, interfaceDeclRef, MemberFilterStyle::All))
     {
-        // A requirement declared inside a generic wrapper — `static float calc<let N : uint>(...)`
-        // — is keyed by its inner declaration, and the requirement-witness lookup resolves such a
-        // key only through a `declRef` witness; the lookup asserts on the other flavors those
-        // entries can hold, because a value cannot absorb the wrapper. The implementation of a
-        // generic requirement is skipped here rather than asserted on; its requirements are
-        // still collected whenever a requirement resolves to a whole table, which reads the
-        // table's own entries by their own keys.
         auto memberDecl = memberDeclRef.getDecl();
-        if (as<GenericDecl>(memberDecl) || as<GenericDecl>(memberDecl->parentDecl))
+        Decl* requirementKey = memberDecl;
+        bool wrappedInGeneric = false;
+        if (auto genericDecl = as<GenericDecl>(memberDecl))
+        {
+            requirementKey = genericDecl->inner;
+            wrappedInGeneric = true;
+        }
+        else if (as<GenericDecl>(memberDecl->parentDecl))
+        {
+            wrappedInGeneric = true;
+        }
+        auto requirementWitness = tryLookUpRequirementWitness(astBuilder, witness, requirementKey);
+        // A requirement inside a generic wrapper is keyed by its inner declaration, and the
+        // table-lookup contract resolves such a key only through a `declRef` witness; the lookup
+        // asserts on the other flavors, because a value cannot absorb the wrapper. The skipped
+        // shapes are collected instead wherever a requirement resolves to a whole table.
+        if (wrappedInGeneric &&
+            requirementWitness.getFlavor() != RequirementWitness::Flavor::declRef)
             continue;
-        auto requirementWitness = tryLookUpRequirementWitness(astBuilder, witness, memberDecl);
         switch (requirementWitness.getFlavor())
         {
         case RequirementWitness::Flavor::declRef:
@@ -24120,7 +24131,10 @@ static void _visitInterfaceRequirementImplementations(
         }
     }
     // The requirements of an inherited interface are satisfied by the same conforming type, so
-    // resolve them through the same witness; the resolver composes the chain.
+    // resolve them through the same witness; the resolver composes the chain. This loop is what
+    // covers a requirement implemented for the inherited interface even though the nested-table
+    // walk above and this enumeration overlap elsewhere, so it stays even when it looks
+    // redundant.
     for (auto inheritanceDecl : interfaceDeclRef.getDecl()->getMembersOfType<InheritanceDecl>())
     {
         auto baseType = getBaseType(astBuilder, DeclRef<InheritanceDecl>(inheritanceDecl));
@@ -24139,7 +24153,7 @@ template<typename VisitDeclRef, typename VisitType>
 static void _visitWitnessTableImplementations(
     SemanticsVisitor* visitor,
     WitnessTable* witnessTable,
-    HashSet<Decl*>& visitedInterfaces,
+    HashSet<DeclRefBase*>& visitedInterfaces,
     HashSet<WitnessTable*>& visitedTables,
     const VisitDeclRef& visitDeclRef,
     const VisitType& visitType)
@@ -24213,7 +24227,7 @@ CapabilitySet getTypeConformanceCapabilityRequirements(
         processFunc,
         parentDiagnosticFunc);
 
-    HashSet<Decl*> visitedInterfaces;
+    HashSet<DeclRefBase*> visitedInterfaces;
     HashSet<WitnessTable*> visitedTables;
     auto visitDeclRefImpl = [&](DeclRef<Decl> implDeclRef)
     {

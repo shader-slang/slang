@@ -65,11 +65,21 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFOK, exit-code=0): -target spirv -entry computeMain -stage compute -DCASE=22 -conformance "FloatValue:IValue=0" -conformance "DoubleValue:IValue=1"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFRECUR, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=25 -conformance "SDerived:IBase=0"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFRECUR, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=25 -conformance "SDerived:IBase=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFVAL, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=26 -conformance "DBoxG:IBoxG=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFVAL, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=26 -conformance "DBoxG:IBoxG=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFVAL, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=26 -conformance "DBoxT:IBoxT=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFVAL, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=26 -conformance "DBoxT:IBoxT=0"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFRECUROK, exit-code=0): -target wgsl -entry computeMain -stage compute -DCASE=27 -conformance "SDerived:IBase=0"
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFRECUROK, exit-code=0): -target metal -entry computeMain -stage compute -DCASE=27 -conformance "SDerived:IBase=0"
 //DIAGNOSTIC_TEST:SIMPLE(diag=ARRAYPB, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=28
 //DIAGNOSTIC_TEST:SIMPLE(diag=ARRAYPB, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=28
 //DIAGNOSTIC_TEST:SIMPLE(diag=BUFFER, non-exhaustive): -target c -entry computeMain -stage compute -DCASE=0
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFSTATIC, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=29 -conformance "SStatic:IStatic=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFSTATIC, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=29 -conformance "SStatic:IStatic=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFGEN, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=30 -conformance "SCalc:ICalc=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFGEN, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=30 -conformance "SCalc:ICalc=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFSPEC, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=31 -conformance "SBar:IBar=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFSPEC, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=31 -conformance "SBar:IBar=0"
 
 #if (CASE == 0)
 
@@ -667,6 +677,132 @@ void computeMain()
 */
 {
     arrayGlobals.output[0] = 1.0f;
+}
+
+#elif (CASE == 26)
+
+// An associated type is satisfied through a val witness, which links the satisfying type — and,
+// when the type has a constraint, the methods of the type satisfying the constraint. No entry
+// point names `DGetter`, `DBoxG` or the `double` of `DBoxT`.
+interface IGetter
+{
+    float get();
+}
+
+interface IBoxG
+{
+    associatedtype G : IGetter;
+}
+
+interface IBoxT
+{
+    associatedtype T;
+}
+
+struct DGetter : IGetter
+{
+    float v;
+    float get() { return (float)(double(v) * 2.0LF); }
+};
+
+struct DBoxG : IBoxG
+{
+    typedef DGetter G;
+};
+
+struct DBoxT : IBoxT
+{
+    typedef double T;
+};
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = 1.0f;
+}
+
+#elif (CASE == 29)
+
+// A static requirement's implementation is in the linked witness table like any other.
+interface IStatic
+{
+    static float make();
+}
+
+struct SStatic : IStatic
+{
+    static float make() { return (float)(1.0LF); }
+};
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = 1.0f;
+}
+
+#elif (CASE == 30)
+
+// A requirement declared inside a generic wrapper is keyed by its inner declaration; the
+// implementation is a plain declaration and its requirements count like any other.
+interface ICalc
+{
+    static float calc<let N : uint>();
+}
+
+struct SCalc : ICalc
+{
+    static float calc<let N : uint>() { return (float)(1.0LF); }
+};
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = 1.0f;
+}
+
+#elif (CASE == 31)
+
+// Two associated types constrained to different specializations of one generic interface are
+// walked separately; the visited set is keyed by specialization, not by declaration.
+interface IFoo<T>
+{
+    float get();
+}
+
+interface IBar
+{
+    associatedtype A : IFoo<int>;
+    associatedtype B : IFoo<float>;
+}
+
+struct DGetInt : IFoo<int>
+{
+    float get() { return 1.0f; }
+};
+
+struct DGetFloat : IFoo<float>
+{
+    float get() { return (float)(1.0LF); }
+};
+
+struct SBar : IBar
+{
+    typedef DGetInt A;
+    typedef DGetFloat B;
+};
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = 1.0f;
 }
 
 #endif

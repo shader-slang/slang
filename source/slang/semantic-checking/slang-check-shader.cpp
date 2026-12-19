@@ -2069,9 +2069,12 @@ bool validateTypeConformanceCapabilities(
     // The conforming type is an API-supplied reflection type. It is usually a declared type —
     // builtin vectors are `DeclRefType`s too — but `createTypeConformanceComponentType` also
     // accepts a type with no declaration of its own, such as a type parameter or a non-nominal
-    // type. Those have no declaration to report at, so the top-level diagnostic is skipped for
-    // them; the per-use notes below still name the declarations that carry the requirements.
+    // type. Those have no declaration to report at and no declared requirements of their own,
+    // so validation stands down for them; the incompatibility, if any, is in the witness
+    // implementations, which carry no declaration to anchor a diagnostic to.
     auto typeDecl = isDeclRefTypeOf<Decl>(witness->getSub()).getDecl();
+    if (!typeDecl)
+        return true;
     List<CapabilityRequirementUse> uses;
     auto requirements = getTypeConformanceCapabilityRequirements(visitor, witness, uses);
     auto errorCountBefore = sink->getErrorCount();
@@ -2082,14 +2085,13 @@ bool validateTypeConformanceCapabilities(
         if (!targetCaps.isIncompatibleWith(requirements))
             continue;
         auto compileTarget = targetCaps.getCompileTarget();
-        if (typeDecl)
-            maybeDiagnose(
-                sink,
-                targetOptionSet,
-                DiagnosticCategory::Capability,
-                Diagnostics::DeclHasDependenciesNotCompatibleOnTarget{
-                    .target = capabilityNameToString((CapabilityName)compileTarget),
-                    .decl = typeDecl});
+        maybeDiagnose(
+            sink,
+            targetOptionSet,
+            DiagnosticCategory::Capability,
+            Diagnostics::DeclHasDependenciesNotCompatibleOnTarget{
+                .target = capabilityNameToString((CapabilityName)compileTarget),
+                .decl = typeDecl});
         CapabilitySet failedSet((CapabilityName)compileTarget);
         for (auto& use : uses)
         {
