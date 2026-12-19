@@ -301,7 +301,30 @@ In terms of reflection `__global` variables are not visible.
 
 Slang supports a `String` type when using the [host style](#compile-style). For C++ targets a `String` is a reference to a reference-counted array that holds the bytes of the string and a zero byte behind them, and the empty string is the null reference. The generated code counts the references to a string the way it counts the references to an instance of a `class`.
 
-A `String` parameter of a [COM interface](#com-interface) method, or of a function with `[DllImport]` or `[DllExport]`, is passed as `const char*`. Converting a `String` to a `NativeString` gives a pointer to the bytes of the string. The pointer is valid until the full expression that contains the conversion has been evaluated, so it can be passed to a function, and must not be kept afterwards.
+A `String` parameter of a [COM interface](#com-interface) method, or of a function with `[DllImport]` or `[DllExport]`, is passed as `const char*`.
+
+Converting a `String` to a `NativeString` does not copy the string. The `NativeString` is a pointer to the bytes that the string holds, and it does not count as a reference to the string. The generated code keeps the string alive until the full expression that contains the conversion has been evaluated, and can release it right after that, even when the variable that the string was read from is still in scope. The pointer must not be used after that point. A full expression is an expression that is not an operand of another expression, such as the expression of an expression statement or the initial value of a variable; C++ destroys a temporary object at the same point. In the following function the first use of the pointer is valid and the second is not:
+
+```
+[DllImport("platform")]
+void writeLog(NativeString message);
+
+void show(String text)
+{
+    // The conversion is an argument of the call, so the pointer is valid until
+    // `writeLog` has returned.
+    writeLog(text);
+
+    // The full expression is the initial value of `kept`, so the pointer is valid
+    // until this statement has completed.
+    NativeString kept = text;
+
+    // Not valid: the bytes that `kept` points to may have been released.
+    writeLog(kept);
+}
+```
+
+A function that receives a `NativeString` and needs the text after it has returned copies the bytes, for example by converting the `NativeString` to a `String`.
 
 Some limited String-like support is available via `NativeString` type which for C/C++ CPU targets is equivalent to `const char*`. For GPU targets this will use the same hash mechanism as normally available. 
 
