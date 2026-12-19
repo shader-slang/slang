@@ -1521,6 +1521,8 @@ struct SemanticsDeclCapabilityVisitor : public SemanticsDeclVisitorBase,
     void checkVarDeclCommon(VarDeclBase* varDecl);
     void visitContainerDecl(ContainerDecl* decl);
 
+    // Sets the capability requirements of `classDecl` to the ones that its `[require]`
+    // attributes declare, joined with `cpu_host`, which every class requires.
     void visitClassDecl(ClassDecl* classDecl);
 
     void visitVarDecl(VarDecl* varDecl) { checkVarDeclCommon(varDecl); }

@@ -2,8 +2,8 @@
 #define SLANG_HOST_OBJECT_RUNTIME_H
 
 // This file defines the object header and the reference counting of Slang `class` instances
-// for host code. Both back ends that generate host code use it, so that an object has one
-// layout and one behavior: host C++ includes it through the host C++ prelude
+// for host code. Both back ends that generate host code use it, so that the header of an object
+// has one layout and the object one behavior: host C++ includes it through the host C++ prelude
 // (`slang-cpp-host-prelude.h`), and `slang-rt` compiles it into the functions that the code of
 // the LLVM back end calls (`slang-rt-object.h`). The LLVM back end counts references in the
 // generated code itself, with the IR form of `slang_retainObject`, `slang_releaseObject` and
@@ -177,6 +177,12 @@ inline void slang_endDeinit(SlangObjectHeader* object, const char* className)
     // box is queued and still holds its reference here. The objects that this deinitializer
     // queued are the ones queued last, so we destroy queued objects until the count is back
     // to one.
+    //
+    // These objects are destroyed inside the call of this deinitializer, because the object
+    // cannot be freed before them. The bound of `slang_destroyObject` is for the objects that
+    // a destroy function releases, so it does not cover them: when the deinitializer of such
+    // an object wraps its own `this` in the same way, the calls nest as deep as the program
+    // makes them, as in any recursion of the program.
     SlangDestroyState& state = slang_getDestroyState();
     while (object->rc.load(std::memory_order_relaxed) != 1 && state.pending)
         slang_destroyQueuedObject(state);

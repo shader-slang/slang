@@ -101,9 +101,12 @@ exported yet.
 The HOST targets support `class`. `new` allocates an instance on the heap, and
 the generated code counts the references to the instance, and runs `__deinit`
 and frees the instance when the last reference is gone, as the code of the C++
-based [CPU target](./cpu-target.md) does. An instance has the same layout on
-both backends: an object header with the reference count, followed by the
-fields of the class.
+based [CPU target](./cpu-target.md) does. An instance begins with an object
+header that holds the reference count, and the header is the same on both
+backends. The fields of the class follow the header. They are laid out by the
+rules of the [Application Binary Interface](#application-binary-interface)
+below, so the offset of a field can differ from the C++ based target: a `float`
+field behind a `float3` field is 16 bytes behind it here, and 12 bytes there.
 
 The generated code counts references inline. It calls `slang-rt` to allocate,
 destroy and free an instance, so an image that uses a class depends on

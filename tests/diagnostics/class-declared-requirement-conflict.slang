@@ -14,6 +14,8 @@ int onlyHostCpp()
     return 1;
 }
 
+// A class that declares both targets of host code, with members that use a function of only
+// one of them.
 [require(cpu_host)]
 class Declared
 {
