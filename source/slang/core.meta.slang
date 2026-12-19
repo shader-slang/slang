@@ -2312,9 +2312,10 @@ struct NativeRef
 /// and Slang 202c does not have it.
 /// On a CPU target a `StaticString` is a pointer to the bytes of the text, which end with a
 /// zero byte and exist for as long as the program runs, so the program can select one when it
-/// runs, store it and pass it on. A shader target has no such pointers: there each use of a
-/// `StaticString` has to lead back to one literal, through `static const` variables, local
-/// variables that are written once, parameters and results of functions.
+/// runs, store it and pass it on. A target for GPU device code has no such pointers: there each
+/// use of a `StaticString` has to lead back to one literal, through a `static const` variable,
+/// a local variable that is assigned once, a parameter and the result of a function with a
+/// single `return` statement.
 /// @category misc_types
 __magic_type(StaticStringType)
 __intrinsic_type($(kIROp_StaticStringType))

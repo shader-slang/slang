@@ -22,11 +22,15 @@ namespace Slang
 
 void replaceStringTypeOfValues(IRModule* module, IRType* oldType, IRType* newType)
 {
-    // A string literal is a constant that the module shares between the code and the
-    // decorations, such as the name hint of a function, and a pass that runs later asks the
-    // builder for the literal of a type and a text again. A literal therefore keeps its type,
-    // and every other use of the type is the type of a value. We collect the uses before
-    // replacing any, because a replacement changes the list of uses.
+    // The builder keeps one instruction for each constant and finds it in a table by its
+    // opcode, its type and its value (`_findOrEmitConstant`), which `replaceOperand` does not
+    // update. A string literal whose type we replaced here would stay in the table under its
+    // old type, and the builder would make a second instruction for the literal of the new
+    // type that has the same text. A literal therefore keeps its type: the callers give each
+    // use of a literal as a value another instruction, and the literals that are left are
+    // operands of decorations, such as the name hint of a function. Every other use of the
+    // type is the type of a value. We collect the uses before replacing any, because a
+    // replacement changes the list of uses.
     List<IRUse*> typeUses;
     for (auto use = oldType->firstUse; use; use = use->nextUse)
     {
@@ -177,7 +181,8 @@ void foldStaticStringCasts(IRModule* module)
     // so we replace such a parameter by its value before we fold. The value of a parameter can
     // be a cast, and the operand of a cast can be a parameter or a cast, as in the conversion
     // of a `String` constant to `StaticString` and on to `NativeString`, so we do both until
-    // nothing changes.
+    // nothing changes. A round that changes something removes a block parameter or a cast, and
+    // neither step adds one, so the loop ends.
     for (;;)
     {
         bool changed = removeTrivialStaticStringParams(module);

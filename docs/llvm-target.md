@@ -143,7 +143,10 @@ lane. This aspect may be improved upon later.
 There are limitations regarding features of the existing C++ based [CPU target](./cpu-target.md).
 The following features are not yet supported:
 
-* `String` type.
+* A `String` that the program computes. A `String` on this target is the text of a string
+  literal: a program can keep it in variables, select one when it runs, convert it to
+  `NativeString` and pass it to `getStringHash`. The operations that work on a computed
+  `String`, such as reading its length, are not supported.
 * `new`.
 * `class`.
 * COM interfaces.
