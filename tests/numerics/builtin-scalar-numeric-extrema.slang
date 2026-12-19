@@ -1,3 +1,5 @@
+// The double case below names `double`, which requires `fp64`; Metal has no such type, so
+// the double case must not run there.
 //TEST:COMPARE_COMPUTE(targets=all-dx11-dx12-wgpu-metal, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint16_t'
 //TEST:SIMPLE(no-downstream-validation): -target hlsl -entry computeMain -stage compute -o builtin-scalar-numeric-extrema.hlsl -experimental-feature

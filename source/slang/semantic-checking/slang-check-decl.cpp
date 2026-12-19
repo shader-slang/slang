@@ -24358,16 +24358,10 @@ static bool _isInitializerRunAtUse(SemanticsVisitor* visitor, VarDeclBase* varDe
         auto parentDecl = varDecl->parentDecl;
         while (auto genericDecl = as<GenericDecl>(parentDecl))
             parentDecl = genericDecl->parentDecl;
-        // A static member of an extension is a static member of the extended type: its
-        // initializer runs for every reader the same way.
-        Decl* memberParent = as<AggTypeDeclBase>(parentDecl);
-        if (!memberParent)
-        {
-            if (auto extensionDecl = as<ExtensionDecl>(parentDecl))
-                memberParent =
-                    isDeclRefTypeOf<AggTypeDeclBase>(extensionDecl->targetType.type).getDecl();
-        }
-        if (!memberParent || !varDecl->hasModifier<HLSLStaticModifier>())
+        // An `ExtensionDecl` is itself an `AggTypeDeclBase`, so a static member declared in
+        // an extension counts like one declared in the type: its initializer runs for every
+        // reader the same way.
+        if (!as<AggTypeDeclBase>(parentDecl) || !varDecl->hasModifier<HLSLStaticModifier>())
             return false;
     }
     return !typeTransitivelyContainsOpaqueHandle(visitor, varDecl->type.type);

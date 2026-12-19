@@ -272,6 +272,16 @@ member functions by this rule.
 struct S { float a; double b; } // using S requires what `double` requires
 ```
 
+Three more places count code the entry point runs or links, even though the entry point never
+names it:
+
+- The default value of an omitted call argument is evaluated at the call, so it counts there.
+- The initializer of a global or `static` variable runs for every function that reads the
+  variable, so its requirements apply to each reader.
+- A type linked with a `-conformance` option for dynamic dispatch is emitted with its fields and
+  its interface-requirement implementations, so at link time the conformance is validated against
+  every target of the session, like an entry point is validated when it is selected.
+
 ## Capabilities of Functions
 
 ### Inference of Capability Requirements
