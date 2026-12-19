@@ -440,6 +440,42 @@ public:
         LLVMInst* value,
         int64_t alignment,
         LLVMAtomicOrdering ordering) = 0;
+
+    //==========================================================================
+    // C calling convention
+    //==========================================================================
+
+    // A library that has `createLLVMBuilder_V6` implements the methods below. The compiler uses
+    // them for a function that follows the C calling convention of the target, whose signature
+    // holds an aggregate as a value in registers or as a pointer that the callee owns.
+
+    // Returns the type of an array of `elementCount` values of `elementType`, and the type of a
+    // struct that has the fields of `fieldTypes` at their natural offsets.
+    virtual SLANG_NO_THROW LLVMType* SLANG_MCALL
+    getArrayType(LLVMType* elementType, int64_t elementCount) = 0;
+    virtual SLANG_NO_THROW LLVMType* SLANG_MCALL getStructType(Slice<LLVMType*> fieldTypes) = 0;
+
+    // The methods below take `funcOrCall`, which is a function or an instruction that calls
+    // one. LLVM reads how a value is passed from the function and from the call, and its
+    // optimizations read some of it from the call alone, so the compiler marks a function and
+    // every call of it the same way.
+
+    // Marks pointer argument `argIndex` of `funcOrCall` as an aggregate of `size` bytes that is
+    // passed by value: the caller copies it to the stack at `alignment`, and the pointer is the
+    // address of that copy.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) = 0;
+    // Marks pointer argument `argIndex` of `funcOrCall` as the address of the memory of `size`
+    // bytes at `alignment` that the function writes its result to.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgStructReturn(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) = 0;
+    // Marks argument `argIndex` of `funcOrCall`, an integer narrower than a register, as a
+    // value that the caller extends to 32 bits, by its sign when `isSigned` and by zeros
+    // otherwise. `setResultExtension` marks the result, which the callee extends.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned) = 0;
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setResultExtension(LLVMInst* funcOrCall, bool isSigned) = 0;
 };
 
 } // namespace Slang

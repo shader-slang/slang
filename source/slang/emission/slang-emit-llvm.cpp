@@ -10,6 +10,7 @@
 #include "slang-llvm/slang-llvm-builder.h"
 #include "slang-rt/slang-rt-c-library.h"
 #include "slang/ir-passes/slang-ir-lower-buffer-element-type.h"
+#include "slang/ir-passes/slang-ir-lower-native-calling-convention.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-layout.h"
 #include "slang/ir/slang-ir-util.h"
@@ -224,8 +225,48 @@ public:
         }
     }
 
+    // Returns the type that a value of `type` has in the signature of a function that follows
+    // the C calling convention. Such a function takes and returns a struct or an array as a
+    // value of an LLVM aggregate type, which LLVM places in registers, where a Slang function
+    // passes a pointer to it.
+    LLVMType* getNativeValueType(IRType* type)
+    {
+        type = (IRType*)unwrapAttributedType(type);
+        switch (type->getOp())
+        {
+        case kIROp_ArrayType:
+            {
+                auto arrayType = static_cast<IRArrayType*>(type);
+                return builder->getArrayType(
+                    getNativeValueType(arrayType->getElementType()),
+                    getIntVal(arrayType->getElementCount()));
+            }
+        case kIROp_StructType:
+            {
+                List<LLVMType*> fieldTypes;
+                for (auto field : static_cast<IRStructType*>(type)->getFields())
+                    fieldTypes.add(getNativeValueType(field->getFieldType()));
+                return builder->getStructType(Slice(fieldTypes.begin(), fieldTypes.getCount()));
+            }
+        default:
+            return getValueType(type);
+        }
+    }
+
     LLVMType* getFuncType(IRFuncType* funcType)
     {
+        if (funcType->findAttr<IRNativeCallingConventionAttr>())
+        {
+            // `lowerNativeCallingConvention` has rewritten the signature to what the C
+            // calling convention passes, so each type stands for itself.
+            List<LLVMType*> nativeParamTypes;
+            for (UInt i = 0; i < funcType->getParamCount(); ++i)
+                nativeParamTypes.add(getNativeValueType(funcType->getParamType(i)));
+            return builder->getFunctionType(
+                getNativeValueType(funcType->getResultType()),
+                Slice(nativeParamTypes.begin(), nativeParamTypes.getCount()));
+        }
+
         List<LLVMType*> paramTypes;
         for (UInt i = 0; i < funcType->getParamCount(); ++i)
         {
@@ -693,6 +734,12 @@ struct LLVMEmitter
     // `ILLVMBuilder`.
     bool builderHasAtomicOperations = false;
 
+    // Whether the `slang-llvm` library that we loaded implements the methods of `ILLVMBuilder`
+    // for the C calling convention. `lowerNativeCallingConvention` only produces a signature
+    // that needs them when the library can tell the convention of the target, which a library
+    // with these methods can.
+    bool builderHasCCallingConvention = false;
+
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -755,12 +802,16 @@ struct LLVMEmitter
 
         // A developer build can run with the prebuilt `slang-llvm` library of an older release.
         // Every version creates the same builder, and a later version says what else the library
-        // can do: from version 5 on the builder has the atomic operations, and from version 4 on
-        // it exports functions, which a shared library needs. An older library serves the code
-        // that needs neither.
+        // can do: from version 6 on the builder has the methods for the C calling convention,
+        // from version 5 on it has the atomic operations, and from version 4 on it exports
+        // functions, which a shared library needs. An older library serves the code that needs
+        // none of them.
         const bool isSharedLibrary =
             codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
-        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V5");
+        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V6");
+        builderHasCCallingConvention = builderFunc != nullptr;
+        if (!builderFunc)
+            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V5");
         builderHasAtomicOperations = builderFunc != nullptr;
         if (!builderFunc)
         {
@@ -2319,10 +2370,21 @@ struct LLVMEmitter
                     }
                 }
 
+                // A callee that follows the C calling convention takes and returns an
+                // aggregate as a value, where a Slang function passes its address.
+                auto calleeType = as<IRFuncType>(funcValue->getDataType());
+                const bool followsCConvention =
+                    calleeType && calleeType->findAttr<IRNativeCallingConventionAttr>();
+
                 List<LLVMInst*> args;
 
                 for (IRInst* arg : callInst->getArgsList())
-                    args.add(findValue(arg));
+                {
+                    auto llvmArg = findValue(arg);
+                    if (followsCConvention && types->isAggregateType(arg->getDataType()))
+                        llvmArg = emitNativeAggregateLoad(llvmArg, arg->getDataType());
+                    args.add(llvmArg);
+                }
 
                 LLVMInst* allocValue = nullptr;
                 // If attempting to return an aggregate, turn it into an extra
@@ -2330,10 +2392,21 @@ struct LLVMEmitter
                 if (types->isAggregateType(inst->getDataType()))
                 {
                     allocValue = emitStackVariable(inst->getDataType());
-                    args.add(allocValue);
+                    if (!followsCConvention)
+                        args.add(allocValue);
                 }
                 auto returnVal =
                     builder->emitCall(findValue(funcValue), Slice(args.begin(), args.getCount()));
+                if (followsCConvention)
+                {
+                    // The call says how each argument is passed as the callee does. The
+                    // optimizations of LLVM read `byval` from the call alone when they decide
+                    // whether the callee reads the stack variables of the caller, and without
+                    // it they remove the stores that fill an aggregate passed by value.
+                    applyNativeCallingConvention(returnVal, calleeType);
+                    if (allocValue)
+                        emitNativeAggregateStore(allocValue, returnVal, inst->getDataType());
+                }
                 llvmInst = allocValue ? allocValue : returnVal;
             }
             break;
@@ -2516,24 +2589,106 @@ struct LLVMEmitter
 
     bool isDeclExternallyVisible(IRInst* inst)
     {
-        for (auto decor : inst->getDecorations())
+        return inst->findDecoration<IREntryPointDecoration>() || isVisibleToNativeCode(inst);
+    }
+
+    // Marks parameter `paramIndex` of `funcOrCall`, a function that follows the C calling
+    // convention or a call of one, as a parameter of `paramType` that is passed as `passing`.
+    void applyNativeParamPassing(
+        LLVMInst* funcOrCall,
+        UInt paramIndex,
+        IRType* paramType,
+        NativeParamPassing passing)
+    {
+        switch (passing)
         {
-            switch (decor->getOp())
+        case NativeParamPassing::Direct:
+            return;
+        case NativeParamPassing::SignExtend:
+            builder->setArgExtension(funcOrCall, int(paramIndex), true);
+            return;
+        case NativeParamPassing::ZeroExtend:
+            builder->setArgExtension(funcOrCall, int(paramIndex), false);
+            return;
+        case NativeParamPassing::ByValue:
+        case NativeParamPassing::StructReturn:
             {
-            case kIROp_EntryPointDecoration:
-            case kIROp_ExternCDecoration:
-            case kIROp_ExternCppDecoration:
-            case kIROp_DownstreamModuleExportDecoration:
-            case kIROp_HLSLExportDecoration:
-            case kIROp_DllExportDecoration:
+                // The pointee has the layout that the pointer type names, which is the C
+                // layout, and its size is what the caller copies or the callee writes.
+                auto ptrType = cast<IRPtrTypeBase>(paramType);
+                auto sizeAlignment = types->getSizeAndAlignment(
+                    ptrType->getValueType(),
+                    getBufferLayoutRules(ptrType));
+                if (passing == NativeParamPassing::ByValue)
                 {
-                    return true;
+                    // The copy occupies whole stack slots, which are aligned to the size of a
+                    // pointer.
+                    auto slotAlignment = IRIntegerValue(builder->getPointerSizeInBits() / 8);
+                    builder->setArgByValue(
+                        funcOrCall,
+                        int(paramIndex),
+                        sizeAlignment.size,
+                        Math::Max(IRIntegerValue(sizeAlignment.alignment), slotAlignment));
                 }
-            default:
-                break;
+                else
+                    builder->setArgStructReturn(
+                        funcOrCall,
+                        int(paramIndex),
+                        sizeAlignment.size,
+                        sizeAlignment.alignment);
+                return;
             }
+        default:
+            SLANG_UNEXPECTED("unknown passing mode of a native parameter");
         }
-        return false;
+    }
+
+    // Marks `funcOrCall`, a function of `funcType` or a call of one, with how the C calling
+    // convention passes each parameter and the result, when `funcType` follows that convention.
+    void applyNativeCallingConvention(LLVMInst* funcOrCall, IRFuncType* funcType)
+    {
+        auto nativeAttr = funcType->findAttr<IRNativeCallingConventionAttr>();
+        if (!nativeAttr)
+            return;
+        SLANG_RELEASE_ASSERT(builderHasCCallingConvention);
+
+        for (UInt i = 0; i < funcType->getParamCount(); ++i)
+        {
+            applyNativeParamPassing(
+                funcOrCall,
+                i,
+                funcType->getParamType(i),
+                nativeAttr->getParamPassing(i));
+        }
+
+        switch (nativeAttr->getResultPassing())
+        {
+        case NativeParamPassing::SignExtend:
+            builder->setResultExtension(funcOrCall, true);
+            break;
+        case NativeParamPassing::ZeroExtend:
+            builder->setResultExtension(funcOrCall, false);
+            break;
+        default:
+            break;
+        }
+    }
+
+    // Loads the aggregate of `type` at `llvmPtr` as the LLVM value that a function following
+    // the C calling convention takes or returns.
+    LLVMInst* emitNativeAggregateLoad(LLVMInst* llvmPtr, IRType* type)
+    {
+        SLANG_RELEASE_ASSERT(builderHasCCallingConvention);
+        auto alignment = types->getSizeAndAlignment(type, defaultPointerRules).alignment;
+        return builder->emitLoad(types->getNativeValueType(type), llvmPtr, alignment);
+    }
+
+    // Stores `llvmVal`, an aggregate of `type` as a function following the C calling
+    // convention takes or returns it, to the memory at `llvmPtr`.
+    LLVMInst* emitNativeAggregateStore(LLVMInst* llvmPtr, LLVMInst* llvmVal, IRType* type)
+    {
+        auto alignment = types->getSizeAndAlignment(type, defaultPointerRules).alignment;
+        return builder->emitStore(llvmVal, llvmPtr, alignment);
     }
 
     LLVMDebugNode* ensureDebugFunc(IRGlobalValueWithCode* func, IRDebugFunction* debugFunc)
@@ -2608,36 +2763,67 @@ struct LLVMEmitter
 
         LLVMInst* llvmFunc = builder->declareFunction(llvmFuncType, linkageName, funcAttributes);
 
-        UInt i = 0;
-        for (auto pp = func->getFirstParam(); pp; pp = pp->getNextParam(), ++i)
+        auto pp = func->getFirstParam();
+        for (UInt i = 0; i < funcType->getParamCount(); ++i)
         {
             auto llvmArg = builder->getFunctionArg(llvmFunc, int(i));
+            auto paramType = funcType->getParamType(i);
 
-            // Aliasing out and reference parameters are UB in Slang, and
-            // telling this to LLVM should help with optimization.
             uint32_t attributes = 0;
-            if (as<IROutParamType>(funcType->getParamType(i)))
-            {
-                attributes = SLANG_LLVM_ATTR_WRITEONLY | SLANG_LLVM_ATTR_NOALIAS;
-            }
-            else if (as<IRBorrowInParamType>(funcType->getParamType(i)))
-            {
-                attributes = SLANG_LLVM_ATTR_READONLY | SLANG_LLVM_ATTR_NOALIAS;
-            }
-            else if (as<IRBorrowInOutParamType>(funcType->getParamType(i)))
-            {
-                attributes = SLANG_LLVM_ATTR_NOALIAS;
-            }
-
             CharSlice argLinkageName, argPrettyName;
-            maybeGetName(&argLinkageName, &argPrettyName, pp);
+            if (pp)
+            {
+                // Aliasing out and reference parameters are UB in Slang, and
+                // telling this to LLVM should help with optimization.
+                if (as<IROutParamType>(paramType))
+                {
+                    attributes = SLANG_LLVM_ATTR_WRITEONLY | SLANG_LLVM_ATTR_NOALIAS;
+                }
+                else if (as<IRBorrowInParamType>(paramType))
+                {
+                    attributes = SLANG_LLVM_ATTR_READONLY | SLANG_LLVM_ATTR_NOALIAS;
+                }
+                else if (as<IRBorrowInOutParamType>(paramType))
+                {
+                    attributes = SLANG_LLVM_ATTR_NOALIAS;
+                }
+
+                maybeGetName(&argLinkageName, &argPrettyName, pp);
+                mapInstToLLVM[pp] = llvmArg;
+                pp = pp->getNextParam();
+            }
 
             builder->setArgInfo(llvmArg, argLinkageName, attributes);
-            mapInstToLLVM[pp] = llvmArg;
         }
+
+        // The type of a function says how the C calling convention passes each parameter,
+        // also for a declaration, which has no parameter instructions.
+        applyNativeCallingConvention(llvmFunc, funcType);
 
         mapInstToLLVM[func] = llvmFunc;
         return llvmFunc;
+    }
+
+    // The code of a function refers to an aggregate by its address, and a function that
+    // follows the C calling convention receives an aggregate parameter as a value, so we store
+    // each such parameter in a stack variable and let the parameter stand for the variable.
+    void emitNativeAggregateParams(IRFunc* func, LLVMInst* llvmFunc)
+    {
+        builder->insertIntoBlock(stackHeaderBlock);
+
+        UInt i = 0;
+        for (auto pp = func->getFirstParam(); pp; pp = pp->getNextParam(), ++i)
+        {
+            auto paramType = pp->getDataType();
+            if (!types->isAggregateType(paramType))
+                continue;
+
+            auto sizeAlignment = types->getSizeAndAlignment(paramType, defaultPointerRules);
+            LLVMInst* llvmVar =
+                builder->emitAlloca(sizeAlignment.getStride(), sizeAlignment.alignment);
+            emitNativeAggregateStore(llvmVar, builder->getFunctionArg(llvmFunc, int(i)), paramType);
+            mapInstToLLVM[pp] = llvmVar;
+        }
     }
 
     // Declares the global variable in LLVM IR and sets an initializer for it
@@ -3000,23 +3186,36 @@ struct LLVMEmitter
             // Aggregate return types are turned into an extra parameter instead of
             // a return value, so `storeArg` and `epilogue` are used to route the
             // ostensible return value into that parameter.
+            //
+            // A function that follows the C calling convention returns an aggregate as a
+            // value instead, and takes its aggregate parameters as values.
+            const bool followsCConvention =
+                func->getDataType()->findAttr<IRNativeCallingConventionAttr>() != nullptr;
+
             LLVMInst* storeArg = nullptr;
-            if (types->isAggregateType(func->getResultType()))
+            if (!followsCConvention && types->isAggregateType(func->getResultType()))
                 storeArg = builder->getFunctionArg(llvmFunc, int(func->getParamCount()));
 
             auto epilogue = [&](IRReturn* ret) -> LLVMInst*
             {
+                auto val = ret->getVal();
                 if (storeArg)
                 {
-                    auto val = ret->getVal();
                     emitStore(storeArg, findValue(val), val->getDataType(), defaultPointerRules);
                     return builder->emitReturn();
+                }
+                if (followsCConvention && types->isAggregateType(val->getDataType()))
+                {
+                    return builder->emitReturn(
+                        emitNativeAggregateLoad(findValue(val), val->getDataType()));
                 }
 
                 return nullptr;
             };
 
             stackHeaderBlock = builder->emitBlock(llvmFunc);
+            if (followsCConvention)
+                emitNativeAggregateParams(func, llvmFunc);
 
             emitGlobalValueWithCode(func, llvmFunc, epilogue);
 

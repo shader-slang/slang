@@ -104,6 +104,7 @@
 #include "slang/ir-passes/slang-ir-lower-glsl-ssbo-types.h"
 #include "slang/ir-passes/slang-ir-lower-l-value-cast.h"
 #include "slang/ir-passes/slang-ir-lower-matrix-swizzle-store.h"
+#include "slang/ir-passes/slang-ir-lower-native-calling-convention.h"
 #include "slang/ir-passes/slang-ir-lower-optional-type.h"
 #include "slang/ir-passes/slang-ir-lower-reinterpret.h"
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
@@ -2890,6 +2891,25 @@ Result linkAndOptimizeIR(
     // vectors, which is the layout that reflection reports. If this pass ran first, it would
     // change `m` into two row vectors, and `tail` would be at a different offset than reflection
     // says.
+    //
+    // The LLVM targets give native code the same signatures as the host C++ target, which
+    // passes a struct or an array parameter of a function that native code calls by address
+    // (see `transformByValueParamsToBorrows` below) and a matrix parameter by value. The LLVM
+    // back end passes every aggregate of a Slang function by address, so only those functions
+    // need the borrow, and they need it here, while a matrix parameter is still a matrix and
+    // not the array that `legalizeMatrixTypes` turns it into.
+    //
+    // The host C++ target also returns an array through an `out` parameter and a matrix by
+    // value, so on the LLVM targets `legalizeArrayReturnType` runs here for the same reason:
+    // a matrix result is not an array yet and stays a result. The LLVM back end can return the
+    // array that the matrix becomes, so the pass does not have to run again after
+    // `legalizeMatrixTypes`.
+    if (isCPUTargetViaLLVM(targetRequest))
+    {
+        SLANG_PASS(transformByValueParamsOfNativeBoundaryFuncsToBorrows, sink);
+        SLANG_PASS(legalizeArrayReturnType);
+    }
+
     SLANG_PASS(legalizeMatrixTypes, targetProgram, sink);
 
     // Transform struct and array parameters into borrows for better performance on Metal, C++ and
@@ -2906,8 +2926,8 @@ Result linkAndOptimizeIR(
     // Rewrite functions that return arrays to return them via `out` parameter,
     // since our target languages doesn't allow returning arrays. This runs after
     // `legalizeMatrixTypes`, because a function that returns an int/uint/bool matrix returns an
-    // array once the matrix is lowered.
-    if (!isMetalTarget(targetRequest) && !isSPIRV(target))
+    // array once the matrix is lowered. The LLVM targets have run the pass above.
+    if (!isMetalTarget(targetRequest) && !isSPIRV(target) && !isCPUTargetViaLLVM(targetRequest))
         SLANG_PASS(legalizeArrayReturnType);
 
     // If we are generating code for glsl or metal, perform address space propagation now.
@@ -3180,6 +3200,17 @@ Result linkAndOptimizeIR(
         // eliminatePhis just took the IR out of SSA form — the emitter
         // expects non-SSA IR at this point.
         SLANG_PASS(simplifyNonSSAIR, targetProgram, fastIRSimplificationOptions, sink);
+    }
+
+    // The LLVM back end passes aggregates between Slang functions by address. Native code
+    // follows the C calling convention of the target, so we rewrite the functions that it
+    // calls or defines to that convention. The pass runs last, because it needs the final
+    // types of those functions.
+    if (isCPUTargetViaLLVM(targetRequest))
+    {
+        SLANG_PASS(lowerNativeCallingConvention, targetProgram, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
     }
 
     // We include one final step to (optionally) dump the IR and validate

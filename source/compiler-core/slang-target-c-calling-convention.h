@@ -1,0 +1,33 @@
+#ifndef SLANG_TARGET_C_CALLING_CONVENTION_H
+#define SLANG_TARGET_C_CALLING_CONVENTION_H
+
+#include <cstdint>
+
+namespace Slang
+{
+
+/// The C calling convention of a target that code is generated for through LLVM.
+///
+/// LLVM passes a scalar as the convention of the target requires, but it leaves the rules for an
+/// aggregate, and for the extension of a small integer, to the front end. The values name the
+/// conventions whose rules the compiler implements; `slang-llvm` tells the convention of a target
+/// triple, because LLVM knows the architectures and the operating systems that a triple can
+/// name.
+enum class TargetCCallingConvention : uint32_t
+{
+    /// A target whose convention the compiler does not implement.
+    Unknown = 0,
+    /// The System V convention for x86-64, which Linux, macOS and the BSDs use.
+    X86_64SystemV,
+    /// The Microsoft convention for x86-64.
+    X86_64Windows,
+    /// The procedure call standard for AArch64, which Linux and Windows use.
+    AArch64,
+    /// The variant of the AArch64 standard that the Apple platforms use: the caller extends a
+    /// small integer.
+    AArch64Darwin,
+};
+
+} // namespace Slang
+
+#endif

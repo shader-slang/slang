@@ -1,0 +1,863 @@
+// unit-test-llvm-c-calling-convention.cpp
+
+#include "core/slang-shared-library.h"
+#include "core/slang-string.h"
+#include "slang-com-ptr.h"
+#include "slang.h"
+#include "unit-test/slang-unit-test.h"
+
+#include <stdint.h>
+
+#if !SLANG_WINDOWS_FAMILY
+#include <dlfcn.h>
+#endif
+
+using namespace Slang;
+
+// The code that the LLVM backend emits passes values to and from native code as the C calling
+// convention of the target says. This test passes values of many shapes across that boundary in
+// both directions: the C++ compiler that builds this file compiles one side, and the LLVM backend
+// compiles the other side for the JIT. A value survives the trip only when both sides agree on
+// the registers and on the memory that hold it.
+//
+// The types, the functions that make a value of each type from a seed, and the functions that
+// reduce a value to a checksum are written once, in the syntax that C++ and Slang share, and both
+// compilers compile that text. Each side then compares the checksum of what it received with
+// the checksum of the value that it makes from the same seed.
+
+namespace LLVMCCallingConventionTest
+{
+
+// The C type of a Slang vector is a struct of its elements, and the C type of a Slang matrix is
+// a struct of its rows. These structs have no constructor, so that the C++ compiler passes them
+// as C passes a struct.
+struct float2
+{
+    float x, y;
+};
+struct float3
+{
+    float x, y, z;
+};
+struct float4
+{
+    float x, y, z, w;
+};
+struct int3
+{
+    int x, y, z;
+};
+struct double2
+{
+    double x, y;
+};
+struct double3
+{
+    double x, y, z;
+};
+struct float2x2
+{
+    float2 rows[2];
+};
+struct float3x3
+{
+    float3 rows[3];
+};
+struct float4x4
+{
+    float4 rows[4];
+};
+
+// The row of a matrix is the one expression that the two languages spell differently.
+#define ROW(matrix, index) matrix.rows[index]
+static const char kSlangRowMacro[] = "#define ROW(matrix, index) matrix[index]\n";
+
+// Compiles its argument as C++ and also keeps it as the text `kSharedSource` for Slang. The `#`
+// operator does not expand the macros of its operand, so `ROW` stays in the text for the Slang
+// preprocessor.
+#define SLANG_C_ABI_SHARED_CODE(...) \
+    __VA_ARGS__                      \
+    static const char kSharedSource[] = #__VA_ARGS__;
+
+// clang-format off
+SLANG_C_ABI_SHARED_CODE(
+    // At most 8 bytes: a mix of a floating-point value and an integer, integers only, an odd
+    // size, and a `bool` beside narrow integers.
+    struct Small { float a; int b; };
+    struct IntPair { int a; int b; };
+    struct Bytes3 { int8_t a; int8_t b; int8_t c; };
+    struct Flags { bool on; int8_t level; int16_t count; };
+
+    // From 9 to 16 bytes: a mix that needs padding, floating-point values only, integers only,
+    // and one 8-byte part of each kind.
+    struct FloatIntFloat { float a; int b; float c; };
+    struct Double2 { double x; double y; };
+    struct Long2 { int64_t a; int64_t b; };
+    struct LongDouble { int64_t a; double b; };
+
+    // More than 16 bytes: integers, an array, and a struct that nests a vector, an array and
+    // another struct.
+    struct Long3 { int64_t a; int64_t b; int64_t c; };
+    struct Big { float v[8]; };
+    struct Nested { float3 dir; float scale; int ids[2]; Small inner; };
+
+    float2 make_float2(int seed)
+    {
+        float2 v = { float(seed) + 0.25f, float(seed) * 2.0f };
+        return v;
+    }
+    double checksum_float2(float2 v) { return double(v.x) * 2.0 + double(v.y) * 3.0; }
+
+    float3 make_float3(int seed)
+    {
+        float3 v = { float(seed) + 0.25f, float(seed) * 2.0f, float(seed) - 1.5f };
+        return v;
+    }
+    double checksum_float3(float3 v)
+    {
+        return double(v.x) * 2.0 + double(v.y) * 3.0 + double(v.z) * 5.0;
+    }
+
+    float4 make_float4(int seed)
+    {
+        float4 v = { float(seed) + 0.25f, float(seed) * 2.0f, float(seed) - 1.5f, float(seed) * 0.5f };
+        return v;
+    }
+    double checksum_float4(float4 v)
+    {
+        return double(v.x) * 2.0 + double(v.y) * 3.0 + double(v.z) * 5.0 + double(v.w) * 7.0;
+    }
+
+    int3 make_int3(int seed)
+    {
+        int3 v = { seed, seed * 3, seed - 100 };
+        return v;
+    }
+    double checksum_int3(int3 v)
+    {
+        return double(v.x) * 2.0 + double(v.y) * 3.0 + double(v.z) * 5.0;
+    }
+
+    double2 make_double2(int seed)
+    {
+        double2 v = { double(seed) + 0.125, double(seed) * 4.0 };
+        return v;
+    }
+    double checksum_double2(double2 v) { return v.x * 2.0 + v.y * 3.0; }
+
+    double3 make_double3(int seed)
+    {
+        double3 v = { double(seed) + 0.125, double(seed) * 4.0, double(seed) - 2.5 };
+        return v;
+    }
+    double checksum_double3(double3 v) { return v.x * 2.0 + v.y * 3.0 + v.z * 5.0; }
+
+    float2x2 make_float2x2(int seed)
+    {
+        float2x2 v;
+        ROW(v, 0) = make_float2(seed);
+        ROW(v, 1) = make_float2(seed + 3);
+        return v;
+    }
+    double checksum_float2x2(float2x2 v)
+    {
+        return checksum_float2(ROW(v, 0)) + checksum_float2(ROW(v, 1)) * 11.0;
+    }
+
+    float3x3 make_float3x3(int seed)
+    {
+        float3x3 v;
+        ROW(v, 0) = make_float3(seed);
+        ROW(v, 1) = make_float3(seed + 3);
+        ROW(v, 2) = make_float3(seed + 6);
+        return v;
+    }
+    double checksum_float3x3(float3x3 v)
+    {
+        return checksum_float3(ROW(v, 0)) + checksum_float3(ROW(v, 1)) * 11.0 +
+               checksum_float3(ROW(v, 2)) * 13.0;
+    }
+
+    float4x4 make_float4x4(int seed)
+    {
+        float4x4 v;
+        ROW(v, 0) = make_float4(seed);
+        ROW(v, 1) = make_float4(seed + 3);
+        ROW(v, 2) = make_float4(seed + 6);
+        ROW(v, 3) = make_float4(seed + 9);
+        return v;
+    }
+    double checksum_float4x4(float4x4 v)
+    {
+        return checksum_float4(ROW(v, 0)) + checksum_float4(ROW(v, 1)) * 11.0 +
+               checksum_float4(ROW(v, 2)) * 13.0 + checksum_float4(ROW(v, 3)) * 17.0;
+    }
+
+    Small make_Small(int seed)
+    {
+        Small v = { float(seed) + 0.5f, seed + 1 };
+        return v;
+    }
+    double checksum_Small(Small v) { return double(v.a) * 3.0 + double(v.b) * 5.0; }
+
+    IntPair make_IntPair(int seed)
+    {
+        IntPair v = { seed * 7, -seed };
+        return v;
+    }
+    double checksum_IntPair(IntPair v) { return double(v.a) * 3.0 + double(v.b) * 5.0; }
+
+    Bytes3 make_Bytes3(int seed)
+    {
+        Bytes3 v = { int8_t(seed), int8_t(-seed), int8_t(seed + 7) };
+        return v;
+    }
+    double checksum_Bytes3(Bytes3 v)
+    {
+        return double(v.a) * 3.0 + double(v.b) * 5.0 + double(v.c) * 7.0;
+    }
+
+    Flags make_Flags(int seed)
+    {
+        Flags v = { (seed % 2) == 1, int8_t(seed - 3), int16_t(seed * 100) };
+        return v;
+    }
+    double checksum_Flags(Flags v)
+    {
+        return (v.on ? 2.0 : 0.0) + double(v.level) * 3.0 + double(v.count) * 5.0;
+    }
+
+    FloatIntFloat make_FloatIntFloat(int seed)
+    {
+        FloatIntFloat v = { float(seed) + 0.5f, seed + 2, float(seed) * 4.0f };
+        return v;
+    }
+    double checksum_FloatIntFloat(FloatIntFloat v)
+    {
+        return double(v.a) * 3.0 + double(v.b) * 5.0 + double(v.c) * 7.0;
+    }
+
+    Double2 make_Double2(int seed)
+    {
+        Double2 v = { double(seed) + 0.125, double(seed) * 8.0 };
+        return v;
+    }
+    double checksum_Double2(Double2 v) { return v.x * 3.0 + v.y * 5.0; }
+
+    Long2 make_Long2(int seed)
+    {
+        Long2 v = { int64_t(seed) * int64_t(65536) * int64_t(65536), int64_t(seed) - 9 };
+        return v;
+    }
+    double checksum_Long2(Long2 v) { return double(v.a) * 3.0 + double(v.b) * 5.0; }
+
+    LongDouble make_LongDouble(int seed)
+    {
+        LongDouble v = { int64_t(seed) * int64_t(65536) * int64_t(65536) + 1, double(seed) * 0.5 };
+        return v;
+    }
+    double checksum_LongDouble(LongDouble v) { return double(v.a) * 3.0 + v.b * 5.0; }
+
+    Long3 make_Long3(int seed)
+    {
+        Long3 v = { int64_t(seed), int64_t(seed) * int64_t(65536) * int64_t(65536), int64_t(seed) - 11 };
+        return v;
+    }
+    double checksum_Long3(Long3 v)
+    {
+        return double(v.a) * 3.0 + double(v.b) * 5.0 + double(v.c) * 7.0;
+    }
+
+    Big make_Big(int seed)
+    {
+        Big v;
+        for (int i = 0; i < 8; i++)
+            v.v[i] = float(seed + i) * 0.25f;
+        return v;
+    }
+    double checksum_Big(Big v)
+    {
+        double sum = 0.0;
+        for (int i = 0; i < 8; i++)
+            sum += double(v.v[i]) * double(i + 1);
+        return sum;
+    }
+
+    Nested make_Nested(int seed)
+    {
+        Nested v;
+        v.dir = make_float3(seed);
+        v.scale = float(seed) * 2.0f;
+        v.ids[0] = seed + 10;
+        v.ids[1] = seed + 20;
+        v.inner = make_Small(seed + 1);
+        return v;
+    }
+    double checksum_Nested(Nested v)
+    {
+        return checksum_float3(v.dir) + double(v.scale) * 11.0 + double(v.ids[0]) * 13.0 +
+               double(v.ids[1]) * 17.0 + checksum_Small(v.inner) * 19.0;
+    }
+
+    // The checksum of the arguments of a call that has more of them than any convention has
+    // registers, so that some of them are on the stack.
+    double checksum_manyValues(
+        Small a, Double2 b, int c, LongDouble d, float2 e, Long3 f, float4 g, double h,
+        IntPair i, float3 j, Big k, int64_t l, Bytes3 m, Nested n)
+    {
+        return checksum_Small(a) + checksum_Double2(b) * 2.0 + double(c) * 3.0 +
+               checksum_LongDouble(d) * 5.0 + checksum_float2(e) * 7.0 + checksum_Long3(f) * 11.0 +
+               checksum_float4(g) * 13.0 + h * 17.0 + checksum_IntPair(i) * 19.0 +
+               checksum_float3(j) * 23.0 + checksum_Big(k) * 29.0 + double(l) * 31.0 +
+               checksum_Bytes3(m) * 37.0 + checksum_Nested(n) * 41.0;
+    }
+    double checksum_manyVectors(
+        float4 a, float4 b, float4 c, float4 d, float4 e, float3 f, float2 g, int3 h,
+        double2 i, int j, float2x2 k, double l, float3x3 m)
+    {
+        return checksum_float4(a) + checksum_float4(b) * 2.0 + checksum_float4(c) * 3.0 +
+               checksum_float4(d) * 5.0 + checksum_float4(e) * 7.0 + checksum_float3(f) * 11.0 +
+               checksum_float2(g) * 13.0 + checksum_int3(h) * 17.0 + checksum_double2(i) * 19.0 +
+               double(j) * 23.0 + checksum_float2x2(k) * 29.0 + l * 31.0 +
+               checksum_float3x3(m) * 37.0;
+    }
+
+    // The checksum of narrow integers and a `bool`, which some conventions require the caller
+    // to extend to the width of a register.
+    int checksum_narrowValues(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e)
+    {
+        return int(a) * 3 + int(b) * 5 + int(c) * 7 + int(d) * 11 + (e ? 13 : 0);
+    }
+)
+// clang-format on
+
+// A struct type that is passed by value in both directions, except to a function that the
+// Slang module defines: such a function takes a struct or an array parameter by address, as
+// the functions that the host C++ target generates do.
+#define SLANG_C_ABI_STRUCT_TYPES(X) \
+    X(Small)                        \
+    X(IntPair)                      \
+    X(Bytes3)                       \
+    X(Flags)                        \
+    X(FloatIntFloat)                \
+    X(Double2)                      \
+    X(Long2)                        \
+    X(LongDouble)                   \
+    X(Long3)                        \
+    X(Big)                          \
+    X(Nested)
+
+// A vector or matrix type, which is passed by value everywhere.
+#define SLANG_C_ABI_VALUE_TYPES(X) \
+    X(float2)                      \
+    X(float3)                      \
+    X(float4)                      \
+    X(int3)                        \
+    X(double2)                     \
+    X(double3)                     \
+    X(float2x2)                    \
+    X(float3x3)                    \
+    X(float4x4)
+
+//
+// The functions of the host, which the code of the Slang module calls.
+//
+
+#define SLANG_C_ABI_HOST_FUNCS(T)                                    \
+    extern "C" SLANG_DLL_EXPORT T slangCAbiHostMake_##T(int seed)    \
+    {                                                                \
+        return make_##T(seed);                                       \
+    }                                                                \
+    extern "C" SLANG_DLL_EXPORT double slangCAbiHostSum_##T(T value) \
+    {                                                                \
+        return checksum_##T(value);                                  \
+    }
+
+SLANG_C_ABI_STRUCT_TYPES(SLANG_C_ABI_HOST_FUNCS)
+SLANG_C_ABI_VALUE_TYPES(SLANG_C_ABI_HOST_FUNCS)
+
+extern "C" SLANG_DLL_EXPORT double slangCAbiHostSumManyValues(
+    Small a,
+    Double2 b,
+    int c,
+    LongDouble d,
+    float2 e,
+    Long3 f,
+    float4 g,
+    double h,
+    IntPair i,
+    float3 j,
+    Big k,
+    int64_t l,
+    Bytes3 m,
+    Nested n)
+{
+    return checksum_manyValues(a, b, c, d, e, f, g, h, i, j, k, l, m, n);
+}
+
+extern "C" SLANG_DLL_EXPORT double slangCAbiHostSumManyVectors(
+    float4 a,
+    float4 b,
+    float4 c,
+    float4 d,
+    float4 e,
+    float3 f,
+    float2 g,
+    int3 h,
+    double2 i,
+    int j,
+    float2x2 k,
+    double l,
+    float3x3 m)
+{
+    return checksum_manyVectors(a, b, c, d, e, f, g, h, i, j, k, l, m);
+}
+
+extern "C" SLANG_DLL_EXPORT void slangCAbiHostFill(
+    int seed,
+    Small* small,
+    float3* vector,
+    Nested* nested,
+    Big* big)
+{
+    *small = make_Small(seed);
+    vector->y = vector->y + float(seed);
+    *nested = make_Nested(seed + 1);
+    big->v[3] = big->v[3] + 1.0f;
+}
+
+extern "C" SLANG_DLL_EXPORT int slangCAbiHostSumNarrow(
+    int8_t a,
+    uint8_t b,
+    int16_t c,
+    uint16_t d,
+    bool e)
+{
+    return checksum_narrowValues(a, b, c, d, e);
+}
+
+extern "C" SLANG_DLL_EXPORT int8_t slangCAbiHostNarrow8(int value)
+{
+    return int8_t(value);
+}
+
+extern "C" SLANG_DLL_EXPORT uint16_t slangCAbiHostNarrow16(int value)
+{
+    return uint16_t(value);
+}
+
+extern "C" SLANG_DLL_EXPORT bool slangCAbiHostIsOdd(int value)
+{
+    return (value & 1) != 0;
+}
+
+//
+// The Slang module.
+//
+
+// The functions that the module declares for each type: the two functions of the host above,
+// the same two functions defined in Slang for the host to call, and a function that calls the
+// two functions of the host and reports which of them did not agree.
+static const char kSlangFuncs[] = R"(
+#define TYPE_FUNCS(T) \
+    __extern_cpp T slangCAbiHostMake_##T(int seed); \
+    __extern_cpp double slangCAbiHostSum_##T(T value); \
+    export __extern_cpp T slangMake_##T(int seed) { return make_##T(seed); } \
+    export __extern_cpp double slangSum_##T(T value) { return checksum_##T(value); } \
+    export __extern_cpp int slangCallHost_##T(int seed) \
+    { \
+        let expected = checksum_##T(make_##T(seed)); \
+        if (checksum_##T(slangCAbiHostMake_##T(seed)) != expected) \
+            return 1; \
+        if (slangCAbiHostSum_##T(make_##T(seed)) != expected) \
+            return 2; \
+        return 0; \
+    }
+
+__extern_cpp double slangCAbiHostSumManyValues(
+    Small a, Double2 b, int c, LongDouble d, float2 e, Long3 f, float4 g, double h,
+    IntPair i, float3 j, Big k, int64_t l, Bytes3 m, Nested n);
+__extern_cpp double slangCAbiHostSumManyVectors(
+    float4 a, float4 b, float4 c, float4 d, float4 e, float3 f, float2 g, int3 h,
+    double2 i, int j, float2x2 k, double l, float3x3 m);
+__extern_cpp void slangCAbiHostFill(
+    int seed, out Small small, inout float3 vector, out Nested nested, inout Big big);
+__extern_cpp int slangCAbiHostSumNarrow(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e);
+__extern_cpp int8_t slangCAbiHostNarrow8(int value);
+__extern_cpp uint16_t slangCAbiHostNarrow16(int value);
+__extern_cpp bool slangCAbiHostIsOdd(int value);
+
+export __extern_cpp double slangSumManyVectors(
+    float4 a, float4 b, float4 c, float4 d, float4 e, float3 f, float2 g, int3 h,
+    double2 i, int j, float2x2 k, double l, float3x3 m)
+{
+    return checksum_manyVectors(a, b, c, d, e, f, g, h, i, j, k, l, m);
+}
+
+export __extern_cpp void slangFill(
+    int seed, out Small small, inout float3 vector, out Nested nested, inout Big big)
+{
+    small = make_Small(seed);
+    vector.y = vector.y + float(seed);
+    nested = make_Nested(seed + 1);
+    big.v[3] = big.v[3] + 1.0f;
+}
+
+// Reads a struct through a pointer, which is not a value that the boundary converts: the
+// struct has the layout that the code of the target gives to memory.
+export __extern_cpp double slangSumAt(Nested* nested)
+{
+    return checksum_Nested(*nested);
+}
+
+export __extern_cpp int slangSumNarrow(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e)
+{
+    return checksum_narrowValues(a, b, c, d, e);
+}
+
+export __extern_cpp int8_t slangNarrow8(int value)
+{
+    return int8_t(value);
+}
+
+export __extern_cpp uint16_t slangNarrow16(int value)
+{
+    return uint16_t(value);
+}
+
+export __extern_cpp bool slangIsOdd(int value)
+{
+    return (value & 1) != 0;
+}
+
+// Calls the functions of the host that are not about one type, and returns the number of the
+// first check that failed, or 0.
+export __extern_cpp int slangCallHost(int seed)
+{
+    let manyValues = slangCAbiHostSumManyValues(
+        make_Small(seed), make_Double2(seed + 1), seed + 2, make_LongDouble(seed + 3),
+        make_float2(seed + 4), make_Long3(seed + 5), make_float4(seed + 6), double(seed) * 0.5,
+        make_IntPair(seed + 7), make_float3(seed + 8), make_Big(seed + 9), int64_t(seed) - 40,
+        make_Bytes3(seed + 10), make_Nested(seed + 11));
+    if (manyValues != checksum_manyValues(
+            make_Small(seed), make_Double2(seed + 1), seed + 2, make_LongDouble(seed + 3),
+            make_float2(seed + 4), make_Long3(seed + 5), make_float4(seed + 6), double(seed) * 0.5,
+            make_IntPair(seed + 7), make_float3(seed + 8), make_Big(seed + 9), int64_t(seed) - 40,
+            make_Bytes3(seed + 10), make_Nested(seed + 11)))
+        return 1;
+
+    let manyVectors = slangCAbiHostSumManyVectors(
+        make_float4(seed), make_float4(seed + 1), make_float4(seed + 2), make_float4(seed + 3),
+        make_float4(seed + 4), make_float3(seed + 5), make_float2(seed + 6), make_int3(seed + 7),
+        make_double2(seed + 8), seed + 9, make_float2x2(seed + 10), double(seed) * 0.25,
+        make_float3x3(seed + 11));
+    if (manyVectors != checksum_manyVectors(
+            make_float4(seed), make_float4(seed + 1), make_float4(seed + 2), make_float4(seed + 3),
+            make_float4(seed + 4), make_float3(seed + 5), make_float2(seed + 6), make_int3(seed + 7),
+            make_double2(seed + 8), seed + 9, make_float2x2(seed + 10), double(seed) * 0.25,
+            make_float3x3(seed + 11)))
+        return 2;
+
+    Small small;
+    float3 vector = make_float3(seed);
+    Nested nested;
+    Big big = make_Big(seed);
+    slangCAbiHostFill(seed, small, vector, nested, big);
+    if (checksum_Small(small) != checksum_Small(make_Small(seed)))
+        return 3;
+    if (vector.x != make_float3(seed).x || vector.y != make_float3(seed).y + float(seed) ||
+        vector.z != make_float3(seed).z)
+        return 4;
+    if (checksum_Nested(nested) != checksum_Nested(make_Nested(seed + 1)))
+        return 5;
+    if (big.v[3] != make_Big(seed).v[3] + 1.0f || big.v[7] != make_Big(seed).v[7])
+        return 6;
+
+    // The narrow values come from wider ones whose upper bits are set, so the call passes the
+    // right value only when it extends each of them as the convention requires.
+    let wide = seed * 0x01010101 + 0x12a5c300;
+    if (slangCAbiHostSumNarrow(
+            int8_t(wide >> 8), uint8_t(wide >> 8), int16_t(wide >> 4), uint16_t(wide >> 4),
+            (wide & 1) != 0) !=
+        checksum_narrowValues(
+            int8_t(wide >> 8), uint8_t(wide >> 8), int16_t(wide >> 4), uint16_t(wide >> 4),
+            (wide & 1) != 0))
+        return 7;
+    if (slangCAbiHostNarrow8(wide >> 8) != int8_t(wide >> 8))
+        return 8;
+    if (slangCAbiHostNarrow16(wide >> 4) != uint16_t(wide >> 4))
+        return 9;
+    if (slangCAbiHostIsOdd(seed) != ((seed & 1) != 0))
+        return 10;
+    return 0;
+}
+)";
+
+#define SLANG_C_ABI_TYPE_FUNCS_TEXT(T) "TYPE_FUNCS(" #T ")\n"
+static const char kSlangTypeFuncs[] = SLANG_C_ABI_STRUCT_TYPES(SLANG_C_ABI_TYPE_FUNCS_TEXT)
+    SLANG_C_ABI_VALUE_TYPES(SLANG_C_ABI_TYPE_FUNCS_TEXT);
+
+// Makes the functions of the host above visible to the JIT, which resolves the functions that a
+// module declares among the global symbols of the process. On Windows, those are the exports
+// of every loaded module. Elsewhere, `slang-test` loads this library with `RTLD_LOCAL`, which
+// keeps its symbols out of the global scope, so we open the library again to promote them.
+static bool makeHostFuncsVisibleToJIT()
+{
+#if SLANG_WINDOWS_FAMILY
+    return true;
+#else
+    const String path =
+        SharedLibraryUtils::getSharedLibraryFileName((void*)&slangCAbiHostSumManyValues);
+    return dlopen(path.getBuffer(), RTLD_NOW | RTLD_NOLOAD | RTLD_GLOBAL) != nullptr;
+#endif
+}
+
+// Records the result of a function of the module that returns the number of its first failed
+// check, or 0. The reported text names the configuration and the number, because they say
+// which value did not survive which call.
+static void checkModuleResult(
+    const char* configuration,
+    const char* function,
+    int seed,
+    int failedCheck)
+{
+    StringBuilder text;
+    text << configuration << ": " << function << "(" << seed << ") returned " << failedCheck
+         << ", expected 0";
+    getTestReporter()
+        ->addResultWithLocation(failedCheck == 0, text.getBuffer(), __FILE__, __LINE__);
+}
+
+// Compiles the Slang module for `target` at `optimizationLevel`, loads it with the JIT, and
+// passes values across the boundary in both directions. `configuration` names the two options
+// in the text of a failed check.
+static void checkCallingConvention(
+    slang::IGlobalSession* globalSession,
+    const char* configuration,
+    SlangCompileTarget target,
+    SlangOptimizationLevel optimizationLevel)
+{
+    slang::TargetDesc targetDesc = {};
+    targetDesc.format = target;
+
+    slang::CompilerOptionEntry options[2] = {};
+    options[0].name = slang::CompilerOptionName::EmitCPUMethod;
+    options[0].value.kind = slang::CompilerOptionValueKind::Int;
+    options[0].value.intValue0 = int(SLANG_EMIT_CPU_VIA_LLVM);
+    options[1].name = slang::CompilerOptionName::Optimization;
+    options[1].value.kind = slang::CompilerOptionValueKind::Int;
+    options[1].value.intValue0 = int(optimizationLevel);
+
+    slang::SessionDesc sessionDesc = {};
+    sessionDesc.targetCount = 1;
+    sessionDesc.targets = &targetDesc;
+    sessionDesc.compilerOptionEntries = options;
+    sessionDesc.compilerOptionEntryCount = SLANG_COUNT_OF(options);
+
+    ComPtr<slang::ISession> session;
+    SLANG_CHECK_ABORT(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
+
+    StringBuilder source;
+    source << kSlangRowMacro << kSharedSource << "\n" << kSlangFuncs << kSlangTypeFuncs;
+
+    ComPtr<slang::IBlob> diagnostics;
+    ComPtr<slang::IModule> module(session->loadModuleFromSourceString(
+        "llvmCCallingConvention",
+        "llvmCCallingConvention.slang",
+        source.getBuffer(),
+        diagnostics.writeRef()));
+    if (!module && diagnostics)
+    {
+        getTestReporter()->message(
+            TestMessageType::TestFailure,
+            (const char*)diagnostics->getBufferPointer());
+    }
+    SLANG_CHECK_ABORT(module != nullptr);
+
+    ComPtr<slang::IComponentType> linked;
+    SLANG_CHECK_ABORT(module->link(linked.writeRef(), diagnostics.writeRef()) == SLANG_OK);
+
+    ComPtr<slang::IComponentType2> linked2;
+    SLANG_CHECK_ABORT(linked->queryInterface(SLANG_IID_PPV_ARGS(linked2.writeRef())) == SLANG_OK);
+
+    ComPtr<ISlangSharedLibrary> library;
+    const SlangResult loadResult =
+        linked2->getTargetHostCallable(0, library.writeRef(), diagnostics.writeRef());
+    if (SLANG_FAILED(loadResult) && diagnostics)
+    {
+        getTestReporter()->message(
+            TestMessageType::TestFailure,
+            (const char*)diagnostics->getBufferPointer());
+    }
+    SLANG_CHECK_ABORT(loadResult == SLANG_OK);
+
+    // For each type, the host takes a value that the module returns, passes a value to the
+    // module, and has the module do the same two things with the functions of the host.
+#define SLANG_C_ABI_CHECK_TYPE(T, PARAM, ARG)                                                 \
+    {                                                                                         \
+        auto slangMake = (T(*)(int))library->findFuncByName("slangMake_" #T);                 \
+        auto slangSum = (double (*)(PARAM))library->findFuncByName("slangSum_" #T);           \
+        auto slangCallHost = (int (*)(int))library->findFuncByName("slangCallHost_" #T);      \
+        SLANG_CHECK_ABORT(slangMake&& slangSum&& slangCallHost);                              \
+        for (int seed = 1; seed <= 3; seed++)                                                 \
+        {                                                                                     \
+            T value = make_##T(seed);                                                         \
+            SLANG_CHECK(checksum_##T(slangMake(seed)) == checksum_##T(value));                \
+            SLANG_CHECK(slangSum(ARG) == checksum_##T(value));                                \
+            checkModuleResult(configuration, "slangCallHost_" #T, seed, slangCallHost(seed)); \
+        }                                                                                     \
+    }
+#define SLANG_C_ABI_CHECK_STRUCT_TYPE(T) SLANG_C_ABI_CHECK_TYPE(T, const T*, &value)
+#define SLANG_C_ABI_CHECK_VALUE_TYPE(T) SLANG_C_ABI_CHECK_TYPE(T, T, value)
+
+    SLANG_C_ABI_STRUCT_TYPES(SLANG_C_ABI_CHECK_STRUCT_TYPE)
+    SLANG_C_ABI_VALUE_TYPES(SLANG_C_ABI_CHECK_VALUE_TYPE)
+
+    typedef double (*SumManyVectorsFunc)(
+        float4,
+        float4,
+        float4,
+        float4,
+        float4,
+        float3,
+        float2,
+        int3,
+        double2,
+        int,
+        float2x2,
+        double,
+        float3x3);
+    typedef void (*FillFunc)(int, Small*, float3*, Nested*, Big*);
+    typedef double (*SumAtFunc)(const Nested*);
+    typedef int (*SumNarrowFunc)(int8_t, uint8_t, int16_t, uint16_t, bool);
+    typedef int8_t (*Narrow8Func)(int);
+    typedef uint16_t (*Narrow16Func)(int);
+    typedef bool (*IsOddFunc)(int);
+    typedef int (*CallHostFunc)(int);
+
+    auto slangSumManyVectors = (SumManyVectorsFunc)library->findFuncByName("slangSumManyVectors");
+    auto slangFill = (FillFunc)library->findFuncByName("slangFill");
+    auto slangSumAt = (SumAtFunc)library->findFuncByName("slangSumAt");
+    auto slangSumNarrow = (SumNarrowFunc)library->findFuncByName("slangSumNarrow");
+    auto slangNarrow8 = (Narrow8Func)library->findFuncByName("slangNarrow8");
+    auto slangNarrow16 = (Narrow16Func)library->findFuncByName("slangNarrow16");
+    auto slangIsOdd = (IsOddFunc)library->findFuncByName("slangIsOdd");
+    auto slangCallHost = (CallHostFunc)library->findFuncByName("slangCallHost");
+    SLANG_CHECK_ABORT(slangSumManyVectors && slangFill && slangSumNarrow && slangNarrow8);
+    SLANG_CHECK_ABORT(slangNarrow16 && slangIsOdd && slangCallHost && slangSumAt);
+
+    for (int seed = 1; seed <= 3; seed++)
+    {
+        SLANG_CHECK(
+            slangSumManyVectors(
+                make_float4(seed),
+                make_float4(seed + 1),
+                make_float4(seed + 2),
+                make_float4(seed + 3),
+                make_float4(seed + 4),
+                make_float3(seed + 5),
+                make_float2(seed + 6),
+                make_int3(seed + 7),
+                make_double2(seed + 8),
+                seed + 9,
+                make_float2x2(seed + 10),
+                double(seed) * 0.25,
+                make_float3x3(seed + 11)) ==
+            checksum_manyVectors(
+                make_float4(seed),
+                make_float4(seed + 1),
+                make_float4(seed + 2),
+                make_float4(seed + 3),
+                make_float4(seed + 4),
+                make_float3(seed + 5),
+                make_float2(seed + 6),
+                make_int3(seed + 7),
+                make_double2(seed + 8),
+                seed + 9,
+                make_float2x2(seed + 10),
+                double(seed) * 0.25,
+                make_float3x3(seed + 11)));
+
+        Small small = {};
+        float3 vector = make_float3(seed);
+        Nested nested = {};
+        Big big = make_Big(seed);
+        slangFill(seed, &small, &vector, &nested, &big);
+        SLANG_CHECK(checksum_Small(small) == checksum_Small(make_Small(seed)));
+        SLANG_CHECK(vector.x == make_float3(seed).x);
+        SLANG_CHECK(vector.y == make_float3(seed).y + float(seed));
+        SLANG_CHECK(vector.z == make_float3(seed).z);
+        SLANG_CHECK(checksum_Nested(nested) == checksum_Nested(make_Nested(seed + 1)));
+        SLANG_CHECK(big.v[3] == make_Big(seed).v[3] + 1.0f);
+        SLANG_CHECK(big.v[7] == make_Big(seed).v[7]);
+
+        // The memory of a host target has the C layout, so its code reads a struct of the
+        // host through a pointer. A kernel target gives the vector in `Nested` the alignment
+        // of an LLVM vector, so its code would read the fields after it at other offsets.
+        if (target == SLANG_HOST_HOST_CALLABLE)
+        {
+            const Nested hostNested = make_Nested(seed + 2);
+            SLANG_CHECK(slangSumAt(&hostNested) == checksum_Nested(hostNested));
+        }
+
+        const int wide = seed * 0x01010101 + 0x12a5c300;
+        SLANG_CHECK(
+            slangSumNarrow(
+                int8_t(wide >> 8),
+                uint8_t(wide >> 8),
+                int16_t(wide >> 4),
+                uint16_t(wide >> 4),
+                (wide & 1) != 0) ==
+            checksum_narrowValues(
+                int8_t(wide >> 8),
+                uint8_t(wide >> 8),
+                int16_t(wide >> 4),
+                uint16_t(wide >> 4),
+                (wide & 1) != 0));
+        SLANG_CHECK(slangNarrow8(wide >> 8) == int8_t(wide >> 8));
+        SLANG_CHECK(slangNarrow16(wide >> 4) == uint16_t(wide >> 4));
+        SLANG_CHECK(slangIsOdd(seed) == ((seed & 1) != 0));
+
+        checkModuleResult(configuration, "slangCallHost", seed, slangCallHost(seed));
+    }
+}
+
+} // namespace LLVMCCallingConventionTest
+
+SLANG_UNIT_TEST(llvmCCallingConvention, NoRenderApi)
+{
+    using namespace LLVMCCallingConventionTest;
+
+    slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
+    if (SLANG_FAILED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM)))
+    {
+        SLANG_IGNORE_TEST;
+    }
+    SLANG_CHECK_ABORT(makeHostFuncsVisibleToJIT());
+
+    // The memory of a host target has the C layout, so its values cross the boundary as they
+    // are. A kernel target aligns a vector as LLVM does, so there the boundary also converts
+    // each value between the two layouts. Without optimization, each function that the module
+    // defines keeps a separate function for native code that converts and calls it; with
+    // optimization, LLVM inlines one into the other.
+    checkCallingConvention(
+        globalSession,
+        "host target without optimization",
+        SLANG_HOST_HOST_CALLABLE,
+        SLANG_OPTIMIZATION_LEVEL_NONE);
+    checkCallingConvention(
+        globalSession,
+        "host target with optimization",
+        SLANG_HOST_HOST_CALLABLE,
+        SLANG_OPTIMIZATION_LEVEL_HIGH);
+    checkCallingConvention(
+        globalSession,
+        "kernel target without optimization",
+        SLANG_SHADER_HOST_CALLABLE,
+        SLANG_OPTIMIZATION_LEVEL_NONE);
+    checkCallingConvention(
+        globalSession,
+        "kernel target with optimization",
+        SLANG_SHADER_HOST_CALLABLE,
+        SLANG_OPTIMIZATION_LEVEL_HIGH);
+}

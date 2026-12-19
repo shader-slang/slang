@@ -2599,8 +2599,15 @@ IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRTyp
         if (target->shouldEmitSPIRVDirectly() &&
             ptrType->getAddressSpace() == AddressSpace::StorageBuffer)
             defaultRule = IRTypeLayoutRuleName::Std430;
+        // Host code shares its memory with C and C++ code by address, so the memory of a
+        // target that generates host code through LLVM has the C layout, as the memory of the
+        // host C++ target has. A target that generates a kernel through LLVM keeps the LLVM
+        // layout, which aligns a vector as LLVM aligns its vector types.
         if (isCPUTargetViaLLVM(targetReq))
-            defaultRule = IRTypeLayoutRuleName::LLVM;
+        {
+            defaultRule = isKernelTarget(targetReq->getTarget()) ? IRTypeLayoutRuleName::LLVM
+                                                                 : IRTypeLayoutRuleName::C;
+        }
 
         return getTypeLayoutRuleNameFromOpAlways(layoutTypeOp, defaultRule);
     }

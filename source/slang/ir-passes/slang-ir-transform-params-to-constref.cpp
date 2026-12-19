@@ -1,5 +1,6 @@
 #include "slang-ir-transform-params-to-constref.h"
 
+#include "slang-ir-lower-native-calling-convention.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -555,6 +556,30 @@ struct EntryPointInParamToBorrowContext : public TransformParamsToConstRefContex
 SlangResult translateEntryPointInParamToBorrow(IRModule* module, DiagnosticSink* sink)
 {
     EntryPointInParamToBorrowContext context(module, sink);
+    return context.processModule();
+}
+
+struct NativeBoundaryParamToBorrowContext : public TransformParamsToConstRefContext
+{
+    NativeBoundaryParamToBorrowContext(IRModule* module, DiagnosticSink* sink)
+        : TransformParamsToConstRefContext(
+              module,
+              sink,
+              /* shouldForwardAddressesOfEntryPointUniformParams */ false)
+    {
+    }
+    virtual bool shouldProcessFunction(IRFunc* func) override
+    {
+        return isNativeBoundaryFunc(func) &&
+               TransformParamsToConstRefContext::shouldProcessFunction(func);
+    }
+};
+
+SlangResult transformByValueParamsOfNativeBoundaryFuncsToBorrows(
+    IRModule* module,
+    DiagnosticSink* sink)
+{
+    NativeBoundaryParamToBorrowContext context(module, sink);
     return context.processModule();
 }
 

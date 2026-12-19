@@ -423,6 +423,21 @@ public:
         LLVMInst* value,
         int64_t alignment,
         LLVMAtomicOrdering ordering) override;
+
+    SLANG_NO_THROW LLVMType* SLANG_MCALL
+    getArrayType(LLVMType* elementType, int64_t elementCount) override;
+    SLANG_NO_THROW LLVMType* SLANG_MCALL getStructType(Slice<LLVMType*> fieldTypes) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) override;
+    SLANG_NO_THROW void SLANG_MCALL setArgStructReturn(
+        LLVMInst* funcOrCall,
+        int argIndex,
+        int64_t size,
+        int64_t alignment) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setResultExtension(LLVMInst* funcOrCall, bool isSigned) override;
 };
 
 LLVMBuilder::LLVMBuilder(LLVMBuilderOptions options, IArtifact** outErrorArtifact)
@@ -2514,6 +2529,68 @@ LLVMInst* LLVMBuilder::emitAtomicReadModifyWrite(
         getLLVMAtomicOrdering(ordering));
 }
 
+LLVMType* LLVMBuilder::getArrayType(LLVMType* elementType, int64_t elementCount)
+{
+    return llvm::ArrayType::get(elementType, uint64_t(elementCount));
+}
+
+LLVMType* LLVMBuilder::getStructType(Slice<LLVMType*> fieldTypes)
+{
+    return llvm::StructType::get(*llvmContext, sliceToArrayRef<llvm::Type>(fieldTypes));
+}
+
+// Adds `attrs` to argument `argIndex` of `funcOrCall`, which is a function or an instruction
+// that calls one.
+static void addArgAttrs(LLVMInst* funcOrCall, int argIndex, const llvm::AttrBuilder& attrs)
+{
+    if (auto func = llvm::dyn_cast<llvm::Function>(funcOrCall))
+    {
+        func->addParamAttrs(unsigned(argIndex), attrs);
+        return;
+    }
+    auto call = llvm::cast<llvm::CallBase>(funcOrCall);
+    call->setAttributes(
+        call->getAttributes().addParamAttributes(call->getContext(), unsigned(argIndex), attrs));
+}
+
+void LLVMBuilder::setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment)
+{
+    // The type of the attribute only gives the number of bytes that the caller copies, so an
+    // array of bytes describes an aggregate of any layout.
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addByValAttr(llvm::ArrayType::get(llvmBuilder->getInt8Ty(), uint64_t(size)));
+    attrs.addAlignmentAttr(llvm::Align(alignment));
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setArgStructReturn(
+    LLVMInst* funcOrCall,
+    int argIndex,
+    int64_t size,
+    int64_t alignment)
+{
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addStructRetAttr(llvm::ArrayType::get(llvmBuilder->getInt8Ty(), uint64_t(size)));
+    attrs.addAlignmentAttr(llvm::Align(alignment));
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned)
+{
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addAttribute(isSigned ? llvm::Attribute::SExt : llvm::Attribute::ZExt);
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setResultExtension(LLVMInst* funcOrCall, bool isSigned)
+{
+    auto extension = isSigned ? llvm::Attribute::SExt : llvm::Attribute::ZExt;
+    if (auto func = llvm::dyn_cast<llvm::Function>(funcOrCall))
+        func->addRetAttr(extension);
+    else
+        llvm::cast<llvm::CallBase>(funcOrCall)->addRetAttr(extension);
+}
+
 } // namespace slang_llvm
 
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
@@ -2551,6 +2628,18 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
 // the atomic operations of `ILLVMBuilder`, which follow the methods of the earlier versions, so
 // the compiler looks for it before it emits one.
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V5(
+    const SlangUUID& intfGuid,
+    Slang::ILLVMBuilder** out,
+    Slang::LLVMBuilderOptions options,
+    Slang::IArtifact** outErrorArtifact)
+{
+    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
+}
+
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
+// the methods of `ILLVMBuilder` for the C calling convention, so the compiler looks for it before
+// it emits a function that follows the C calling convention.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V6(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
     Slang::LLVMBuilderOptions options,
