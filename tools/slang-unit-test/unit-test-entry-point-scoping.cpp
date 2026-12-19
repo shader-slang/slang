@@ -85,10 +85,10 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
         SLANG_OK);
     SLANG_CHECK_ABORT(nestedEntryPoint != nullptr);
 
-    // `findAndCheckEntryPoint` applies the same module scoping. The failing call on the
-    // importing module goes through the fallback lookup and is rejected by its module
-    // guard; the succeeding call on the defining module takes the already-discovered fast
-    // path.
+    // `findAndCheckEntryPoint` applies the same module scoping. On the importing module the
+    // name is not an already-discovered entry point, so the lookup falls through to
+    // `findAndValidateEntryPoint`, which rejects a function defined in another module; on
+    // the defining module the already-discovered entry point is returned directly.
     ComPtr<slang::IEntryPoint> checkedEntryPoint;
     SLANG_CHECK_ABORT(SLANG_FAILED(mainModule->findAndCheckEntryPoint(
         "clear_nested0",
@@ -104,8 +104,9 @@ SLANG_UNIT_TEST(entryPointScoping, NoRenderApi)
     SLANG_CHECK_ABORT(checkedEntryPoint != nullptr);
 
     // Each module reports exactly the entry points defined in its own source, and the
-    // by-index accessor exposes the same own-module entry points. An out-of-range index
-    // fails with `SLANG_E_INVALID_ARG`.
+    // by-index accessor exposes the same own-module entry points — both accessors return
+    // the module's one cached entry-point object, so pointer identity is pinned here.
+    // An out-of-range index fails with `SLANG_E_INVALID_ARG`.
     SLANG_CHECK_ABORT(mainModule->getDefinedEntryPointCount() == 1);
     SLANG_CHECK_ABORT(nestedModule->getDefinedEntryPointCount() == 1);
     ComPtr<slang::IEntryPoint> definedEntryPoint;

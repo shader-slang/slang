@@ -5863,11 +5863,14 @@ same session (`ISession`).
 
 A module establishes a namespace for looking up types, functions, etc.
 
-A module's entry points — functions marked with `[shader("...")]` — are defined
+A module's entry points — functions designated with a `[shader("...")]` attribute, or
+discovered implicitly through other attributes such as `[numthreads]` — are defined
 in the module itself, but are not part of a linked program by default. An entry
 point becomes part of a program only when it is composed in explicitly as an
 `IEntryPoint` component, found with `findEntryPointByName`, `findAndCheckEntryPoint`,
-or `getDefinedEntryPoint`; a linked program's entry points can then be enumerated
+or `getDefinedEntryPoint` — with one exception: when a program has no composed entry
+points, requesting target code from it automatically includes every entry point
+defined in the linked modules. A linked program's entry points can then be enumerated
 through its reflection (see `IComponentType::getLayout` and
 `ProgramLayout::getEntryPointCount`).
 */
@@ -5880,8 +5883,9 @@ struct IModule : public IComponentType
     /// imports is *not* found — look it up on the module that defines it. If `name` is
     /// not found, the call returns `SLANG_FAIL` and leaves `*outEntryPoint` unchanged.
     ///
-    /// Note that this does not work in case the function is not explicitly designated as an entry
-    /// point, e.g. using a `[shader("...")]` attribute. In such cases, consider using
+    /// Note that this does not work in case the function is not designated as an entry point,
+    /// either explicitly with a `[shader("...")]` attribute or implicitly (e.g. `[numthreads]`
+    /// implying a compute shader, on targets other than CUDA). In such cases, consider using
     /// `IModule::findAndCheckEntryPoint` instead, which applies the same module scoping.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     findEntryPointByName(char const* name, IEntryPoint** outEntryPoint) = 0;
