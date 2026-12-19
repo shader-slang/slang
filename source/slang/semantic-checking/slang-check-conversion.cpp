@@ -1973,11 +1973,22 @@ bool SemanticsVisitor::_coerce(
         }
     }
 
-    // Assume string literals are convertible to any string type.
-    if (as<StringLiteralExpr>(fromExpr) && as<StringTypeBase>(toType))
+    // A string literal is a constant of whichever string type its context asks for: `"text"`
+    // passed for a `NativeString` parameter is a `NativeString` literal, a pointer to constant
+    // bytes, and no `String` that would have to be converted.
+    if (auto stringLiteral = as<StringLiteralExpr>(fromExpr);
+        stringLiteral && as<StringTypeBase>(toType))
     {
         if (outToExpr)
-            *outToExpr = fromExpr;
+        {
+            auto typedLiteral = stringLiteral;
+            if (!stringLiteral->type.type || !stringLiteral->type.type->equals(toType))
+            {
+                typedLiteral = m_astBuilder->create<StringLiteralExpr>(*stringLiteral);
+                typedLiteral->type = QualType(toType);
+            }
+            *outToExpr = typedLiteral;
+        }
         if (outCost)
             *outCost = kConversionCost_None;
         setWitnessOfConversionToBuiltinConversion();

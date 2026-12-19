@@ -924,5 +924,8 @@ return {
 	["isUniquelyReferenced"] = 952,
 	["takeRuntimeArrayObjectElement"] = 953,
 	["IsDouble"] = 954,
-	["IsFloat"] = 955
+	["IsFloat"] = 955,
+	["keepPinnedUntilHere"] = 956,
+	["pinInTempScope"] = 957,
+	["getStringLength"] = 958
 }

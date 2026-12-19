@@ -185,7 +185,7 @@ public:
             return (void*)fakeValidateReturningTrue;
         }
         if (symbol == "glslang_linkSPIRV")
-         {
+        {
             switch (m_linkerState)
             {
             case FakeLinkerState::PresentRejecting:

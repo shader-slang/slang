@@ -244,18 +244,19 @@ void NativeCallMarshallingContext::marshalManagedValueToNativeValue(
 
 IRInst* NativeCallMarshallingContext::marshalNativeValueToManagedValue(
     IRBuilder& builder,
+    IRType* managedType,
     IRInst* nativeVal)
 {
-    switch (nativeVal->getDataType()->getOp())
+    switch (managedType->getOp())
     {
-    case kIROp_NativeStringType:
-        {
-            return builder.emitMakeString(nativeVal);
-        }
-        break;
+    case kIROp_StringType:
+        // Native code passes a `String` as a `NativeString`, and the managed side gets a string
+        // of its own with the same bytes. A value that is declared as `NativeString` stays the
+        // pointer that it is.
+        SLANG_ASSERT(nativeVal->getDataType()->getOp() == kIROp_NativeStringType);
+        return builder.emitMakeString(nativeVal);
     default:
         return nativeVal;
-        break;
     }
 }
 
@@ -291,8 +292,8 @@ IRInst* NativeCallMarshallingContext::marshalNativeArgToManagedArg(
     // For now, all managed values maps to one native value, so we just call
     // `marshalNativeValueToManagedValue`. This function can be extended in the future to support
     // things like `List` that maps to more than one native args.
-    SLANG_UNUSED(expectedManagedType);
-    auto managedVal = marshalNativeValueToManagedValue(builder, args[consumeIndex]);
+    auto managedVal =
+        marshalNativeValueToManagedValue(builder, expectedManagedType, args[consumeIndex]);
     consumeIndex++;
     return managedVal;
 }
@@ -402,9 +403,24 @@ IRInst* NativeCallMarshallingContext::marshalNativeCall(
     // Insert call.
     IRInst* call = builder.emitCallInst(nativeFuncType->getResultType(), nativeFunc, args);
 
+    if (pinsStringArguments)
+    {
+        // Consider `logger.write(makeMessage())`, where `write` is a method of a `[COM]`
+        // interface that takes a `String`. The native method gets a pointer into the bytes of
+        // the string, and the conversion to that pointer is the last use of the string, so the
+        // ownership pass would release the string before the call. A caller keeps its arguments
+        // alive until the call has returned, so we mark each `String` argument as in use until
+        // here.
+        for (Int i = 0; i < argCount; i++)
+        {
+            if (originalFuncType->getParamType(i)->getOp() == kIROp_StringType)
+                builder.emitKeepPinnedUntilHere(originalArgs[i]);
+        }
+    }
+
     // TODO: marshal output/ref args back to original args.
 
-    return marshalNativeValueToManagedValue(builder, call);
+    return marshalNativeValueToManagedValue(builder, originalFuncType->getResultType(), call);
 }
 
 } // namespace Slang
