@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Slang compiler aims to provide clear, actionable, and user-friendly diagnostics that help developers quickly understand and fix issues in their code. These guidelines draw from best practices established by Rust, Clang, and Swift compilers while adapting them for Slang's specific needs.
+The Slang compiler aims to provide clear, precise, and user-friendly diagnostics that help developers quickly understand and fix issues in their code. These guidelines draw from best practices established by Rust, Clang, and Swift compilers while adapting them for Slang's specific needs.
 
 ## Diagnostic Structure
 
@@ -73,7 +73,7 @@ Provides additional context for errors and warnings:
 
 ### Help
 
-Offers actionable suggestions:
+Offers suggestions, phrased as suggestions rather than commands:
 
 - How to fix the problem
 - Alternative approaches
@@ -197,7 +197,7 @@ Display options for controlling type alias expansion:
 1. **MachineApplicable**: Can be automatically applied
 
 ```
-help: add missing semicolon
+help: a semicolon may be missing here
    |
 5  |     return value;
    |                 +
@@ -206,7 +206,7 @@ help: add missing semicolon
 2. **HasPlaceholders**: Requires user input
 
 ```
-help: specify the type explicitly
+help: the type can be specified explicitly
    |
 5  |     let color: <type> = value;
    |              +++++++++
@@ -457,7 +457,7 @@ void test() {
     int x = "string";
     // ERROR: type mismatch
     //      ^^^^^^^^ expected `int`, found `string`
-    // HELP: change the type annotation
+    // HELP: the type annotation may be wrong
 }
 ```
 
@@ -472,7 +472,7 @@ void test() {
 
 ### Beginner-Friendly Defaults
 
-- Show simple, actionable messages by default
+- Show simple messages that say what is wrong by default
 - Hide implementation details unless relevant
 - Provide links to learn more
 
@@ -542,7 +542,7 @@ With `-verbose-diagnostics`:
 
 Before adding a new diagnostic:
 
-- [ ] Is the message clear and actionable?
+- [ ] Does the message say what is wrong and name the construct that caused it?
 - [ ] Is the span as precise as possible?
 - [ ] Would a fix-it help?
 - [ ] Error code
@@ -568,7 +568,7 @@ error[E00308]: mismatched types
 5  |     expectVec3(float4(1, 0, 0, 1));
    |                ^^^^^^^^^^^^^^^^^^^ expected `float3`, found `float4`
    |
-   = help: use `.xyz` to extract the first three components
+   = help: `.xyz` extracts the first three components
    = note: see https://docs.shader-slang.org/types/vectors for vector swizzling
 ```
 
@@ -583,7 +583,7 @@ error[E00277]: type `String` doesn't implement interface `IArithmetic`
    |
    = note: the interface `IArithmetic` is not implemented for `String`
    = note: string concatenation requires explicit method calls
-   = help: use `s1.concat(s2)` instead
+   = help: `s1.concat(s2)` concatenates the strings
    = note: see https://docs.shader-slang.org/interfaces/operators
 ```
 
