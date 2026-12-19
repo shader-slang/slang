@@ -109,13 +109,13 @@ export __extern_cpp int main()
     printf("%g\n", sumTupleImported(makeTuple(2, 0.5f)));
 
     ListNode second = { 5, nullptr };
-    ListNode first = { 3, &second };
-    printf("%d\n", sumListImported(&first));
+    ListNode first = { 3, __getAddress(second) };
+    printf("%d\n", sumListImported(__getAddress(first)));
 
     Parent parent = { 10, nullptr };
-    Child child = { 20, &parent };
-    parent.child = &child;
-    printf("%d\n", sumFamilyImported(&parent));
+    Child child = { 20, __getAddress(parent) };
+    parent.child = __getAddress(child);
+    printf("%d\n", sumFamilyImported(__getAddress(parent)));
 
     int length = 0;
     measureImported("hello", length);

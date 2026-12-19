@@ -4,7 +4,8 @@
 // specialized callee reports the same clean error instead of the internal compiler
 // error this shape used to hit (an assertion in IRBuilder::emitFieldAddress). The
 // synthesized wrapper field addresses carry the user's location, so the error points
-// at the matrix access.
+// at the matrix access. The address is taken with `__getAddress` because the unary `&`
+// operator is removed from the language and reports its own error before lowering.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
@@ -26,5 +27,5 @@ float test(Foo* f)
 [shader("compute")]
 void main()
 {
-    test(&buf[0]);
+    test(__getAddress(buf[0]));
 }

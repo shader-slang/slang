@@ -50,8 +50,8 @@ void computeMain()
     storeAligned<4>(scalarData, scalarValue + 1.0f);
 
     sharedData = 0.0f;
-    var sharedValue = loadAligned<4>(&sharedData);
-    storeAligned<4>(&sharedData, sharedValue + 1.0f);
+    var sharedValue = loadAligned<4>(__getAddress(sharedData));
+    storeAligned<4>(__getAddress(sharedData), sharedValue + 1.0f);
 
     // `C` is aligned to 16 bytes already, so that these accesses need no wrapper.
     // CUDA: C_0 mutableValue_0 = *globalParams_0->mutableData_0;
@@ -96,7 +96,7 @@ void computeMain()
     // CUDA: P_0 sharedPackedValue_0 = *&sharedPackedData_0;
     // CUDA: *&sharedPackedData_0 = sharedPackedValue_0;
     sharedPackedData.w = 0.0f;
-    var sharedPackedValue = loadAligned<16>(&sharedPackedData);
+    var sharedPackedValue = loadAligned<16>(__getAddress(sharedPackedData));
     sharedPackedValue.w += 1.0f;
-    storeAligned<16>(&sharedPackedData, sharedPackedValue);
+    storeAligned<16>(__getAddress(sharedPackedData), sharedPackedValue);
 }

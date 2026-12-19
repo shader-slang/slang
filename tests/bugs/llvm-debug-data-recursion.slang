@@ -14,7 +14,7 @@ struct SelfReferential
 void computeMain(uint2 tid : SV_DispatchThreadID)
 {
     SelfReferential self;
-    self.self = &self;
+    self.self = __getAddress(self);
     // CHECK: 0
     outputBuffer[0] = 0;
 }

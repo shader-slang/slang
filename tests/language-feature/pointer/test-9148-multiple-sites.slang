@@ -1,7 +1,9 @@
 // Two independent unsupported address-of sites must each produce their own error:
 // the per-location deduplication in the lowering pass exists to collapse repeated
 // reports of one access expression reached through several cast-push-through steps,
-// not to merge distinct failure sites (shader-slang/slang#9148).
+// not to merge distinct failure sites (shader-slang/slang#9148). The addresses are
+// taken with `__getAddress` because the unary `&` operator is removed from the
+// language and reports its own error before lowering.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
@@ -36,6 +38,6 @@ uint32_t readBar(Bar* b)
 [shader("compute")]
 void main()
 {
-    readFoo(&buf1[0]);
-    readBar(&buf2[0]);
+    readFoo(__getAddress(buf1[0]));
+    readBar(__getAddress(buf2[0]));
 }

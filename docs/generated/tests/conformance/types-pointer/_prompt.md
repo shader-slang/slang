@@ -26,8 +26,8 @@ test axis:
 
 ### Description (`## Description`)
 
-- Address-of operator `&` obtains a pointer to an object.
-- `__getAddress(obj)` is an alternative to `&`.
+- `__getAddress(obj)` obtains a pointer to an object (the `&` operator is removed from the language).
+- `__getAddress(obj)` is the address-taking operation.
 - Dereference `*` accesses the pointed-to object.
 - Member access via `->` (and `.` after `*`) work on struct/class pointers.
 - Pointer arithmetic: `p + n` / `p - n` / `p++` / `p--` offset by n elements.

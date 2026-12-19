@@ -3,7 +3,8 @@
 // config for both the buffer element and the pointer pointee, so no wrapper keys
 // diverge and nothing requires layout conversion. Pin the accepting side so a guard
 // that misfires beyond the Khronos policies is caught; the SPIR-V tests pin the
-// rejecting side.
+// rejecting side. The address is taken with `__getAddress` because the unary `&`
+// operator is removed from the language and reports its own error before lowering.
 
 //TEST:SIMPLE(filecheck=CHECK): -target cpp -entry computeMain -stage compute
 
@@ -26,5 +27,5 @@ uint64_t test(Foo* f)
 [shader("compute")]
 void computeMain()
 {
-    test(&buf[0]);
+    test(__getAddress(buf[0]));
 }

@@ -1,11 +1,12 @@
-// The same address-of-buffer-element rejection as test-9148.slang, entered through
-// `__getAddress` instead of the `&` operator: the lowering path is shared, so both forms
-// must produce the same clean error instead of an internal compiler error
-// (shader-slang/slang#9148).
+// The pass-level half of the #9148 story: taking a buffer element's address through
+// `__getAddress` and passing it into a pointer parameter reaches the lowering pass, which
+// reports the storage-layout diagnostic (E30023) at the access expression. The sibling
+// test-9148.slang pins the other half — the removed `&` operator errors at the front end
+// (E30026) and never reaches lowering, so the two forms no longer produce the same error.
 //
-// Like test-9148.slang, the error points at the access expression inside the callee: the
-// call-site cast is consumed by specialization, so the access is the expression that cannot
-// be lowered and the address-of location is no longer available.
+// The error points at the access expression inside the callee: the call-site cast is
+// consumed by specialization, so the access is the expression that cannot be lowered and
+// the address-of location is no longer available.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 

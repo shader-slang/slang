@@ -7,7 +7,7 @@ static Texture2D<float4> cachedTexture = texture;
 [noinline]
 Ptr<Texture2D<float4>> getCachedTexture()
 {
-    return &cachedTexture;
+    return __getAddress(cachedTexture);
 /*CHECK:
     ^^^^^^ address use may observe the identity of mutable resource storage
     ^^^^^^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
@@ -25,7 +25,7 @@ void retainCachedTexture(
 [noinline]
 uintptr_t getCachedTextureAddress()
 {
-    return uintptr_t(&cachedTexture);
+    return uintptr_t(__getAddress(cachedTexture));
 //CHECK:            ^ address use may observe the identity of mutable resource storage
 //CHECK:            ^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
 }
@@ -47,7 +47,7 @@ void main()
     };
 
     Ptr<Texture2D<float4>> cached = getCachedTexture();
-    retainCachedTexture(&cachedTexture, cached);
+    retainCachedTexture(__getAddress(cachedTexture), cached);
 //CHECK:               ^ address use may observe the identity of mutable resource storage
 //CHECK:               ^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
     uint address = uint(getCachedTextureAddress());

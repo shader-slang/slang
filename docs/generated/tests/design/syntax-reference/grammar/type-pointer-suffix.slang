@@ -1,7 +1,7 @@
 //META: generated=true
 //META: model=claude-opus-5[1m]
 //META: generated_at=2026-08-04T00:00:00+00:00
-//META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
+//META: source_commit=7ea3a6adf9ec8e63e6ded3626c0f338f5f1afa70
 //META: doc_ref=docs/generated/design/syntax-reference/grammar.md#types
 //META: doc_section_digest=1b952f18aa4c01c1843e78ee98bfcf640c2d610fbabae24b6d4fd04bdada1ea6
 //META: purpose=`CoreType` accepts the pointer suffix `Type '*'` (pointer-to-T via parsePostfixTypeSuffix).
@@ -23,7 +23,7 @@ RWStructuredBuffer<int> outputBuffer;
 void computeMain()
 {
     int x = 40;
-    int* p = &x;
+    int* p = __getAddress(x);
     *p = *p + 2;
     // CHECK: 42
     outputBuffer[0] = x;

@@ -1522,6 +1522,16 @@ err(
 )
 
 err(
+    "address-of-operator-unsupported",
+    30026,
+    "the address-of operator '&' is not supported",
+    span {
+        loc = "location",
+        message = "The '&' operator for taking addresses is not supported; use __getAddress() to take an address instead. Taking the address of function-local storage is supported on CPU/CUDA targets only; addresses of globals and mutable buffer elements work on all pointer-capable targets.",
+    }
+)
+
+err(
     "array-index-out-of-bounds",
     30029,
     "array index out of bounds",
@@ -3338,7 +3348,10 @@ err(
     "invalid-address-of",
     31160,
     "invalid __getAddress usage",
-    span { loc = "location", message = "'__getAddress' cannot take the address of a function-local variable on this target." }
+    span {
+        loc = "location",
+        message = "'__getAddress' cannot take the address of this expression: it does not name addressable storage, or it names function-local storage on a target that does not support that.",
+    }
 )
 
 err(

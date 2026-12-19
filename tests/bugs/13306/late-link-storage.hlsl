@@ -42,12 +42,12 @@ void main()
 {
 #ifdef USE_SHADOW
     input = input;
-    output[0] = readThing(&input);
+    output[0] = readThing(__getAddress(input));
 #else
 #ifndef INITIALIZED_STATIC
     temp = input;
 #endif
-    output[0] = readThing(&temp);
+    output[0] = readThing(__getAddress(temp));
 #endif
 }
 

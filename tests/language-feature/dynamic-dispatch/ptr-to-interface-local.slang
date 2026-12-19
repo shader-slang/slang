@@ -1,7 +1,9 @@
-// Taking the address of a local interface-typed variable is not supported.
-// The existential value has an internal representation (tagged union / AnyValue)
-// whose pointer type does not match IFoo*. The address-of operation is rejected
-// because the operand's internal type differs from the declared interface type.
+// Taking the address of a local interface-typed variable is not supported on this
+// target: with the `&` operator removed from the language, `__getAddress` is the
+// address-taking spelling, and IR validation rejects function-local pointees on GPU
+// targets regardless of the pointee's type (the front end accepts the existential's
+// UserPointer the same as any local's). The `&` spelling reports the operator error
+// before reaching any address-taking rule.
 
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target spirv
 
@@ -25,6 +27,6 @@ void computeMain()
     a.x = 9;
     IFoo local = a;
 
-    // CHECK: error[E30019]
-    IFoo* p = &local;
+    // CHECK: error[E31160]
+    IFoo* p = __getAddress(local);
 }

@@ -17,7 +17,7 @@ struct Foo
 void main()
 {
     Foo f;
-    Foo* foo = &f;
+    Foo* foo = __getAddress(f);
 
     // A generic member call through a pointer must compile (no error 30101)
     // AND return the correct value.

@@ -20,27 +20,27 @@ void testCases(int param, int* p2, ConstantBuffer<Foo> cbParam)
     // & param; // not allowed
     int* a = __getAddress(param);
 //diag:      ^^^^^^^^^^^^ error E31160
-//diag:      ^^^^^^^^^^^^ cannot take the address of a function-local variable
+//diag:      ^^^^^^^^^^^^ cannot take the address of this expression
     sink(a);
 
     // &p2; // not allowed
     int** b = __getAddress(p2);
 //diag:       ^^^^^^^^^^^^ error E31160
-//diag:       ^^^^^^^^^^^^ cannot take the address of a function-local variable
+//diag:       ^^^^^^^^^^^^ cannot take the address of this expression
     sink2(b);
 
     // &localVar; // not allowed
     int localVar = 0;
     int* c = __getAddress(localVar);
 //diag:      ^^^^^^^^^^^^ error E31160
-//diag:      ^^^^^^^^^^^^ cannot take the address of a function-local variable
+//diag:      ^^^^^^^^^^^^ cannot take the address of this expression
     sink(c);
 
     // &localVar2; // not allowed
     int* localVar2 = devicePointer;
     int** d = __getAddress(localVar2);
 //diag:       ^^^^^^^^^^^^ error E31160
-//diag:       ^^^^^^^^^^^^ cannot take the address of a function-local variable
+//diag:       ^^^^^^^^^^^^ cannot take the address of this expression
     sink2(d);
 
     // &cb; // allowed

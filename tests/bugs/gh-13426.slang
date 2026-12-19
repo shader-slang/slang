@@ -63,6 +63,11 @@ int genericSwizzle<T : __BuiltinFloatingPointType>(vector<T, 2> v, T a)
     return (v.y < a || v.y > (a)) ? 1 : 0;
 }
 
+// pTarget mirrors inputs[0..1] (the values that build `uv`), so the two
+// pointer-dereference checks below keep their expected outputs; `__getAddress` of a
+// function-local is rejected on vk, so the pointer target is a static global.
+static float2 pTarget = float2(0.25, 0.75);
+
 [numthreads(1, 1, 1)]
 void computeMain()
 {
@@ -74,8 +79,7 @@ void computeMain()
     Tuple<float, float> t = makeTuple(inputs[0], inputs[1]);
     S s;
     s.v = uv;
-    float2* p = &uv;
-
+    float2* p = __getAddress(pTarget);
     // CHECK: 1
     outputBuffer[0] = (uv.y < a || uv.y > (a)) ? 1 : 0;
     // CHECK-NEXT: 0

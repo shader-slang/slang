@@ -302,7 +302,7 @@ int use(Counter counter)
 int readThroughPointerBetweenFields(Counter a, Counter b)
 {
     Table table;
-    int* count = &table.counts[0];
+    int* count = __getAddress(table.counts[0]);
     table.counts = { b.value, b.value };
     int seen = *count;
     table.slot = a;

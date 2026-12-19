@@ -907,7 +907,7 @@ struct DifferentialPair : IDifferentiable
 /// };
 ///
 /// DifferentialPtrPair<DPtrFloat> dpa =
-///            DifferentialPtrPair<float>({&outputBuffer[0]}, {&outputBuffer[1]});
+///            DifferentialPtrPair<float>({__getAddress(outputBuffer[0])}, {__getAddress(outputBuffer[1])});
 /// ```
 /// Note that derivative ptr pairs are used to pass derivatives into and out of auto-diff functions.
 /// See documentation on `fwd_diff` and `bwd_diff` operators for more information.
@@ -3126,6 +3126,10 @@ __intrinsic_op(0)
 __prefix Ref<T, access, addrSpace> operator*(Ptr<T, access, addrSpace, L> value);
 
 // TODO: [require(cpu)]. This cannot be done yet since this change breaks slangpy
+// The unary `&` operator is removed from the language: the checker reports an error for
+// every use of the name, so this declaration is unreachable from Slang source. It stays
+// for modules serialized by older compilers, whose IR can still reference the builtin;
+// removing it is a serialized-format change that needs maintainer sign-off.
 __generic<T>
 __intrinsic_op(0)
 [KnownBuiltin( $((int)KnownBuiltinDeclName::OperatorAddressOf))]

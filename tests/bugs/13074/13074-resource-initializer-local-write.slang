@@ -39,7 +39,7 @@ Texture2D<float4> selectThroughLocal(
 {
     Texture2D<float4> firstLocal = first;
     Texture2D<float4> secondLocal = second;
-    Ptr<Texture2D<float4>> selectedLocal = index == 0 ? &firstLocal : &secondLocal;
+    Ptr<Texture2D<float4>> selectedLocal = index == 0 ? __getAddress(firstLocal) : __getAddress(secondLocal);
     return *selectedLocal;
 }
 

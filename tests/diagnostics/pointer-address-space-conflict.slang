@@ -20,7 +20,7 @@ RWStructuredBuffer<int> outp;
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
-    int* p = &buf[0];
+    int* p = __getAddress(buf[0]);
     if (tid.x == 0)
         p = (int*)(0x1000ull);
     outp[0] = *p;

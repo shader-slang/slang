@@ -8,7 +8,7 @@ static Texture2D<float4>* retainedAddress;
 [noinline]
 void retainAddress(__ref Texture2D<float4> value)
 {
-    retainedAddress = &value;
+    retainedAddress = __getAddress(value);
 }
 
 [noinline]

@@ -61,7 +61,7 @@ struct PointerAttr
 void badPtr()
 {
     PointerAttr attr = {0.5f};
-    PointerAttr* p = &attr;
+    PointerAttr* p = __getAddress(attr);
     // A pointer cannot round-trip through a scalar attribute register; reject rather than
     // dereference (which would change which value is reported).
     ReportHit(1.0f, 1u, p);

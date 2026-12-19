@@ -613,7 +613,7 @@ float4 myPackedVector = reinterpret<float4>(myVal);
 
 ## Pointers (limited)
 
-Slang supports pointers when generating code for SPIR-V, C++, and CUDA targets. The syntax for pointers is similar to C, with the exception that operator `.` can also be used to dereference a member from a pointer. For example:
+Slang supports pointers when generating code for SPIR-V, C++, and CUDA targets. Pointer declarations, dereference, and arithmetic follow C syntax, with the exception that operator `.` can also be used to dereference a member from a pointer. For example:
 
 ```slang
 struct MyType
@@ -624,7 +624,7 @@ struct MyType
 int test(MyType* pObj)
 {
     MyType* pNext = pObj + 1;
-    MyType* pNext2 = &pNext[1];
+    MyType* pNext2 = __getAddress(pNext[1]);
     return pNext.a + pNext->a + (*pNext2).a + pNext2[0].a;
 }
 
@@ -640,9 +640,10 @@ int validTest()
 
 int invalidTest()
 {
-    // cannot produce a pointer from a local variable
+    // cannot produce a pointer from a local variable on GPU targets;
+    // CPU/CUDA targets accept function-local addresses
     MyType obj;
-    return test(&obj); // !! ERROR !!
+    return test(__getAddress(obj)); // !! ERROR on GPU targets !!
 }
 ```
 
@@ -654,11 +655,11 @@ declaring pointers to read-only and immutable values, and pointers to address sp
 
 ### Limitations
 
-- Slang supports pointers to global and shared memory but not local memory. It is invalid to define a pointer to a local variable.
+- Slang supports pointers to global and shared memory on every target. Pointers to local (function) memory are supported on CPU/CUDA targets only; on GPU targets it is invalid to define a pointer to a local variable.
 
 - Slang supports pointers that are defined as shader parameters (e.g. as a constant buffer field).
 
-- Slang can produce pointers using the & operator from data in global memory.
+- Slang produces pointers using the `__getAddress()` operation. The unary `&` (address-of) operator is removed from the language: using it to take an address reports an error (function-local addresses are supported on CPU/CUDA targets only). The binary bitwise-AND operator `a & b` is unaffected.
 
 - Slang doesn't support forming pointers to opaque handle types, e.g. `Texture2D`. For handle pointers, use `DescriptorHandle<T>` instead.
 

@@ -44,7 +44,7 @@ internal extension<T> RWStructuredBuffer<T>.Handle : IArrayAccessor<T>
             // For half, index must be even (aligned to 4 bytes).
             if ((index & 1) == 0)
             {
-                let scalarPtr = &this[index];
+                let scalarPtr = __getAddress(this[index]);
                 let vecPtr = reinterpret<vector<T, 2>*>(scalarPtr);
                 __atomic_reduce_add(vecPtr[0], value);
             }

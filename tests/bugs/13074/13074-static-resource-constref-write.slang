@@ -8,7 +8,7 @@ static Texture2D<float4> cachedTexture = input0;
 [noinline]
 void replaceThroughConstRef(__constref Texture2D<float4> value)
 {
-    Texture2D<float4>* address = (Texture2D<float4>*)&value;
+    Texture2D<float4>* address = (Texture2D<float4>*)__getAddress(value);
     *address = input1;
 }
 

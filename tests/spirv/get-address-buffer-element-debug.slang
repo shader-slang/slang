@@ -40,7 +40,7 @@ RWStructuredBuffer<int> dataBuffer;
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
     int* p = __getAddress(dataBuffer[0]);
-    int* q = &dataBuffer[1];
+    int* q = __getAddress(dataBuffer[1]);
 
     // Reassignment across control flow: the slot must still resolve to a single consistent
     // StorageBuffer address space.
@@ -60,8 +60,8 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // pointee while the value stored is a StorageBuffer pointer, and the -g2 run fails
     // validation with `OpStore ... type does not match Object` — the same failure class this
     // fix addresses, reached via a derived pointer rather than a direct one.
-    int* s = &dataBuffer[2];
-    int* alt = &dataBuffer[3];
+    int* s = __getAddress(dataBuffer[2]);
+    int* alt = __getAddress(dataBuffer[3]);
     if (tid.x == 1)
         s = alt;
     int* d = s + 1;

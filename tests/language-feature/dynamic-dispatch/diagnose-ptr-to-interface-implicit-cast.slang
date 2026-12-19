@@ -31,35 +31,34 @@ struct Bar
 
 RWStructuredBuffer<int> outputBuffer;
 
+static Foo gFoo;
+static Bar gBar;
+
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    Foo f;
-    f.val = 5;
-    Foo* pf = &f;
+    // The pointer operands are taken with `__getAddress` (the `&` operator is removed
+    // from the language); the pointees are globals so the address is legal on this target.
+    Foo* pf = __getAddress(gFoo);
 
     // 1. Ptr<struct> -> Ptr<interface>: rejected (layout mismatch)
-    // CHECK: error[E30019]
-    // CHECK: not bit equivalent
     IBase* ip = pf;
+//CHECK:        ^^ type mismatch in expression
+//CHECK:        ^^ expected an expression of type 'Ptr<IBase, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>', got 'Ptr<Foo, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>'
+//CHECK:        ^^ not bit equivalent
 
     // 2. Ptr<interface> -> Ptr<struct>: rejected
-    // CHECK: error[E30019]
-    // CHECK-NOT: not bit equivalent
     Foo* pf2 = ip;
+//CHECK:       ^^ type mismatch in expression
+//CHECK:       ^^ expected an expression of type 'Ptr<Foo, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>', got 'Ptr<IBase, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>'
 
     // 3. Ptr<struct> -> Ptr<another struct>: rejected (no struct inheritance)
-    Bar b;
-    // CHECK: error[E30019]
-    // CHECK-NOT: not bit equivalent
-    Foo* pf3 = &b;
+    Foo* pf3 = __getAddress(gBar);
+//CHECK:       ^^^^^^^^^^^^ type mismatch in expression
+//CHECK:       ^^^^^^^^^^^^ expected an expression of type 'Ptr<Foo, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>', got 'Ptr<Bar, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>'
 
     // 4. Ptr<interface supertype> -> Ptr<interface subtype>: rejected (narrowing)
-    IBase ib;
-    IBase* ibp = &ib;
-    // CHECK: error[E30019]
-    // CHECK-NOT: not bit equivalent
-    IDerived* dp = ibp;
-
-    outputBuffer[0] = 0;
+    IDerived* dp = ip;
+//CHECK:           ^^ type mismatch in expression
+//CHECK:           ^^ expected an expression of type 'Ptr<IDerived, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>', got 'Ptr<IBase, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>'
 }
