@@ -197,10 +197,15 @@ typedef struct glslang_LinkRequest_t
     const uint32_t* linkResult;  // Output: linked SPIR-V module; free with glslang_freeLinkResult
     size_t linkResultSize;       // Output: size of the linked SPIR-V module in 32-bit words
 
-    // If set, the linker's message text is delivered here as it is produced, one UTF-8 chunk per
-    // message. If null, the messages go to stdout, as this function always did before the callback
-    // existed. New fields are appended at the end, so a caller that zeroes the whole struct (as
-    // every in-tree caller does) gets the stdout behavior.
+    // If set, the linker's message text is delivered here as it is produced, one chunk per
+    // message: the message text followed by a single '\n'. Only the message text is delivered --
+    // the level, source and position the SPIRV-Tools consumer receives are not. If null, the
+    // messages go to stdout, as this function always did before the callback existed.
+    //
+    // New fields are appended at the end, so a caller that zeroes the whole struct (as every
+    // in-tree caller does) gets the stdout behavior. The request is deliberately not versioned:
+    // this library ships in lockstep with the Slang build that loads it and every caller is
+    // rebuilt with this header, so a caller older than the library is not a supported pairing.
     glslang_OutputFunc diagnosticFunc;
     void* diagnosticUserData;
 } glslang_LinkRequest;

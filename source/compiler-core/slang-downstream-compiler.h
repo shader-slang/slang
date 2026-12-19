@@ -376,10 +376,12 @@ public:
     virtual SLANG_NO_THROW bool SLANG_MCALL isFileBased() = 0;
 
     /// Link SPIR-V modules into one artifact. Returns `SLANG_E_NOT_AVAILABLE` when this compiler
-    /// cannot link at all, which callers reporting a failure to the user must keep distinct from
-    /// a link that ran and rejected the modules. On a rejected link `*outArtifact` may hold an
-    /// artifact whose associated `IArtifactDiagnostics` carries the linker's output, so callers
-    /// can report why; an implementation with no such output leaves it null.
+    /// cannot link at all, which callers reporting a failure to the user must keep distinct from a
+    /// link that ran and rejected the modules. On a rejected link `*outArtifact` may hold an
+    /// artifact whose associated `IArtifactDiagnostics` carries the linker's output -- with empty
+    /// raw text when nothing was captured -- so callers can report why. Callers must tolerate
+    /// `*outArtifact` being left null on a rejected link; nothing is written on
+    /// `SLANG_E_NOT_AVAILABLE`.
     virtual SLANG_NO_THROW int SLANG_MCALL link(
         const uint32_t** modules,
         const uint32_t* moduleSizes,
@@ -390,7 +392,7 @@ public:
         SLANG_UNREFERENCED_PARAMETER(moduleSizes);
         SLANG_UNREFERENCED_PARAMETER(moduleCount);
         SLANG_UNREFERENCED_PARAMETER(outArtifact);
-        return 0;
+        return SLANG_E_NOT_AVAILABLE;
     }
 };
 

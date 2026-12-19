@@ -31,6 +31,14 @@ namespace Slang
 
 #if SLANG_ENABLE_GLSLANG_SUPPORT
 
+// Appends the bytes a `glslang_OutputFunc` receives to the `StringBuilder` passed as its
+// userData. This is the adapter the compile, convert and link request paths share for collecting
+// a tool's streamed output into one string.
+static void appendOutputToBuilder(void const* data, size_t size, void* userData)
+{
+    (*(StringBuilder*)userData).append((char const*)data, (char const*)data + size);
+}
+
 class GlslangDownstreamCompiler : public DownstreamCompilerBase
 {
 public:
@@ -250,8 +258,7 @@ SlangResult GlslangDownstreamCompiler::compile(
     }
 
     StringBuilder diagnosticOutput;
-    auto diagnosticOutputFunc = [](void const* data, size_t size, void* userData)
-    { (*(StringBuilder*)userData).append((char const*)data, (char const*)data + size); };
+    glslang_OutputFunc diagnosticOutputFunc = &appendOutputToBuilder;
     List<uint8_t> spirv;
     auto outputFunc = [](void const* data, size_t size, void* userData)
     { ((List<uint8_t>*)userData)->addRange((uint8_t*)data, size); };
@@ -438,8 +445,7 @@ SlangResult GlslangDownstreamCompiler::link(
     request.moduleCount = moduleCount;
 
     StringBuilder diagnosticOutput;
-    auto diagnosticOutputFunc = [](void const* data, size_t size, void* userData)
-    { (*(StringBuilder*)userData).append((char const*)data, (char const*)data + size); };
+    glslang_OutputFunc diagnosticOutputFunc = &appendOutputToBuilder;
     request.diagnosticFunc = diagnosticOutputFunc;
     request.diagnosticUserData = &diagnosticOutput;
 
@@ -495,8 +501,7 @@ SlangResult GlslangDownstreamCompiler::convert(
 
     StringBuilder builder;
 
-    auto outputFunc = [](void const* data, size_t size, void* userData)
-    { (*(StringBuilder*)userData).append((char const*)data, (char const*)data + size); };
+    glslang_OutputFunc outputFunc = &appendOutputToBuilder;
 
     glslang_CompileRequest_1_3 request;
     memset(&request, 0, sizeof(request));

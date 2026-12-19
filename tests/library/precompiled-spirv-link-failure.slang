@@ -23,4 +23,4 @@ void main(uint3 id : SV_DispatchThreadID)
 }
 
 //CHECK: error[E00118]
-//CHECK: linking the SPIR-V modules of this compile failed:{{.*}}Conflicting addressing models
+//CHECK: failed to link the SPIR-V modules of this compile:{{.*}}Conflicting addressing models

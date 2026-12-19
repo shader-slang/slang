@@ -3951,15 +3951,20 @@ static SlangResult createArtifactFromIR(
                             findAssociatedRepresentation<IArtifactDiagnostics>(linkedArtifact))
                     {
                         const TerminatedCharSlice raw = diagnostics->getRaw();
-                        linkMessage = String(UnownedStringSlice(raw.data, raw.count).trim());
+                        // Each delivered chunk ends with a newline, and `trim()` alone strips only
+                        // horizontal whitespace, so strip the trailing newline explicitly; the
+                        // interior newlines that separate multiple linker messages stay.
+                        linkMessage =
+                            String(UnownedStringSlice(raw.data, raw.count).trim('\n').trim());
                     }
                 }
                 if (linkMessage.getLength() == 0)
                 {
-                    // A `slang-glslang` that predates the link-message callback delivers nothing,
-                    // so say so rather than present an empty cause.
-                    linkMessage = "no linker output is available, because the loaded "
-                                  "'slang-glslang' library predates link-message capture";
+                    // Empty output is not proof of a stale library -- a current `slang-glslang`
+                    // that fails before its message consumer runs also delivers nothing -- so name
+                    // the likeliest cause without asserting it.
+                    linkMessage = "no linker output is available (the loaded 'slang-glslang' "
+                                  "library may predate link-message capture)";
                 }
                 codeGenContext->getSink()->diagnose(
                     Diagnostics::DownstreamLinkingFailed{.linkMessage = linkMessage});

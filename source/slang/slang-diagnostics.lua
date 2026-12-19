@@ -267,17 +267,17 @@ err(
     span { loc = "location" }
 )
 
-err(
-    "downstream-linking-failed",
-    118,
-    "linking the SPIR-V modules of this compile failed: ~linkMessage",
-    span { loc = "location" }
-)
-
 warning(
     "deprecated-allow-glsl-option",
     117,
     "`-allow-glsl` and `setAllowGLSLInput()` are deprecated and now treat every input translation unit as GLSL; select GLSL for each translation unit instead"
+)
+
+err(
+    "downstream-linking-failed",
+    118,
+    "failed to link the SPIR-V modules of this compile: ~linkMessage",
+    span { loc = "location" }
 )
 
 warning(
