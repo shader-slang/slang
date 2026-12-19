@@ -210,9 +210,9 @@ If you would cite anything else, stop and record a doc-gap finding in
 
 ## Source files you may consult for _verification only_
 
-- `source/slang/slang-ast-stmt.h`
-- `source/slang/slang-ast-base.h`
-- `source/slang/slang-parser.cpp`
+- `source/slang/ast/slang-ast-stmt.h`
+- `source/slang/ast/slang-ast-base.h`
+- `source/slang/parser/slang-parser.cpp`
 
 You may look at these files to verify that a claim in the doc
 corresponds to a real parse path (e.g. that `__target_switch` is the
@@ -230,7 +230,7 @@ backend). So:
 - `//TEST:INTERPRET(filecheck=CHECK):` — **primary** directive. Use
   `printf` to observe the branch taken, the iteration count, the
   defer-ordering, or the value returned.
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for negative claims:
+- `//TEST:SIMPLE(diag=CHECK):` — for negative claims:
   `discard` outside fragment, `break` outside loop, missing return,
   `throw` without `throws`.
 - `//TEST:SIMPLE(filecheck=CHECK):-target <X>` — use **only** when

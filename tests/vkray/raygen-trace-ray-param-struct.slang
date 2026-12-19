@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK): -target hlsl -stage raygeneration -entry main -capability hlsl_nvapi
+// `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target hlsl -stage raygeneration -entry main -capability hlsl_nvapi
 
 RaytracingAccelerationStructure as;
 

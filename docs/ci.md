@@ -49,6 +49,10 @@ requires no upload. If one platform fails, completed platform archives can still
 be published; fix the failed build or upload and dispatch the workflow again.
 Rerunning a PR cannot publish a missing prebuilt, because its ref is not `master`.
 Recipe changes on a PR can still require a cold build before they reach `master`.
+Release prepares its tools with `common-setup`, then calls `setup-llvm-from-gcs`
+with `upload-if-missing: false`. It can download cached LLVM or build it on a miss,
+but does not attempt unauthenticated GCS publication.
+The population workflow publishes the missing archives independently.
 
 Population verifies the installed LLVM and Clang packages by compiling, linking,
 and running a small LLVM consumer before staging an archive. It links the LLVM
@@ -61,6 +65,13 @@ the existing LLVM defaults and are covered by the consumer checks.
 Windows x64 LLVM population uses the GCP build pool and explicitly selects MSVC
 14.43 to match the existing consumers. A newer producer toolset can introduce
 standard-library symbols that their older linker cannot resolve.
+
+Windows ARM64 jobs select MSVC 14.44 in `common-setup`. Runner image
+`20261112.217.1` ships MSVC 14.52.37025 as the default, and its `cl.exe` crashes
+with `C1001` ([actions/runner-images#15328](https://github.com/actions/runner-images/issues/15328)).
+The key of the Windows ARM64 LLVM prebuilt includes `msvc14.44`, and population
+builds it with the same toolset. Remove the pin and the toolset from the key when the image
+ships a fixed compiler.
 
 LLVM itself is built in Release mode, including for Windows Debug Slang builds
 because of the differences in Debug/Release standard libraries. We cache the

@@ -1,15 +1,12 @@
 // https://github.com/shader-slang/slang/issues/12638
-// A compute-only CUDA/PTX program must be able to use RayDesc as ordinary data
-// without OptiX. The -target ptx lane is load-bearing: it compiles the emitted
-// CUDA through NVRTC, so it verifies the prelude actually defines RayDesc for a
-// non-OptiX compile. The -target cuda lane alone would not — CUDA-source
-// emission succeeds even when the referenced prelude type is missing.
+// A compute-only CUDA program must be able to use RayDesc as ordinary data
+// without OptiX. slang-test validates the emitted CUDA by compiling it with NVRTC, so
+// the test verifies the prelude actually defines RayDesc for a non-OptiX compile.
+// CUDA-source emission alone succeeds even when the referenced prelude type is missing.
 
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=CHECK-PTX): -target ptx -entry computeMain -stage compute
 
 // CHECK: RayDesc {{[A-Za-z_0-9]+}};
-// CHECK-PTX: .visible .entry{{.*}}computeMain
 
 RWStructuredBuffer<float4> output;
 

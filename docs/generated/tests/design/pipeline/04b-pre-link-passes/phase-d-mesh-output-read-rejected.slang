@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/pipeline/04b-pre-link-passes.md#phase-d-non-essential-validation-stripping-and-finalization
-//META: doc_section_digest=e3c7922976a98da21daee6faebad4ef0647c4f9a2febd876436b3aaff10a665f
+//META: doc_section_digest=e7c210e2cea55bd2d83ae7a0ea9cf43217c586ddb37974a6331e3f9f13ae57e5
 //META: purpose=Phase D's checkForMeshOutputReads (D9) rejects reading a value back out of a mesh-shader output array.
 //META: intent=negative
 //META: pipeline_stage=ir-pass
@@ -14,7 +14,7 @@
 // exists to reject. The code CHECK pins the error identity; the shader is
 // only compiled to SPIR-V text, so no mesh-capable device is needed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage mesh -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage mesh -entry main
 
 struct Vertex { float4 pos : SV_Position; }
 

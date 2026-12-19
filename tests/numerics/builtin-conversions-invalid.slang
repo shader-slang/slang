@@ -1,6 +1,6 @@
 // Verify that the conversion dispatch marker excludes types without compiler-defined scalar casts.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
 
 // CHECK: type argument 'void' does not conform to the required interface '__BuiltinScalarType'
 // CHECK: type argument 'CustomScalar' does not conform to the required interface '__BuiltinScalarType'

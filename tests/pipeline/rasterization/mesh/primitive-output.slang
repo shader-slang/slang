@@ -2,7 +2,7 @@
 
 // Test that a simple mesh shader compiles
 
-//TEST:SIMPLE(filecheck=SPV_CHECK):-target spirv -profile glsl_450+spirv_1_4 -entry main -stage mesh -skip-spirv-validation
+//TEST:SIMPLE(filecheck=SPV_CHECK):-target spirv -profile glsl_450+spirv_1_4 -entry main -stage mesh
 
 //SPV_CHECK-NOT: SPV_NV_mesh_shader
 //SPV_CHECK: SPV_EXT_mesh_shader
@@ -12,7 +12,7 @@ const static float2 positions[3] = {
     float2(0.0, -0.5),
     float2(0.5, 0.5),
     float2(-0.5, 0.5)
-};  
+};
 
 const static float3 colors[3] = {
     float3(1.0, 1.0, 0.0),

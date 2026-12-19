@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/target-pipelines/cuda.md#phase-b-specialization-and-type-legalization
-//META: doc_section_digest=adb7772d22130e19606f914e1755ef4fc121330a80f3fed809d48cb7d085a379
+//META: doc_section_digest=568f76ee2394f54152926bb0c6b02911e89b9fe2666189b0e859fd9e3af15aa1
 //META: purpose=A one-past-the-end static index into a fixed-size array is rejected by checkForOutOfBoundAccess with E30029 before any CUDA text is emitted.
 //META: intent=boundary
 //META: pipeline_stage=ir-pass
@@ -16,7 +16,7 @@
 // the validation ran on the CUDA path rather than deferring the error to
 // nvrtc.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outBuf;
 static const int arr[4] = { 1, 2, 3, 4 };

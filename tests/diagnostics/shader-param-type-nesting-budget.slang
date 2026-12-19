@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Verify recursive shader-parameter semantic validation reports the shared
 // nesting diagnostic instead of crashing on a recursive field walk.

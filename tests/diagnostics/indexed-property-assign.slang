@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain
 
 // Regression test for https://github.com/shader-slang/slang/issues/7160
 // Assigning to an indexed element of an array-returning property should

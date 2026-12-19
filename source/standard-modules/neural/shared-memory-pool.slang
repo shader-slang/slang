@@ -58,7 +58,10 @@ public struct SharedMemoryPool<ShMemSize: ISharedMemorySize>
     [require(cuda)]
     static uint getSharedBaseAddr<let V : int>(groupshared uint4[V] shmem)
     {
-        __intrinsic_asm "(unsigned)__cvta_generic_to_shared(($0).m_data)";
+        // `shmem` is a `groupshared` parameter, so it is passed by reference, and on CUDA `$0` is
+        // a pointer to the shared array.
+        //
+        __intrinsic_asm "(unsigned)__cvta_generic_to_shared(($0)->m_data)";
     }
 
     [ForceInline]
@@ -428,6 +431,20 @@ internal struct SharedMemorySizeForLayer<
     static const uint BytesForOuterProductStore = !ShMemInfo.IsTraining ? 0 :
         NCoopMatCColumns * CMShape.ROW_C * CMShape.COLUMN_C * sizeof(T);
 
+    // Outer product of the linear layout (`MMAHelper.outerProduct`): every lane of every warp
+    // stages its dOut vector and its input vector at the same time. A dOut vector takes one column
+    // of the A tiles and an input vector one row of the B tiles, both in half. The region of the
+    // input vectors follows the region of the dOut vectors, and the store phase above writes its
+    // MatC tiles at the start of the input-vector region, so the two share the larger size.
+    static const int OuterProductVecA_ = NTileRows * CMShape.ROW_A / CMShape.ElementCountPerVector;
+    static const int OuterProductVecB_ = NCoopMatCColumns * CMShape.COLUMN_B / CMShape.ElementCountPerVector;
+    static const uint BytesForOuterProductStageA =
+        SubgroupCount * SubgroupSize * OuterProductVecA_ * sizeof(uint4);
+    static const uint BytesForOuterProductStageB =
+        SubgroupCount * SubgroupSize * OuterProductVecB_ * sizeof(uint4);
+    static const uint BytesForOuterProduct = !ShMemInfo.IsTraining ? 0 :
+        BytesForOuterProductStageA + Max(BytesForOuterProductStageB, BytesForOuterProductStore);
+
     // sumReduceRows uses three contiguous shared memory regions:
     //   1. Per-warp input vectors: SubgroupCount * SubgroupSize * HeightInVecB uint4s
     //   2. Per-warp matC temp:     SubgroupCount * TileStrideVec * ROW_C uint4s
@@ -439,7 +456,7 @@ internal struct SharedMemorySizeForLayer<
         (SubgroupCount * SubgroupSize * HeightInVecB_SR + SubgroupCount * TileStrideVec_SR * CMShape.ROW_C) * sizeof(uint4)
         + ((SubgroupCount * MPadded_SR * sizeof(T) + sizeof(uint4) - 1) / sizeof(uint4)) * sizeof(uint4);
 
-    static const uint Bytes = Max(Max(Max(BytesForMMA, BytesForOuterProductStore),
+    static const uint Bytes = Max(Max(Max(BytesForMMA, BytesForOuterProduct),
                                           BytesForCrossWarpReduction),
                                                 BytesForSumReduceRows);
 }

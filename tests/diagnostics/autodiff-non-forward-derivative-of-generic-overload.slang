@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Overloaded generic primals are not yet supported by `[BackwardDerivativeOf]` or
 // `[PrimalSubstituteOf]`. Both paths must report a source diagnostic instead of treating the

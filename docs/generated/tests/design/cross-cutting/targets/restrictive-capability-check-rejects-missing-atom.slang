@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/cross-cutting/targets.md#runtime-representation
-//META: doc_section_digest=a481dd40270fea4aefadbe59f1de4a20a06947190f02f2f645e57b0716ec6b68
+//META: doc_section_digest=ce4c6d32588cb461dc2ba01ea8574b416dd01815e02117d784e26c3447da877a
 //META: purpose=Capability sets are joined against the active profile. `-restrictive-capability-check` upgrades a missing-atom mismatch to an error; without the flag the same input emits an implicit-upgrade warning.
 //META: intent=negative
 //META: pipeline_stage=check
@@ -18,10 +18,10 @@
 // the join (intersection) of two capability sets" bullet.
 //
 // The two scenarios live behind `#if ERROR / #elif WARN` so each
-// DIAGNOSTIC_TEST's checks can hang off a distinct line of source.
+// TEST's checks can hang off a distinct line of source.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK-ERR):-stage compute -entry main -target hlsl -profile sm_5_0 -restrictive-capability-check -DERROR=1 -DWARN=0
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK-WARN):-stage compute -entry main -target hlsl -profile sm_5_0 -DERROR=0 -DWARN=1
+//TEST:SIMPLE(diag=CHECK-ERR):-stage compute -entry main -target hlsl -profile sm_5_0 -restrictive-capability-check -DERROR=1 -DWARN=0
+//TEST:SIMPLE(diag=CHECK-WARN,exit-code=0):-stage compute -entry main -target hlsl -profile sm_5_0 -DERROR=0 -DWARN=1
 
 #if ERROR
 

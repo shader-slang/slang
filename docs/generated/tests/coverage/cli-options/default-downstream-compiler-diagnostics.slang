@@ -27,9 +27,12 @@
 // attach to the synthetic command-line source, so only code and message text are
 // pinned, not a caret column.
 
-//TEST:SIMPLE(filecheck=BADLANG):-target hlsl -entry main -stage compute -default-downstream-compiler bogus-lang dxc
-//TEST:SIMPLE(filecheck=BADCOMPILER):-target hlsl -entry main -stage compute -default-downstream-compiler hlsl bogus-compiler
-//TEST:SIMPLE(filecheck=OK):-target hlsl -entry main -stage compute -default-downstream-compiler c gcc
+//TEST:SIMPLE(filecheck=BADLANG,exit-code=1):-target hlsl -entry main -stage compute -default-downstream-compiler bogus-lang dxc
+//TEST:SIMPLE(filecheck=BADCOMPILER,exit-code=1):-target hlsl -entry main -stage compute -default-downstream-compiler hlsl bogus-compiler
+// `COMMAND_LINE_SIMPLE` runs a fresh `slangc` process, so the default C compiler that
+// the OK arm sets cannot leak into the global session that slang-test shares between tests.
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:COMMAND_LINE_SIMPLE(filecheck=OK,no-downstream-validation):-target hlsl -entry main -stage compute -default-downstream-compiler c gcc
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

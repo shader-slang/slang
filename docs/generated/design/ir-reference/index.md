@@ -1,9 +1,9 @@
 ---
 generated: true
-model: claude-opus-5[1m]
-generated_at: 2026-09-11T00:00:00Z
-source_commit: 48c746dc1eda1c6e2aa98c17bbdb7a645c24a048
-watched_paths_digest: 4a402816950fc37013a5a9338c50efeab6c20d0c88ce7b5512f05d6ecacc6501
+model: claude-sonnet-5-5
+generated_at: 2026-12-14T23:13:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 4b48a6525744a69165b4545cf65e030f3e9b2c675e0c1294ce521ac52e8bcf60
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -11,7 +11,7 @@ warning: "Auto-generated. May drift from source. Do not edit by hand."
 
 This subtree of `docs/generated/design/` is a per-family reference for the
 Slang Intermediate Representation. Every concrete opcode declared in
-[../../../../source/slang/slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua)
+[../../../../source/slang/ir/slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua)
 appears in a family page below, tabulated with its C++ wrapper
 struct, its operand shape, its op-flags (`H` hoistable, `P` parent,
 `G` global), the producer that constructs it, and a one-line summary.
@@ -55,16 +55,16 @@ flowchart TD
 
 | Page | Family | Lua entry root | Approx. opcodes |
 | --- | --- | --- | --- |
-| [types.md](types.md) | Type instructions | `Type` (line 20), with the nested `BasicType` (22), `TranslatedTypeBase` (168), and `WorkGraphRecordTypeBase` (232) groups | ~170 |
-| [values.md](values.md) | Constants, arithmetic, conversions (including the `DescriptorHandle<T>` conversions), memory, aggregate constructors, reshape/pack helpers, constexpr arithmetic/casts, string and native-pointer helpers | `Constant` (line 953) plus top-level value opcodes; the `constexpr*` cluster starts at line 3412 | ~150 |
-| [structure.md](structure.md) | Module structure: functions, generics, globals, structs, interfaces, witness tables | `GlobalValueWithCode` (line 885), `module` (line 942) | ~20 |
-| [control-flow.md](control-flow.md) | Block, parameters, branches, function exits, target / quad-execution `Require*` markers | `block` (line 944), `param` (line 1170), `TerminatorInst` (lines 1454-1535), the backend-hint group (1537-1547) | ~30 |
-| [generics-and-existentials.md](generics-and-existentials.md) | `specialize`, witness lookup, existential pack/unpack, RTTI, type-flow specialization (sets, tagged unions, dispatchers) | `specialize` (line 1047), `lookupWitness` (1048); the type-flow `SetBase` group at line 3129 | ~50 |
-| [resources-and-atomics.md](resources-and-atomics.md) | Image/buffer/sampler ops, shader IO, atomics, barriers, fragment-shader interlocks, cooperative matrix/vector, wave intrinsics, raytracing, descriptor-heap loads, and the natural-layout `getNaturalStride` / `getNaturalAlignment` pair | `AtomicOperation` (line 1186) plus top-level resource opcodes | ~90 |
-| [differentiation.md](differentiation.md) | Autodiff: differential pairs, forward/backward differentiate, reverse-mode contexts, autodiff placeholders, `DiffTypeInfo` | `MakeDifferentialPairBase` (lines 1016-1046), `DiffTypeInfo` (1124), `TranslateBase` (2816-2855) | ~40 |
-| [decorations.md](decorations.md) | Decoration family (metadata attached to instructions) | `Decoration` (line 1756) | ~200 |
-| [metadata.md](metadata.md) | `Layout`, `Attr`, `Debug*`, `SPIRVAsmOperand` | `Layout` (line 2880), `Attr` (2909), the `Debug*` cluster (2974-3009), `SPIRVAsmOperand` (3016) | ~60 |
-| [misc.md](misc.md) | System opcodes (`nop`, `Unrecognized`), pack/expansion, type queries, compile-time size/align/count queries, storage casts, untyped descriptor-heap handle casts, liveness markers, tensor / runtime helpers, kernel launch | Top-level miscellaneous opcodes, plus the `Undefined` (972), `BindingQuery` (1736), `CastStorageToLogicalBase` (2763), and `LiveRangeMarker` (2961) groups | ~70 |
+| [types.md](types.md) | Type instructions | `Type` (line 20), with the nested `BasicType` (22), `TranslatedTypeBase` (168), and `WorkGraphRecordTypeBase` (232) groups | ~180 |
+| [values.md](values.md) | Constants, arithmetic, conversions (including the `DescriptorHandle<T>` conversions), memory, aggregate constructors, reshape/pack helpers, constexpr arithmetic/casts, and string helpers | `Constant` (line 1020) plus top-level value opcodes; the `constexpr*` cluster starts at line 3722 | ~160 |
+| [structure.md](structure.md) | Module structure: functions, generics, globals, structs, interfaces, witness tables | `GlobalValueWithCode` (line 952), `module` (line 1009) | ~20 |
+| [control-flow.md](control-flow.md) | Block, parameters, branches, function exits, target / quad-execution `Require*` markers | `block` (line 1011), `param` (line 1319), `TerminatorInst` (lines 1599-1683), the backend-hint group (1685-1695) | ~30 |
+| [generics-and-existentials.md](generics-and-existentials.md) | `specialize`, witness lookup, existential pack/unpack, RTTI, type-flow specialization (sets, tagged unions, dispatchers) | `specialize` (line 1114), `lookupWitness` (1115); the type-flow `SetBase` group at line 3420 | ~50 |
+| [resources-and-atomics.md](resources-and-atomics.md) | Image/buffer/sampler ops, shader IO, atomics, barriers, fragment-shader interlocks, cooperative matrix/vector, wave intrinsics, raytracing, descriptor-heap loads, and the natural-layout `getNaturalStride` / `getNaturalAlignment` pair | `AtomicOperation` (line 1335) plus top-level resource opcodes | ~100 |
+| [differentiation.md](differentiation.md) | Autodiff: differential pairs, forward/backward differentiate, reverse-mode contexts, autodiff placeholders, `DiffTypeInfo` | `MakeDifferentialPairBase` (lines 1083-1113), `DiffTypeInfo` (1273), `TranslateBase` (3093-3132) | ~40 |
+| [decorations.md](decorations.md) | Decoration family (metadata attached to instructions) | `Decoration` (line 1932) | ~210 |
+| [metadata.md](metadata.md) | `Layout`, `Attr`, `Debug*`, `SPIRVAsmOperand` | `Layout` (line 3155), `Attr` (3188), the `Debug*` cluster (3253-3304), `SPIRVAsmOperand` (3311) | ~60 |
+| [misc.md](misc.md) | System opcodes (`nop`, `Unrecognized`), pack/expansion, type queries, compile-time size/align/count queries, storage casts, untyped descriptor-heap handle casts, liveness markers, tensor / runtime helpers, kernel launch | Top-level miscellaneous opcodes, plus the `Undefined` (1039), `BindingQuery` (1916), `CastStorageToLogicalBase` (3039), and `LiveRangeMarker` (3240) groups | ~70 |
 
 The **Approx. opcodes** column is rounded to the nearest ten. It is
 approximate for a second reason as well: a few rows on each page are
@@ -84,8 +84,8 @@ with the rest of the alignment/stride family, not with the
 compile-time `sizeOf` / `alignOf` queries on [misc.md](misc.md).
 
 Line numbers in the **Lua entry root** column refer to
-[../../../../source/slang/slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua),
-which is 3609 lines at this commit; both the counts and the line
+[../../../../source/slang/ir/slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua),
+which is 3932 lines at this commit; both the counts and the line
 numbers drift as opcodes are added, removed, or moved between
 families.
 
@@ -93,9 +93,9 @@ families.
 
 The AST-origin column on every family page names the *producer* that
 constructs a given opcode: where that producer is AST lowering, the
-citation is one of the roughly 230 `visit*` member functions in
-[../../../../source/slang/slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-(for example, `visitVarDecl` at line 12011 emits `var`), and the AST
+citation is one of the more than 200 `visit*` member functions in
+[../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+(for example, `visitVarDecl` at line 12360 emits `var`), and the AST
 side of that mapping is documented in the
 [../ast-reference/](../ast-reference) subtree — chiefly
 [../ast-reference/expressions.md](../ast-reference/expressions.md),
@@ -104,9 +104,9 @@ side of that mapping is documented in the
 Do not assume a visitor exists just because a parse-level AST class
 does: there is no `visitInfixExpr`, because the `InfixExpr` the parser
 builds for `a + b` is resolved during semantic checking into either a
-`BuiltinOperatorExpr` (`visitBuiltinOperatorExpr`, line 7217) or an
+`BuiltinOperatorExpr` (`visitBuiltinOperatorExpr`, line 7181) or an
 ordinary `InvokeExpr` of a core-module function declared with
-`__intrinsic_op` (`visitInvokeExpr`, line 7209). An opcode with no
+`__intrinsic_op` (`visitInvokeExpr`, line 7173). An opcode with no
 direct AST source names its producing pass or function instead — an
 `__intrinsic_op` declaration in
 [../../../../source/slang/core.meta.slang](../../../../source/slang/core.meta.slang),

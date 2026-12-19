@@ -11,7 +11,7 @@
 // passes -disable-non-essential-validations to let the recursive chain reach the CUDA legalizer
 // and exercise the residual-diagnostic path. (Diagnostic only; no GPU needed.)
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -entry anyHitRecursive -disable-non-essential-validations
+//TEST:SIMPLE(diag=CHECK): -target cuda -entry anyHitRecursive -disable-non-essential-validations
 
 struct Payload
 {

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // `case` keyword outside an enum body is not parsed as an EnumCaseDecl.
 // The parser treats it as an undefined identifier.

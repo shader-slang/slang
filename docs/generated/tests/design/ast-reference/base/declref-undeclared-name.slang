@@ -14,7 +14,7 @@
 // reference, and the checker says so. CHECK pins the E30015 code and
 // the caret span covering the whole unresolved name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

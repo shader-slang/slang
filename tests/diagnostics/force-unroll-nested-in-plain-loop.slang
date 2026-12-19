@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 // The variant of shader-slang/slang#12473 that the two-pass unroll cannot make succeed: the
 // inner loop's bound depends on the outer loop's variable, but the outer loop is not
