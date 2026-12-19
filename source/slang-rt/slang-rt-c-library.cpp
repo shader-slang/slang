@@ -46,6 +46,21 @@ static float halfBitsAsRegister(uint16_t halfBits)
     return IntAsFloat(int32_t(halfBits));
 }
 
+// Parses the command line of the process into `__argc` and `__argv`, on the first call only.
+//
+// The startup code of a C runtime library does this before it calls `main`. A freestanding image
+// has no such code, so nothing has parsed the command line when its entry point asks for the
+// arguments, and we ask the C runtime library of `slang-rt` to do it. The mode is the default of
+// an executable: an argument is taken as it is written, and a wildcard in it is not expanded to
+// file names.
+static void parseCommandLineOnce()
+{
+    static const errno_t result = _configure_narrow_argv(_crt_argv_unexpanded_arguments);
+
+    // A failure leaves no arguments, and `main` then receives none.
+    SLANG_UNUSED(result);
+}
+
 extern "C"
 {
     // The entry point of an executable calls the three functions below. See
@@ -61,14 +76,14 @@ extern "C"
     /// Return the number of command-line arguments of the process, as `main` receives it.
     SLANG_RT_API int _slang_rt_get_argc()
     {
-        _configure_narrow_argv(_crt_argv_unexpanded_arguments);
+        parseCommandLineOnce();
         return __argc;
     }
 
     /// Return the command-line arguments of the process, as `main` receives them.
     SLANG_RT_API char** _slang_rt_get_argv()
     {
-        _configure_narrow_argv(_crt_argv_unexpanded_arguments);
+        parseCommandLineOnce();
         return __argv;
     }
 

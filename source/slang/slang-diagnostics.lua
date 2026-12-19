@@ -421,6 +421,12 @@ err(
 
 err("unable-to-generate-code-for-target", 28, "unable to generate code for target '~target'")
 
+err(
+    "slang-llvm-library-lacks-builder",
+    29,
+    "the 'slang-llvm' library has no function '~functionName', which target '~target' needs; use the 'slang-llvm' library that comes with this compiler"
+)
+
 warning(
     "same-stage-specified-more-than-once",
     30,
@@ -6376,6 +6382,12 @@ err(
     "validate-with-downstream-compiler-unsupported-target",
     52015,
     "'-validate-with-downstream-compiler' cannot be used with target '~target', because no downstream compiler or validator is defined for this target"
+)
+
+err(
+    "llvm-image-link-needs-visual-studio",
+    52016,
+    "cannot link target '~target' with '~compiler': on Windows, the LLVM backend links an executable or a shared library with the Visual Studio toolchain only"
 )
 
 warning(

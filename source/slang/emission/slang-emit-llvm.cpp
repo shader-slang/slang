@@ -759,11 +759,14 @@ struct LLVMEmitter
         // for all of its targets alike, so an executable does not ask for it.
         const bool isSharedLibrary =
             codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
-        auto builderFunc = (BuilderFunc)library->findFuncByName(
-            isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3");
+        const char* builderFuncName =
+            isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
+        auto builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
         {
-            codeGenContext->getSink()->diagnose(Diagnostics::UnableToGenerateCodeForTarget{
+            // The library is of another version than this compiler, and the diagnostic says so.
+            codeGenContext->getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
+                .functionName = builderFuncName,
                 .target = TypeTextUtil::getCompileTargetName(
                     SlangCompileTarget(codeGenContext->getTargetFormat()))});
             return SLANG_FAIL;

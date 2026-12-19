@@ -586,9 +586,9 @@ SlangResult CodeGenContext::linkLLVMObjectCodeWithDownstream(
         // that was found.
         if (compiler->getDesc().type != SLANG_PASS_THROUGH_VISUAL_STUDIO)
         {
-            getSink()->diagnose(Diagnostics::CompilerNotDefinedForTransition{
-                .sourceTarget = TypeTextUtil::getCompileTargetName(SLANG_HOST_OBJECT_CODE),
-                .destTarget = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target))});
+            getSink()->diagnose(Diagnostics::LlvmImageLinkNeedsVisualStudio{
+                .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target)),
+                .compiler = TypeTextUtil::getPassThroughAsHumanText(compiler->getDesc().type)});
             return SLANG_FAIL;
         }
 
@@ -600,7 +600,9 @@ SlangResult CodeGenContext::linkLLVMObjectCodeWithDownstream(
     else
     {
         // The C library of the system starts the image and provides the functions that the
-        // object code refers to. The math functions are in a library of their own.
+        // object code refers to. The math functions are in a library of their own, `libm`.
+        // Windows has no such library, and it does not take this branch, because the image is
+        // freestanding there.
         input.systemLibraries.add("m");
     }
 
