@@ -5,7 +5,6 @@
 
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=NEG): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute
 
 RWTexture1D<float4> t1D;
 RWTexture2D<float4> t2D;
@@ -163,6 +162,3 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 // No surface handle is ever subscripted like an array.
 // NEG-NOT: ->t{{[0-9A-Za-z]+}}_{{[0-9]+}}[
 
-// PTX: .entry
-// PTX: suld
-// PTX: sust

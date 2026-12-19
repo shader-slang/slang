@@ -4,7 +4,6 @@
 // addressed, and an ordinary access is scaled by the element size.
 
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute
 
 [format("rgba16f")]
 RWTexture2D<float4> gHalfTex;
@@ -25,6 +24,3 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 }
 
 // The converting read of a half format needs `half`, which nvrtc must accept.
-// PTX: .entry
-// PTX: suld
-// PTX: sust

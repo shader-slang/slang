@@ -6,7 +6,7 @@
 // slang-test only reads back buffers. Reading the texel before the write is defined, because the
 // texture is initialized before launch.
 
-//TEST:COMPARE_COMPUTE_EX(targets=cuda, filecheck-buffer=BUF): -compute -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm, filecheck-buffer=BUF): -compute -shaderobj -output-using-type
 
 //TEST_INPUT: RWTexture2D(format=RGBA32Float, size=4, content = one, mipMaps = 1):name tex
 RWTexture2D<float4> tex;

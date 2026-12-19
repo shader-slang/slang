@@ -7,12 +7,14 @@
 //TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
 
 [format("rgba32f")]
 RWTexture2D<float2> gNarrow;
 RWTexture2D<float4> gWide;
 RWStructuredBuffer<float4> values;
 
+[shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
@@ -27,6 +29,8 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // SPIRV: [[R:%[0-9]+]] = OpImageRead %v4float
     // SPIRV: [[T:%[0-9]+]] = OpVectorShuffle %v4float [[R]] {{%[0-9]+}} 5 4 2 3
     // SPIRV: OpImageWrite {{%[0-9]+}} {{%[0-9]+}} [[T]]
+    // CUDA-NOT: surf2Dread
+    // CUDA: surf2Dwrite_convert<float2 >(
     gNarrow[tid.xy].yx = values[0].xy;
 
     // GLSL-NOT: imageLoad(gWide
@@ -36,5 +40,6 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // METAL: gWide_{{[0-9]+}}.write([[W]],
     // SPIRV-NOT: OpImageRead
     // SPIRV: OpImageWrite
+    // CUDA: surf2Dwrite<float4 >(
     gWide[tid.xy].yzwx = values[1];
 }
