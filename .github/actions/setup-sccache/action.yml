@@ -27,14 +27,16 @@ runs:
       if: inputs.platform == 'linux'
       shell: bash
       run: |
+        sccache_version=0.21.0
+
         # Detect architecture
         ARCH=$(uname -m)
         if [[ "$ARCH" == "x86_64" ]]; then
           SCCACHE_ARCH="x86_64-unknown-linux-musl"
-          SCCACHE_SHA256="782d2b5dd7ae0a55ebe368ab258114d0928d019ac2d949ab85d5d02f3926709e"
+          SCCACHE_SHA256="178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80"
         elif [[ "$ARCH" == "aarch64" ]]; then
           SCCACHE_ARCH="aarch64-unknown-linux-musl"
-          SCCACHE_SHA256="3a6a3712b49da3d263bf2d30d702de4302793016019e800bfb81c0c69401d8f8"
+          SCCACHE_SHA256="3665b29aa28a6bf40eb13cbc559a0597822d3cf6c868015de1dacd8372266918"
         else
           echo "Unsupported architecture: $ARCH"
           exit 1
@@ -43,11 +45,11 @@ runs:
         echo "Installing sccache for $ARCH ($SCCACHE_ARCH)"
         sccache_archive="/tmp/sccache.tar.gz"
         curl -fL --retry 3 --retry-delay 5 -o "$sccache_archive" \
-          https://github.com/mozilla/sccache/releases/download/v0.15.0/sccache-v0.15.0-${SCCACHE_ARCH}.tar.gz
+          "https://github.com/mozilla/sccache/releases/download/v${sccache_version}/sccache-v${sccache_version}-${SCCACHE_ARCH}.tar.gz"
         printf '%s  %s\n' "$SCCACHE_SHA256" "$sccache_archive" | sha256sum -c -
         tar xz -f "$sccache_archive"
         rm "$sccache_archive"
-        sccache_dir="sccache-v0.15.0-${SCCACHE_ARCH}"
+        sccache_dir="sccache-v${sccache_version}-${SCCACHE_ARCH}"
 
         # Prefer a system install when available, but support non-root containers.
         if command -v sudo &> /dev/null && sudo -n true 2>/dev/null; then
@@ -80,13 +82,14 @@ runs:
         # Pin sccache to a known version with checksum verification rather
         # than the rolling `brew install sccache`, matching the Linux and
         # Windows install paths above.
+        sccache_version=0.21.0
         ARCH=$(uname -m)
         if [[ "$ARCH" == "x86_64" ]]; then
           SCCACHE_ARCH="x86_64-apple-darwin"
-          SCCACHE_SHA256="f8da93e0689122268f720ddb48c8357f3da18be8c88aff23a8e75a7a219367db"
+          SCCACHE_SHA256="6147262d206bc0ab3ceff0bae4abdcbc22e9e0ff9993aea1f1d56217b84157de"
         elif [[ "$ARCH" == "arm64" ]]; then
           SCCACHE_ARCH="aarch64-apple-darwin"
-          SCCACHE_SHA256="430ef7b5f54256d3ed5bfe77e8b0afc51aa209aeebe4f95b69c3a52ce3acc6e9"
+          SCCACHE_SHA256="64d017986906adbec6cadbae46d3c43ede9ce9a330c5a79fc4f00aaa80abecb1"
         else
           echo "Unsupported architecture: $ARCH"
           exit 1
@@ -95,16 +98,16 @@ runs:
         echo "Installing sccache for $ARCH ($SCCACHE_ARCH)"
         sccache_archive="$RUNNER_TEMP/sccache.tar.gz"
         curl -fL --retry 3 --retry-delay 5 -o "$sccache_archive" \
-          https://github.com/mozilla/sccache/releases/download/v0.15.0/sccache-v0.15.0-${SCCACHE_ARCH}.tar.gz
+          "https://github.com/mozilla/sccache/releases/download/v${sccache_version}/sccache-v${sccache_version}-${SCCACHE_ARCH}.tar.gz"
         printf '%s  %s\n' "$SCCACHE_SHA256" "$sccache_archive" | shasum -a 256 -c -
         tar xz -C "$RUNNER_TEMP" -f "$sccache_archive"
         rm "$sccache_archive"
 
         install_dir="$RUNNER_TEMP/sccache-bin"
         mkdir -p "$install_dir"
-        mv "$RUNNER_TEMP/sccache-v0.15.0-${SCCACHE_ARCH}/sccache" "$install_dir/"
+        mv "$RUNNER_TEMP/sccache-v${sccache_version}-${SCCACHE_ARCH}/sccache" "$install_dir/"
         chmod +x "$install_dir/sccache"
-        rm -rf "$RUNNER_TEMP/sccache-v0.15.0-${SCCACHE_ARCH}"
+        rm -rf "$RUNNER_TEMP/sccache-v${sccache_version}-${SCCACHE_ARCH}"
         echo "$install_dir" >> "$GITHUB_PATH"
         export PATH="$install_dir:$PATH"
 
@@ -114,15 +117,17 @@ runs:
       if: inputs.platform == 'windows'
       shell: pwsh
       run: |
-        if (Get-Command sccache -ErrorAction SilentlyContinue) {
-          Write-Host "✅ sccache already installed: $(sccache --version)"
+        $sccacheVersion = "0.21.0"
+        if ((Get-Command sccache -ErrorAction SilentlyContinue) -and
+            (sccache --version) -eq "sccache $sccacheVersion") {
+          Write-Host "✅ sccache $sccacheVersion already installed"
         } else {
           if ($env:PROCESSOR_ARCHITECTURE -eq "AMD64") {
             $sccacheArch = "x86_64-pc-windows-msvc"
-            $expectedHash = "dcf489090aa5ef4c7d145e8b29f759124c803d636c3107f397bd50d425b5f341"
+            $expectedHash = "1a2b19e68170ce500784a9d252c2a63eeca37fe5649bccb6a6bc681072241a34"
           } elseif ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
             $sccacheArch = "aarch64-pc-windows-msvc"
-            $expectedHash = "7b35b34422f13b02dcf09d7d75b90a26212bf2beb86197d8d381fe46249684b6"
+            $expectedHash = "988c9033f0f3eef86bc999729eed1f24ab5ccac0e6f749605549e609f8f70c72"
           } else {
             Write-Host "Unsupported Windows architecture: $env:PROCESSOR_ARCHITECTURE"
             exit 1
@@ -134,13 +139,13 @@ runs:
 
           # Use .zip release to avoid tar path issues on Windows
           $zipFile = Join-Path $env:RUNNER_TEMP "sccache.zip"
-          curl.exe -fL --retry 3 --retry-delay 5 -o $zipFile "https://github.com/mozilla/sccache/releases/download/v0.15.0/sccache-v0.15.0-$sccacheArch.zip"
+          curl.exe -fL --retry 3 --retry-delay 5 -o $zipFile "https://github.com/mozilla/sccache/releases/download/v$sccacheVersion/sccache-v$sccacheVersion-$sccacheArch.zip"
           $actualHash = (Get-FileHash -Path $zipFile -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actualHash -ne $expectedHash) {
             throw "sccache archive SHA-256 mismatch: expected $expectedHash, got $actualHash"
           }
           Expand-Archive -Path $zipFile -DestinationPath $env:RUNNER_TEMP -Force
-          Move-Item (Join-Path $env:RUNNER_TEMP "sccache-v0.15.0-$sccacheArch\sccache.exe") (Join-Path $installDir "sccache.exe")
+          Move-Item (Join-Path $env:RUNNER_TEMP "sccache-v$sccacheVersion-$sccacheArch\sccache.exe") (Join-Path $installDir "sccache.exe")
           $installDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           & (Join-Path $installDir "sccache.exe") --version
         }
