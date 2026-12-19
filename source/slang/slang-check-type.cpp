@@ -243,22 +243,6 @@ Val* SemanticsVisitor::ExtractGenericArgVal(
     }
 }
 
-Type* SemanticsVisitor::InstantiateGenericType(
-    DeclRef<GenericDecl> genericDeclRef,
-    List<Expr*> const& args)
-{
-    List<Val*> evaledArgs;
-
-    for (auto argExpr : args)
-    {
-        evaledArgs.add(ExtractGenericArgVal(argExpr, nullptr, nullptr));
-    }
-
-    DeclRef<Decl> innerDeclRef =
-        m_astBuilder->getGenericAppDeclRef(genericDeclRef, evaledArgs.getArrayView());
-    return DeclRefType::create(m_astBuilder, innerDeclRef);
-}
-
 bool isManagedType(Type* type)
 {
     if (auto declRefValueType = as<DeclRefType>(type))

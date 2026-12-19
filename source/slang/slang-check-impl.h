@@ -2184,12 +2184,6 @@ public:
         Type* genericParamType,
         ConstantFoldingCircularityInfo* circularityInfo);
 
-    // Construct a type representing the instantiation of
-    // the given generic declaration for the given arguments.
-    // The arguments should already be checked against
-    // the declaration.
-    Type* InstantiateGenericType(DeclRef<GenericDecl> genericDeclRef, List<Expr*> const& args);
-
     // These routines are bottlenecks for semantic checking,
     // so that we can add some quality-of-life features for users
     // in cases where the compiler crashes
