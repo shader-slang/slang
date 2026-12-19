@@ -192,8 +192,11 @@ docs/generated/tests/design/ast-reference/types/stringtype-literal-emitted.slang
 # target represents as a `NativeString`. The two torch bundles expect the type
 # name `string` in the diagnostic, which now names `NativeString`. The catalog
 # bundle expects E41401 for a `static_assert` whose message is the result of a
-# function; the compiler now knows that text and reports E41400 with it. They
+# function; the compiler now knows that text and reports E41400 with it. The
+# type of a string literal is `StaticString`, and the ast-reference bundle
+# expects the type name `String` in the diagnostic for a literal argument. They
 # need regenerating; remove each entry once its regenerated bundle passes.
 docs/generated/tests/coverage/torch/torch-param-string-rejected.slang
 docs/generated/tests/coverage/torch/torch-return-string-rejected.slang
+docs/generated/tests/design/ast-reference/base/expr-type-mismatch-diagnoses.slang
 docs/generated/tests/design/cross-cutting/diagnostics-catalog/41401-static-assertion-failure-without-message.slang

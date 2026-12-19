@@ -1,11 +1,10 @@
 //TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(diag=CHECK):-target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -std 202c
 
 // A `String` in shader code is a `StaticString`, and a shader target has no form for one that
 // the program selects when it runs. Its conversion to `NativeString` therefore has to lead back
-// to one literal, and the conversion below is an error (E41050) in every language version,
-// where it used to reach the emitter of the target.
+// to one literal, and the conversion below is an error (E41050), where it used to reach the
+// emitter of the target.
 //
 // static-string-kernel-runtime.slang covers the CPU targets, which represent the value as a
 // pointer and accept the selection.

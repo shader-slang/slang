@@ -2,11 +2,11 @@
 // made when the program runs (E41052), and it can hold a `StaticString`, which is a pointer to
 // the bytes of a string literal. The test declares such constants: one of the type
 // `StaticString`, a `static let` whose type is inferred from a literal, which is
-// `StaticString` in Slang 202c, an array, and a struct that holds one.
+// `StaticString` as well, an array, and a struct that holds one.
 //
 // tests/diagnostics/static-const-string-host.slang covers the error for a `String` constant.
 
-//TEST:EXECUTABLE(filecheck=CHECK):-std 202c
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 struct Label
 {

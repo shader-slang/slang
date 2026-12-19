@@ -2,12 +2,8 @@
 // of a string literal. The test converts such texts to `String` and to `NativeString` and
 // hashes them, where the text is a `static const` variable, a local variable, a parameter, a
 // default argument or the result of a function.
-//
-// The output is the same for a module of Slang 202c, in which `let constant = "constant";`
-// declares a `StaticString` and not a `String`.
 
 //TEST:EXECUTABLE(filecheck=CHECK):
-//TEST:EXECUTABLE(filecheck=CHECK):-std 202c
 
 static const StaticString kTitle = "viewer";
 

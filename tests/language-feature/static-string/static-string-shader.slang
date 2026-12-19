@@ -3,17 +3,9 @@
 // form for the value, so each use has to lead back to one literal. The test passes both types
 // through a `static const` variable, a local variable, a parameter, a default argument and the
 // result of a function, and checks that `getStringHash` reads the text of the literal that
-// each of them leads back to.
-//
-// The test runs for every target, and once more as a module of Slang 202c, in which
-// `let local = "albedo";` declares a `StaticString` and not a `String`.
+// each of them leads back to. The test runs for every target.
 
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
-//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type -xslang -DSLANG202C=1
-
-#if defined(SLANG202C)
-#language 202c
-#endif
 
 static const StaticString kStage = "lighting";
 static const String kLegacyStage = "legacy";
@@ -78,6 +70,7 @@ String legacyPickAfterBranch(String name, bool count)
 void computeMain()
 {
     let local = "albedo";
+    String legacyLocal = "albedo";
 
     // CHECK: {{^}}11{{$}}
     outputBuffer[0] = report(1, tag(kStage), getStringHash("lighting"));
@@ -107,8 +100,9 @@ void computeMain()
     // every hash is the same number.
     // CHECK-NEXT: {{^}}110{{$}}
     outputBuffer[10] = report(11, tag("shadow"), getStringHash("lighting"));
+    // A local variable that is declared as a `String` holds the text of its literal as well.
     // CHECK-NEXT: {{^}}121{{$}}
-    outputBuffer[11] = report(12, getStringHash(local), getStringHash("albedo"));
+    outputBuffer[11] = report(12, getStringHash(legacyLocal), getStringHash("albedo"));
 
     // The result of a function has the text that its one `return` statement returns, also
     // when the function runs a loop or a branch before it.

@@ -6,18 +6,12 @@
 // selected. `getStringHash` of such a text is computed when the program runs, and it has to be
 // the number that the compiler computes for the literal.
 //
-// The test runs for kernel C++ and for LLVM, and once more for each as a module of Slang 202c.
-// The last line checks the form of the generated C++.
+// The test runs for kernel C++ and for LLVM. The last line checks the form of the generated
+// C++.
 
 //TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -output-using-type
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type -xslang -DSLANG202C=1
-//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -output-using-type -xslang -DSLANG202C=1
 //TEST:SIMPLE(filecheck=CPP):-target cpp -entry computeMain -stage compute
-
-#if defined(SLANG202C)
-#language 202c
-#endif
 
 struct Label
 {

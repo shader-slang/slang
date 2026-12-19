@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute -std 202c
+//TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute
 
 // A string literal is a constant of the string type that its context asks for, and a cast is
 // such a context: `(NativeString)"cast"` is a pointer to the bytes of the text. The result of

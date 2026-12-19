@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute -std 202c
+//TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute
 
 // The value of a `StaticString` is always the text of a string literal. On a host target a
 // `String` is a string of the running program, which is no such text, so its conversion to
@@ -29,4 +29,12 @@ void main()
     outputBuffer[0] = getStringHash(constant);
 
     outputBuffer[1] = hashOfString("literal");
+
+    // A variable whose type is inferred from a literal holds a `StaticString`, in every
+    // language version, so a `String` cannot be assigned to it.
+    var name = "sky";
+    name = computed;
+//CHECK:   ^^^^^^^^ cannot convert 'String' to 'StaticString'
+//CHECK:   ^^^^^^^^ a 'String' that the program computes cannot be converted to 'StaticString'
+    outputBuffer[2] = getStringHash(name);
 }

@@ -4,12 +4,8 @@
 // passes them through functions that call themselves, and converts and hashes what it selected.
 // `getStringHash` of such a text is computed when the program runs, and it has to be the number
 // that the compiler computes for the literal.
-//
-// Every literal below is used where a `StaticString` is asked for, so the output is the same
-// for a module of Slang 202c, in which a literal is a `StaticString` by itself.
 
 //TEST:EXECUTABLE(filecheck=CHECK):
-//TEST:EXECUTABLE(filecheck=CHECK):-std 202c
 
 struct Label
 {
@@ -28,6 +24,13 @@ StaticString choose(bool flag)
     if (flag)
         return "yes";
     return "no";
+}
+
+// Each of the two literals is a `StaticString` by itself, in every language version, so the
+// conditional expression is one as well.
+StaticString describe(bool lit)
+{
+    return lit ? "on" : "off";
 }
 
 int hashOf(StaticString name)
@@ -93,6 +96,17 @@ export __extern_cpp int main(int argc, NativeString* argv)
 
     // CHECK-NEXT: yes no
     printf("%s %s\n", choose(flag), choose(!flag));
+    // CHECK-NEXT: on off
+    printf("%s %s\n", describe(flag), describe(!flag));
+
+    // A variable whose type is inferred from a literal holds a `StaticString`, which the
+    // program can replace by another one.
+    var state = "idle";
+    if (flag)
+        state = "busy";
+    String stateText = state;
+    // CHECK-NEXT: busy 4
+    printf("%s %d\n", stateText, stateText.length);
 
     Label label;
     label.name = flag ? kNames[0] : kNames[1];

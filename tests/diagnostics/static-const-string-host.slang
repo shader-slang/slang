@@ -1,6 +1,5 @@
 //TEST:SIMPLE(diag=CHECK):-target host-cpp -stage compute -entry computeMain
 //TEST:SIMPLE(diag=COMPUTED):-target host-cpp -stage compute -entry computeMain -DCOMPUTED
-//TEST:SIMPLE(diag=CHECK):-target host-cpp -stage compute -entry computeMain -std 202c
 
 // On a host target a `String` is an object that is created when the program runs. A constant is
 // no storage: no code retains or releases what it holds, and its value is repeated at each use.
@@ -14,9 +13,8 @@
 // specialized, which the run with `COMPUTED` checks: it leaves out the constants above, whose
 // errors end the compilation before that.
 //
-// The third run compiles the module as Slang 202c, in which a string literal without context
-// is a `StaticString`. The declared type `String` is the context of each literal below, so the
-// constants hold `String`s as before, and they are the same errors.
+// A string literal without context is a `StaticString`. The declared type `String` is the
+// context of each literal below, so the constants hold `String`s, and they are errors.
 
 RWStructuredBuffer<int> outputBuffer;
 

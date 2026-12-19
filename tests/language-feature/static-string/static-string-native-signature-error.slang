@@ -1,4 +1,4 @@
-//TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute -std 202c
+//TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute
 
 // The value of a `StaticString` is always the text of a string literal of the program, which a
 // function of another language cannot promise for what it returns, so a `StaticString` is no

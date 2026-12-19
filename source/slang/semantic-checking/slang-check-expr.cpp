@@ -2519,8 +2519,7 @@ Expr* SemanticsExprVisitor::visitStringLiteralExpr(StringLiteralExpr* expr)
     // The type that is set here is the type of a literal whose context asks for no string
     // type, as in `let name = "sky";`. Coercion gives a literal the type that its context asks
     // for (see the string literal case of `_coerce`).
-    expr->type = isSlang202cOrLater(this) ? m_astBuilder->getStaticStringType()
-                                          : m_astBuilder->getStringType();
+    expr->type = m_astBuilder->getStaticStringType();
     return expr;
 }
 
