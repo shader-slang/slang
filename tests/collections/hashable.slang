@@ -155,13 +155,11 @@ void testBuiltinTypes()
     report(Color.Green, Color.Blue);
     report(Small.B, Small.B);
     report(Small.A, Small.B);
-    // A string literal is a `StaticString`, which is no `IHashable`, so the calls name the
-    // type `String` where no argument has it.
     printf(", string:");
-    report<String>("abc", "abc");
-    report<String>("abc", "abd");
+    report("abc", "abc");
+    report("abc", "abd");
     report(String(NativeString("12")), "12");
-    report<String>("", "a");
+    report("", "a");
     printf("\n");
 }
 
@@ -404,6 +402,8 @@ void testKeys()
     byCell[Cell(1, "a", 0.5)] = 12;
     Dictionary<Pair<Size>, int> byPair;
     byPair[Pair<Size>(Size(1, 2), Size(3, 4))] = 13;
+    // `makeTuple` puts no constraint on its type parameters, so a string literal would make
+    // the key a `Tuple<int, StaticString>`. The keys name `String`, the type in the dictionary.
     Dictionary<Tuple<int, String>, int> byTuple;
     byTuple[makeTuple(1, String("one"))] = 14;
     Dictionary<Optional<int>, int> byOptional;

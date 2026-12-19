@@ -179,10 +179,15 @@ Type* SemanticsVisitor::_tryJoinTypeWithInterface(
     //
     // We are going to implement a much simpler strategy for now, where we only apply
     // the search process if `type` is a builtin scalar type, and then we only search
-    // through types `X` that are also builtin scalar types.
+    // through types `X` that are also builtin scalar types, or if `type` is `StaticString`,
+    // and then `X` is `String`.
     //
-    Type* bestType = nullptr;
-    ConversionCost bestCost = kConversionCost_Explicit;
+    // The second case is a call like `println("text")` to
+    // `void println<T : IPrintable>(T value)`, where `String` conforms to `IPrintable`: the
+    // literal is a `StaticString`, which does not conform, and code that was written when a
+    // literal was a `String` expects `T` to be `String`.
+    //
+    List<Type*> candidateTypes;
     if (auto basicType = dynamicCast<BasicExpressionType>(type))
     {
         for (Int baseTypeFlavorIndex = 0; baseTypeFlavorIndex < Int(BaseType::CountOfPrimitives);
@@ -193,57 +198,66 @@ Type* SemanticsVisitor::_tryJoinTypeWithInterface(
                 continue;
 
             // Look up the type in our session.
-            auto candidateType =
-                getCurrentASTBuilder()->getBuiltinType(BaseType(baseTypeFlavorIndex));
-            if (!candidateType)
-                continue;
+            if (auto candidateType =
+                    getCurrentASTBuilder()->getBuiltinType(BaseType(baseTypeFlavorIndex)))
+                candidateTypes.add(candidateType);
+        }
+    }
+    else if (as<StaticStringType>(type))
+    {
+        candidateTypes.add(m_astBuilder->getStringType());
+    }
 
-            // We only want to consider types that implement the target interface.
-            if (!isSubtype(candidateType, interfaceType, IsSubTypeOptions::None))
-                continue;
+    Type* bestType = nullptr;
+    ConversionCost bestCost = kConversionCost_Explicit;
+    for (auto candidateType : candidateTypes)
+    {
+        // We only want to consider types that implement the target interface.
+        if (!isSubtype(candidateType, interfaceType, IsSubTypeOptions::None))
+            continue;
 
-            // We only want to consider types where we can implicitly convert from `type`
-            auto conversionCost = getConversionCost(candidateType, type);
-            if (!canConvertImplicitly(conversionCost))
-                continue;
+        // We only want to consider types where we can implicitly convert from `type`
+        auto conversionCost = getConversionCost(candidateType, type);
+        if (!canConvertImplicitly(conversionCost))
+            continue;
 
-            // At this point, we have a candidate type that is usable.
+        // At this point, we have a candidate type that is usable.
+        //
+        // If this is our first viable candidate, then it is our best one:
+        //
+        if (!bestType)
+        {
+            bestType = candidateType;
+            bestCost = conversionCost;
+        }
+        else
+        {
+            // Otherwise, we want to pick the "better" type between `candidateType`
+            // and `bestType`.
             //
-            // If this is our first viable candidate, then it is our best one:
+            // The candidate type that has lower conversion cost from `type` is better.
             //
-            if (!bestType)
+            if (conversionCost < bestCost)
             {
+                // Our candidate can convert to the current "best" type, so
+                // it is logically a more specific type that satisfies our
+                // constraints, therefore we should keep it.
+                //
                 bestType = candidateType;
                 bestCost = conversionCost;
             }
-            else
-            {
-                // Otherwise, we want to pick the "better" type between `candidateType`
-                // and `bestType`.
-                //
-                // The candidate type that has lower conversion cost from `type` is better.
-                //
-                if (conversionCost < bestCost)
-                {
-                    // Our candidate can convert to the current "best" type, so
-                    // it is logically a more specific type that satisfies our
-                    // constraints, therefore we should keep it.
-                    //
-                    bestType = candidateType;
-                    bestCost = conversionCost;
-                }
-            }
         }
-        if (bestType)
-        {
-            // Track the conversion cost for type promotion in the inference context.
-            // This cost represents promoting a type (e.g., int -> float) to satisfy
-            // an interface constraint (e.g., __BuiltinFloatingPointType).
-            // This ensures that overload resolution prefers exact type matches over
-            // candidates that require type promotion.
-            constraints->typePromotionCost += bestCost;
-            return bestType;
-        }
+    }
+    if (bestType)
+    {
+        // Track the conversion cost for type promotion in the inference context.
+        // This cost represents promoting a type (e.g., int -> float) to satisfy
+        // an interface constraint (e.g., __BuiltinFloatingPointType), or
+        // `StaticString` -> `String` to satisfy an interface that `String` conforms to.
+        // This ensures that overload resolution prefers exact type matches over
+        // candidates that require type promotion.
+        constraints->typePromotionCost += bestCost;
+        return bestType;
     }
 
     // If `interfaceType` represents some generic interface type, such as
