@@ -35,16 +35,19 @@ Slang compiler, the following options are provided:
 
 ## Capabilities
 
-The [capability](user-guide/a4-02-reference-capability-atoms.md) of the target tells a HOST target from a SHADER target:
+The [capability](user-guide/a4-02-reference-capability-atoms.md) of a target that uses LLVM tells a HOST target from a SHADER target:
 
-* `cpu_host_llvm` is the capability of the HOST targets above: `llvm-ir`, `host-object-code`,
+* `cpu_host_llvm` is the capability of the HOST targets: `llvm-ir`, `host-object-code`,
 `SLANG_HOST_HOST_CALLABLE`, `exe` and `sharedlib`.
-* `cpu_kernel_llvm` is the capability of the SHADER targets above: `llvm-shader-ir`,
+* `cpu_kernel_llvm` is the capability of the SHADER targets: `llvm-shader-ir`,
 `shader-object-code` and `SLANG_SHADER_HOST_CALLABLE`.
 
-The capability `llvm` covers both. The capability `cpu_host` covers `cpu_host_llvm` and
-`cpu_host_cpp`, the capability of host code that Slang emits as C++, so a declaration with
-`[require(cpu_host)]` is for host code of either backend.
+A target in these lists that does not use LLVM, such as `exe` without `-emit-cpu-via-llvm`, is
+compiled as C++ and has the capability `cpu_host_cpp` or `cpu_kernel_cpp` instead.
+
+The capability `llvm` covers both LLVM capabilities. The capability `cpu_host` covers
+`cpu_host_llvm` and `cpu_host_cpp`, the capability of host code that Slang emits as C++, so a
+declaration with `[require(cpu_host)]` is for host code of either backend.
 
 ## Features
 
