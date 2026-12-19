@@ -49,7 +49,7 @@ __extern_cpp int takeInt(int v);
 // PLAIN-DAG: declare i32 @takeInt(i32)
 
 // A function that the module defines has the same attributes: it relies on the caller for its
-// parameters and extends its result.
+// parameters and extends its result. `defined` returns `a` or the low byte of `b`, as `c` says.
 export __extern_cpp int8_t defined(int8_t a, uint16_t b, bool c)
 // EXTEND-DAG: define signext i8 @defined(i8 signext %a, i16 zeroext %b, i1 zeroext %c)
 // BOOL-DAG: define i8 @defined(i8 %a, i16 %b, i1 zeroext %c)
@@ -58,6 +58,8 @@ export __extern_cpp int8_t defined(int8_t a, uint16_t b, bool c)
     return c ? a : int8_t(b);
 }
 
+// Calls every function that native code defines above with a value made from `x`, so that the
+// module holds a call of each of them, and returns the sum of their results.
 export __extern_cpp int callAll(int x)
 {
     int r = takeInt8(int8_t(x)) + takeUInt8(uint8_t(x)) + takeInt16(int16_t(x)) +

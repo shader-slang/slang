@@ -109,10 +109,10 @@ the generated code counts the references to the instance, and runs `__deinit`
 and frees the instance when the last reference is gone, as the code of the C++
 based [CPU target](./cpu-target.md) does. An instance begins with an object
 header that holds the reference count, and the header is the same on both
-backends. The fields of the class follow the header. They are laid out by the
-rules of the [Application Binary Interface](#application-binary-interface)
-below, so the offset of a field can differ from the C++ based target: a `float`
-field behind a `float3` field is 16 bytes behind it here, and 12 bytes there.
+backends. The fields of the class follow the header in the C layout (see
+[Memory layout](#memory-layout)), as they do on the C++ based target, so a
+field has the same offset on both backends: a `float` field behind a `float3`
+field is 12 bytes behind it.
 
 The generated code counts references inline. It calls `slang-rt` to allocate,
 destroy and free an instance, so an image that uses a class depends on
@@ -149,7 +149,8 @@ code reaches through a pointer has the C layout by default, as it has on the
 C++ based [CPU target](cpu-target.md): a vector is laid out as a struct of its
 elements, structures are aligned and padded up to the largest alignment among
 their fields, and booleans are a single byte. A `float3` occupies 12 bytes and
-has the alignment of a `float`.
+has the alignment of a `float`. Reflection reports the same layout: the type
+layout that it gives by default for a struct has the offsets of the C struct.
 
 The SHADER targets keep the layout of LLVM by default. It differs from the C
 layout in the alignment of a vector, which is its size rounded up to the next

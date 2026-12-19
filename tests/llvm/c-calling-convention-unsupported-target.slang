@@ -5,6 +5,7 @@
 // `bool` or an integer that is narrower than `int`, and it reports a function that passes one
 // to or from native code instead of generating a call that native code may not understand.
 
+// An aggregate of a float and an integer, which each convention passes by its own rule.
 struct Pair
 {
     float a;
@@ -27,6 +28,7 @@ __extern_cpp bool takeBool(bool b);
 // convention, so this function needs no diagnostic.
 __extern_cpp int takeInt(int a, float* p, double d);
 
+// Calls the four functions above, so that the compiler has to generate a call of each.
 export __extern_cpp float caller(float x)
 {
     Pair p;

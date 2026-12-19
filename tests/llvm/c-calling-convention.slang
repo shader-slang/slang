@@ -5,10 +5,13 @@
 //TEST:SIMPLE(filecheck=AARCH64): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -O0 -llvm-target-triple aarch64-pc-windows-msvc
 
 // Checks the signatures that the LLVM back end gives to the functions that native code defines
-// or calls. Each of them is the signature that Clang gives to the C function with the same
-// parameters, where the C type of a Slang struct is the struct with the same fields, the C
-// type of a vector is a struct of its elements, and the C type of a matrix is a struct of its
-// rows. The lines for one prefix are the rules of one calling convention:
+// or calls. Each of them passes its values in the registers and in the memory where the C
+// calling convention puts the values of the C function with the same parameters, where the C
+// type of a Slang struct is the struct with the same fields, the C type of a vector is a
+// struct of its elements, and the C type of a matrix is a struct of its rows. The LLVM type
+// that stands for a register is not always the one that Clang writes: Clang passes the three
+// bytes of `Bytes3` as an `i24` under the System V convention, and this back end as an `i32`.
+// The lines for one prefix are the rules of one calling convention:
 //
 // - SYSV, the System V convention of x86-64: an aggregate of at most 16 bytes travels in one
 //   or two registers, a general-purpose one for each 8 bytes that hold an integer and a vector
@@ -25,19 +28,34 @@
 // `tools/slang-unit-test/unit-test-llvm-c-calling-convention.cpp` runs code of both sides
 // against each other on the host; this test covers the conventions of the other targets.
 
+// Two floats: 8 bytes that hold only floating-point values.
 struct Float2 { float x, y; }
+// Three floats: 12 bytes, of which the last 4 take a register of their own.
 struct Float3 { float x, y, z; }
+// Two doubles: 16 bytes, the largest size that the System V convention passes in registers.
 struct Double2 { double x, y; }
+// Three doubles: 24 bytes, which travel in registers only on AArch64, where up to four fields
+// of one floating-point type do.
 struct Double3 { double x, y, z; }
+// One integer that is narrower than a register.
 struct Int1 { int a; }
+// Three integers: 12 bytes, an odd number of 4-byte fields.
 struct Int3 { int a, b, c; }
+// Two 64-bit integers: 16 bytes that hold only integers.
 struct Long2 { int64_t a, b; }
+// Three 64-bit integers: 24 bytes, which every convention passes in memory.
 struct Long3 { int64_t a, b, c; }
+// A float and an integer in the same 8 bytes, which travel as an integer.
 struct FloatInt { float a; int b; }
+// A double and an integer: one 8-byte part of each kind, and padding at the end.
 struct DoubleInt { double a; int b; }
+// An integer and a double: one 8-byte part of each kind, in the other order.
 struct LongDouble { int64_t a; double b; }
+// Three bytes: a size that no register type has.
 struct Bytes3 { int8_t a, b, c; }
+// An array of five floats: more floating-point values than AArch64 passes in vector registers.
 struct Float5 { float a[5]; }
+// A struct inside a struct: four floats in all, which count as the fields of one aggregate.
 struct Nested { Float3 dir; float scale; }
 
 #define PROBE(T) \
@@ -211,9 +229,26 @@ __extern_cpp Long3 resultInMemory(int64_t a, int64_t b, int64_t c, int64_t d, in
 // WIN64-DAG: declare void @resultInMemory(ptr sret([24 x i8]) align 8, i64, i64, i64, i64, i64, ptr)
 // AARCH64-DAG: declare void @resultInMemory(ptr sret([24 x i8]) align 8, i64, i64, i64, i64, i64, [2 x i64])
 
+// The initializer of a constant calls native code at the scope of the module, outside of every
+// function. The back end runs these calls when the module is loaded, and each value crosses
+// the boundary there as it does in a function.
+__extern_cpp Long3 makeAtModuleScope();
+__extern_cpp float takeAtModuleScope(Long3 v);
+struct ModuleScopeConstants
+{
+    static const float fromNative = takeAtModuleScope(makeAtModuleScope());
+}
+// SYSV-DAG: call void @makeAtModuleScope(ptr sret([24 x i8]) align 8 %{{[0-9]+}})
+// SYSV-DAG: call float @takeAtModuleScope(ptr byval([24 x i8]) align 8 %{{[0-9]+}})
+// WIN64-DAG: call void @makeAtModuleScope(ptr sret([24 x i8]) align 8 %{{[0-9]+}})
+// WIN64-DAG: call float @takeAtModuleScope(ptr %{{[0-9]+}})
+// AARCH64-DAG: call void @makeAtModuleScope(ptr sret([24 x i8]) align 8 %{{[0-9]+}})
+// AARCH64-DAG: call float @takeAtModuleScope(ptr %{{[0-9]+}})
+
 // A function that the module defines for native code takes a struct or an array by address,
 // as the same function of the host C++ target does, and a vector by value. The function with
-// the symbol follows the C convention and calls the function that holds the code.
+// the symbol follows the C convention and calls the function that holds the code. `defined`
+// returns a value made of one field of each parameter.
 export __extern_cpp LongDouble defined(Float3 s, float2 v, Double2 d)
 // SYSV-DAG: define { i64, double } @defined(ptr noalias readonly %s, double %v, ptr noalias readonly %d)
 // WIN64-DAG: define void @defined(ptr sret([16 x i8]) align 8 %0, ptr noalias readonly %s, i64 %v, ptr noalias readonly %d)
@@ -225,6 +260,8 @@ export __extern_cpp LongDouble defined(Float3 s, float2 v, Double2 d)
     return r;
 }
 
+// Calls every function that native code defines above, so that the module holds a call of each
+// of them, and returns the sum of their results.
 export __extern_cpp float callAll(Long2 l2, Double2 d2, LongDouble ld, Float2 f2, Int1 i1)
 // SYSV-DAG: define float @callAll(ptr noalias readonly %l2, ptr noalias readonly %d2, ptr noalias readonly %ld, ptr noalias readonly %f2, ptr noalias readonly %i1)
 // WIN64-DAG: define float @callAll(ptr noalias readonly %l2, ptr noalias readonly %d2, ptr noalias readonly %ld, ptr noalias readonly %f2, ptr noalias readonly %i1)
@@ -243,7 +280,7 @@ export __extern_cpp float callAll(Long2 l2, Double2 d2, LongDouble ld, Float2 f2
     manyFloats(1, 2, 3, 4, 5, 6, 7, d2, 8, f2);
     manyMixed(1, 2, 3, 4, 5, 6, ld, d2);
     resultInMemory(1, 2, 3, 4, 5, l2);
-    return r;
+    return r + ModuleScopeConstants.fromNative;
 }
 
 // A call says how it passes each argument as the declaration of its callee does. LLVM reads

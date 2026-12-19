@@ -24,8 +24,14 @@
 //         ... store %r in a second buffer, and return the 8 bytes of the buffer ...
 //     }
 //
-//     // A call `sum(p)` stores `p` in a buffer and passes the 8 bytes of the buffer.
+//     // The symbol `sum` has the type that the C convention gives it. Slang code uses a second
+//     // function instead, which stores `p` in a buffer and passes the 8 bytes of the buffer.
 //     func %sum : Func(Float, UInt64, NativeCallingConvention(...))
+//     func %sum_slang : Func(Float, Pair)
+//     {
+//         param %p : Pair
+//         ... store %p in a buffer, and return `call %sum(the 8 bytes of the buffer)` ...
+//     }
 //
 // A load or a store through a pointer with the C layout converts between the layout that the
 // target gives to memory and the layout of C. The two are the same on a target that generates
@@ -142,6 +148,9 @@ struct NativeRegisterState
     Index freeFloatRegisters = 0;
 };
 
+/// The state of one run of the pass over one module: the C calling convention of the target of
+/// the compilation, the layout rules of the two sides of the boundary, and the types that the
+/// pass has made for the values that travel in registers.
 struct NativeCallingConventionContext
 {
     IRModule* module;
@@ -212,9 +221,7 @@ struct NativeCallingConventionContext
             &convention));
     }
 
-    //
-    // Types
-    //
+    // ## Types
 
     static IRType* unwrapType(IRType* type)
     {
@@ -446,9 +453,7 @@ struct NativeCallingConventionContext
         return structType;
     }
 
-    //
-    // Classification
-    //
+    // ## Classification
 
     /// Returns how the convention passes a scalar of `type`, or nothing when the convention
     /// is not one that the pass implements and `type` may need an extension.
@@ -905,6 +910,7 @@ struct NativeCallingConventionContext
             nativeResultType = plan.result.pieces[0].type;
             addPassing(NativeParamPassing::Direct);
             plan.needsConversion = true;
+            needsAttribute = true;
             break;
         case NativeValuePlan::Kind::Memory:
             nativeResultType = builder.getVoidType();
@@ -912,6 +918,7 @@ struct NativeCallingConventionContext
             nativeParamTypes.add(getCLayoutPtrType(builder, resultType));
             addPassing(plan.result.passing);
             plan.needsConversion = true;
+            needsAttribute = true;
             break;
         default:
             SLANG_UNEXPECTED("unexpected plan for a result");
@@ -933,11 +940,13 @@ struct NativeCallingConventionContext
                     addPassing(NativeParamPassing::Direct);
                 }
                 plan.needsConversion = true;
+                needsAttribute = true;
                 break;
             case NativeValuePlan::Kind::Memory:
                 nativeParamTypes.add(getCLayoutPtrType(builder, paramPlan.aggregateType));
                 addPassing(paramPlan.passing);
                 plan.needsConversion = true;
+                needsAttribute = true;
                 break;
             case NativeValuePlan::Kind::CopiedReference:
                 nativeParamTypes.add(getCLayoutPtrType(builder, paramPlan.aggregateType));
@@ -955,6 +964,22 @@ struct NativeCallingConventionContext
         // A function type holds one attribute, and `lowerErrorHandling` has removed the only
         // other one that a function type can have.
         SLANG_RELEASE_ASSERT(!funcType->getAttr());
+
+        if (!needsAttribute)
+        {
+            // Only the layout behind a reference differs. Every convention passes an address
+            // the way a Slang function does, so the native type carries no attribute, and the
+            // function crosses a boundary whose convention the pass does not know.
+            plan.nativeFuncType = builder.getFuncType(
+                nativeParamTypes.getCount(),
+                nativeParamTypes.getBuffer(),
+                nativeResultType);
+            return true;
+        }
+
+        // The attribute makes the back end follow the convention, which it can only do for a
+        // convention that the `slang-llvm` library has named.
+        SLANG_ASSERT(isKnownConvention);
         auto attribute = builder.getAttr(kIROp_NativeCallingConventionAttr, passings);
         plan.nativeFuncType = builder.getFuncType(
             nativeParamTypes.getCount(),
@@ -964,9 +989,7 @@ struct NativeCallingConventionContext
         return true;
     }
 
-    //
-    // Conversion
-    //
+    // ## Conversion
 
     /// Emits a local variable that can hold a value of `type` in the C layout, and returns
     /// its address as a pointer to `type` in the C layout. `outBuffer` is the same address
@@ -1038,7 +1061,7 @@ struct NativeCallingConventionContext
         }
     }
 
-    /// Creates the function that native code calls in place of `func`. It follows the C
+    /// Creates the function that native code calls instead of `func`. It follows the C
     /// convention, converts its parameters to the values that `func` takes, calls `func`,
     /// and converts the result back.
     void createNativeWrapper(IRFunc* func, IRFuncType* funcType, NativeSignaturePlan& plan)
@@ -1170,13 +1193,16 @@ struct NativeCallingConventionContext
         }
     }
 
-    /// Rewrites `call`, a call of a function that native code defines, to pass its arguments
-    /// and take its result as the C convention of `plan` says.
-    void rewriteCall(IRCall* call, IRFunc* func, IRFuncType* funcType, NativeSignaturePlan& plan)
+    /// Emits a call of `func`, a function that native code defines, which passes `args` and
+    /// takes the result as the C convention of `plan` says. Returns the result as a value of
+    /// the result type of `funcType`, the type that the function has for Slang code.
+    IRInst* emitNativeCall(
+        IRBuilder& builder,
+        IRFunc* func,
+        IRFuncType* funcType,
+        NativeSignaturePlan& plan,
+        const List<IRInst*>& args)
     {
-        IRBuilder builder(module);
-        builder.setInsertBefore(call);
-
         struct CopyBack
         {
             IRInst* slangAddress;
@@ -1194,11 +1220,11 @@ struct NativeCallingConventionContext
             nativeArgs.add(resultAddress);
         }
 
-        SLANG_RELEASE_ASSERT(call->getArgCount() == funcType->getParamCount());
+        SLANG_RELEASE_ASSERT(UInt(args.getCount()) == funcType->getParamCount());
         for (UInt i = 0; i < funcType->getParamCount(); i++)
         {
             const auto& paramPlan = plan.params[i];
-            auto arg = call->getArg(i);
+            auto arg = args[i];
             switch (paramPlan.kind)
             {
             case NativeValuePlan::Kind::Unchanged:
@@ -1243,7 +1269,7 @@ struct NativeCallingConventionContext
         switch (plan.result.kind)
         {
         case NativeValuePlan::Kind::Unchanged:
-            nativeCall = builder.emitCallInst(call->getFullType(), func, nativeArgs);
+            nativeCall = builder.emitCallInst(resultType, func, nativeArgs);
             result = nativeCall;
             break;
         case NativeValuePlan::Kind::Registers:
@@ -1263,14 +1289,50 @@ struct NativeCallingConventionContext
         default:
             SLANG_UNEXPECTED("unexpected plan for a result");
         }
-        nativeCall->sourceLoc = call->sourceLoc;
+        nativeCall->sourceLoc = func->sourceLoc;
 
         for (const auto& copyBack : copyBacks)
             builder.emitStore(copyBack.slangAddress, builder.emitLoad(copyBack.nativeAddress));
 
-        call->transferDecorationsTo(nativeCall);
-        call->replaceUsesWith(result);
-        call->removeAndDeallocate();
+        return result;
+    }
+
+    /// Creates the function that Slang code uses instead of `func`, a function that native
+    /// code defines. It has the type that `func` had, and calls `func` as the C convention
+    /// of `plan` says.
+    void createSlangWrapper(IRFunc* func, IRFuncType* funcType, NativeSignaturePlan& plan)
+    {
+        IRBuilder builder(module);
+
+        // The declaration keeps the symbol that it shares the name hint with: the back end
+        // names functions in the order of the module, so the wrapper comes second.
+        builder.setInsertAfter(func);
+        auto wrapper = builder.createFunc();
+        wrapper->setFullType(funcType);
+        wrapper->sourceLoc = func->sourceLoc;
+        if (auto nameHint = func->findDecoration<IRNameHintDecoration>())
+            builder.addNameHintDecoration(wrapper, nameHint->getNameOperand());
+
+        // The wrapper only converts values, so the back end inlines it where it can.
+        builder.addForceInlineDecoration(wrapper);
+
+        // Every use of the function now refers to the wrapper. A use is not always a call in
+        // the body of a function: the initializer of a constant calls the function at the
+        // scope of the module, and the instructions of a conversion would not run there.
+        func->replaceUsesWith(wrapper);
+        func->setFullType(plan.nativeFuncType);
+
+        builder.setInsertInto(wrapper);
+        builder.emitBlock();
+        List<IRInst*> args;
+        for (UInt i = 0; i < funcType->getParamCount(); i++)
+            args.add(builder.emitParam(funcType->getParamType(i)));
+
+        auto result = emitNativeCall(builder, func, funcType, plan, args);
+        if (as<IRVoidType>(funcType->getResultType()))
+            builder.emitReturn();
+        else
+            builder.emitReturn(result);
     }
 
     void processFunc(IRFunc* func)
@@ -1299,15 +1361,10 @@ struct NativeCallingConventionContext
             return;
         }
 
-        List<IRCall*> calls;
-        for (auto use = func->firstUse; use; use = use->nextUse)
-        {
-            if (auto call = as<IRCall>(use->getUser()); call && call->getCalleeUse() == use)
-                calls.add(call);
-        }
-        func->setFullType(plan.nativeFuncType);
-        for (auto call : calls)
-            rewriteCall(call, func, funcType, plan);
+        if (func->hasUses())
+            createSlangWrapper(func, funcType, plan);
+        else
+            func->setFullType(plan.nativeFuncType);
     }
 
     void processModule()

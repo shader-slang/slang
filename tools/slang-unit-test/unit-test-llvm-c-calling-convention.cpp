@@ -6,6 +6,7 @@
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #if !SLANG_WINDOWS_FAMILY
@@ -81,24 +82,33 @@ static const char kSlangRowMacro[] = "#define ROW(matrix, index) matrix[index]\n
 
 // clang-format off
 SLANG_C_ABI_SHARED_CODE(
-    // At most 8 bytes: a mix of a floating-point value and an integer, integers only, an odd
-    // size, and a `bool` beside narrow integers.
+    // The first four types have at most 8 bytes.
+    // A floating-point value and an integer in the same 8 bytes.
     struct Small { float a; int b; };
+    // Integers only.
     struct IntPair { int a; int b; };
+    // Three bytes, a size that no register has.
     struct Bytes3 { int8_t a; int8_t b; int8_t c; };
+    // A `bool` beside integers that are narrower than `int`.
     struct Flags { bool on; int8_t level; int16_t count; };
 
-    // From 9 to 16 bytes: a mix that needs padding, floating-point values only, integers only,
-    // and one 8-byte part of each kind.
+    // The next four types have from 9 to 16 bytes.
+    // A float and an integer in the first 8 bytes, and a float alone in the rest.
     struct FloatIntFloat { float a; int b; float c; };
+    // Floating-point values only.
     struct Double2 { double x; double y; };
+    // Integers only.
     struct Long2 { int64_t a; int64_t b; };
+    // One 8-byte part of each kind.
     struct LongDouble { int64_t a; double b; };
 
-    // More than 16 bytes: integers, an array, and a struct that nests a vector, an array and
-    // another struct.
+    // The last three types have more than 16 bytes.
+    // Integers only.
     struct Long3 { int64_t a; int64_t b; int64_t c; };
+    // An array of more floats than any convention passes in registers.
     struct Big { float v[8]; };
+    // A vector, an array and another struct inside a struct. The `float` behind the `float3`
+    // is where the C layout and the layout of LLVM differ.
     struct Nested { float3 dir; float scale; int ids[2]; Small inner; };
 
     float2 make_float2(int seed)
@@ -359,9 +369,7 @@ SLANG_C_ABI_SHARED_CODE(
     X(float3x3)                    \
     X(float4x4)
 
-//
-// The functions of the host, which the code of the Slang module calls.
-//
+// ## The functions of the host, which the code of the Slang module calls
 
 #define SLANG_C_ABI_HOST_FUNCS(T)                                    \
     extern "C" SLANG_DLL_EXPORT T slangCAbiHostMake_##T(int seed)    \
@@ -451,9 +459,7 @@ extern "C" SLANG_DLL_EXPORT bool slangCAbiHostIsOdd(int value)
     return (value & 1) != 0;
 }
 
-//
-// The Slang module.
-//
+// ## The Slang module
 
 // The functions that the module declares for each type: the two functions of the host above,
 // the same two functions defined in Slang for the host to call, and a function that calls the
@@ -591,6 +597,28 @@ export __extern_cpp int slangCallHost(int seed)
         return 10;
     return 0;
 }
+
+// The initializer of each of these constants calls functions of the host at the scope of the
+// module, outside of every function, with the seeds 5, 6 and 7.
+struct ModuleScopeConstants
+{
+    static const double bigSum = slangCAbiHostSum_Big(make_Big(5));
+    static const Small small = slangCAbiHostMake_Small(6);
+    static const double nestedSum = slangCAbiHostSum_Nested(slangCAbiHostMake_Nested(7));
+}
+
+// Compares the constants above with the values that `seed` and the two seeds after it give,
+// and returns the number of the first one that differs, or 0.
+export __extern_cpp int slangCheckModuleScopeCalls(int seed)
+{
+    if (ModuleScopeConstants.bigSum != checksum_Big(make_Big(seed)))
+        return 1;
+    if (checksum_Small(ModuleScopeConstants.small) != checksum_Small(make_Small(seed + 1)))
+        return 2;
+    if (ModuleScopeConstants.nestedSum != checksum_Nested(make_Nested(seed + 2)))
+        return 3;
+    return 0;
+}
 )";
 
 #define SLANG_C_ABI_TYPE_FUNCS_TEXT(T) "TYPE_FUNCS(" #T ")\n"
@@ -601,7 +629,8 @@ static const char kSlangTypeFuncs[] = SLANG_C_ABI_STRUCT_TYPES(SLANG_C_ABI_TYPE_
 // module declares among the global symbols of the process. On Windows, those are the exports
 // of every loaded module. Elsewhere, `slang-test` loads this library with `RTLD_LOCAL`, which
 // keeps its symbols out of the global scope, so we open the library again to promote them.
-static bool makeHostFuncsVisibleToJIT()
+// The result says whether the functions are visible.
+static bool tryMakeHostFuncsVisibleToJIT()
 {
 #if SLANG_WINDOWS_FAMILY
     return true;
@@ -626,6 +655,25 @@ static void checkModuleResult(
          << ", expected 0";
     getTestReporter()
         ->addResultWithLocation(failedCheck == 0, text.getBuffer(), __FILE__, __LINE__);
+}
+
+// Checks that the layout that reflection reports by default for `Nested` is the layout that the
+// C++ compiler gives to the struct. Host code shares its memory with native code, which finds
+// the fields of a struct at the reported offsets.
+static void checkDefaultLayoutIsCLayout(slang::IComponentType* program)
+{
+    slang::ProgramLayout* programLayout = program->getLayout(0);
+    SLANG_CHECK_ABORT(programLayout != nullptr);
+    slang::TypeReflection* type = programLayout->findTypeByName("Nested");
+    SLANG_CHECK_ABORT(type != nullptr);
+    slang::TypeLayoutReflection* layout = programLayout->getTypeLayout(type);
+    SLANG_CHECK_ABORT(layout != nullptr && layout->getFieldCount() == 4);
+
+    SLANG_CHECK(layout->getSize() == sizeof(Nested));
+    SLANG_CHECK(layout->getFieldByIndex(0)->getOffset() == offsetof(Nested, dir));
+    SLANG_CHECK(layout->getFieldByIndex(1)->getOffset() == offsetof(Nested, scale));
+    SLANG_CHECK(layout->getFieldByIndex(2)->getOffset() == offsetof(Nested, ids));
+    SLANG_CHECK(layout->getFieldByIndex(3)->getOffset() == offsetof(Nested, inner));
 }
 
 // Compiles the Slang module for `target` at `optimizationLevel`, loads it with the JIT, and
@@ -676,6 +724,9 @@ static void checkCallingConvention(
 
     ComPtr<slang::IComponentType> linked;
     SLANG_CHECK_ABORT(module->link(linked.writeRef(), diagnostics.writeRef()) == SLANG_OK);
+
+    if (target == SLANG_HOST_HOST_CALLABLE)
+        checkDefaultLayoutIsCLayout(linked);
 
     ComPtr<slang::IComponentType2> linked2;
     SLANG_CHECK_ABORT(linked->queryInterface(SLANG_IID_PPV_ARGS(linked2.writeRef())) == SLANG_OK);
@@ -743,8 +794,18 @@ static void checkCallingConvention(
     auto slangNarrow16 = (Narrow16Func)library->findFuncByName("slangNarrow16");
     auto slangIsOdd = (IsOddFunc)library->findFuncByName("slangIsOdd");
     auto slangCallHost = (CallHostFunc)library->findFuncByName("slangCallHost");
+    auto slangCheckModuleScopeCalls =
+        (CallHostFunc)library->findFuncByName("slangCheckModuleScopeCalls");
     SLANG_CHECK_ABORT(slangSumManyVectors && slangFill && slangSumNarrow && slangNarrow8);
     SLANG_CHECK_ABORT(slangNarrow16 && slangIsOdd && slangCallHost && slangSumAt);
+    SLANG_CHECK_ABORT(slangCheckModuleScopeCalls);
+
+    // The JIT ran the initializers of the constants of the module when it loaded the module.
+    checkModuleResult(
+        configuration,
+        "slangCheckModuleScopeCalls",
+        5,
+        slangCheckModuleScopeCalls(5));
 
     for (int seed = 1; seed <= 3; seed++)
     {
@@ -833,7 +894,7 @@ SLANG_UNIT_TEST(llvmCCallingConvention, NoRenderApi)
     {
         SLANG_IGNORE_TEST;
     }
-    SLANG_CHECK_ABORT(makeHostFuncsVisibleToJIT());
+    SLANG_CHECK_ABORT(tryMakeHostFuncsVisibleToJIT());
 
     // The memory of a host target has the C layout, so its values cross the boundary as they
     // are. A kernel target aligns a vector as LLVM does, so there the boundary also converts

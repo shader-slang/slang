@@ -22,11 +22,13 @@ bool isNativeBoundaryFunc(IRInst* inst);
 /// Rewrite the functions that native code calls or defines to the C calling convention of the
 /// target, so that the back end can emit their signatures without knowing a convention.
 ///
-/// A function type that follows the C calling convention carries an
-/// `IRNativeCallingConventionAttr`. A function that the module defines keeps its body under
-/// the convention for Slang functions, and a new function with the attribute takes over its
-/// symbol and calls it. A function that the module only declares gets the attribute itself,
-/// and every call to it converts its arguments and its result.
+/// A function whose signature is the same under both conventions keeps its type, and one that
+/// differs only in the extension of a narrow integer gets an `IRNativeCallingConventionAttr`
+/// on its type, which tells the back end how the convention passes each value. A function
+/// with a value that C passes in another form gets a second function. For a definition, a
+/// new function that follows the C convention takes over the symbol and calls the definition.
+/// For a declaration, a new function with the Slang signature takes over every use and calls
+/// the declaration, whose type now follows the C convention.
 ///
 /// The pass runs on the targets that emit LLVM IR, after every pass that creates or changes a
 /// function, and reports an error for a signature that it cannot pass on the target.

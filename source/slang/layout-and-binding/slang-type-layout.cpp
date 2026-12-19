@@ -2357,7 +2357,15 @@ LayoutRulesImpl* LLVMLayoutRulesFamilyImpl::getConstantBufferRules(
         }
     }
     else if (containerType == nullptr)
+    {
+        // Without a container, the rules are the default ones of the target, which reflection
+        // reports for a type that is in no buffer. Host code shares its memory with C and C++
+        // code, so the default of a host target is the C layout, as it is for the memory behind
+        // a pointer (see `getTypeLayoutRuleNameForBuffer`) and on the host C++ target.
+        if (!isKernelTarget(compilerOptions.getTarget()))
+            return &kLLVMCLayoutRulesImpl_;
         return &kLLVMStd140LayoutRulesImpl_;
+    }
 
     // If we're here, containerType is probably a uniform parameter.
 

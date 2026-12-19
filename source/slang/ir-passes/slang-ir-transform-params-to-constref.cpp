@@ -559,6 +559,10 @@ SlangResult translateEntryPointInParamToBorrow(IRModule* module, DiagnosticSink*
     return context.processModule();
 }
 
+/// Rewrites the functions that the module defines for native code: a struct or an array that
+/// such a function takes by value becomes a `borrow in` parameter, so that the function takes
+/// its address as the same function of the host C++ target does. Entry points are not such
+/// functions, so the context leaves their uniform parameters as they are.
 struct NativeBoundaryParamToBorrowContext : public TransformParamsToConstRefContext
 {
     NativeBoundaryParamToBorrowContext(IRModule* module, DiagnosticSink* sink)

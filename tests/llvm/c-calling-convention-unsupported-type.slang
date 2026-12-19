@@ -5,6 +5,7 @@
 // compiler implements says how a `half` inside a struct travels. The compiler reports a
 // function that passes such a type to or from native code.
 
+// A struct that holds a `half`, which no implemented convention passes inside an aggregate.
 struct HalfAndInt
 {
     half h;
@@ -22,6 +23,7 @@ __extern_cpp float takeHalf(HalfAndInt v);
 // The address of such a value can cross the boundary, because nothing is passed by value.
 __extern_cpp float takeHalfAddress(HalfAndInt* v);
 
+// Calls the three functions above, so that the compiler has to generate a call of each.
 export __extern_cpp float caller(float x)
 {
     HalfAndInt v;

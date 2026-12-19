@@ -2,9 +2,9 @@
 
 // Checks what the object runtime does for class instances, on both back ends that generate host
 // code: the destruction of a long chain of objects, the order in which objects are destroyed,
-// `__isUniquelyReferenced`, a field whose alignment is larger than the alignment of the object
-// header, and a global variable that holds an object. `main` prints the number of objects that
-// are alive after each case, which is the one object of the global variable.
+// `__isUniquelyReferenced`, a vector field behind a narrower field, and a global variable that
+// holds an object. `main` prints the number of objects that are alive after each case, which is
+// the one object of the global variable.
 //
 // The tests under `tests/cpu-program` cover the language rules for classes. This test is about
 // the operations that the LLVM back end takes from `slang-rt`: allocating and freeing an
@@ -94,9 +94,10 @@ int testUniqueReference()
     return result + first.value - 1 + second.value - 2;
 }
 
-// The alignment of a vector of four `double` is 32 bytes for the LLVM back end, which is more
-// than the alignment that `malloc` promises, so the object runtime has to allocate the object
-// with the alignment that the compiler asks for.
+// A vector of four `double` follows an `int`, so the object holds padding between its two
+// fields. The memory of an object has the C layout on both back ends, in which the vector has
+// the alignment of a `double`, and the code that writes the vector and the code that reads it
+// have to agree on its offset.
 class Wide
 {
     int tag;
@@ -115,7 +116,7 @@ double sum(Wide wide)
 }
 
 // Prints the number of live objects while three `Wide` objects exist, and the sum of the
-// `values` of each, which is wrong when an object is not aligned as its field requires.
+// `values` of each, which is wrong when the vector is not where the code that reads it expects.
 [noinline]
 void testWideField()
 {

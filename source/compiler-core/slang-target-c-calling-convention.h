@@ -1,3 +1,11 @@
+// slang-target-c-calling-convention.h
+//
+// The compiler and the `slang-llvm` library share the enumeration in this file. `slang-llvm`
+// reads a target triple, because LLVM knows the architectures and the operating systems that a
+// triple can name, and reports the C calling convention of the target as one of the values. The
+// compiler chooses by that value the rules by which `lowerNativeCallingConvention` rewrites the
+// signature of a function that native code defines or calls.
+
 #ifndef SLANG_TARGET_C_CALLING_CONVENTION_H
 #define SLANG_TARGET_C_CALLING_CONVENTION_H
 
@@ -10,9 +18,7 @@ namespace Slang
 ///
 /// LLVM passes a scalar as the convention of the target requires, but it leaves the rules for an
 /// aggregate, and for the extension of a small integer, to the front end. The values name the
-/// conventions whose rules the compiler implements; `slang-llvm` tells the convention of a target
-/// triple, because LLVM knows the architectures and the operating systems that a triple can
-/// name.
+/// conventions whose rules the compiler implements.
 enum class TargetCCallingConvention : uint32_t
 {
     /// A target whose convention the compiler does not implement.

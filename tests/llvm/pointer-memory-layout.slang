@@ -7,6 +7,8 @@
 // generates a kernel keeps the LLVM layout, which aligns a `float3` to 16 bytes as LLVM aligns
 // its vector types.
 
+// The `float` follows the `float3`, so its offset tells the two layouts apart: 12 bytes in the
+// C layout, and 16 bytes in the LLVM layout.
 struct Light
 {
     float3 direction;
