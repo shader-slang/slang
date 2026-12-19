@@ -10184,6 +10184,44 @@ static bool validatePublicCallableOperandVisibility(SemanticsVisitor* visitor, C
     return !hasViolation;
 }
 
+// Register the optional conformances of a synthesized forward derivative.
+//
+// Consider a generic function that calls curve.eval(x) through C : ICurve. Differentiating
+// its slope looks up the forward or backward conformance of eval.fwd_diff in the witness
+// table for eval. Both ordinary methods and primal substitutes need these entries.
+// Lowering emits a deferred witness table instruction for each synthesized inheritance,
+// so registration does not require constructing the next derivative here.
+static void registerHigherOrderDerivativeConformances(
+    SemanticsVisitor* visitor,
+    SynthesizedFuncDecl* derivative)
+{
+    SLANG_ASSERT(derivative->irOp == kIROp_ForwardDifferentiate);
+    auto astBuilder = getCurrentASTBuilder();
+    auto derivativeType = DeclRefType::create(astBuilder, derivative->getDefaultDeclRef());
+    auto diffTypeInfo = visitor->getDiffTypeInfoWitness(derivativeType);
+    auto visibility = getSynthesizedExtensionVisibility(getDeclVisibility(derivative->parentDecl));
+    SubstitutionSet substSet;
+    auto forwardExtension = extendContainerDecl(
+        visitor,
+        derivative,
+        astBuilder->getForwardDiffFuncInterfaceType(derivativeType, diffTypeInfo),
+        substSet,
+        visibility.extensionVisibility,
+        SourceLoc(),
+        kIROp_SynthesizedForwardDerivativeWitnessTable);
+    visitor->ensureDecl(forwardExtension, DeclCheckState::ReadyForLookup);
+
+    auto backwardExtension = extendContainerDecl(
+        visitor,
+        derivative,
+        astBuilder->getBackwardDiffFuncInterfaceType(derivativeType, diffTypeInfo),
+        substSet,
+        visibility.extensionVisibility,
+        SourceLoc(),
+        kIROp_SynthesizedBackwardDerivativeWitnessTable);
+    visitor->ensureDecl(backwardExtension, DeclCheckState::ReadyForLookup);
+}
+
 bool SemanticsVisitor::trySynthesizeDiffFuncRequirementWitness(
     ConformanceCheckingContext* context,
     DeclRef<Decl> requirementDeclRef,
@@ -10400,45 +10438,7 @@ bool SemanticsVisitor::trySynthesizeDiffFuncRequirementWitness(
 
     if (kind == BuiltinRequirementKind::ForwardDerivativeFunc)
     {
-        auto higherOrderVisibility =
-            getSynthesizedExtensionVisibility(getDeclVisibility(context->parentDecl));
-
-        // Add in a conformance for "fwdDiffFunc : IForwardDifferentiable<fwdDiffFunc>"
-        // for higher-order differentiation.
-        //
-        {
-            auto synFuncType =
-                DeclRefType::create(getCurrentASTBuilder(), synFunc->getDefaultDeclRef());
-            auto fwdDiffFuncAsType = getForwardDiffFuncInterfaceType(synFuncType);
-            SubstitutionSet substSet;
-            auto higherOrderFwdDiffExtension = extendContainerDecl(
-                this,
-                synFunc,
-                fwdDiffFuncAsType,
-                substSet,
-                higherOrderVisibility.extensionVisibility,
-                SourceLoc(),
-                kIROp_SynthesizedForwardDerivativeWitnessTable);
-            this->ensureDecl(higherOrderFwdDiffExtension, DeclCheckState::ReadyForLookup);
-        }
-
-        // Add in a conformance for "fwdDiffFunc : IBackwardDifferentiable<fwdDiffFunc>"
-        // for higher-order differentiation.
-        //
-        {
-            auto fwdDiffFuncAsType = getBackwardDiffFuncInterfaceType(
-                DeclRefType::create(getCurrentASTBuilder(), synFunc->getDefaultDeclRef()));
-            SubstitutionSet substSet;
-            auto higherOrderBwdDiffExtension = extendContainerDecl(
-                this,
-                synFunc,
-                fwdDiffFuncAsType,
-                substSet,
-                higherOrderVisibility.extensionVisibility,
-                SourceLoc(),
-                kIROp_SynthesizedBackwardDerivativeWitnessTable);
-            this->ensureDecl(higherOrderBwdDiffExtension, DeclCheckState::ReadyForLookup);
-        }
+        registerHigherOrderDerivativeConformances(this, synFunc);
     }
 
     auto witnessDecl = synFunc;
@@ -11477,39 +11477,8 @@ bool SemanticsVisitor::findWitnessForInterfaceRequirement(
         auto isOptionalConstraint =
             requiredConstraintDeclRef.getDecl()->findModifier<OptionalConstraintModifier>() !=
             nullptr;
-        if (auto constraintSubDeclRefType = as<DeclRefType>(constraintSub))
-        {
-            if (auto constraintSubCallableDeclRef =
-                    constraintSubDeclRefType->getDeclRef().as<CallableDecl>())
-            {
-                ensureDecl(constraintSubCallableDeclRef, DeclCheckState::ReadyForLookup);
-
-                // `IForwardDifferentiable.fwd_diff` is `[MaybeDifferentiable]`, so a witness table
-                // may omit the higher-order derivative of a synthesized forward derivative
-                // function. If we eagerly chase that optional constraint while building the first
-                // `IForwardDifferentiable` witness table, lookup can recurse through the same
-                // synthesized `fwd_diff` conformance. Record absence here; explicit higher-order
-                // differentiation still goes through the hard conformance paths. This uses the
-                // same `NoneWitness` representation as the ordinary optional-constraint fallback
-                // below and the generic solver's optional witness arguments; `visitNoneWitness`
-                // lowers it to the sentinel witness table consumed by optional constraint checks.
-                if (isOptionalConstraint &&
-                    as<FuncConstraintDecl>(requiredConstraintDeclRef.getDecl()))
-                {
-                    if (auto synFuncDecl =
-                            as<SynthesizedFuncDecl>(constraintSubCallableDeclRef.getDecl()))
-                    {
-                        if (synFuncDecl->irOp == kIROp_ForwardDifferentiate)
-                        {
-                            witnessTable->add(
-                                requiredConstraintDeclRef.getDecl(),
-                                m_astBuilder->getOrCreate<NoneWitness>());
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
+        if (auto callable = isDeclRefTypeOf<CallableDecl>(constraintSub))
+            ensureDecl(callable, DeclCheckState::ReadyForLookup);
         if (constraintSub && constraintSup)
             constraintWitness = isSubtype(constraintSub, constraintSup, IsSubTypeOptions::None);
 
@@ -16727,6 +16696,8 @@ static DeclRef<SynthesizedFuncDecl> addSynthesizedFunc(
         addModifier(synFunc, astBuilder->create<HLSLStaticModifier>());
 
     parentDecl->addMember(synFunc);
+    if (opCode == kIROp_ForwardDifferentiate)
+        registerHigherOrderDerivativeConformances(visitor, synFunc);
 
     return synFunc;
 }
@@ -17163,10 +17134,9 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
                         substSet,
                         synthesizedVisibility.extensionVisibility);
 
-
                     auto funcAsTypeFromExtension = as<DeclRefType>(
                         funcAsTypeForDecl->substitute(getCurrentASTBuilder(), substSet));
-                    auto synFuncDeclRef = addSynthesizedFunc(
+                    addSynthesizedFunc(
                         this,
                         fwdDiffExtension.getDecl(),
                         getName("fwd_diff"),
@@ -17175,46 +17145,6 @@ void SemanticsDeclHeaderVisitor::synthesizeDifferentiabilityRequirements(Callabl
                         getCalculatedDiffFuncType("FwdDiffFuncType", funcAsTypeFromExtension),
                         true,
                         synthesizedVisibility.memberVisibility);
-
-                    // Add in a conformance for "fwdDiffFunc : IForwardDifferentiable<fwdDiffFunc>"
-                    // for higher-order differentiation.
-                    //
-                    {
-                        auto synFuncType =
-                            DeclRefType::create(getCurrentASTBuilder(), synFuncDeclRef);
-
-                        auto fwdDiffFuncAsType = getForwardDiffFuncInterfaceType(synFuncType);
-                        auto higherOrderFwdDiffExtension = extendContainerDecl(
-                            this,
-                            synFuncDeclRef.getDecl(),
-                            fwdDiffFuncAsType,
-                            substSet,
-                            synthesizedVisibility.extensionVisibility,
-                            SourceLoc(),
-                            kIROp_SynthesizedForwardDerivativeWitnessTable);
-                        this->ensureDecl(
-                            higherOrderFwdDiffExtension,
-                            DeclCheckState::ReadyForLookup);
-                    }
-
-                    // Add in a conformance for "fwdDiffFunc : IBackwardDifferentiable<fwdDiffFunc>"
-                    // for higher-order differentiation.
-                    //
-                    {
-                        auto fwdDiffFuncAsType = getBackwardDiffFuncInterfaceType(
-                            DeclRefType::create(getCurrentASTBuilder(), synFuncDeclRef));
-                        auto higherOrderBwdDiffExtension = extendContainerDecl(
-                            this,
-                            synFuncDeclRef.getDecl(),
-                            fwdDiffFuncAsType,
-                            substSet,
-                            synthesizedVisibility.extensionVisibility,
-                            SourceLoc(),
-                            kIROp_SynthesizedBackwardDerivativeWitnessTable);
-                        this->ensureDecl(
-                            higherOrderBwdDiffExtension,
-                            DeclCheckState::ReadyForLookup);
-                    }
 
                     this->ensureDecl(fwdDiffExtension.getDecl(), DeclCheckState::ReadyForLookup);
                 }
