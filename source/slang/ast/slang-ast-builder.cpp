@@ -694,16 +694,14 @@ PtrTypeBase* ASTBuilder::getPtrType(Type* valueType, char const* ptrTypeName)
     return as<PtrTypeBase>(getSpecializedBuiltinType(valueType, ptrTypeName));
 }
 
-PtrTypeBase* ASTBuilder::getPtrType(
-    Type* valueType,
-    Val* accessQualifier,
-    Val* addrSpace,
-    Type* dataLayoutType,
-    char const* ptrTypeName)
+// Get the conformance declared by a built-in buffer layout such as DefaultDataLayout.
+static DeclaredSubtypeWitness* getDeclaredBufferLayoutWitness(
+    ASTBuilder* astBuilder,
+    Type* dataLayoutType)
 {
     auto declRef = as<DeclRefType>(dataLayoutType)->getDeclRef();
     auto containerDeclRef = declRef.as<ContainerDecl>();
-    auto dataLayoutInterface = m_sharedASTBuilder->getIBufferDataLayoutType();
+    auto dataLayoutInterface = astBuilder->getSharedASTBuilder()->getIBufferDataLayoutType();
     DeclaredSubtypeWitness* subtypeWitness = nullptr;
 
     for (auto typeConstraintDeclRef :
@@ -711,15 +709,25 @@ PtrTypeBase* ASTBuilder::getPtrType(
     {
         if (typeConstraintDeclRef->getSup().type == dataLayoutInterface)
         {
-            subtypeWitness = getDeclaredSubtypeWitness(
+            subtypeWitness = astBuilder->getDeclaredSubtypeWitness(
                 dataLayoutType,
-                m_sharedASTBuilder->getIBufferDataLayoutType(),
+                dataLayoutInterface,
                 typeConstraintDeclRef);
         }
     }
 
     SLANG_RELEASE_ASSERT(subtypeWitness);
+    return subtypeWitness;
+}
 
+PtrTypeBase* ASTBuilder::getPtrType(
+    Type* valueType,
+    Val* accessQualifier,
+    Val* addrSpace,
+    Type* dataLayoutType,
+    char const* ptrTypeName)
+{
+    auto subtypeWitness = getDeclaredBufferLayoutWitness(this, dataLayoutType);
     Val* args[] = {valueType, accessQualifier, addrSpace, dataLayoutType, subtypeWitness};
     return as<PtrTypeBase>(getSpecializedBuiltinType(makeArrayView(args), ptrTypeName));
 }
@@ -792,16 +800,28 @@ ParameterBlockType* ASTBuilder::getParameterBlockType(Type* elementType)
     return as<ParameterBlockType>(getSpecializedBuiltinType(elementType, "ParameterBlockType"));
 }
 
+// Build the same specialization as StructuredBuffer<T> or RWStructuredBuffer<T> in source.
+// Reflection and explicit counter layouts synthesize these types without a source declaration.
+static Type* getStructuredBufferWithDefaultLayout(
+    ASTBuilder* astBuilder,
+    Type* elementType,
+    const char* name)
+{
+    auto layout = astBuilder->getDefaultLayoutType();
+    Val* args[] = {elementType, layout, getDeclaredBufferLayoutWitness(astBuilder, layout)};
+    return astBuilder->getSpecializedBuiltinType(makeArrayView(args), name);
+}
+
 HLSLSizedStructuredBufferType* ASTBuilder::getStructuredBufferType(Type* elementType)
 {
     return as<HLSLSizedStructuredBufferType>(
-        getSpecializedBuiltinType(elementType, "HLSLSizedStructuredBufferType"));
+        getStructuredBufferWithDefaultLayout(this, elementType, "HLSLSizedStructuredBufferType"));
 }
 
 HLSLSizedRWStructuredBufferType* ASTBuilder::getRWStructuredBufferType(Type* elementType)
 {
     return as<HLSLSizedRWStructuredBufferType>(
-        getSpecializedBuiltinType(elementType, "HLSLSizedRWStructuredBufferType"));
+        getStructuredBufferWithDefaultLayout(this, elementType, "HLSLSizedRWStructuredBufferType"));
 }
 
 SamplerStateType* ASTBuilder::getSamplerStateType()

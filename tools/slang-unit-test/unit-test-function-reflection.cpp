@@ -18,6 +18,50 @@ static String getTypeFullName(slang::TypeReflection* type)
     return String((const char*)blob->getBufferPointer());
 }
 
+// Both reflection entry points synthesize sized buffers. Their specializations must carry
+// the same layout and witness arguments as a source-level buffer passed to first or firstRW.
+SLANG_UNIT_TEST(functionReflectionUnsizedBufferInference, NoRenderApi)
+{
+    const char* source = R"(
+        AppendStructuredBuffer<int> data;
+        T first<T>(__UnsizedStructuredBuffer<T> buffer) { return buffer[0]; }
+        T firstRW<T>(__UnsizedRWStructuredBuffer<T> buffer) { return buffer[0]; }
+    )";
+    slang::TargetDesc target = {};
+    target.format = SLANG_SPIRV;
+    slang::SessionDesc desc = {};
+    desc.targets = &target;
+    desc.targetCount = 1;
+    ComPtr<slang::ISession> session;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+        unitTestContext->slangGlobalSession->createSession(desc, session.writeRef())));
+    auto module = session->loadModuleFromSourceString("buffers", "buffers.slang", source);
+    SLANG_CHECK_ABORT(module);
+    auto layout = module->getLayout();
+    SLANG_CHECK_ABORT(layout);
+
+    auto buffer = session->getContainerType(
+        layout->findTypeByName("float"),
+        slang::ContainerType::StructuredBuffer);
+    auto first = layout->findFunctionByName("first");
+    SLANG_CHECK_ABORT(buffer && first);
+    auto specialized = first->specializeWithArgTypes(1, &buffer);
+    SLANG_CHECK_ABORT(specialized);
+    SLANG_CHECK(getTypeFullName(specialized->getReturnType()) == "float");
+
+    // SPIR-V exposes the append buffer's counter as a separate writable structured buffer.
+    auto data = layout->getParameterByIndex(0);
+    SLANG_CHECK_ABORT(data);
+    auto counter = data->getTypeLayout()->getExplicitCounter();
+    SLANG_CHECK_ABORT(counter);
+    auto counterType = counter->getTypeLayout()->getType();
+    auto firstRW = layout->findFunctionByName("firstRW");
+    SLANG_CHECK_ABORT(counterType && firstRW);
+    specialized = firstRW->specializeWithArgTypes(1, &counterType);
+    SLANG_CHECK_ABORT(specialized);
+    SLANG_CHECK(getTypeFullName(specialized->getReturnType()) == "int");
+}
+
 // Lookup on the importing module must find static methods supplied by an imported extension.
 // This uses the same findDeclFromString path as entry-name lookup, without requiring the method
 // to be an entry point declared in the importing module.
