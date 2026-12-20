@@ -734,12 +734,6 @@ struct LLVMEmitter
     // exports functions and implements the methods that `ILLVMBuilder` has gained since version 3.
     bool builderHasVersion4 = false;
 
-    // Whether the `slang-llvm` library that we loaded implements the methods of `ILLVMBuilder`
-    // for the C calling convention. `lowerNativeCallingConvention` only produces a signature
-    // that needs them when the library can tell the convention of the target, which a library
-    // with these methods can.
-    bool builderHasCCallingConvention = false;
-
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -815,12 +809,8 @@ struct LLVMEmitter
 
         // Every version creates the same builder. A library without version 4 still serves the
         // code that needs none of the methods of that version; the code that needs one checks
-        // `builderHasVersion4` before the call. The methods for the C calling convention come
-        // with version 6.
-        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V6");
-        builderHasCCallingConvention = builderFunc != nullptr;
-        if (!builderFunc)
-            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
+        // `builderHasVersion4` before the call.
+        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
         builderHasVersion4 = builderFunc != nullptr;
         if (!builderFunc && !isSharedLibrary)
             builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
@@ -2665,7 +2655,9 @@ struct LLVMEmitter
         auto nativeAttr = funcType->findAttr<IRNativeCallingConventionAttr>();
         if (!nativeAttr)
             return;
-        SLANG_RELEASE_ASSERT(builderHasCCallingConvention);
+        // `lowerNativeCallingConvention` attaches the attribute only for a convention that the
+        // `slang-llvm` library has named, and a library that names one has version 4.
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         for (UInt i = 0; i < funcType->getParamCount(); ++i)
         {
@@ -2693,7 +2685,7 @@ struct LLVMEmitter
     // the C calling convention takes or returns.
     LLVMInst* emitNativeAggregateLoad(LLVMInst* llvmPtr, IRType* type)
     {
-        SLANG_RELEASE_ASSERT(builderHasCCallingConvention);
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
         auto alignment = types->getSizeAndAlignment(type, defaultPointerRules).alignment;
         return builder->emitLoad(types->getNativeValueType(type), llvmPtr, alignment);
     }

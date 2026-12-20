@@ -2687,15 +2687,3 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
 {
     return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
 }
-
-// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
-// the methods of `ILLVMBuilder` for the C calling convention, so the compiler looks for it before
-// it emits a function that follows the C calling convention.
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V6(
-    const SlangUUID& intfGuid,
-    Slang::ILLVMBuilder** out,
-    Slang::LLVMBuilderOptions options,
-    Slang::IArtifact** outErrorArtifact)
-{
-    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
-}
