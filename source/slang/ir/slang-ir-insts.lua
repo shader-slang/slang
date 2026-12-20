@@ -3320,6 +3320,11 @@ local insts = {
 			-- has the address of. `lowerNativeCallingConvention` replaces the type by the one
 			-- that the C calling convention of the target gives the function.
 			{ NativeFunc = { struct_name = "NativeFuncAttr" } },
+			-- Marks the type of a method of a COM interface, as a virtual table holds it: a
+			-- function that follows the convention of the target for a C++ member function,
+			-- whose first parameter is `this`. `lowerNativeCallingConvention` replaces the
+			-- type by the one that the convention gives the function.
+			{ NativeMemberFunc = { struct_name = "NativeMemberFuncAttr" } },
 		},
 	},
 	-- Liveness

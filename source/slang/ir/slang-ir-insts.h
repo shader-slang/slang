@@ -1118,6 +1118,20 @@ struct IRNativeFuncAttr : IRAttr
     FIDDLE(leafInst())
 };
 
+/// An attribute of the type of a method of a COM interface, as a virtual table holds it.
+///
+/// Such a function follows the convention of the target for a C++ member function, and its
+/// first parameter is `this`. `lowerClassTypes` gives the type to the fields of a virtual table
+/// and to the functions that it defines for the methods of a class, with the parameters and the
+/// result that Slang code passes. `lowerNativeCallingConvention` rewrites the calls through a
+/// value of the type and the functions of the type, and replaces the type by the one that the
+/// convention gives the function, which has no `IRNativeMemberFuncAttr`.
+FIDDLE()
+struct IRNativeMemberFuncAttr : IRAttr
+{
+    FIDDLE(leafInst())
+};
+
 
 /// An attribute that specifies size information for a single resource kind.
 FIDDLE()

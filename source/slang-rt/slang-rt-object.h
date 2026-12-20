@@ -55,6 +55,26 @@ extern "C"
     /// Return the number of objects that are allocated and not yet freed.
     SLANG_RT_API int64_t _slang_rt_get_live_object_count();
 
+    /// A COM interface that an instance of a class implements: the reference to the interface
+    /// with the identifier `guid` is the address `offset` bytes into the instance, where the
+    /// instance holds the pointer to its virtual table for the interface.
+    struct SlangRtComInterface
+    {
+        SlangUUID guid;
+        size_t offset;
+    };
+
+    /// The `queryInterface` of `object`, an instance of a class that implements the `count`
+    /// COM interfaces at `interfaces`. When `uuid` names one of them, the function stores the
+    /// reference to that interface at `outInterface`, adds a reference to the object for it
+    /// and returns `SLANG_OK`. Otherwise it returns `SLANG_E_NO_INTERFACE`.
+    SLANG_RT_API SlangResult _slang_rt_query_com_interface(
+        void* object,
+        const SlangRtComInterface* interfaces,
+        size_t count,
+        const SlangUUID* uuid,
+        void** outInterface);
+
     /// End the program with exit code 1 after printing an error message, which `format`,
     /// `first` and `second` give like the arguments of `printf`. The function does not return.
     /// It is the C interface of `slang_endProgramWithError` for a message with up to two

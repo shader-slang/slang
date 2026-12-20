@@ -49,7 +49,7 @@ export __extern_cpp int main(int argc, Ptr<NativeString> argv)
 // of a class reference.
 // CHECK-DAG: define private void @_releaseRuntimeArrayObject(ptr
 // CHECK-DAG: getelementptr i8, ptr %{{.*}}, i32 24
-// CHECK-DAG: call void @_releaseObject(ptr %{{.*}}, ptr %{{.*}})
+// CHECK-DAG: call i64 @_releaseObject(ptr %{{.*}}, ptr %{{.*}})
 // CHECK-DAG: atomicrmw sub ptr %{{.*}}, i64 1 acq_rel, align 8
 // CHECK-DAG: call void @_slang_rt_destroy_object(ptr %{{.*}}, ptr %{{.*}})
 

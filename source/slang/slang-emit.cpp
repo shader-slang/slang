@@ -1837,10 +1837,13 @@ Result linkAndOptimizeIR(
     // loads the address of the native function through `slang-rt` and calls the function
     // through that address. They also give a `[DllExport]` function the same wrapper: a
     // function with the native signature and the name that native code looks for, which
-    // converts its arguments to the ones that the `[DllExport]` function takes. They do not
-    // lower COM interfaces yet.
+    // converts its arguments to the ones that the `[DllExport]` function takes. The LLVM
+    // targets that generate host code also lower COM interfaces as the C++ targets do, and
+    // `lowerClassTypes` gives the references that this pass makes their representation.
     if (isCPUTargetViaLLVM(targetRequest))
     {
+        if (doesTargetSupportClassInstances(targetRequest))
+            SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
         SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
         SLANG_PASS(generateDllExportFuncs, sink);
     }
@@ -3038,13 +3041,16 @@ Result linkAndOptimizeIR(
         SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy(ownershipContext));
         validateIRModuleIfEnabled(codeGenContext, irModule);
 
-        // The passes above tell a counted reference by its `ClassRef` or `RuntimeArrayObject`
-        // type, so the classes and the array objects are lowered to structs and pointers after
-        // them. The LLVM emitter implements those and neither a class nor an array object;
-        // host C++ still emits both through the host C++ prelude.
+        // The passes above tell a counted reference by its `ClassRef`, `RuntimeArrayObject` or
+        // `ComPtr` type, so the classes, the array objects and the COM interfaces are lowered
+        // to structs and pointers after them. The LLVM emitter implements those and neither a
+        // class, an array object nor a COM interface; host C++ still emits all three through
+        // the host C++ prelude.
         if (isCPUTargetViaLLVM(targetRequest))
         {
-            SLANG_PASS(lowerClassTypes, targetProgram);
+            SLANG_PASS(lowerClassTypes, targetProgram, sink);
+            if (sink->getErrorCount() != 0)
+                return SLANG_FAIL;
             validateIRModuleIfEnabled(codeGenContext, irModule);
         }
     }

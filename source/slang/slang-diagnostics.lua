@@ -6496,6 +6496,13 @@ err(
 )
 
 err(
+    "com-interface-bases-not-supported-on-target",
+    55223,
+    "base interfaces of a COM interface are not supported on this target",
+    span { loc = "location", message = "the COM interface '~interfaceType:IRInst' inherits from more than one interface, or from an interface that is not a COM interface, which the LLVM backend does not support: the virtual table of a COM interface begins with the virtual table of its one base interface" }
+)
+
+err(
     "multisampled-texture-not-supported-on-target",
     55215,
     "multisampled texture is not supported on this target",

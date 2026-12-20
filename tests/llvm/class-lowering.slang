@@ -35,10 +35,12 @@ export __extern_cpp int main()
 // The field follows the header.
 // CHECK-DAG: getelementptr i8, ptr %{{.*}}, i32 16
 
-// CHECK-DAG: define private void @_retainObject(ptr
+// The two functions return the new count, which the `addRef` and the `release` of a COM
+// interface that a class implements return in turn.
+// CHECK-DAG: define private i64 @_retainObject(ptr
 // CHECK-DAG: atomicrmw add ptr %{{.*}}, i64 1 monotonic, align 8
 
-// CHECK-DAG: define private void @_releaseObject(ptr %{{.*}}, ptr
+// CHECK-DAG: define private i64 @_releaseObject(ptr %{{.*}}, ptr
 // CHECK-DAG: atomicrmw sub ptr %{{.*}}, i64 1 acq_rel, align 8
 // CHECK-DAG: call void @_slang_rt_destroy_object(ptr %{{.*}}, ptr %{{.*}})
 

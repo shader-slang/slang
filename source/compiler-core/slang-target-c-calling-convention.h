@@ -32,6 +32,11 @@ enum class TargetCCallingConvention : uint32_t
     /// The variant of the AArch64 standard that the Apple platforms use: the caller extends a
     /// small integer.
     AArch64Darwin,
+    /// The AArch64 standard as Windows applies it. A C function follows the same rules as with
+    /// `AArch64`, and a C++ member function returns every aggregate through memory. Only
+    /// `getLLVMTargetCCallingConvention_V2` reports the value; the first version of the query
+    /// reports `AArch64` for Windows as well.
+    AArch64Windows,
 };
 
 } // namespace Slang

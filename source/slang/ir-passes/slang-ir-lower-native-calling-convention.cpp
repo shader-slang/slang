@@ -145,6 +145,12 @@ struct NativeSignaturePlan
     NativeValuePlan result;
     List<NativeValuePlan> params;
 
+    /// Whether the address of a result in memory is the second parameter, after `this`, and is
+    /// also what the function returns, which is how the Microsoft convention passes it to a C++
+    /// member function. A C function takes the address as a `StructReturn` parameter ahead of
+    /// the others.
+    bool passesResultAddressAfterThis = false;
+
     /// Whether a parameter or the result has another type on the native side.
     bool needsConversion = false;
 
@@ -176,6 +182,10 @@ struct NativeCallingConventionContext
     /// target. A library that is older than the compiler cannot.
     bool hasLibrary = false;
     bool hasConventionQuery = false;
+    /// Whether the library tells Windows apart from the other systems on AArch64, where only
+    /// the convention of a C++ member function differs. The first version of the query of the
+    /// library does not.
+    bool hasMemberConventionQuery = false;
     TargetCCallingConvention convention = TargetCCallingConvention::Unknown;
     String targetTriple;
 
@@ -227,12 +237,26 @@ struct NativeCallingConventionContext
 
         using ConventionFunc = SlangResult (*)(CharSlice, TargetCCallingConvention*);
         auto conventionFunc =
-            (ConventionFunc)library->findFuncByName("getLLVMTargetCCallingConvention_V1");
+            (ConventionFunc)library->findFuncByName("getLLVMTargetCCallingConvention_V2");
+        hasMemberConventionQuery = conventionFunc != nullptr;
+        if (!conventionFunc)
+        {
+            conventionFunc =
+                (ConventionFunc)library->findFuncByName("getLLVMTargetCCallingConvention_V1");
+        }
         if (!conventionFunc)
             return;
         hasConventionQuery = SLANG_SUCCEEDED(conventionFunc(
             CharSlice(targetTriple.getBuffer(), targetTriple.getLength()),
             &convention));
+    }
+
+    /// Returns whether the target follows the Microsoft convention for a C++ member function,
+    /// which returns every aggregate through memory whose address follows `this`.
+    bool hasMicrosoftMemberConvention() const
+    {
+        return convention == TargetCCallingConvention::X86_64Windows ||
+               convention == TargetCCallingConvention::AArch64Windows;
     }
 
     // ## Types
@@ -533,6 +557,7 @@ struct NativeCallingConventionContext
                 outPassing = NativeParamPassing::ZeroExtend;
             return true;
         case TargetCCallingConvention::AArch64:
+        case TargetCCallingConvention::AArch64Windows:
             return true;
         case TargetCCallingConvention::X86_64SystemV:
         case TargetCCallingConvention::AArch64Darwin:
@@ -767,6 +792,7 @@ struct NativeCallingConventionContext
             return true;
         case TargetCCallingConvention::AArch64:
         case TargetCCallingConvention::AArch64Darwin:
+        case TargetCCallingConvention::AArch64Windows:
             classifyForAArch64(builder, leaves, size, isResult, plan);
             return true;
         default:
@@ -824,15 +850,50 @@ struct NativeCallingConventionContext
         return nullptr;
     }
 
+    /// Changes the plan of the aggregate result of a C++ member function of `funcType` to what
+    /// the convention of the target gives a member function, where that is not what it gives a
+    /// C function. Returns false after reporting an error at `location` when the pass cannot
+    /// tell the convention.
+    bool planAggregateResultOfMemberFunc(
+        SourceLoc location,
+        IRFuncType* funcType,
+        NativeSignaturePlan& plan)
+    {
+        if (convention == TargetCCallingConvention::AArch64 && !hasMemberConventionQuery)
+        {
+            // The library does not tell whether the target is Windows, where a member function
+            // returns an aggregate differently.
+            sink->diagnose(Diagnostics::Unimplemented{
+                .feature = "a method of a COM interface that returns an aggregate with a "
+                           "`slang-llvm` library that is older than the compiler",
+                .location = location});
+            return false;
+        }
+        if (!hasMicrosoftMemberConvention())
+            return true;
+
+        // The Microsoft convention returns every aggregate of a member function through
+        // memory, whatever its size. The caller passes the address after `this` like any other
+        // argument, and the function returns it, so the native signature needs no attribute.
+        SLANG_RELEASE_ASSERT(
+            funcType->getParamCount() != 0 && as<IRPtrTypeBase>(funcType->getParamType(0)));
+        setMemoryPlan(plan.result, true);
+        plan.result.passing = NativeParamPassing::Direct;
+        plan.passesResultAddressAfterThis = true;
+        return true;
+    }
+
     /// Decides how every parameter and the result of a function of `funcType` cross the
     /// boundary, and builds the type of the function on the native side. `func` is the
-    /// function itself, or the code that calls it through its address. Returns false after
-    /// reporting an error that names `func` at `location` when the function cannot cross the
-    /// boundary.
+    /// function itself, or the code that calls it through its address, and `isMemberFunc`
+    /// tells whether the function follows the convention for a C++ member function. Returns
+    /// false after reporting an error that names `func` at `location` when the function cannot
+    /// cross the boundary.
     bool planSignature(
         IRInst* func,
         SourceLoc location,
         IRFuncType* funcType,
+        bool isMemberFunc,
         NativeSignaturePlan& plan)
     {
         IRBuilder builder(module);
@@ -874,6 +935,8 @@ struct NativeCallingConventionContext
                     .location = location});
                 return false;
             }
+            if (isMemberFunc && !planAggregateResultOfMemberFunc(location, funcType, plan))
+                return false;
             if (plan.result.kind == NativeValuePlan::Kind::Memory)
                 takeRegister(registers.freeIntegerRegisters);
         }
@@ -973,12 +1036,21 @@ struct NativeCallingConventionContext
             needsAttribute = true;
             break;
         case NativeValuePlan::Kind::Memory:
-            nativeResultType = builder.getVoidType();
-            addPassing(NativeParamPassing::Direct);
-            nativeParamTypes.add(getCLayoutPtrType(builder, resultType));
-            addPassing(plan.result.passing);
+            if (plan.passesResultAddressAfterThis)
+            {
+                // The function returns the address that it received after `this`.
+                nativeResultType = getCLayoutPtrType(builder, resultType);
+                addPassing(NativeParamPassing::Direct);
+            }
+            else
+            {
+                nativeResultType = builder.getVoidType();
+                addPassing(NativeParamPassing::Direct);
+                nativeParamTypes.add(getCLayoutPtrType(builder, resultType));
+                addPassing(plan.result.passing);
+                needsAttribute = true;
+            }
             plan.needsConversion = true;
-            needsAttribute = true;
             break;
         default:
             SLANG_UNEXPECTED("unexpected plan for a result");
@@ -1014,6 +1086,12 @@ struct NativeCallingConventionContext
                 plan.needsConversion = true;
                 break;
             }
+
+            if (i == 0 && plan.passesResultAddressAfterThis)
+            {
+                nativeParamTypes.add(getCLayoutPtrType(builder, resultType));
+                addPassing(NativeParamPassing::Direct);
+            }
         }
 
         // A signature of scalars that need no extension is the same under both conventions,
@@ -1027,9 +1105,10 @@ struct NativeCallingConventionContext
 
         if (!needsAttribute)
         {
-            // Only the layout behind a reference differs. Every convention passes an address
-            // the way a Slang function does, so the native type carries no attribute, and the
-            // function crosses a boundary whose convention the pass does not know.
+            // Only addresses differ: the layout behind a reference, or the address of the
+            // result of a member function. Every convention passes an address the way a Slang
+            // function does, so the native type carries no attribute, and the function may
+            // cross a boundary whose convention the pass does not know.
             plan.nativeFuncType = builder.getFuncType(
                 nativeParamTypes.getCount(),
                 nativeParamTypes.getBuffer(),
@@ -1121,10 +1200,10 @@ struct NativeCallingConventionContext
         }
     }
 
-    /// Creates the function that native code calls instead of `func`. It follows the C
-    /// convention, converts its parameters to the values that `func` takes, calls `func`,
-    /// and converts the result back.
-    void createNativeWrapper(IRFunc* func, IRFuncType* funcType, NativeSignaturePlan& plan)
+    /// Creates the function that native code calls instead of `func`, and returns it. It
+    /// follows the convention of `plan`, converts its parameters to the values that `func`
+    /// takes, calls `func`, and converts the result back.
+    IRFunc* createNativeWrapper(IRFunc* func, IRFuncType* funcType, NativeSignaturePlan& plan)
     {
         IRBuilder builder(module);
 
@@ -1144,7 +1223,8 @@ struct NativeCallingConventionContext
         // converts them.
         IRInst* resultAddress = nullptr;
         auto resultType = funcType->getResultType();
-        if (plan.result.kind == NativeValuePlan::Kind::Memory)
+        const bool hasResultAddress = plan.result.kind == NativeValuePlan::Kind::Memory;
+        if (hasResultAddress && !plan.passesResultAddressAfterThis)
             resultAddress = builder.emitParam(getCLayoutPtrType(builder, resultType));
 
         List<List<IRInst*>> nativeParams;
@@ -1175,6 +1255,9 @@ struct NativeCallingConventionContext
                 originalParam = originalParam->getNextParam();
             }
             nativeParams.add(params);
+
+            if (i == 0 && hasResultAddress && plan.passesResultAddressAfterThis)
+                resultAddress = builder.emitParam(getCLayoutPtrType(builder, resultType));
         }
 
         struct CopyBack
@@ -1246,15 +1329,19 @@ struct NativeCallingConventionContext
             break;
         case NativeValuePlan::Kind::Memory:
             builder.emitStore(resultAddress, result);
-            builder.emitReturn();
+            if (plan.passesResultAddressAfterThis)
+                builder.emitReturn(resultAddress);
+            else
+                builder.emitReturn();
             break;
         default:
             SLANG_UNEXPECTED("unexpected plan for a result");
         }
+        return wrapper;
     }
 
     /// Emits a call of `func`, a function that native code defines or the address of one,
-    /// which passes `args` and takes the result as the C convention of `plan` says. Returns
+    /// which passes `args` and takes the result as the convention of `plan` says. Returns
     /// the result as a value of the result type of `funcType`, the type that the function has
     /// for Slang code. The call gets the source location `loc`.
     IRInst* emitNativeCall(
@@ -1279,7 +1366,8 @@ struct NativeCallingConventionContext
         {
             IRInst* buffer = nullptr;
             resultAddress = emitCLayoutVar(builder, resultType, buffer);
-            nativeArgs.add(resultAddress);
+            if (!plan.passesResultAddressAfterThis)
+                nativeArgs.add(resultAddress);
         }
 
         SLANG_RELEASE_ASSERT(UInt(args.getCount()) == funcType->getParamCount());
@@ -1324,6 +1412,9 @@ struct NativeCallingConventionContext
                 }
                 break;
             }
+
+            if (i == 0 && resultAddress && plan.passesResultAddressAfterThis)
+                nativeArgs.add(resultAddress);
         }
 
         IRInst* result = nullptr;
@@ -1345,7 +1436,13 @@ struct NativeCallingConventionContext
             }
             break;
         case NativeValuePlan::Kind::Memory:
-            nativeCall = builder.emitCallInst(builder.getVoidType(), func, nativeArgs);
+            // A member function also returns the address of the result, which the caller has
+            // already.
+            nativeCall = builder.emitCallInst(
+                plan.passesResultAddressAfterThis ? resultAddress->getDataType()
+                                                  : builder.getVoidType(),
+                func,
+                nativeArgs);
             result = builder.emitLoad(resultAddress);
             break;
         default:
@@ -1404,7 +1501,7 @@ struct NativeCallingConventionContext
             return;
 
         NativeSignaturePlan plan;
-        if (!planSignature(func, func->sourceLoc, funcType, plan))
+        if (!planSignature(func, func->sourceLoc, funcType, false, plan))
             return;
         if (!plan.nativeFuncType)
             return;
@@ -1448,6 +1545,19 @@ struct NativeCallingConventionContext
         return calls;
     }
 
+    /// Returns the functions that the module defines with the type `funcType`.
+    static List<IRFunc*> collectDefinitionsOfType(IRFuncType* funcType)
+    {
+        List<IRFunc*> funcs;
+        for (auto typeUse = funcType->firstUse; typeUse; typeUse = typeUse->nextUse)
+        {
+            auto func = as<IRFunc>(typeUse->getUser());
+            if (func && typeUse == &func->typeUse && func->isDefinition())
+                funcs.add(func);
+        }
+        return funcs;
+    }
+
     /// Returns the function or the global variable whose code `inst` belongs to.
     static IRInst* getGlobalValueWithCodeOf(IRInst* inst)
     {
@@ -1456,13 +1566,37 @@ struct NativeCallingConventionContext
         return inst;
     }
 
-    /// Rewrites the calls through a value of `nativeFuncType`, the type of the address of a
-    /// function that native code defines, to the C convention, and replaces the type by the
-    /// one that the convention gives the function.
+    /// Makes `func`, a function that the module defines for native code to call through its
+    /// address, follow the convention of `plan`: every value that held the address of `func`
+    /// holds the address of a wrapper with the native signature, and `func` keeps `funcType`,
+    /// the type that it has for Slang code.
+    void replaceDefinitionWithNativeWrapper(
+        IRFunc* func,
+        IRFuncType* funcType,
+        NativeSignaturePlan& plan)
+    {
+        // The wrapper calls `func`, so we list the values that hold the address before the
+        // wrapper exists.
+        List<IRUse*> uses;
+        for (auto use = func->firstUse; use; use = use->nextUse)
+            uses.add(use);
+
+        func->setFullType(funcType);
+        auto wrapper = createNativeWrapper(func, funcType, plan);
+        for (auto use : uses)
+            use->set(wrapper);
+    }
+
+    /// Rewrites the calls through a value of `nativeFuncType` and the functions that the module
+    /// defines with that type to the convention of the target, and replaces the type by the one
+    /// that the convention gives the function. `nativeFuncType` is the type of the address of
+    /// a function that native code defines or calls: a C function, or a C++ member function
+    /// when the type has an `IRNativeMemberFuncAttr`.
     void processNativeFuncType(IRFuncType* nativeFuncType)
     {
         IRBuilder builder(module);
         builder.setInsertBefore(nativeFuncType);
+        const bool isMemberFunc = nativeFuncType->findAttr<IRNativeMemberFuncAttr>() != nullptr;
 
         // The parameters and the result are the ones that Slang code passes, so the type
         // without the attribute is the type that the function has for Slang code.
@@ -1471,19 +1605,31 @@ struct NativeCallingConventionContext
             paramTypes.add(nativeFuncType->getParamType(i));
         auto funcType = builder.getFuncType(paramTypes, nativeFuncType->getResultType());
 
-        // An address crosses no boundary until code calls through it, so the calls decide
-        // whether the signature has to be one that the target can pass.
+        // An address crosses no boundary until code calls through it or native code receives
+        // it, so the calls and the definitions decide whether the signature has to be one that
+        // the target can pass.
         IRFuncType* loweredFuncType = funcType;
         auto calls = collectCallsThroughValuesOfType(nativeFuncType);
-        if (calls.getCount() != 0)
+        auto definitions = collectDefinitionsOfType(nativeFuncType);
+        if (calls.getCount() != 0 || definitions.getCount() != 0)
         {
             // A call that the compiler has inlined from the body of an import has the location
             // of the call of the import in the program, which an error then points at. The call
             // in the body of an import has no location, so that an error points at the import.
-            auto caller = getGlobalValueWithCodeOf(calls[0]);
-            auto location = calls[0]->sourceLoc.isValid() ? calls[0]->sourceLoc : caller->sourceLoc;
+            IRInst* user = nullptr;
+            SourceLoc location;
+            if (calls.getCount() != 0)
+            {
+                user = getGlobalValueWithCodeOf(calls[0]);
+                location = calls[0]->sourceLoc.isValid() ? calls[0]->sourceLoc : user->sourceLoc;
+            }
+            else
+            {
+                user = definitions[0];
+                location = user->sourceLoc;
+            }
             NativeSignaturePlan plan;
-            if (!planSignature(caller, location, funcType, plan))
+            if (!planSignature(user, location, funcType, isMemberFunc, plan))
                 return;
             if (plan.nativeFuncType)
                 loweredFuncType = plan.nativeFuncType;
@@ -1505,6 +1651,8 @@ struct NativeCallingConventionContext
                     call->replaceUsesWith(result);
                     call->removeAndDeallocate();
                 }
+                for (auto definition : definitions)
+                    replaceDefinitionWithNativeWrapper(definition, funcType, plan);
             }
         }
 
@@ -1527,7 +1675,8 @@ struct NativeCallingConventionContext
             if (isNativeBoundaryFunc(inst))
                 funcs.add(as<IRFunc>(inst));
             else if (auto funcType = as<IRFuncType>(inst);
-                     funcType && funcType->findAttr<IRNativeFuncAttr>())
+                     funcType && (funcType->findAttr<IRNativeFuncAttr>() ||
+                                  funcType->findAttr<IRNativeMemberFuncAttr>()))
                 nativeFuncTypes.add(funcType);
         }
         for (auto func : funcs)

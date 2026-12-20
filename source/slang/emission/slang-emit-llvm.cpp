@@ -1011,6 +1011,11 @@ struct LLVMEmitter
                 llvmConstant = builder->getConstantPtr((uintptr_t)ptrLit->getValue());
             }
             break;
+        case kIROp_Func:
+            // The address of a function is a constant, which the virtual table of a COM
+            // interface holds.
+            llvmConstant = ensureFuncDecl(as<IRFunc>(inst));
+            break;
         case kIROp_MakeVector:
             {
                 List<LLVMInst*> values;

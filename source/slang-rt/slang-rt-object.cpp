@@ -7,6 +7,8 @@
 // generated code counts references itself and calls none of these functions for that.
 #include "slang-rt-object.h"
 
+#include "slang-com-helper.h"
+
 #include <new>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +27,14 @@ static_assert(
 static_assert(
     sizeof(SlangRuntimeArrayObjectHeader) == 32,
     "the compiler assumes this size of the header of an array object");
+
+// The compiler emits the table of the COM interfaces of a class as an array of structs of the
+// four parts of a `SlangUUID` and an offset of the size of a pointer
+// (`getComInterfaceEntryType` in slang-ir-lower-class-types.cpp).
+static_assert(
+    sizeof(SlangUUID) == 16 && offsetof(SlangRtComInterface, offset) == 16 &&
+        sizeof(SlangRtComInterface) == 16 + sizeof(size_t),
+    "the compiler assumes this layout of an entry of the table of COM interfaces");
 
 // Returns `size` bytes whose address is a multiple of `alignment`, or null. `alignment` is a
 // power of two.
@@ -110,6 +120,24 @@ extern "C"
     SLANG_RT_API int64_t _slang_rt_get_live_object_count()
     {
         return slang_getLiveObjectCount();
+    }
+
+    SLANG_RT_API SlangResult _slang_rt_query_com_interface(
+        void* object,
+        const SlangRtComInterface* interfaces,
+        size_t count,
+        const SlangUUID* uuid,
+        void** outInterface)
+    {
+        for (size_t i = 0; i < count; i++)
+        {
+            if (interfaces[i].guid != *uuid)
+                continue;
+            slang_retainObject(static_cast<SlangObjectHeader*>(object));
+            *outInterface = static_cast<char*>(object) + interfaces[i].offset;
+            return SLANG_OK;
+        }
+        return SLANG_E_NO_INTERFACE;
     }
 
     SLANG_RT_API void _slang_rt_end_program_with_error(
