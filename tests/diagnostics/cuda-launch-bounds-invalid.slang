@@ -1,7 +1,7 @@
 // Invalid [CudaLaunchBounds] / [CudaMaxRegisters] values, surplus arguments, and both on one
 // kernel (CUDA rejects __launch_bounds__ together with __maxnreg__).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda
+//TEST:SIMPLE(diag=CHECK):-target cuda
 
 RWStructuredBuffer<uint> outputBuffer;
 
