@@ -217,6 +217,11 @@ FIDDLE() namespace Slang
 
     const ImageFormatInfo& getImageFormatInfo(ImageFormat format);
 
+    /// The storage format a texture gets by default for an element of `vectorWidth` channels of
+    /// `baseType`, or `unknown` when there is none. Shared by the front end and the IR pass that
+    /// infers formats after specialization, so both pick the same format.
+    ImageFormat inferImageFormatFromScalarType(BaseType baseType, Int vectorWidth);
+
     bool findImageFormatByName(const UnownedStringSlice& name, ImageFormat* outFormat);
     bool findVkImageFormatByName(const UnownedStringSlice& name, ImageFormat* outFormat);
 

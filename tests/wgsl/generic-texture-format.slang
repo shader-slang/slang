@@ -1,5 +1,6 @@
 //TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=UNK): -target spirv -entry computeMain -stage compute -default-image-format-unknown
 
 // A storage texture whose element type is a generic parameter gets its format from the
 // specialized element type, the same as a texture declared with that element type.
@@ -11,6 +12,10 @@ struct Writer<T : ITexelElement>
     RWTexture2D<T> tex;
 }
 
+// wu4, wi4, wu1 and wi2 need the inference after specialization: without it they have no format.
+// wf4, plainTex and passedTex are controls that already pass without it: a `float` element has no
+// inferred format and the WGSL emitter falls back to rgba32float, and the two plain declarations
+// get their `[format]` from the front end.
 ParameterBlock<Writer<uint4>> wu4;
 ParameterBlock<Writer<int4>> wi4;
 ParameterBlock<Writer<float4>> wf4;
@@ -38,6 +43,11 @@ void write<T : ITexelElement>(RWTexture2D<T> tex, uint2 pos, T value)
 
 // SPV-DAG: OpTypeImage %uint 2D 2 0 0 2 R32ui
 // SPV-DAG: OpTypeImage %int 2D 2 0 0 2 Rg32i
+
+// With -default-image-format-unknown nothing is inferred, for the generic fields or the plain
+// declarations: every integer image keeps the Unknown format.
+// UNK: OpCapability StorageImageWriteWithoutFormat
+// UNK-NOT: {{R32ui|Rg32i|Rgba32ui|Rgba32i}}
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

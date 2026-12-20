@@ -2,7 +2,9 @@
 
 namespace Slang
 {
-// Set the format of each global texture to its `[format]`. A texture with no `[format]` and an
-// unknown format gets one inferred from its element type, unless `inferFormat` is false.
+// Rebuild the IR type of each global texture (or array of textures) with its storage format, and
+// propagate the new type to the instructions derived from it. The format is the variable's
+// `[format]` when it has one; otherwise an unknown format is inferred from the element type,
+// unless `inferFormat` is false.
 void resolveTextureFormat(IRModule* module, bool inferFormat);
 }

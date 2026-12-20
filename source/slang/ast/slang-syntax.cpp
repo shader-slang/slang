@@ -1378,6 +1378,48 @@ const ImageFormatInfo& getImageFormatInfo(ImageFormat format)
     return kImageFormatInfos[Index(format)];
 }
 
+ImageFormat inferImageFormatFromScalarType(BaseType baseType, Int vectorWidth)
+{
+    // Formats for vector widths 1, 2 and 4; a width of 3 has no format.
+    auto pick = [&](ImageFormat r, ImageFormat rg, ImageFormat rgba)
+    {
+        switch (vectorWidth)
+        {
+        case 1:
+            return r;
+        case 2:
+            return rg;
+        case 4:
+            return rgba;
+        default:
+            return ImageFormat::unknown;
+        }
+    };
+    switch (baseType)
+    {
+    case BaseType::UInt:
+        return pick(ImageFormat::r32ui, ImageFormat::rg32ui, ImageFormat::rgba32ui);
+    case BaseType::Int:
+        return pick(ImageFormat::r32i, ImageFormat::rg32i, ImageFormat::rgba32i);
+    case BaseType::UInt16:
+        return pick(ImageFormat::r16ui, ImageFormat::rg16ui, ImageFormat::rgba16ui);
+    case BaseType::Int16:
+        return pick(ImageFormat::r16i, ImageFormat::rg16i, ImageFormat::rgba16i);
+    case BaseType::UInt8:
+        return pick(ImageFormat::r8ui, ImageFormat::rg8ui, ImageFormat::rgba8ui);
+    case BaseType::Int8:
+        return pick(ImageFormat::r8i, ImageFormat::rg8i, ImageFormat::rgba8i);
+    case BaseType::Int64:
+        return pick(ImageFormat::r64i, ImageFormat::unknown, ImageFormat::unknown);
+    case BaseType::UInt64:
+        return pick(ImageFormat::r64ui, ImageFormat::unknown, ImageFormat::unknown);
+    case BaseType::Half:
+        return pick(ImageFormat::r16f, ImageFormat::rg16f, ImageFormat::rgba16f);
+    default:
+        return ImageFormat::unknown;
+    }
+}
+
 char const* getTryClauseTypeName(TryClauseType c)
 {
     switch (c)

@@ -1,4 +1,7 @@
 // Give each global texture (or array of textures) the storage format it needs in its IR type.
+// A texture field of a generic struct (for example inside a `ParameterBlock`) reaches this pass
+// as its own global: specialization makes its element type concrete, and type legalization splits
+// the struct's resources out into globals.
 // The format comes from the variable's `[format]` decoration when it has one; otherwise, when
 // inference is on and the type's format is still unknown, it is inferred from the element type.
 // The texture type is then rebuilt with that format, and the new type is propagated to the
@@ -43,68 +46,33 @@ static IRType* replaceImageElementType(IRInst* originalType, IRInst* newElementT
 }
 
 // Infer a storage format from a texture's element type, the same way
-// `inferImageFormatFromTextureType` does for a declaration whose element type is concrete.
-// A texture whose element type was a generic parameter at check time gets no `[format]`, so
-// this runs once specialization has made the element type concrete.
+// `inferImageFormatFromTextureType` does for a declaration whose element type is concrete (both
+// use `inferImageFormatFromScalarType`). A texture whose element type was a generic parameter at
+// check time gets no `[format]`, so this runs once specialization has made the element type
+// concrete. An element type with `unorm`/`snorm` (an `IRAttributedType`) is not unwrapped: the
+// front end infers nothing for it either, and the SPIR-V emitter derives its format from the
+// attribute only while the format is still unknown.
 static ImageFormat inferImageFormatFromElementType(IRType* elementType)
 {
-    IRIntegerValue vectorWidth = 1;
-    if (auto vectorType = as<IRVectorType>(elementType))
+    Int vectorWidth = 1;
+    if (auto vectorType = as<IRVectorType, IRDynamicCastBehavior::NoUnwrap>(elementType))
     {
         auto elementCount = as<IRIntLit>(vectorType->getElementCount());
         if (!elementCount)
             return ImageFormat::unknown;
-        vectorWidth = elementCount->getValue();
+        vectorWidth = (Int)elementCount->getValue();
         elementType = vectorType->getElementType();
     }
-    auto basicType = as<IRBasicType>(elementType);
+    auto basicType = as<IRBasicType, IRDynamicCastBehavior::NoUnwrap>(elementType);
     if (!basicType)
         return ImageFormat::unknown;
-
-    // Formats for vector widths 1, 2 and 4; a width of 3 has no format.
-    auto pick = [&](ImageFormat r, ImageFormat rg, ImageFormat rgba)
-    {
-        switch (vectorWidth)
-        {
-        case 1:
-            return r;
-        case 2:
-            return rg;
-        case 4:
-            return rgba;
-        default:
-            return ImageFormat::unknown;
-        }
-    };
-    switch (basicType->getBaseType())
-    {
-    case BaseType::UInt:
-        return pick(ImageFormat::r32ui, ImageFormat::rg32ui, ImageFormat::rgba32ui);
-    case BaseType::Int:
-        return pick(ImageFormat::r32i, ImageFormat::rg32i, ImageFormat::rgba32i);
-    case BaseType::UInt16:
-        return pick(ImageFormat::r16ui, ImageFormat::rg16ui, ImageFormat::rgba16ui);
-    case BaseType::Int16:
-        return pick(ImageFormat::r16i, ImageFormat::rg16i, ImageFormat::rgba16i);
-    case BaseType::UInt8:
-        return pick(ImageFormat::r8ui, ImageFormat::rg8ui, ImageFormat::rgba8ui);
-    case BaseType::Int8:
-        return pick(ImageFormat::r8i, ImageFormat::rg8i, ImageFormat::rgba8i);
-    case BaseType::Int64:
-        return pick(ImageFormat::r64i, ImageFormat::unknown, ImageFormat::unknown);
-    case BaseType::UInt64:
-        return pick(ImageFormat::r64ui, ImageFormat::unknown, ImageFormat::unknown);
-    case BaseType::Half:
-        return pick(ImageFormat::r16f, ImageFormat::rg16f, ImageFormat::rgba16f);
-    default:
-        return ImageFormat::unknown;
-    }
+    return inferImageFormatFromScalarType(basicType->getBaseType(), vectorWidth);
 }
 
 // Rebuild `textureInst`'s texture type with its resolved format and update the types of the
 // instructions that use it. A `[format]` decoration wins. Without one, `inferFormat` lets an
 // unknown format be inferred from the element type; otherwise nothing changes.
-static void resolveTextureFormatForParameter(
+static void resolveTextureFormatForGlobal(
     IRInst* textureInst,
     IRTextureTypeBase* textureType,
     bool inferFormat)
@@ -216,7 +184,7 @@ void resolveTextureFormat(IRModule* module, bool inferFormat)
     {
         if (as<IRTextureTypeBase>(globalInst->getDataType()))
         {
-            resolveTextureFormatForParameter(
+            resolveTextureFormatForGlobal(
                 globalInst,
                 (IRTextureTypeBase*)globalInst->getDataType(),
                 inferFormat);
@@ -225,7 +193,7 @@ void resolveTextureFormat(IRModule* module, bool inferFormat)
         {
             if (as<IRTextureTypeBase>(arrayType->getElementType()))
             {
-                resolveTextureFormatForParameter(
+                resolveTextureFormatForGlobal(
                     globalInst,
                     (IRTextureTypeBase*)arrayType->getElementType(),
                     inferFormat);
