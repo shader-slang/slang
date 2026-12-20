@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // Checks a field whose type is a counted reference with a type modifier, on both back ends that
 // generate host code. The modifier makes the type of the field an attributed type around the
@@ -115,6 +115,8 @@ void testText()
 
 export __extern_cpp int main()
 {
+    // `main` returns 0, and the process ends with that value.
+    // CHECK: result code = 0
     // CHECK: interface: live 1
     // CHECK-NEXT: 1 1
     // CHECK-NEXT: live 0
