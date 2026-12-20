@@ -21,8 +21,11 @@
 // The unit tests `llvmDllExport`, `llvmDllImport` and `llvmDllExportHostCallable` call such
 // functions on the host; this test covers the conventions of the other targets.
 
+// A struct of 8 bytes that holds floating-point values only.
 struct Float2 { float x, y; }
+// A struct of 12 bytes that holds integers only.
 struct Int3 { int a, b, c; }
+// A struct of 24 bytes, which is more than the conventions of x86-64 pass in registers.
 struct Double3 { double x, y, z; }
 
 // A function of scalars has the signature that it declares.
@@ -167,8 +170,10 @@ export void fill(out Int3 result, inout Double3 value)
 }
 // CHECK-LABEL: define void @fill(ptr {{.*}}%0, ptr {{.*}}%1)
 
-// A pointer is passed as it is.
+// A struct that the functions reach only through a pointer.
 struct ListNode { int value; ListNode* next; }
+
+// A pointer is passed as it is.
 [DllExport]
 export ListNode* nextNode(ListNode* node)
 {

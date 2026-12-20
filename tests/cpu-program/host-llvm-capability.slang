@@ -18,6 +18,8 @@ int selectHostOrKernel()
     }
 }
 
+// Returns 2001 for either LLVM target and 2000 for any other target. This test builds only with
+// the LLVM backend, so the executable gets 2001.
 int selectLLVM()
 {
     __target_switch

@@ -71,7 +71,12 @@ static void _addFile(
             lockFile,
             outArtifacts);
 
-        if (options.targetType == SLANG_SHADER_SHARED_LIBRARY)
+        // The linker writes an import library and an export file beside every image that exports
+        // a function: a shared library, and an executable that has a `[DllExport]` function. We
+        // list both files for either kind of image, because the compile flow drops a listed
+        // product that the link did not write.
+        if (targetDesc.kind == ArtifactKind::SharedLibrary ||
+            targetDesc.kind == ArtifactKind::Executable)
         {
             _addFile(
                 modulePath + ".exp",
@@ -348,8 +353,8 @@ static void _addFile(
     }
 
     // The linker takes the target of an alias only for a name that no input of the link defines.
-    // So the aliases do not need a freestanding link: with the default libraries, a name that
-    // those libraries define keeps their definition.
+    // So the aliases do not need a freestanding link: in a link with the default libraries, a
+    // name that one of those libraries defines keeps the definition of the library.
     for (const auto& alias : options.symbolAliases)
     {
         StringBuilder alternateName;

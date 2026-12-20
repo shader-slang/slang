@@ -33,6 +33,10 @@ class DeclaresBoth : IHostCpp
 */
 {
     int get() { return 3; }
+/*MEMBER:
+        ^^^ dependencies not compatible on target
+        ^^^ 'get' has dependencies that are not compatible on the required compilation target 'cpu_host_llvm'.
+*/
 }
 
 // A function of a class can declare the two targets as well.
@@ -60,6 +64,10 @@ class OnGpu : IGpu
 */
 {
     int get() { return 1; }
+/*MEMBER:
+        ^^^ requirement missing target/stage support
+        ^^^ requirement 'get' must have the same target/stage support as the implementation; 'get' is missing 'hlsl'
+*/
 }
 
 // This interface exists on both targets of host code, and the function that implements its
@@ -76,6 +84,24 @@ class UsesOnlyHostCpp : IAnyHost
 /*MEMBER:
         ^^^ requirement missing target/stage support
         ^^^ requirement 'get' must have the same target/stage support as the implementation; 'get' is missing 'cpu_host_llvm'
+*/
+}
+
+// Only a requirement of host code is read as a limit and not as a declaration. A function that
+// requires a target outside host code, here `cpu_kernel_cpp` through `cpp`, has to have the
+// targets of the member that it implements, with or without an attribute.
+[require(cpp)]
+int onlyCpp()
+{
+    return 2;
+}
+
+struct UsesKernelTarget : IHostCpp
+{
+    int get() { return onlyCpp(); }
+/*MEMBER:
+        ^^^ dependencies not compatible on target
+        ^^^ 'get' has dependencies that are not compatible on the required compilation target 'cpu_kernel_cpp'.
 */
 }
 
