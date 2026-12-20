@@ -4687,7 +4687,8 @@ void CLikeSourceEmitter::emitClass(IRClassDataType* classType)
         }
     }
     // An instance of a class begins with the object header that the reference-count functions
-    // of the host C++ prelude operate on; see `SlangObjectHeader` in `slang-cpp-host-prelude.h`.
+    // of the host C++ prelude operate on; see `SlangObjectHeader` in
+    // `slang-host-object-runtime.h`, which the prelude includes.
     // We declare no constructor in the struct, because `slang_allocObject` relies on the
     // zero-initialization that C++ performs for a class without one.
     m_writer->emit("struct ");

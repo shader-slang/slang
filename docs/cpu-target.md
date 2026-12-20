@@ -6,7 +6,7 @@ Slang has preliminary support for producing CPU source and binaries.
 # Features
 
 * Can compile C/C++/Slang source to binaries (executables, shared libraries or [directly executable](#host-callable))
-* Does *not* require a C/C++ compiler to be installed for [directly executable](#host-callable) code if [slang-llvm](#slang-llvm) is available (as distributed with slang binary distributions). An executable or a shared library always needs the C/C++ compiler of the host, which compiles it or, with `-emit-cpu-via-llvm`, links it (see [LLVM targets](llvm-target.md#executables-and-shared-libraries))
+* Does *not* require a C/C++ compiler to be installed for [directly executable](#host-callable) code if [slang-llvm](#slang-llvm) is available (as distributed with slang binary distributions). An executable or a shared library always needs the C/C++ compiler of the host: it compiles the C++ code that Slang emits or, with `-emit-cpu-via-llvm`, links the object code that Slang emits (see [LLVM targets](llvm-target.md#executables-and-shared-libraries))
 * Can compile Slang source into C++ source code
 * Supports compute style shaders 
 

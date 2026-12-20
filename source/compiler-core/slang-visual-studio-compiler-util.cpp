@@ -353,8 +353,8 @@ static void _addFile(
     }
 
     // The linker takes the target of an alias only for a name that no input of the link defines.
-    // So the aliases do not need a freestanding link: with the default libraries, a name that
-    // those libraries define keeps their definition.
+    // So the aliases do not need a freestanding link: in a link with the default libraries, a
+    // name that one of those libraries defines keeps the definition of the library.
     for (const auto& alias : options.symbolAliases)
     {
         StringBuilder alternateName;

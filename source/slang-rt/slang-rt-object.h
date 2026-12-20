@@ -23,7 +23,8 @@ extern "C"
 {
     /// Allocate an object of `size` bytes whose address is a multiple of `alignment`, which is a
     /// power of two. The size includes the object header. The object has a reference count of
-    /// one, and every byte behind the header is zero.
+    /// one, and every byte behind the header is zero. The function never returns null: it ends
+    /// the program with an error when the memory cannot be allocated.
     SLANG_RT_API void* _slang_rt_alloc_object(size_t size, size_t alignment);
 
     /// Allocate an array object with `count` elements of `elementSize` bytes each, which begins
@@ -45,11 +46,13 @@ extern "C"
 
     /// Run `destroy`, the destroy function of the class of `object`, on `object`, whose last
     /// reference was released. The objects that `destroy` releases in turn are destroyed as
-    /// well, without overflowing the stack however long the chain of objects is.
+    /// well, without overflowing the stack however long the chain of objects is. The objects
+    /// that `_slang_rt_end_deinit` destroys are the exception.
     SLANG_RT_API void _slang_rt_destroy_object(void* object, SlangDestroyObjectFunc destroy);
 
     /// End the program with an error if the `__deinit` of `object` left a reference to the
-    /// object behind. `className` is the name of the class in the error message.
+    /// object behind. `className` is the name of the class in the error message. The function
+    /// first destroys the queued objects that still hold such a reference (`slang_endDeinit`).
     SLANG_RT_API void _slang_rt_end_deinit(void* object, const char* className);
 
     /// Return the number of objects that are allocated and not yet freed.

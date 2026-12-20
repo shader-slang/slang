@@ -70,8 +70,11 @@ export __extern_cpp int main(int argc, NativeString* argv)
 }
 ```
 
-`main` is either `int main()` or `int main(int argc, NativeString* argv)`. The
-`exe` target reports an error for any other signature.
+`main` is either `int main()` or `int main(int argc, NativeString* argv)`. With
+`-emit-cpu-via-llvm`, the `exe` target reports an error for any other signature,
+because the startup code calls `main` in one of these two ways. Without that
+option, Slang does not check the signature, and the C++ compiler that builds the
+executable decides what it accepts.
 
 To cross-compile, use `-llvm-target-triple <target-triple>` with
 `-target host-object-code`, and use a compiler or linker for that platform to
@@ -99,9 +102,11 @@ depends on `slang-rt` only when it uses one of its functions.
 A shared library exports the functions that it defines and that are visible
 outside the module, such as the ones marked `export`. An executable exports its
 `[DllExport]` functions (see [Exported functions](#exported-functions)). The
-export of global variables is not supported yet: a library for Windows exports
-none, and on Linux and macOS a variable is visible to other images only when it
-is visible outside the module and its initializer is not a constant.
+export of global variables is not supported yet. A library for Windows exports
+none. On Linux and macOS, a variable that is visible outside the module and
+whose initializer is not a constant is visible to other images, but only as a
+side effect of how the object code defines such a variable, so code should not
+depend on it.
 
 ### Classes
 
