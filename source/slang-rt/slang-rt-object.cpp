@@ -93,7 +93,14 @@ extern "C"
         size_t alignment,
         SlangDestroyObjectFunc destroy)
     {
-        const size_t size = slang_getRuntimeArrayObjectSize(count, elementsOffset, elementSize);
+        // The generated code lays out the header by the layout rules of the program, and the
+        // rules of `-fvk-use-scalar-layout` do not pad a struct to its alignment. With 32-bit
+        // pointers the elements then begin at offset 28, in front of the end of the 32-byte
+        // header that we construct below, so an object with few elements would be smaller than
+        // that header. We allocate at least the size of the header.
+        size_t size = slang_getRuntimeArrayObjectSize(count, elementsOffset, elementSize);
+        if (size < sizeof(SlangRuntimeArrayObjectHeader))
+            size = sizeof(SlangRuntimeArrayObjectHeader);
         auto object = new (allocObjectMemory(size, alignment)) SlangRuntimeArrayObjectHeader();
         object->elementCount = count;
         object->destroy = destroy;
