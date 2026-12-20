@@ -128,11 +128,11 @@ SLANG_UNIT_TEST(hostExecutableLinksUserCodeThatCallsRuntimeLibrary, NoRenderApi)
         "}\n")));
 
     // The executable finds `slang-rt` relative to its own directory, so it is next to the
-    // executables of Slang.
+    // executables of Slang. It has the unique name of the temporary file, so that test runs that
+    // share the directory do not use the same file.
     TempFile executable;
     executable.path =
-        Path::combine(unitTestContext->executableDirectory, "unit-test-link-input-order-program");
-    File::remove(executable.path);
+        Path::combine(unitTestContext->executableDirectory, Path::getFileName(base.path));
 
     {
         CommandLine cmdLine;
