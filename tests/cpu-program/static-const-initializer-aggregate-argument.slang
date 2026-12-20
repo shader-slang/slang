@@ -15,13 +15,16 @@ struct Guid
 
 static const Guid kGuid = Guid(1, { 1, 2, 3, 4, 5, 6, 7, 8 });
 
-// The constructor of `Outer` takes a struct, which is the result of another constructor call.
+// `Inner` is the struct that the constructor of `Outer` takes. Its own constructor takes only
+// integers.
 struct Inner
 {
     int a;
     int b;
 }
 
+// `Outer` has no constructor, so `kOuter` calls the synthesized one with a struct argument, which
+// is the result of another constructor call.
 struct Outer
 {
     Inner inner;
@@ -30,11 +33,14 @@ struct Outer
 
 static const Outer kOuter = Outer(Inner(1, 2), 3);
 
-// `Table` has a constructor that the user wrote, which takes an array.
+// `Table` holds four values and their sum. Its constructor is one that the user wrote.
 struct Table
 {
     int values[4];
     int total;
+
+    // The constructor takes an array: it copies `v` to `values` and stores the sum of the
+    // elements of `v` in `total`.
     __init(int v[4])
     {
         values = v;
@@ -44,14 +50,16 @@ struct Table
 
 static const Table kTable = Table({ 1, 2, 3, 4 });
 
-// The constructor of `Grid` takes an array whose elements are constructor calls that take an
-// array themselves.
+// `Row` is the element type of the array that the constructor of `Grid` takes. Its own
+// synthesized constructor takes an array as well.
 struct Row
 {
     int id;
     int cells[2];
 }
 
+// `Grid` has no constructor, so `kGrid` calls the synthesized one with an array argument whose
+// elements are constructor calls of `Row`.
 struct Grid
 {
     Row rows[2];
@@ -84,8 +92,10 @@ int readLocal()
     return int(kLocalGuid.data4[0]) + kLocalSum;
 }
 
-// `callInFunction` calls the functions that the constants above call, with arguments that are
-// local variables: `scale` is known only when the program runs, so the calls stay calls.
+// `callInFunction` returns the sum of the last byte of a `Guid` whose bytes are `i * scale`, and
+// of `sum` of the three values `i + scale`. It calls the functions that the constants above call,
+// with arguments that are local variables: `scale` is known only when the program runs, so the
+// calls stay calls.
 int callInFunction(int scale)
 {
     uint8_t bytes[8];
@@ -98,6 +108,8 @@ int callInFunction(int scale)
     return int(guid.data4[7]) + sum(values);
 }
 
+// `main` prints fields of every constant above and the results of `readLocal` and
+// `callInFunction`, which the expected output checks, and returns 0.
 export __extern_cpp int main()
 {
     printf("guid %d %d %d\n", int(kGuid.data1), int(kGuid.data4[0]), int(kGuid.data4[7]));
