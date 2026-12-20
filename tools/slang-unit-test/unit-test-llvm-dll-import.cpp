@@ -382,6 +382,17 @@ void freeNode(ListNode* node);
 // The initializer of a global variable calls an import at the scope of the module.
 static double gSumAtModuleScope = librarySum_Long3(make_Long3(7));
 
+// An import that the compiler inlines, with a signature that no other import has, and that
+// only the initializer of a global variable calls. Every call through an address of the type
+// of this native function is then in the code of the variable, and none is in a function.
+struct IntPairAtModuleScope { int a; int b; }
+
+[ForceInline]
+[DllImport(LIBRARY, "librarySum_IntPair")]
+double librarySumAtModuleScope(IntPairAtModuleScope value);
+
+static double gInlinedSumAtModuleScope = librarySumAtModuleScope(IntPairAtModuleScope(21, -4));
+
 // Returns a new string, so that the argument of an import is a string that the program made.
 [noinline]
 String makeText(int seed)
@@ -454,18 +465,21 @@ int checkOther(int seed)
         return 14;
     if (gSumAtModuleScope != checksum_Long3(make_Long3(7)))
         return 15;
+    IntPair pairAtModuleScope = { 21, -4 };
+    if (gInlinedSumAtModuleScope != checksum_IntPair(pairAtModuleScope))
+        return 16;
 
     // The C library reads the bytes of a string, returns a struct in a register and a struct
     // of 16 bytes, and allocates the nodes of a list that the library reads.
     if (parseInt("1234") != 1234)
-        return 16;
+        return 17;
     let quotient = divide(47 + seed, 7);
     if (quotient.quot != (47 + seed) / 7 || quotient.rem != (47 + seed) % 7)
-        return 17;
+        return 18;
     let wideNumerator = int64_t(seed) * int64_t(65536) * int64_t(65536) + 5;
     let longQuotient = divideLong(wideNumerator, 3);
     if (longQuotient.quot != wideNumerator / 3 || longQuotient.rem != wideNumerator % 3)
-        return 18;
+        return 19;
 
     ListNode* second = allocateNode(size_t(sizeof(ListNode)));
     second.value = seed + 5;
@@ -477,7 +491,7 @@ int checkOther(int seed)
     freeNode(first);
     freeNode(second);
     if (listSum != seed + 8)
-        return 19;
+        return 20;
     return 0;
 }
 
