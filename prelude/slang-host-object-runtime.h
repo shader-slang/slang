@@ -91,9 +91,10 @@ inline void slang_destroyQueuedObject(SlangDestroyState& state)
     reinterpret_cast<SlangDestroyObjectFunc>(object->rtti)(object);
 }
 
-// Runs `destroy` on an object whose last reference was released. The objects that this
-// releases in turn, such as the rest of a long linked list, are destroyed as well, without
-// overflowing the stack however long the chain is.
+// Runs `destroy` on an object whose last reference was released, and destroys the objects that
+// this releases in turn, such as the rest of a long linked list. The stack does not overflow
+// however long the chain is, except for the objects that `slang_endDeinit` has to destroy
+// inside a deinitializer.
 inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFunc destroy)
 {
     // The destroy function of an object releases the fields of the object, and a release that

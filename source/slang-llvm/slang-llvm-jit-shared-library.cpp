@@ -305,8 +305,8 @@ namespace
 {
 
 // Resolves the functions of `slang-rt` for the code of a JIT. The generator loads the library on
-// the first lookup that reaches it, so a JIT whose code needs none of the functions does not
-// load the library.
+// the first lookup that reaches it, which is the first lookup of a name that neither the code
+// nor the process defines, so a JIT whose code links without the library does not load it.
 class SlangRuntimeLibraryGenerator : public llvm::orc::DefinitionGenerator
 {
 public:
