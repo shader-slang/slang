@@ -23363,9 +23363,19 @@ static FunctionDeclBase* _getUserDefinedDerivativeFuncDecl(UserDefinedDerivative
 }
 
 // Returns the element type of an opaque handle type, such as `double` for
-// `RWStructuredBuffer<double>` or `float4` for `Texture2D<float4>`, or null if it has none.
+// `RWStructuredBuffer<double>`, `float4` for `Texture2D<float4>` or the content struct of a
+// `ConstantBuffer<S>`, or null if it has none. The caller must have established
+// `isOpaqueHandleType` on the type: the helper reads the element type of any
+// `BuiltinGenericType` or `ResourceType`, and a class such as `PointerLikeType` is generic but
+// not a handle. Among the classes `isOpaqueHandleType` accepts, buffers, textures, the
+// parameter-group types (`ConstantBuffer`, `ParameterBlock`), GLSL storage buffers and
+// stream/mesh outputs all carry an element type that can hold requirements and are unwrapped
+// here; a sampler, an untyped buffer, a feedback type and a patch type such as
+// `InputPatch<double, N>` contribute none — they have no element type, or cannot appear as an
+// emitted field of a parameter block.
 static Type* _getOpaqueHandleElementType(Type* type)
 {
+    SLANG_ASSERT(isOpaqueHandleType(type));
     while (auto modifiedType = as<ModifiedType>(type))
         type = modifiedType->getBase();
     if (auto genericType = as<BuiltinGenericType>(type))
@@ -23423,21 +23433,35 @@ struct CapabilityDeclReferenceVisitor
     // functions. Walking the specialized type also covers generic structs (`G<double>`), nested
     // structs (`G<int>.Inner`) and base structs. Every struct type the walk reaches takes part,
     // including one named only as a generic argument, just as naming `double` there does; a
-    // generic struct that only qualifies a name, as in `G<float>.f()`, is not a type here and adds
-    // nothing.
+    // generic struct that only qualifies a name, as in `G<float>.f()`, is not a type here and
+    // adds nothing — that use arrives wrapped in a `TypeType`, which the sibling
+    // `visitTypeType` below handles; the two overrides partition value-uses of a type from
+    // qualifier-uses, and a plain dispatch of the `TypeType`'s inner type here would wrongly join
+    // the struct's fields.
     void visitDeclRefType(DeclRefType* type)
     {
         if (this->visitedVals.contains(type))
             return;
+        // `Base::visitVal` is the base behavior for a type: the generated dispatch has no
+        // `visitDeclRefType` to call, and `visitVal` records the type and dispatches the operands
+        // — the struct's own `[require]` through its DeclRef included.
         Base::visitVal(type);
         if (auto structDeclRef = type->getDeclRef().template as<StructDecl>())
             joinStructFieldRequirements(structDeclRef);
     }
     // Visit a type that an expression names as a type rather than as the type of a value, such
     // as the base `Outer<float>` of the static call `Outer<float>.one()`. No value of the named
-    // type is declared, so a struct's fields add nothing here; its generic arguments still count,
-    // as they do wherever the type is named. The named type itself is not recorded as visited, so
-    // a later use of a value of that type still joins its fields.
+    // type is declared, so a struct's fields add nothing here. Everything else the type carries
+    // still counts: its generic arguments, and — through the DeclRef operand, which the loop
+    // dispatches like any other ValNode — the struct's own declared `[require]` set, which
+    // constrains the struct everywhere it is named. Encounter order decides which use site
+    // reports that declared set first, matching how the ordinary walk reports it. The named
+    // type itself is not recorded as visited, so a later use of a value of that type still joins
+    // its fields — the counterpart override is `visitDeclRefType`, which records the type and
+    // joins the fields. The manual operand loop below mirrors
+    // `SemanticsDeclReferenceVisitor::visitVal`'s operand policy (dispatch every ValNode
+    // operand) on purpose and must stay in step with it; dispatching the named type instead
+    // would route it through `visitDeclRefType` and join the fields.
     void visitTypeType(TypeType* type)
     {
         if (!this->visitedVals.add(type))
@@ -23456,19 +23480,26 @@ struct CapabilityDeclReferenceVisitor
     }
     // Visit the specialized type of each instance field of `structDeclRef` and of its base struct.
     //
-    // A field whose type is a resource, sampler or other opaque handle contributes only its
-    // element type. Type legalization moves such fields out of the struct, so declaring the
-    // struct does not declare the handle type itself, and code that reads the field reaches that
-    // type through the member access instead. The element type still counts: Metal keeps the
-    // resource fields of a parameter block in the argument buffer, so an unused
-    // `RWStructuredBuffer<double>` field there is emitted with the struct. A handle type that a
-    // target lacks, such as `Buffer<float>` on WGSL, does not reject the struct.
+    // A field whose type is a resource or another opaque handle contributes only its element
+    // type; a handle with no element type, such as a sampler, contributes nothing. Type
+    // legalization moves such fields out of the struct, so declaring the struct does not
+    // declare the handle type itself, and code that reads the field reaches that type through
+    // the member access instead. The element type still counts: Metal keeps the resource fields
+    // of a parameter block in the argument buffer, so an unused `RWStructuredBuffer<double>`
+    // field there is emitted with the struct. A handle type that a target lacks, such as
+    // `Buffer<float>` on WGSL, does not reject the struct.
     //
-    // Each specialized struct type is walked once, because `visitDeclRefType` records it in
-    // `visitedVals`; two specializations of one generic struct can have different field types, as
-    // in `Box<A>` and `Box<B>` where a field is `T.Assoc`. A recursive generic struct such as
-    // `struct LoopField<each T> { LoopField<T, int> next; }` produces a new specialization at every
-    // level, so we stop at `kMaxTypeNestingDepth`, the depth at which lowering reports that type.
+    // Each specialized struct type is walked once, because `visitDeclRefType` checks
+    // `visitedVals` and the `Base::visitVal` call inside it does the recording; two
+    // specializations of one generic struct can have different field types, as in `Box<A>` and
+    // `Box<B>` where a field is `T.Assoc`. A recursive generic struct such as
+    // `struct LoopField<each T> { LoopField<T, int> next; }` produces a new specialization at
+    // every level, so we stop at `kMaxTypeNestingDepth`: lowering diagnoses a type nested past
+    // that limit ("maximum type nesting level exceeded"), so compilation fails there anyway and
+    // the dropped requirements can never accept invalid code. A type first reached at maximum
+    // depth is recorded as walked before the budget check runs, so it is never retried from a
+    // shallower path in the same walk — sound for the same reason, since reaching the limit
+    // implies the lowering error.
     void joinStructFieldRequirements(DeclRef<StructDecl> structDeclRef)
     {
         if (structFieldNestingDepth >= kMaxTypeNestingDepth)
@@ -23478,9 +23509,15 @@ struct CapabilityDeclReferenceVisitor
         for (auto fieldDeclRef : getFields(astBuilder, structDeclRef, MemberFilterStyle::Instance))
         {
             auto fieldType = getType(astBuilder, fieldDeclRef);
+            // An array of handles is unwrapped to its element first, so a field such as
+            // `RWStructuredBuffer<double> wide[2]` gets the handle treatment — element type only —
+            // for its element rather than for the whole array; a field whose element is not a
+            // handle keeps the array type, and the ordinary operand walk reaches its element.
             Type* elementType = fieldType;
             while (auto arrayType = as<ArrayExpressionType>(elementType))
                 elementType = arrayType->getElementType();
+            // The pushed location makes a requirement a field contributes point at the field
+            // declaration in the diagnostics, which is what the tests pin.
             typename Base::PushSourceLocRAII fieldLoc(
                 this->sourceLocStack,
                 fieldDeclRef.getDecl()->loc);
@@ -23493,7 +23530,7 @@ struct CapabilityDeclReferenceVisitor
             this->dispatchIfNotNull(baseStructType);
         --structFieldNestingDepth;
     }
-    UInt structFieldNestingDepth = 0;
+    UInt structFieldNestingDepth = 0; // recursion budget; see joinStructFieldRequirements
     // Visit the default value of each parameter that a call leaves out, because code generation
     // evaluates that value at the call site. Consider this example:
     //
@@ -23505,17 +23542,22 @@ struct CapabilityDeclReferenceVisitor
     void visitInvokeExpr(InvokeExpr* expr)
     {
         Base::visitInvokeExpr(expr);
-        visitOmittedDefaultArguments(expr);
+        visitDefaultValuesOfOmittedParams(expr);
     }
     // A cast that resolves to a constructor, as in `(Wide)x`, is a call too, and its omitted
     // arguments are filled in the same way.
     void visitTypeCastExpr(TypeCastExpr* expr)
     {
         Base::visitTypeCastExpr(expr);
-        visitOmittedDefaultArguments(expr);
+        visitDefaultValuesOfOmittedParams(expr);
     }
     // Visit the default values of the parameters of `call`'s callee that follow its explicit
-    // arguments.
+    // arguments. A callee that is not a resolved function declaration — a constructor that
+    // arrives as `AggTypeCtorExpr`, an unresolved or overloaded callee — carries no parameter
+    // list here and is skipped; a shape with defaulted parameters always resolves, and calls
+    // whose argument lists were rewritten during checking (pack expansion, `expand`) do not
+    // reach this walk in checked form. Arguments map to parameters by position, as in
+    // `addDirectCallArgs`.
     //
     // Arguments map to parameters by position, as in `addDirectCallArgs`, so the omitted
     // parameters are those from `arguments.getCount()` on. Joining capability sets is idempotent,
@@ -23523,7 +23565,7 @@ struct CapabilityDeclReferenceVisitor
     // the synthesized constructor of `struct LoopField<each T> { LoopField<T, int> next; }` has a
     // default value for `next` that calls the same constructor with the argument omitted (see
     // tests/language-feature/generics/recursive-variadic-field-specialization-budget.slang).
-    void visitOmittedDefaultArguments(InvokeExpr* call)
+    void visitDefaultValuesOfOmittedParams(InvokeExpr* call)
     {
         auto funcDecl = _getFuncDeclFromExpr(call->functionExpr);
         if (!funcDecl)
@@ -24019,6 +24061,255 @@ CapabilitySet getDeclRefCapabilityRequirements(
     return requirements;
 }
 
+// Visit the declarations and types that satisfy the requirements in `witnessTable`, and in the
+// tables of the interfaces it inherits, because linking the conformance for dynamic dispatch
+// emits each of them. A `val` entry carries the satisfying value — an associated type's
+// satisfying type, or the witness proving an associated type's constraint — and a `witnessTable`
+// entry is the table of an interface this interface inherits, stored as a nested entry. A
+// `none` entry contributes nothing.
+template<typename VisitDeclRef, typename VisitType>
+static void _visitWitnessTableImplementations(
+    SemanticsVisitor* visitor,
+    WitnessTable* witnessTable,
+    Dictionary<SubtypeWitness*, HashSet<DeclRefBase*>>& visitedInterfaces,
+    HashSet<WitnessTable*>& visitedTables,
+    const VisitDeclRef& visitDeclRef,
+    const VisitType& visitType);
+
+// Resolve each requirement of `interfaceDeclRef` — and of the interfaces it inherits — through
+// the conformance `witness`, and visit what each requirement resolves to. Resolution goes
+// through `tryLookUpRequirementWitness`, the same path code generation takes, because a
+// requirement can be satisfied through an intermediate interface. Consider:
+//
+//     interface IBase { float get(); }
+//     interface IDerived : IBase {}
+//     struct SDerived : IDerived { float get() { ... } }
+//
+// The witness for `-conformance "SDerived:IBase=0"` decomposes into per-step witnesses whose
+// own tables do not hold `SDerived.get`; only the resolver composes them into the declaration
+// that will be emitted, so following the decomposition would silently miss it.
+template<typename VisitDeclRef, typename VisitType>
+static void _visitInterfaceRequirementImplementations(
+    SemanticsVisitor* visitor,
+    SubtypeWitness* witness,
+    DeclRef<InterfaceDecl> interfaceDeclRef,
+    Dictionary<SubtypeWitness*, HashSet<DeclRefBase*>>& visitedInterfaces,
+    HashSet<WitnessTable*>& visitedTables,
+    const VisitDeclRef& visitDeclRef,
+    const VisitType& visitType)
+{
+    // The same interface can be reached through several witnesses, and each resolves its
+    // requirements to different implementations, so the walk is bounded per (witness,
+    // interface) pair rather than by the interface alone. Consider
+    //
+    //     interface IBox { associatedtype A : IGetter; associatedtype B : IGetter; }
+    //     struct SBox : IBox { typedef DGetA A; typedef DGetB B; }
+    //
+    // The constraint on `A` recurses into `IGetter` with witness `DGetA:IGetter` and the
+    // constraint on `B` with witness `DGetB:IGetter`; deduplicating on the interface would
+    // drop the second implementation's requirements. Both components are finite per module,
+    // so the pair still terminates every genuine cycle.
+    auto& visitedForThisWitness = visitedInterfaces[witness];
+    if (!interfaceDeclRef.getDecl() || !visitedForThisWitness.add(interfaceDeclRef.declRefBase))
+        return;
+    auto astBuilder = visitor->getASTBuilder();
+    // Static requirements take part too — they are in the linked witness table — so every member
+    // is enumerated, not just instance members.
+    for (auto memberDeclRef : getMembers(astBuilder, interfaceDeclRef, MemberFilterStyle::All))
+    {
+        auto memberDecl = memberDeclRef.getDecl();
+        // The interface's implicit `ThisType` and its constraint resolve to the conforming
+        // type and the conformance witness itself; the type is already walked explicitly
+        // below, so resolving them only duplicates its requirements and their notes.
+        if (as<ThisTypeDecl>(memberDecl) || as<ThisTypeConstraintDecl>(memberDecl))
+            continue;
+        Decl* requirementKey = memberDecl;
+        if (auto genericDecl = as<GenericDecl>(memberDecl))
+        {
+            // The common shape: a generic requirement is a `GenericDecl` member, and its
+            // implementation is keyed by the inner declaration. When member enumeration
+            // yields the inner declaration directly, the key is already innermost.
+            requirementKey = genericDecl->inner;
+        }
+        // The key is the innermost declaration either way, so the table lookup never counts
+        // a generic wrapper for it and cannot trip the resolver's wrapper assert; whatever
+        // flavor the witness holds flows to the switch below, where `declRef` names the
+        // implementing declaration and a `val` carries a type or a nested witness like any
+        // other member.
+        auto requirementWitness = tryLookUpRequirementWitness(astBuilder, witness, requirementKey);
+        switch (requirementWitness.getFlavor())
+        {
+        case RequirementWitness::Flavor::declRef:
+            visitDeclRef(requirementWitness.getDeclRef());
+            break;
+        case RequirementWitness::Flavor::witnessTable:
+            _visitWitnessTableImplementations(
+                visitor,
+                requirementWitness.getWitnessTable(),
+                visitedInterfaces,
+                visitedTables,
+                visitDeclRef,
+                visitType);
+            break;
+        case RequirementWitness::Flavor::val:
+            if (auto constraintWitness = as<SubtypeWitness>(requirementWitness.getVal()))
+                _visitInterfaceRequirementImplementations(
+                    visitor,
+                    constraintWitness,
+                    isDeclRefTypeOf<InterfaceDecl>(constraintWitness->getSup()),
+                    visitedInterfaces,
+                    visitedTables,
+                    visitDeclRef,
+                    visitType);
+            else if (auto satisfyingType = as<Type>(requirementWitness.getVal()))
+                visitType(satisfyingType);
+            break;
+        default:
+            break;
+        }
+    }
+    // The requirements of an inherited interface are satisfied by the same conforming type, so
+    // resolve them through the same witness; the resolver composes the chain. This loop is what
+    // covers a requirement implemented for the inherited interface even though the nested-table
+    // walk above and this enumeration overlap elsewhere, so it stays even when it looks
+    // redundant. The base's decl-ref is built through the interface's own substitutions, so a
+    // generic base contributes a specialized key to the visited set.
+    for (auto inheritanceDeclRef : getMembersOfType<InheritanceDecl>(astBuilder, interfaceDeclRef))
+    {
+        auto baseType = getBaseType(astBuilder, inheritanceDeclRef);
+        _visitInterfaceRequirementImplementations(
+            visitor,
+            witness,
+            isDeclRefTypeOf<InterfaceDecl>(baseType),
+            visitedInterfaces,
+            visitedTables,
+            visitDeclRef,
+            visitType);
+    }
+}
+
+template<typename VisitDeclRef, typename VisitType>
+static void _visitWitnessTableImplementations(
+    SemanticsVisitor* visitor,
+    WitnessTable* witnessTable,
+    Dictionary<SubtypeWitness*, HashSet<DeclRefBase*>>& visitedInterfaces,
+    HashSet<WitnessTable*>& visitedTables,
+    const VisitDeclRef& visitDeclRef,
+    const VisitType& visitType)
+{
+    if (!witnessTable || !visitedTables.add(witnessTable))
+        return;
+    for (auto& entry : witnessTable->getRequirementDictionary())
+    {
+        auto witness = entry.value;
+        switch (witness.getFlavor())
+        {
+        case RequirementWitness::Flavor::declRef:
+            visitDeclRef(witness.getDeclRef());
+            break;
+        case RequirementWitness::Flavor::witnessTable:
+            _visitWitnessTableImplementations(
+                visitor,
+                witness.getWitnessTable(),
+                visitedInterfaces,
+                visitedTables,
+                visitDeclRef,
+                visitType);
+            break;
+        case RequirementWitness::Flavor::val:
+            if (auto constraintWitness = as<SubtypeWitness>(witness.getVal()))
+                _visitInterfaceRequirementImplementations(
+                    visitor,
+                    constraintWitness,
+                    isDeclRefTypeOf<InterfaceDecl>(constraintWitness->getSup()),
+                    visitedInterfaces,
+                    visitedTables,
+                    visitDeclRef,
+                    visitType);
+            else if (auto satisfyingType = as<Type>(witness.getVal()))
+                visitType(satisfyingType);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+CapabilitySet getTypeConformanceCapabilityRequirements(
+    SemanticsVisitor* visitor,
+    SubtypeWitness* witness,
+    List<CapabilityRequirementUse>& outUses)
+{
+    // Consider this example, compiled with `-conformance "DoubleValue:IValue=1"`:
+    //
+    //     struct DoubleValue : IValue { float get() { return (float)(2.0LF); } }
+    //
+    // No entry point names `DoubleValue` or its `get`, but linking the conformance emits both,
+    // so their requirements apply to every target of the program. Collect the requirements of
+    // the conforming type, which include its fields, and of each declaration that satisfies a
+    // requirement of the interface. An associated type's satisfying type is emitted with the
+    // table too, so its requirements count as well — a `typedef DGetter G` in a conformance to
+    // an `associatedtype G` requirement links everything `DGetter` brings. The collected sets
+    // are the declarations' `inferredCapabilityRequirements`, so a body they do not cover is not
+    // seen here: property and subscript accessor bodies are outside capability inference today,
+    // on master and with this change alike.
+    CapabilitySet requirements;
+    auto processFunc = [&](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc loc)
+    {
+        requirements.join(nodeCaps);
+        if (auto decl = as<Decl>(node); decl && nodeCaps && !nodeCaps->isEmpty())
+            outUses.add({decl, loc});
+    };
+    // Parent diagnostics are reported per-use by `validateTypeConformanceCapabilities` from
+    // `outUses`, so this walk itself passes a no-op.
+    auto parentDiagnosticFunc = [](DiagnosticCategory) {};
+    visitReferencedDecls(
+        *visitor,
+        witness->getSub(),
+        SourceLoc(),
+        nullptr,
+        processFunc,
+        parentDiagnosticFunc);
+
+    Dictionary<SubtypeWitness*, HashSet<DeclRefBase*>> visitedInterfaces;
+    HashSet<WitnessTable*> visitedTables;
+    // The table walk and the member resolution can both reach one implementation (a nested
+    // table for an inherited interface, then the same requirement resolved through the base),
+    // so each implementation is counted once, keeping the per-use notes single.
+    HashSet<Decl*> visitedImplementations;
+    auto visitDeclRefImpl = [&](DeclRef<Decl> implDeclRef)
+    {
+        auto implDecl = implDeclRef.getDecl();
+        if (!visitedImplementations.add(implDecl))
+            return;
+        visitor->ensureDecl(implDecl, DeclCheckState::CapabilityChecked);
+        processFunc(implDecl, implDecl->inferredCapabilityRequirements, implDecl->loc);
+    };
+    auto visitTypeImpl = [&](Type* type)
+    {
+        // No `ensureDecl` here: these types are visited through the module's own checked
+        // references, so semantic checking has already driven their declarations to
+        // `CapabilityChecked`; the implementation declarations below have not been checked yet,
+        // which is why their path does call `ensureDecl`.
+        visitReferencedDecls(
+            *visitor,
+            type,
+            SourceLoc(),
+            nullptr,
+            processFunc,
+            parentDiagnosticFunc);
+    };
+    _visitInterfaceRequirementImplementations(
+        visitor,
+        witness,
+        isDeclRefTypeOf<InterfaceDecl>(witness->getSup()),
+        visitedInterfaces,
+        visitedTables,
+        visitDeclRefImpl,
+        visitTypeImpl);
+    return requirements;
+}
+
 CapabilitySet getStatementCapabilityUsage(SemanticsVisitor* visitor, Stmt* stmt)
 {
     if (stmt == nullptr)
@@ -24044,11 +24335,15 @@ CapabilitySet getStatementCapabilityUsage(SemanticsVisitor* visitor, Stmt* stmt)
 //
 // `main` reads `kScale`, so the initializer, and the `double` in it, is emitted for `main`'s
 // target. A module-scope variable that is not a shader parameter, and a `static` member of a
-// type, are such variables. A local variable is not: its initializer is part of the function
-// body, which the function's own walk visits. The initializer of a variable whose type holds a
-// resource or other opaque handle does not count either: type legalization replaces such a
-// variable, and moves or folds its initializer, so the code that runs is not the initializer as
-// written.
+// type, are such variables. A shader parameter is not: no target emits a user-written
+// initializer for one — binding supplies the value — so a parameter's initializer imposes
+// nothing on its readers. A local variable is not either: its initializer is part of the
+// function body, which the function's own walk visits, and the `!as<VarDecl>` half of the first
+// condition likewise leaves `ParamDecl` default values to the sibling rule at call sites. The
+// same holds for a `static` member of a generic struct: the member is unwrapped from its
+// `GenericDecl` parent below. The initializer of a variable whose type holds a resource or
+// other opaque handle does not count: type legalization replaces such a variable, and moves or
+// folds its initializer, so the code that runs is not the initializer as written.
 static bool _isInitializerRunAtUse(SemanticsVisitor* visitor, VarDeclBase* varDecl)
 {
     if (!varDecl->initExpr || !as<VarDecl>(varDecl))
@@ -24063,6 +24358,9 @@ static bool _isInitializerRunAtUse(SemanticsVisitor* visitor, VarDeclBase* varDe
         auto parentDecl = varDecl->parentDecl;
         while (auto genericDecl = as<GenericDecl>(parentDecl))
             parentDecl = genericDecl->parentDecl;
+        // An `ExtensionDecl` is itself an `AggTypeDeclBase`, so a static member declared in
+        // an extension counts like one declared in the type: its initializer runs for every
+        // reader the same way.
         if (!as<AggTypeDeclBase>(parentDecl) || !varDecl->hasModifier<HLSLStaticModifier>())
             return false;
     }

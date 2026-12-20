@@ -4939,6 +4939,35 @@ CapabilitySet getDeclRefCapabilityRequirements(
     DeclRef<Decl> declRef,
     List<Decl*>& outReferencedDecls);
 
+// A declaration whose requirements contribute to a set, and where it is used. `loc` is invalid
+// when the walk reached the declaration without a use site — the conforming type itself, or the
+// satisfying type of an associated type, both visited through `visitReferencedDecls` with a
+// null location — and the consumer then reports the declaration's provenance instead of a use.
+// A declaration reached through a field's type carries the field's location, which the field
+// walk pushes.
+struct CapabilityRequirementUse
+{
+    Decl* decl;
+    SourceLoc loc;
+};
+
+// Collect the requirements of a type conformance linked for dynamic dispatch: those of the
+// conforming type, including its fields, and of each declaration that satisfies an interface
+// requirement. Append the contributing declarations to `outUses`.
+CapabilitySet getTypeConformanceCapabilityRequirements(
+    SemanticsVisitor* visitor,
+    SubtypeWitness* witness,
+    List<CapabilityRequirementUse>& outUses);
+
+// Diagnoses every linkage target whose capabilities cannot satisfy the requirements of the type
+// conformance `witness`, through the caller-provided `sink`; returns false if any diagnostic
+// was emitted.
+bool validateTypeConformanceCapabilities(
+    Linkage* linkage,
+    SemanticsVisitor* visitor,
+    SubtypeWitness* witness,
+    DiagnosticSink* sink);
+
 RefPtr<ComponentType> createUnspecializedGlobalComponentType(
     FrontEndCompileRequest* compileRequest);
 
