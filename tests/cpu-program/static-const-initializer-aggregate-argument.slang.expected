@@ -1,0 +1,12 @@
+result code = 0
+standard error = {
+}
+standard output = {
+guid 1 1 8
+outer 1 2 3
+table 4 10
+grid 1 3 5 2
+pair 1 3
+local 14
+function 23
+}

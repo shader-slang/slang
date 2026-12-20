@@ -213,6 +213,9 @@ struct TransformParamsToConstRefContext
         // Update each call site
         for (auto call : callsToUpdate)
         {
+            // `processFunc` leaves a function that is called at module scope unchanged, so every
+            // call is in a block, which can hold the temporary variables created below.
+            SLANG_ASSERT(as<IRBlock>(call->getParent()));
             builder.setInsertBefore(call);
             List<IRInst*> newArgs;
             HashSet<IRInst*> forwardedLoads;
@@ -332,10 +335,15 @@ struct TransformParamsToConstRefContext
                 continue;
             if (auto call = as<IRCall>(user))
             {
-                if (call->getCalleeUse() == use)
+                // A call at module scope is the value of a global constant, as in
+                // `static const Guid kGuid = Guid(1, { 1, 2, 3, 4, 5, 6, 7, 8 });`. Module scope
+                // has no order of execution, so it cannot hold the temporary `var` and `store`
+                // that `updateCallSites` creates to pass a borrow, and a function that is called
+                // there keeps taking its parameters by value.
+                if (call->getCalleeUse() == use && !as<IRModuleInst>(call->getParent()))
                     continue;
             }
-            // If we reach here, we encountered a non-call use of the func,
+            // If we reach here, we encountered a use of the func that we cannot rewrite,
             // we will stop processing.
             return;
         }
