@@ -734,9 +734,6 @@ struct LLVMEmitter
     // exports functions and implements the methods that `ILLVMBuilder` has gained since version 3.
     bool builderHasVersion4 = false;
 
-    // Whether the `slang-llvm` library that we loaded implements `ILLVMBuilder::emitIndirectCall`.
-    bool builderHasIndirectCall = false;
-
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -812,12 +809,8 @@ struct LLVMEmitter
 
         // Every version creates the same builder. A library without version 4 still serves the
         // code that needs none of the methods of that version; the code that needs one checks
-        // `builderHasVersion4` before the call. Version 7 adds the call through the address of a
-        // function.
-        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V7");
-        builderHasIndirectCall = builderFunc != nullptr;
-        if (!builderFunc)
-            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
+        // `builderHasVersion4` before the call.
+        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
         builderHasVersion4 = builderFunc != nullptr;
         if (!builderFunc && !isSharedLibrary)
             builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
@@ -2698,7 +2691,7 @@ struct LLVMEmitter
     // with the LLVM values `args`.
     LLVMInst* emitCallThroughAddress(IRCall* callInst, Slice<LLVMInst*> args)
     {
-        if (!builderHasIndirectCall)
+        if (!builderHasVersion4)
         {
             // The builder of an older library does not have the method that we would call.
             // The diagnostic is an internal error, which ends the compilation at this call.
