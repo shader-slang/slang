@@ -6583,7 +6583,7 @@ err(
 
 err(
     "physical-pointer-not-supported-on-target",
-    55219,
+    55221,
     "pointers to memory addresses are not supported on this target",
     span { loc = "location", message = "this uses a pointer to a memory address, which the current code generation target cannot represent" }
 )

@@ -50,7 +50,7 @@ RWStructuredBuffer<float> outputBuffer;
 // HLSL and WGSL have no pointers to memory addresses, so the pointer field is reported there
 // instead of being emitted. That check runs after the circularity check, which passes.
 // NOPTR-NOT: error[E41003]
-// NOPTR: error[E55219]
+// NOPTR: error[E55221]
 [numthreads(1, 1, 1)]
 void computeMain()
 {
