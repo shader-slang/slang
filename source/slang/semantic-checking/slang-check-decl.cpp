@@ -24295,25 +24295,31 @@ CheckCapabilityRequirementOptions SemanticsDeclCapabilityVisitor::getConformance
 {
     // The targets that `[require]` attributes give a declaration are a statement that it
     // supports each of them, so they have to be the targets of what the declaration conforms
-    // to. A class and its functions also require `cpu_host` with no attribute (see
-    // `getDeclaredCapabilitySet`). That requirement limits them to host code and names no
-    // target that they support, so without attributes they only have to exist on each target
-    // of what they conform to. Consider:
+    // to. The requirement `cpu_host` that every class has with no attribute (see
+    // `getDeclaredCapabilitySet`) is not such a statement: it limits the class to host code,
+    // and capability inference gives it to every declaration that uses the class. An inferred
+    // requirement does not record where its targets come from, so we recognize this one by
+    // what it names: a declaration without attributes whose requirement names only targets of
+    // `cpu_host` has to exist on each target of what it conforms to, and can exist on the
+    // other target of host code as well. Consider:
     //
     //     [require(cpu_host_cpp)]
-    //     interface IHost { int get(); }
+    //     interface IHost { int get(Host other); }
     //
-    //     class Host : IHost { int get() { return 3; } }
+    //     class Host : IHost { int get(Host other) { return 3; } }
+    //     struct Value : IHost { int get(Host other) { return 4; } }
     //
-    // `Host` and `Host.get` require `cpu_host`, which names the targets `cpu_host_cpp` and
-    // `cpu_host_llvm`, while `IHost` and `IHost.get` exist on `cpu_host_cpp` alone. The
-    // conformance is valid: code that uses `Host` through `IHost` requires `cpu_host_cpp`,
-    // because it uses `IHost`.
-    auto classDecl = as<ClassDecl>(decl);
-    if (!classDecl)
-        classDecl = as<ClassDecl>(getParentAggTypeDecl(decl));
-    if (classDecl && getDeclaredCapabilitySet(decl).isEmpty())
+    // `Host`, `Host.get` and `Value.get` require `cpu_host`, which names the targets
+    // `cpu_host_cpp` and `cpu_host_llvm`, while `IHost` and `IHost.get` exist on
+    // `cpu_host_cpp` alone. Both conformances are valid: code that uses `Host` or `Value`
+    // through `IHost` requires `cpu_host_cpp`, because it uses `IHost`.
+    if (getDeclaredCapabilitySet(decl).isEmpty() &&
+        CapabilitySet{decl->inferredCapabilityRequirements}
+            .getTargetsThisHasButOtherDoesNot(CapabilitySet(CapabilityName::cpu_host))
+            .isEmpty())
+    {
         return CheckCapabilityRequirementOptions::AvailableCanHaveSubsetOfAbstractAtoms;
+    }
     return CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms;
 }
 

@@ -2824,8 +2824,9 @@ TestResult runDocTest(TestContext* context, TestInput& input)
 //
 // The test of one target of a line builds the program on the path of that target: `cpu` emits C++
 // and compiles it, and `llvm` emits object code with LLVM (`-emit-cpu-via-llvm`).
-// `_calcTargetTests` has added the argument of the target to the arguments of the line. A line of
-// the old format has no target.
+// `_calcTargetTests` has added the argument of the target to the arguments of the line. A line
+// that passes `-emit-cpu-via-llvm` itself has the old format: it runs as one test, and that test
+// has no target.
 TestResult runExecutableTest(TestContext* context, TestInput& input)
 {
     const TestTarget* target =
@@ -7032,7 +7033,8 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
 //
 // `lineIndex` is the position of the line in `testList`, which is also the index in the name of
 // each test of the line (`_getTestNameIndex`): the test of one target of a line is a later entry
-// of the list, and it has the index of its line.
+// of the list, and it has the index of its line. For example, `foo.slang.1 (cpu)` and
+// `foo.slang.1 (llvm)` are the tests of line 1, and the file of both is `foo.slang.1.expected`.
 //
 // Consider a file with two test lines:
 //
@@ -7647,8 +7649,9 @@ static SlangResult _runTestsOnFile(
         }
 
         // A `.expected` file that the test line never reads is an error, so that
-        // such files do not stay in the repository. The test of one target of a line checks the
-        // file of its line, and `nameIndex` is the position of that line in the list.
+        // such files do not stay in the repository. `nameIndex` is the position of the line of
+        // the test in the list: a line is its own test, and the test of one target of a line
+        // has the index of that line, so it checks the file of its line.
         const String unusedExpectedFile =
             testDetails.options.isSynthesized
                 ? String()

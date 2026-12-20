@@ -22,8 +22,9 @@ SlangResult emitLLVMObjectFromIR(
 
 // Returns the name of the entry point that the LLVM backend defines in the object code of an
 // executable or a shared library, or an empty name where the C library of the system starts the
-// image. The name is not empty in a compiler that is built for Windows with Visual Studio
-// (`SLANG_RT_HAS_C_LIBRARY`), where the image links no C runtime library.
+// image. The name is not empty in a compiler that is built for Windows with Visual Studio. The
+// image links no C runtime library there, and `slang-rt` provides the functions of the C library
+// in its stead (`SLANG_RT_HAS_C_LIBRARY`).
 UnownedStringSlice getLLVMFreestandingEntryPointName();
 
 // Generates an ISlangSharedLibrary or an error.
