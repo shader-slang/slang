@@ -168,6 +168,11 @@ If you specify a different layout with flags like `-fvk-use-c-layout` or
 will follow those layout rules. The memory behind a pointer whose type names a
 layout, such as `LayoutPtr<T, CDataLayout>`, keeps that layout.
 
+A field with an explicit offset, such as `[[vk::offset(8)]]`, is at that offset
+in each of these layouts, and the bytes that it leaves unused are padding. The
+C++ based CPU target does not apply the attribute, so the two targets lay such
+a struct out differently.
+
 ### Types and resources
 
 * `StructuredBuffer` and `ByteAddressBuffer` are stored as `{ Type* data; intptr_t size; }`,
@@ -255,7 +260,8 @@ generated code converts each value that is passed or returned by value, and
 each `out`, `inout` and `__borrow` parameter, between the two layouts. The
 memory behind a pointer (`T*`) is not converted: native code that shares
 memory with the code of a SHADER target through a pointer sees the layout of
-that target.
+that target. A struct that has a field with an explicit offset is passed as
+the C struct that has the field at that offset.
 
 The following values have no C representation that the compiler can pass, and
 it reports an error for a function at this boundary that passes one by value:

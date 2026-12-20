@@ -137,6 +137,10 @@ struct NativeValuePlan
     IRType* aggregateType = nullptr;
 
     ShortList<NativePiece, 2> pieces;
+
+    /// The struct type whose two fields hold the two `pieces` of a result, or null for a
+    /// result of one piece. A function returns one value, so the two pieces travel as a struct.
+    IRStructType* resultPairType = nullptr;
 };
 
 /// How a function crosses the native boundary.
@@ -495,6 +499,16 @@ struct NativeCallingConventionContext
         return structType;
     }
 
+    /// Returns the type of the value that a function returns for a result that `plan` passes
+    /// in registers: the type of its one piece, or the struct of its two pieces.
+    static IRType* getResultInRegistersType(const NativeValuePlan& plan)
+    {
+        if (plan.resultPairType)
+            return plan.resultPairType;
+        SLANG_ASSERT(plan.pieces.getCount() == 1);
+        return plan.pieces[0].type;
+    }
+
     // ## Classification
 
     /// Returns how the convention passes a scalar of `type`, or nothing when the convention
@@ -645,10 +659,8 @@ struct NativeCallingConventionContext
             {
                 // LLVM returns a struct of two scalars in the two registers that the
                 // convention names.
-                auto pairType =
+                plan.resultPairType =
                     getRegisterPairType(builder, plan.pieces[0].type, plan.pieces[1].type);
-                plan.pieces.clear();
-                plan.pieces.add(NativePiece{pairType, 0});
             }
             return;
         }
@@ -966,8 +978,7 @@ struct NativeCallingConventionContext
             addPassing(plan.result.passing);
             break;
         case NativeValuePlan::Kind::Registers:
-            SLANG_ASSERT(plan.result.pieces.getCount() == 1);
-            nativeResultType = plan.result.pieces[0].type;
+            nativeResultType = getResultInRegistersType(plan.result);
             addPassing(NativeParamPassing::Direct);
             plan.needsConversion = true;
             needsAttribute = true;
@@ -1076,6 +1087,50 @@ struct NativeCallingConventionContext
         if (piece.offset != 0)
             address = builder.emitElementAddress(buffer, piece.offset / 8);
         return builder.emitBitCast(builder.getPtrType(piece.type), address);
+    }
+
+    /// Emits the value that a function returns for a result that `plan` passes in registers,
+    /// read from `buffer`, which holds the result in the C layout.
+    IRInst* emitLoadResultInRegisters(
+        IRBuilder& builder,
+        IRInst* buffer,
+        const NativeValuePlan& plan)
+    {
+        List<IRInst*> pieceValues;
+        for (const auto& piece : plan.pieces)
+            pieceValues.add(builder.emitLoad(emitPieceAddress(builder, buffer, piece)));
+        if (!plan.resultPairType)
+            return pieceValues[0];
+
+        // Each field of the pair gets the bytes at the offset of its piece, which is not always
+        // the offset of the field in the pair. For
+        // `struct S { float a; [[vk::offset(8)]] float b; }`, the piece of `b` is at offset 8
+        // of the result, and the second float of the pair is at offset 4.
+        return builder.emitMakeStruct(plan.resultPairType, pieceValues);
+    }
+
+    /// Stores `value`, which a function returned for a result that `plan` passes in registers,
+    /// to `buffer`, which then holds the result in the C layout.
+    void emitStoreResultInRegisters(
+        IRBuilder& builder,
+        IRInst* buffer,
+        const NativeValuePlan& plan,
+        IRInst* value)
+    {
+        if (!plan.resultPairType)
+        {
+            builder.emitStore(emitPieceAddress(builder, buffer, plan.pieces[0]), value);
+            return;
+        }
+
+        Index pieceIndex = 0;
+        for (auto field : plan.resultPairType->getFields())
+        {
+            const auto& piece = plan.pieces[pieceIndex++];
+            builder.emitStore(
+                emitPieceAddress(builder, buffer, piece),
+                builder.emitFieldExtract(piece.type, value, field->getKey()));
+        }
     }
 
     /// Returns whether the callee reads the value that the caller has behind a parameter of
@@ -1240,8 +1295,7 @@ struct NativeCallingConventionContext
                 IRInst* buffer = nullptr;
                 auto address = emitCLayoutVar(builder, resultType, buffer);
                 builder.emitStore(address, result);
-                builder.emitReturn(
-                    builder.emitLoad(emitPieceAddress(builder, buffer, plan.result.pieces[0])));
+                builder.emitReturn(emitLoadResultInRegisters(builder, buffer, plan.result));
             }
             break;
         case NativeValuePlan::Kind::Memory:
@@ -1336,11 +1390,11 @@ struct NativeCallingConventionContext
             break;
         case NativeValuePlan::Kind::Registers:
             {
-                const auto& piece = plan.result.pieces[0];
-                nativeCall = builder.emitCallInst(piece.type, func, nativeArgs);
+                nativeCall =
+                    builder.emitCallInst(getResultInRegistersType(plan.result), func, nativeArgs);
                 IRInst* buffer = nullptr;
                 auto address = emitCLayoutVar(builder, resultType, buffer);
-                builder.emitStore(emitPieceAddress(builder, buffer, piece), nativeCall);
+                emitStoreResultInRegisters(builder, buffer, plan.result, nativeCall);
                 result = builder.emitLoad(address);
             }
             break;
