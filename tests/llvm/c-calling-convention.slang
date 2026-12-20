@@ -57,6 +57,10 @@ struct Bytes3 { int8_t a, b, c; }
 struct Float5 { float a[5]; }
 // A struct inside a struct: four floats in all, which count as the fields of one aggregate.
 struct Nested { Float3 dir; float scale; }
+// Two floats with 4 bytes of padding between them, which the explicit offset leaves: each
+// 8-byte part holds one float, and the padding keeps the two from counting as the fields of
+// one floating-point aggregate on AArch64.
+struct SpacedFloats { float a; [[vk::offset(8)]] float b; }
 
 #define PROBE(T) \
     __extern_cpp T ret_##T(); \
@@ -161,6 +165,13 @@ PROBE(Nested)
 // WIN64-DAG: declare float @take_Nested(ptr)
 // AARCH64-DAG: declare [4 x float] @ret_Nested()
 // AARCH64-DAG: declare float @take_Nested([4 x float])
+PROBE(SpacedFloats)
+// SYSV-DAG: declare { float, float } @ret_SpacedFloats()
+// SYSV-DAG: declare float @take_SpacedFloats(float, float)
+// WIN64-DAG: declare void @ret_SpacedFloats(ptr sret([12 x i8]) align 4)
+// WIN64-DAG: declare float @take_SpacedFloats(ptr)
+// AARCH64-DAG: declare [2 x i64] @ret_SpacedFloats()
+// AARCH64-DAG: declare float @take_SpacedFloats([2 x i64])
 
 // A vector and a matrix are passed as the structs above with the same elements.
 PROBE(float2)
@@ -281,7 +292,7 @@ export __extern_cpp float callAll(Long2 l2, Double2 d2, LongDouble ld, Float2 f2
     r += call_Float2() + call_Float3() + call_Double2() + call_Double3();
     r += call_Int1() + call_Int3() + call_Long2() + call_Long3();
     r += call_FloatInt() + call_DoubleInt() + call_LongDouble() + call_Bytes3();
-    r += call_Float5() + call_Nested();
+    r += call_Float5() + call_Nested() + call_SpacedFloats();
     r += call_float2() + call_float3() + call_int3() + call_float2x2() + call_float3x4();
     float a[3] = { 1, 2, 3 };
     double b[3] = { 1, 2, 3 };
