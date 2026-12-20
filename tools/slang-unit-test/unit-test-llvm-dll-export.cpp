@@ -19,26 +19,36 @@ namespace LLVMDllExportTest
 {
 
 // The C types of the values that the functions of the module take and return.
+
+// A struct of 8 bytes that holds a floating-point value and an integer.
 struct Small
 {
     float a;
     int32_t b;
 };
+
+// A struct of 16 bytes that holds floating-point values only.
 struct Double2
 {
     double x;
     double y;
 };
+
+// A struct of 32 bytes, which no convention passes in registers.
 struct Big
 {
     float v[8];
 };
+
+// The struct of the elements of a `float3`, which is what native code sees of the vector.
 struct Float3
 {
     float x;
     float y;
     float z;
 };
+
+// The struct of the elements of a `float[4]`, which is what native code sees of the array.
 struct FloatArray4
 {
     float elements[4];
