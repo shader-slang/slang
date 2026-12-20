@@ -39,8 +39,8 @@ void disableAVX512ForJIT(llvm::orc::LLJITBuilder& jitBuilder);
 llvm::Expected<std::unique_ptr<llvm::orc::LLJIT>> createSlangLLJIT();
 
 /// Add `slang-rt`, the runtime library of the host code that Slang generates, to the libraries
-/// that `jit` links its code against. The JIT loads the library when its code calls a function
-/// that the process does not provide.
+/// that `jit` links its code against. The JIT loads the library when it links code that refers
+/// to a function that the process does not provide, which is before that code runs.
 void linkSlangRuntimeLibrary(llvm::orc::LLJIT& jit);
 
 /* This implementation uses atomic ref counting to ensure the shared libraries lifetime can outlive
