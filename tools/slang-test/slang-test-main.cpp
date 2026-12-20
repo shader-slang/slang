@@ -615,7 +615,7 @@ static bool _hasImplicitDeviceLanguageArg(const List<String>& args)
 static String _getTargetsOptionForArgs(const List<String>& args)
 {
     // The path of the compiler is part of the target: `vk` and `glsl` differ in this path, and so
-    // do `cpu` and `llvm`.
+    // do `cpp` and `llvm`.
     static const struct
     {
         const char* argument;
@@ -623,7 +623,7 @@ static String _getTargetsOptionForArgs(const List<String>& args)
     } kPathArguments[] = {
         {"-emit-spirv-directly", "vk"},
         {"-emit-spirv-via-glsl", "glsl"},
-        {"-emit-cpu-via-cpp", "cpu"},
+        {"-emit-cpu-via-cpp", "cpp"},
         {"-emit-cpu-via-llvm", "llvm"},
     };
     for (const auto& path : kPathArguments)
@@ -763,14 +763,14 @@ static SlangResult _addTestLine(
     }
 
     // A comma ends the value of `targets=`, because it also separates the options. In
-    // `(targets=vk,cpu)` the option `cpu` is a bare option, and the test would run on `vk` only.
+    // `(targets=vk,cpp)` the option `cpp` is a bare option, and the test would run on `vk` only.
     for (const auto& [key, value] : testDetails.options.commandOptions)
     {
         if (isTestTargetName(key.getUnownedSlice()))
         {
             return reportError(
                 "the list of targets has a comma. Separate the names with '+', for example "
-                "targets=vk+cpu. The unexpected option is ",
+                "targets=vk+cpp. The unexpected option is ",
                 key);
         }
     }
@@ -783,6 +783,23 @@ static SlangResult _addTestLine(
             targets,
             error)))
         return reportError("the 'targets=' option is wrong: ", error);
+
+    // A name of the value can be the deprecated label of a target, which selects the same target
+    // as its label (see `TestTarget::deprecatedLabel`). The warning gives the value to write. A
+    // line that `DISABLE_TEST` disables does not run, so it needs no warning.
+    const String currentValue = replaceDeprecatedTestTargetNames(targetsValue.getUnownedSlice());
+    if (currentValue != targetsValue && testDetails.options.isEnabled)
+    {
+        fprintf(
+            stderr,
+            "warning: the test line in file '%s' has an old name of a target in the option "
+            "'targets=%s'. Write 'targets=%s'. The macro 'TARGETS_<NAME>' of the target also has "
+            "the new name.\n",
+            filePath.getBuffer(),
+            targetsValue.getBuffer(),
+            currentValue.getBuffer());
+        fflush(stderr);
+    }
 
     outTestList->tests.add(testDetails);
     return SLANG_OK;
@@ -2822,7 +2839,7 @@ TestResult runDocTest(TestContext* context, TestInput& input)
 
 // Builds the test file to an executable, runs it, and checks its output.
 //
-// The test of one target of a line builds the program on the path of that target: `cpu` emits C++
+// The test of one target of a line builds the program on the path of that target: `cpp` emits C++
 // and compiles it, and `llvm` emits object code with LLVM (`-emit-cpu-via-llvm`).
 // `_calcTargetTests` has added the argument of the target to the arguments of the line. A line
 // that passes `-emit-cpu-via-llvm` itself has the old format: it runs as one test, and that test
@@ -6724,8 +6741,8 @@ static void _calcSynthesizedTests(
 //
 // The line has no `targets=`, so it means `targets=all`. The function adds a copy of the line for
 // each target of `all`: `... -vk`, `... -dx11`, and so on. A line with `targets=all-vk-cuda` gets
-// the targets of that list, and a line with `targets=vk+cpu` gets exactly these two. An EXECUTABLE
-// line without `targets=` means `targets=cpu+llvm`, and its targets add an argument of `slangc`.
+// the targets of that list, and a line with `targets=vk+cpp` gets exactly these two. An EXECUTABLE
+// line without `targets=` means `targets=cpp+llvm`, and its targets add an argument of `slangc`.
 //
 // A line makes the tests of all its targets. Another line of the file does not change that, even if
 // the line tests the same target. Consider these two lines:
@@ -7033,7 +7050,7 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
 //
 // `lineIndex` is the position of the line in `testList`, which is also the index in the name of
 // each test of the line (`_getTestNameIndex`): the test of one target of a line is a later entry
-// of the list, and it has the index of its line. For example, `foo.slang.1 (cpu)` and
+// of the list, and it has the index of its line. For example, `foo.slang.1 (cpp)` and
 // `foo.slang.1 (llvm)` are the tests of line 1, and the file of both is `foo.slang.1.expected`.
 //
 // Consider a file with two test lines:

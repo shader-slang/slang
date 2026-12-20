@@ -323,10 +323,10 @@ slang-test must run from repository root
 
 **Writing Tests Without GPU**:
 
-- Use CPU compute: `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type`
+- Use CPU compute: `//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK):-output-using-type`
 - Use interpreter: `//TEST:INTERPRET(filecheck=CHECK):`
-- Use a host program: `//TEST:EXECUTABLE(filecheck=CHECK):` builds the file, which has the function `main`, to an executable and runs it. The line makes two tests, `(cpu)` for the C++ back end and `(llvm)` for the LLVM back end. Add `targets=cpu` or `targets=llvm` only for a program that one back end cannot build, with a comment in the test file that says why. Write `// CHECK: result code = 0` to check the exit code. See "Host executable test" in `tools/slang-test/README.md`.
-- Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpu`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` gives a warning for them.
+- Use a host program: `//TEST:EXECUTABLE(filecheck=CHECK):` builds the file, which has the function `main`, to an executable and runs it. The line makes two tests, `(cpp)` for the C++ back end and `(llvm)` for the LLVM back end. Add `targets=cpp` or `targets=llvm` only for a program that one back end cannot build, with a comment in the test file that says why. Write `// CHECK: result code = 0` to check the exit code. See "Host executable test" in `tools/slang-test/README.md`.
+- Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpp`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` gives a warning for them.
 - Example test structure in `tests/language-feature/lambda/lambda-0.slang`
 
 **Diagnostic Tests** (see `docs/diagnostics.md` for full details):

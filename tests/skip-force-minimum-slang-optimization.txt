@@ -2,45 +2,45 @@
 # (.github/workflows/weekly-slang-options.yml)
 #
 # slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
-# subtest, or the name of a test with its API, such as `tests/a.slang.1` or
-# `tests/a.slang (cpu)`. Everything after '#' is a comment.
+# subtest, or the name of a test with its target, such as `tests/a.slang.1` or
+# `tests/a.slang (cpp)`. Everything after '#' is a comment.
 #
 # Each group below starts with the reason that the tests of the group fail with -minimum-slang-optimization.
 
 # tests/autodiff/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
-tests/autodiff/array-param.slang (cpu)
+tests/autodiff/array-param.slang (cpp)
 tests/autodiff/array-param.slang (llvm)
-tests/autodiff/coopvec-exp10.slang (cpu)
-tests/autodiff/coopvec-subscript-double.slang (cpu)
-tests/autodiff/coopvec-subscript.slang.2 (cpu)
-tests/autodiff/coopvec.slang.2 (cpu)
+tests/autodiff/coopvec-exp10.slang (cpp)
+tests/autodiff/coopvec-subscript-double.slang (cpp)
+tests/autodiff/coopvec-subscript.slang.2 (cpp)
+tests/autodiff/coopvec.slang.2 (cpp)
 tests/autodiff/cuda-autodiff-capture-values.slang
 tests/autodiff/cuda-autodiff-capture-values.slang.1
-tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang (cpu)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang (cpp)
 tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang (llvm)
-tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.1 (cpu)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.1 (cpp)
 tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.1 (llvm)
-tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.2 (cpu)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.2 (cpp)
 tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.2 (llvm)
-tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.3 (cpu)
+tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.3 (cpp)
 tests/autodiff/custom-bwd-derivative-through-interface-requirement.slang.3 (llvm)
-tests/autodiff/custom-derivative-through-interface-requirement-shapes.slang (cpu)
+tests/autodiff/custom-derivative-through-interface-requirement-shapes.slang (cpp)
 tests/autodiff/custom-derivative-through-interface-requirement-shapes.slang (llvm)
-tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.5 (cpu)
+tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.5 (cpp)
 tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.5 (llvm)
-tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.6 (cpu)
+tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.6 (cpp)
 tests/autodiff/custom-fwd-derivative-through-interface-requirement.slang.6 (llvm)
-tests/autodiff/dynamic-dispatch-primal-substitute.slang (cpu)
+tests/autodiff/dynamic-dispatch-primal-substitute.slang (cpp)
 tests/autodiff/dynamic-dispatch-primal-substitute.slang (llvm)
 tests/autodiff/empty-ptr-differential-chain.slang
 tests/autodiff/empty-ptr-differential-chain.slang.1
 tests/autodiff/empty-ptr-differential-chain.slang.2
 tests/autodiff/empty-ptr-differential-chain.slang.3
-tests/autodiff/generic-container-arithmetic-constraint.slang (cpu)
+tests/autodiff/generic-container-arithmetic-constraint.slang (cpp)
 tests/autodiff/generic-container-arithmetic-constraint.slang (llvm)
-tests/autodiff/generic-inlining.slang (cpu)
+tests/autodiff/generic-inlining.slang (cpp)
 tests/autodiff/generic-inlining.slang (llvm)
-tests/autodiff/imported-interface-requirements.slang (cpu)
+tests/autodiff/imported-interface-requirements.slang (cpp)
 tests/autodiff/imported-interface-requirements.slang (llvm)
 tests/autodiff/reverse-loop-diff-only-2.slang.1
 tests/autodiff/reverse-loop-diff-only-3.slang.1
@@ -77,9 +77,9 @@ tests/bugs/gh-13739-byte-address-load-store-order.slang.1
 tests/bugs/gh-13739-byte-address-load-unused-words.slang.1
 tests/bugs/gh-13762-forceunroll-divide.slang.1
 tests/bugs/gh-13949.slang.1
-tests/bugs/gh-13954-int-const-fold-missing-narrowing.slang (cpu)
+tests/bugs/gh-13954-int-const-fold-missing-narrowing.slang (cpp)
 tests/bugs/gh-13954-int-const-fold-missing-narrowing.slang (llvm)
-tests/bugs/gh-13978-int-compare-folding-ast.slang (cpu)
+tests/bugs/gh-13978-int-compare-folding-ast.slang (cpp)
 tests/bugs/gh-3783.slang
 tests/bugs/gh-5781.slang
 tests/bugs/gh-6698.slang
@@ -107,14 +107,14 @@ tests/cooperative-matrix/metal-unsupported.slang.6
 
 # tests/cooperative-vector/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
 tests/cooperative-vector/array.slang.1
-tests/cooperative-vector/copyFrom.slang.2 (cpu)
+tests/cooperative-vector/copyFrom.slang.2 (cpp)
 tests/cooperative-vector/copyFrom.slang.3
 tests/cooperative-vector/inout.slang.1
-tests/cooperative-vector/max-int-overload.slang (cpu)
+tests/cooperative-vector/max-int-overload.slang (cpp)
 tests/cooperative-vector/store-groupshared-hlsl-unrolled.slang
-tests/cooperative-vector/variadic-init-cast.slang.2 (cpu)
+tests/cooperative-vector/variadic-init-cast.slang.2 (cpp)
 tests/cooperative-vector/variadic-init-cast.slang.3
-tests/cooperative-vector/variadic-init.slang.2 (cpu)
+tests/cooperative-vector/variadic-init.slang.2 (cpp)
 tests/cooperative-vector/variadic-init.slang.3
 
 # tests/cross-compile/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
@@ -198,7 +198,7 @@ tests/hlsl-intrinsic/vector-dot-int-unroll.slang.2
 
 # tests/ir/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
 tests/ir/force-unroll-non-generic-non-diff.slang
-tests/ir/loop-dce.slang (cpu)
+tests/ir/loop-dce.slang (cpp)
 tests/ir/loop-inversion-debug-value.slang
 tests/ir/loop-inversion-debug-value.slang.1
 tests/ir/loop-inversion.slang
@@ -216,7 +216,7 @@ tests/ir/loop-unroll-nested-spherical-harmonics.slang
 tests/ir/loop-unroll-simplify.slang
 
 # tests/language-feature/const-eval/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
-tests/language-feature/const-eval/polynomial-substitution-narrowing.slang (cpu)
+tests/language-feature/const-eval/polynomial-substitution-narrowing.slang (cpp)
 
 # tests/language-feature/descriptor-handle/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
 tests/language-feature/descriptor-handle/desc-handle-0.slang.3
@@ -230,7 +230,7 @@ tests/language-feature/descriptor-handle/desc-heap-nonuniform-spirv.slang.3
 tests/language-feature/descriptor-handle/desc-heap-nonuniform.slang.1
 
 # tests/language-feature/dynamic-dispatch/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
-tests/language-feature/dynamic-dispatch/array-of-tuples-of-interfaces-1.slang (cpu)
+tests/language-feature/dynamic-dispatch/array-of-tuples-of-interfaces-1.slang (cpp)
 tests/language-feature/dynamic-dispatch/array-of-tuples-of-interfaces-1.slang (llvm)
 tests/language-feature/dynamic-dispatch/descriptor-handle-dynamic-dispatch.slang.3
 tests/language-feature/dynamic-dispatch/late-reached-interface-array-return.slang.1
@@ -242,7 +242,7 @@ tests/language-feature/dynamic-dispatch/late-reached-interface-optional-return.s
 tests/language-feature/dynamic-dispatch/late-reached-interface-tuple-return.slang.1
 
 # tests/language-feature/interfaces/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
-tests/language-feature/interfaces/default-method-differentiable.slang (cpu)
+tests/language-feature/interfaces/default-method-differentiable.slang (cpp)
 tests/language-feature/interfaces/default-method-differentiable.slang (llvm)
 
 # tests/language-feature/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
@@ -253,7 +253,7 @@ tests/language-feature/saturated-cooperation/fuse-product.slang
 tests/language-feature/saturated-cooperation/fuse-product.slang.1
 
 # tests/language-feature/types/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
-tests/language-feature/types/conditional-lowering.slang (cpu)
+tests/language-feature/types/conditional-lowering.slang (cpp)
 tests/language-feature/types/conditional-lowering.slang (llvm)
 tests/language-feature/types/matrix-layout-array-coerce.slang (llvm)
 
@@ -286,8 +286,8 @@ tests/neural/fflayer-no-bias-test.slang.3
 tests/neural/fflayer-wavetangled-vector-test.slang.8
 
 # tests/numerics/: The test expects a diagnostic, or an optimized code shape, that depends on an IR optimization. The option -minimum-slang-optimization turns that optimization off.
-tests/numerics/cooperative-vector-integer.slang.2 (cpu)
-tests/numerics/differentiable-cooperative-vector-runtime.slang (cpu)
+tests/numerics/cooperative-vector-integer.slang.2 (cpp)
+tests/numerics/differentiable-cooperative-vector-runtime.slang (cpp)
 tests/numerics/vector-dot-product.slang.2
 tests/numerics/vector-dot-product.slang.3
 

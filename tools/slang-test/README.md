@@ -164,6 +164,8 @@ tests/compute/my-test.slang.1 (wgpu)
 ...
 ```
 
+The name in parentheses is the target of the test. A test of another command that uses a render API has the name of that API in parentheses, for example `tests/cpp-compiler/c-compile.c (cpu)`. The test of a line of the old format (see below) is also named in this way.
+
 The number in the name is the index of the test line in the file. It is the same for all targets of a line. Line 0 has no number. The number does not depend on the APIs of the machine, so a name is the same on every machine. Use the whole name in a list of expected failures, or in `-exclude-prefix` and `-exclude-list`. The entry `tests/compute/my-test.slang.1` selects all targets of the line, and the entry `tests/compute/my-test.slang.1 (vk)` selects one target.
 
 To test with different command-line arguments, add more lines. Each line makes its own tests for each target:
@@ -207,24 +209,28 @@ A line that has both `targets=` and an argument that chooses the target is an er
 
 The value of `targets=` is a list of names, separated by plus signs (`+`). These names are valid:
 
-| Name         | Arguments of `render-test`   | Predefined macro |
-| ------------ | ---------------------------- | ---------------- |
-| `vk`         | `-vk -emit-spirv-directly`   | `TARGETS_VK`     |
-| `glsl`       | `-vk -emit-spirv-via-glsl`   | `TARGETS_GLSL`   |
-| `dx11`       | `-dx11`                      | `TARGETS_DX11`   |
-| `dx12`       | `-dx12`                      | `TARGETS_DX12`   |
-| `metal`      | `-metal`                     | `TARGETS_METAL`  |
-| `cuda`       | `-cuda`                      | `TARGETS_CUDA`   |
-| `cpu`        | `-cpu`                       | `TARGETS_CPU`    |
-| `wgpu`       | `-wgpu`                      | `TARGETS_WGPU`   |
-| `llvm`       | `-llvm`                      | `TARGETS_LLVM`   |
-| `all`        | every target in this table   |                  |
-| `all-<name>` | every target except `<name>` |                  |
-| `none`       | no target                    |                  |
+| Name         | Arguments of `render-test`   | Render API | Predefined macro |
+| ------------ | ---------------------------- | ---------- | ---------------- |
+| `vk`         | `-vk -emit-spirv-directly`   | `vk`       | `TARGETS_VK`     |
+| `glsl`       | `-vk -emit-spirv-via-glsl`   | `vk`       | `TARGETS_GLSL`   |
+| `dx11`       | `-dx11`                      | `dx11`     | `TARGETS_DX11`   |
+| `dx12`       | `-dx12`                      | `dx12`     | `TARGETS_DX12`   |
+| `metal`      | `-metal`                     | `mtl`      | `TARGETS_METAL`  |
+| `cuda`       | `-cuda`                      | `cuda`     | `TARGETS_CUDA`   |
+| `cpp`        | `-cpu`                       | `cpu`      | `TARGETS_CPP`    |
+| `wgpu`       | `-wgpu`                      | `wgpu`     | `TARGETS_WGPU`   |
+| `llvm`       | `-llvm`                      | `llvm`     | `TARGETS_LLVM`   |
+| `all`        | every target in this table   |            |                  |
+| `all-<name>` | every target except `<name>` |            |                  |
+| `none`       | no target                    |            |                  |
 
-Use `all-<name>` for a test that cannot run on a target. For example, `targets=all-vk-cuda` runs on every target except `vk` and `cuda`, and `targets=vk+metal+cpu` runs on these three targets only.
+`cpp` and `llvm` are the two targets that run on the CPU. `cpp` runs the code that the C++ back end of the compiler emits, and `llvm` runs the code that the LLVM back end emits.
 
-Use `none` for a line that must not run on any target, for example a disabled test that has no target to name. The line makes no test. `none` is the whole value, so `none+vk` is an error. A list that removes every target, such as `all-vk-glsl-dx11-dx12-metal-cuda-cpu-wgpu-llvm`, is also an error, because the author must write `none` to say it.
+The column "Render API" is the API that the target runs on. The options `-api` and `-synthesizedTestApi` of `slang-test` take the names of this column, and not the names of the targets. For example, `slang-test -api cpu` runs the `(cpp)` tests, and `slang-test -api vk` runs the `(vk)` tests and the `(glsl)` tests.
+
+Use `all-<name>` for a test that cannot run on a target. For example, `targets=all-vk-cuda` runs on every target except `vk` and `cuda`, and `targets=vk+metal+cpp` runs on these three targets only.
+
+Use `none` for a line that must not run on any target, for example a disabled test that has no target to name. The line makes no test. `none` is the whole value, so `none+vk` is an error. A list that removes every target, such as `all-vk-glsl-dx11-dx12-metal-cuda-cpp-wgpu-llvm`, is also an error, because the author must write `none` to say it.
 
 The result is the union of the tokens. A hyphen between names removes more than one target: `all-vk-cuda` is `all` without `vk` and `cuda`. Only `all-<name>` removes a target. A token such as `-vk` is an unknown name, and `slang-test` reports an error. The tests have the order of the table above, and a target does not run twice.
 
@@ -233,9 +239,19 @@ Follow these rules:
 - `slang-test` makes a test only for an API that the machine has, and that the option `-synthesizedTestApi` allows. By default, all APIs are allowed.
 - A line runs for all of its targets. Another line of the file does not change this, even if that line tests the same target. For example, `targets=all` with `-option-a` and `targets=cuda` with `-option-b` give two different `cuda` tests.
 - A `DISABLE_TEST` line does not switch a target off for another line. Use `targets=all-<name>`.
-- Use `+` between the names, and not a comma. A comma separates the options of the test line, so `targets=vk,cpu` is the option `targets=vk` and the option `cpu`. `slang-test` reports an error for this.
+- Use `+` between the names, and not a comma. A comma separates the options of the test line, so `targets=vk,cpp` is the option `targets=vk` and the option `cpp`. `slang-test` reports an error for this.
 - An unknown name is an error. `slang-test` does not skip it.
-- An `EXECUTABLE` line supports the names `cpu` and `llvm` only (see [Host executable test](#host-executable-test)). Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
+- An `EXECUTABLE` line supports the names `cpp` and `llvm` only (see [Host executable test](#host-executable-test)). Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
+
+#### The old name `cpu`
+
+The target `cpp` had the name `cpu`. `targets=` still accepts `cpu` as another name of `cpp`, so that a test line of a branch that started before the change of the name does not fail. For example, `targets=cuda+cpu` and `targets=all-cpu` select the same targets as `targets=cuda+cpp` and `targets=all-cpp`. `slang-test` prints a warning for such a line, and the warning has the value to write:
+
+```
+warning: the test line in file 'tests/compute/my-test.slang' has an old name of a target in the option 'targets=cuda+cpu'. Write 'targets=cuda+cpp'. The macro 'TARGETS_<NAME>' of the target also has the new name.
+```
+
+The old name changes nothing else. The name of the test is `tests/compute/my-test.slang (cpp)`, and the test defines the macro `TARGETS_CPP`. No test defines `TARGETS_CPU`. The valid names in an error message do not have `cpu`. Do not write `cpu` in a new test line: a later change removes the name.
 
 #### The option `cache-device=false`
 
@@ -291,33 +307,33 @@ Use `EXECUTABLE` to test a program for the host. The test file has the function 
 The Slang compiler has two paths to an executable. It emits C++ and compiles it with the C++ compiler of the host, or it emits object code with LLVM and links it. The line above builds and runs the program on both paths. It makes one test for each path, and the name of each test has the target in parentheses:
 
 ```
-tests/cpu-program/my-test.slang (cpu)
+tests/cpu-program/my-test.slang (cpp)
 tests/cpu-program/my-test.slang (llvm)
 ```
 
 The option `targets=` chooses the paths. An `EXECUTABLE` line supports two of the names of [the option `targets=`](#the-option-targets):
 
-| Name   | Arguments of `slangc` | Predefined macro |
-| ------ | --------------------- | ---------------- |
-| `cpu`  | `-emit-cpu-via-cpp`   | `TARGETS_CPU`    |
-| `llvm` | `-emit-cpu-via-llvm`  | `TARGETS_LLVM`   |
+| Name   | Arguments of `slangc` | Render API | Predefined macro |
+| ------ | --------------------- | ---------- | ---------------- |
+| `cpp`  | `-emit-cpu-via-cpp`   | `cpu`      | `TARGETS_CPP`    |
+| `llvm` | `-emit-cpu-via-llvm`  | `llvm`     | `TARGETS_LLVM`   |
 
 A program that only one path can build names that path, and a comment in the test file says why the other path cannot build it. For example, a program that has C++ text in a target intrinsic runs on the C++ path only:
 
 ```
 // The intrinsic of `addOne` is C++ text, so only the C++ back end can build the program.
-//TEST:EXECUTABLE(targets=cpu, filecheck=CHECK):
+//TEST:EXECUTABLE(targets=cpp, filecheck=CHECK):
 ```
 
 Follow these rules:
 
-- A line without `targets=` means `targets=cpu+llvm`. Do not write `targets=cpu+llvm` or `targets=all` on a line, because the line means the same without it.
-- `all` is `cpu+llvm`. A name of another target, such as `vk`, is an error.
+- A line without `targets=` means `targets=cpp+llvm`. Do not write `targets=cpp+llvm` or `targets=all` on a line, because the line means the same without it.
+- `all` is `cpp+llvm`. A name of another target, such as `vk`, is an error.
 - The tests of both targets check the same output: they read the same `CHECK` lines, or the same `.expected` file of the line.
 - The output of a test starts with the line `result code = <exit code>`. A `.expected` file has that line, so it checks the exit code. A line with `filecheck=` checks the exit code only if one of its patterns matches that line. Write `// CHECK: result code = 0` in the test file of a program that must end with 0.
-- The `llvm` test needs the `slang-llvm` library. On a machine that does not have the library, and in a run whose `-api` or `-synthesizedTestApi` option does not have `llvm`, `slang-test` runs the `cpu` test only. It does not report the `llvm` test as failed or as ignored.
+- The `llvm` test needs the `slang-llvm` library. On a machine that does not have the library, and in a run whose `-api` or `-synthesizedTestApi` option does not have `llvm`, `slang-test` runs the `cpp` test only. It does not report the `llvm` test as failed or as ignored. These two options take the name of the render API, so `-api cpu` runs the `cpp` test only, and `-api llvm` runs the `llvm` test only.
 - Do not write `-emit-cpu-via-cpp` or `-emit-cpu-via-llvm` in the arguments of the line. Such a line has the old format: it runs as one test, and `slang-test` prints a warning (see [Old format](#old-format-a-render-api-argument)).
-- `slang-test` passes the macro of the target to `slangc`, as `-DTARGETS_CPU` or `-DTARGETS_LLVM`.
+- `slang-test` passes the macro of the target to `slangc`, as `-DTARGETS_CPP` or `-DTARGETS_LLVM`.
 
 ### Unused `.expected` files
 

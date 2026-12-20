@@ -154,10 +154,10 @@ If the changes you are making is not specific to a particular GPU target, you ca
 by writing the following as the first line of your test shader:
 
 ```
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK):-output-using-type
 ```
 
-Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpu`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` gives a warning for them.
+Choose the target of a `COMPARE_COMPUTE` line with the `targets=` option (for example `targets=cpp`, `targets=vk`, `targets=cuda`, `targets=all`). Do not use the arguments `-cpu`, `-vk`, `-cuda`, `-metal`, `-wgpu`, `-llvm` or `-emit-spirv-via-glsl`; `slang-test` gives a warning for them.
 
 See `tests/language-feature/lambda/lambda-0.slang` for a full example.
 
@@ -185,6 +185,6 @@ export __extern_cpp int main()
 }
 ```
 
-The line makes two tests, `(cpu)` for the C++ back end and `(llvm)` for the LLVM back end. Add `targets=cpu` or `targets=llvm` only for a program that one back end cannot build, with a comment in the test file that says why. See "Host executable test" in `tools/slang-test/README.md`.
+The line makes two tests, `(cpp)` for the C++ back end and `(llvm)` for the LLVM back end. Add `targets=cpp` or `targets=llvm` only for a program that one back end cannot build, with a comment in the test file that says why. See "Host executable test" in `tools/slang-test/README.md`.
 
 If you are working on a GPU specific feature, don't try to run the test locally, just leave your PR to the CI for verification.

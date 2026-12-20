@@ -188,8 +188,9 @@ jobs:
             t4 | sm80plus)
               # The GPU tiers run the same way, and differ only in which tests
               # they select (see below). Restrict to GPU APIs ("all" without
-              # cpu and llvm, where llvm is the tests that use
-              # -emit-cpu-via-llvm) so (cpu) / (llvm) tests are skipped, and use
+              # cpu and llvm, where cpu is the API of the (cpp) tests and llvm
+              # is the tests that use -emit-cpu-via-llvm) so (cpp) / (llvm)
+              # tests are skipped, and use
               # -compile-test false so the compile tests (the tests that use no
               # API, such as SIMPLE) and the unit tests that need no GPU are
               # skipped too: the nogpu jobs run them. -compile-test false keeps
