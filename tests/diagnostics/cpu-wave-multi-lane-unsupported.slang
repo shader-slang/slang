@@ -1,7 +1,7 @@
 // On the CPU targets every thread is a wave of one lane. Wave intrinsics that need several lanes,
 // such as the quad operations, are still rejected there.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target cpp -entry computeMain -stage compute
 
 RWStructuredBuffer<float> outBuf;
 

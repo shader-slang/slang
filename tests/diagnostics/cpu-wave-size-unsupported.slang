@@ -1,7 +1,7 @@
 // On the CPU targets every thread is a wave of one lane, and `[WaveSize]` only accepts 4..128,
 // so the attribute can never be honored there and is ignored with a warning.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0): -target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -target cpp -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outputBuffer;
 

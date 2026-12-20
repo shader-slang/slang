@@ -2,7 +2,7 @@
 // entry-point checks run. On the CPU targets no accepted size (4..128) can be honored, so the
 // attribute is still ignored with a warning.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0): -target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,exit-code=0): -target cpp -entry computeMain -stage compute
 
 extern static const int kHalfWave = 16;
 
