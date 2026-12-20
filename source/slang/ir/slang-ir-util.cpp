@@ -423,9 +423,10 @@ bool isComInterfaceType(IRType* type)
 
 IRInst* findNativeMarshalWitness(IRInst* signatureDecl, IRType* type)
 {
-    // Comparing instructions compares types here: a module has one instruction for a type, and
-    // the decoration is a use of it, so a pass that replaces the type in the signature
-    // replaces it in the decoration as well.
+    // Comparing instructions compares types here. A type with a conformance is a struct or the
+    // reference type of a class in a specialized program, and a module has one instruction for
+    // either. The decoration is a use of that instruction, so a pass that replaces the type in
+    // the signature replaces it in the decoration as well.
     for (auto decoration : signatureDecl->getDecorations())
     {
         auto witnessDecoration = as<IRNativeMarshalWitnessDecoration>(decoration);

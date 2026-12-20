@@ -34,6 +34,9 @@ namespace Slang
 
 IRWitnessTable* NativeCallMarshallingContext::findNativeMarshalWitnessTable(IRType* type)
 {
+    // Each pass that makes a context names what declares the signature.
+    SLANG_RELEASE_ASSERT(signatureDecl);
+
     // The passes that marshal native calls run on a specialized program, in which the witness
     // of a conformance is its witness table, also for a generic type and for an extension.
     auto witness = findNativeMarshalWitness(signatureDecl, type);
@@ -667,6 +670,82 @@ void removeNativeMarshalDecorations(IRModule* module)
 {
     for (auto inst : module->getGlobalInsts())
         removeNativeMarshalDecorationsOf(inst);
+}
+
+/// Report each parameter and the result of `funcType` that is an `Optional` of a type whose
+/// conversion `signatureDecl` names. `funcType` is the signature of `func`.
+static void checkOptionalsOfConvertedTypes(
+    IRInst* signatureDecl,
+    IRInst* func,
+    IRFuncType* funcType,
+    DiagnosticSink* sink)
+{
+    auto check = [&](IRType* type, const char* position)
+    {
+        auto optionalType = as<IROptionalType>(type);
+        if (!optionalType)
+            return;
+        if (!findNativeMarshalWitness(signatureDecl, optionalType->getValueType()))
+            return;
+        sink->diagnose(Diagnostics::TypeNotSupportedInNativeSignature{
+            .func = func,
+            .type = type,
+            .position = position,
+            .location = func->sourceLoc});
+    };
+
+    for (UInt i = 0; i < funcType->getParamCount(); ++i)
+    {
+        // `out`, `inout`, `ref`, and `__constref` pass the address of a value of the type that
+        // the parameter declares.
+        auto paramType = funcType->getParamType(i);
+        if (auto ptrType = as<IRPtrTypeBase>(paramType);
+            ptrType && paramType->getOp() != kIROp_PtrType)
+        {
+            check(ptrType->getValueType(), "by-reference parameter");
+        }
+        else
+        {
+            check(paramType, "parameter");
+        }
+    }
+    check(funcType->getResultType(), "result");
+}
+
+void checkOptionalsInNativeSignatures(IRModule* module, DiagnosticSink* sink)
+{
+    // Consider `[DllImport] void close(Optional<Handle> handle)` for a class `Handle` that
+    // conforms to `__INativeMarshal`. The conversion of a `Handle` has no native value for
+    // `none`. `lowerOptionalType` makes `Optional<Handle>` the reference type of `Handle`, with
+    // a null reference for `none`, so the passes that marshal native calls would convert the
+    // parameter as a `Handle` and call `getNativeOwner` on a null reference.
+    //
+    // What names a conversion is a function with a native signature, or a `[COM]` interface
+    // for the signatures of its methods.
+    for (auto inst : module->getGlobalInsts())
+    {
+        if (!inst->findDecoration<IRNativeMarshalWitnessDecoration>())
+            continue;
+        if (auto func = as<IRFunc>(inst))
+        {
+            checkOptionalsOfConvertedTypes(func, func, func->getDataType(), sink);
+        }
+        else if (auto interfaceType = as<IRInterfaceType>(inst))
+        {
+            for (UInt i = 0; i < interfaceType->getOperandCount(); ++i)
+            {
+                auto entry = cast<IRInterfaceRequirementEntry>(interfaceType->getOperand(i));
+                if (auto funcType = as<IRFuncType>(entry->getRequirementVal()))
+                {
+                    checkOptionalsOfConvertedTypes(
+                        interfaceType,
+                        entry->getRequirementKey(),
+                        funcType,
+                        sink);
+                }
+            }
+        }
+    }
 }
 
 } // namespace Slang

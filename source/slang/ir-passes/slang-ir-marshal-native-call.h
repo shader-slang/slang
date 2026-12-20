@@ -206,4 +206,9 @@ private:
 /// marshals no native call runs the pass right after linking, so that a witness table that only
 /// such a decoration refers to is removed as dead code.
 void removeNativeMarshalDecorations(IRModule* module);
+
+/// Report each `Optional` of a type that conforms to `__INativeMarshal` in a signature that
+/// native code sees. The pass runs before `lowerOptionalType`, which makes `Optional<C>` of a
+/// class `C` the same type as `C`.
+void checkOptionalsInNativeSignatures(IRModule* module, DiagnosticSink* sink);
 } // namespace Slang
