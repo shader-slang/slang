@@ -1585,7 +1585,40 @@ struct ExplicitOwnershipPass
             keepAlive->removeAndDeallocate();
     }
 
-    void processModule()
+    /// Return a new function that makes every reference in the variables of `globalVars` null,
+    /// or null if no variable of the list holds a reference.
+    IRFunc* createGlobalVarReleaseFunc(const List<IRGlobalVar*>& globalVars)
+    {
+        // The function only stores: `processFunction` makes each store release the value that
+        // it overwrites. The image initializes the variables in the order of the list, so the
+        // function goes through the list backwards.
+        IRBuilder builder(m_module);
+        IRFunc* func = nullptr;
+        for (Index i = globalVars.getCount() - 1; i >= 0; i--)
+        {
+            auto globalVar = globalVars[i];
+            if (!holdsCountedReferences(m_context, globalVar->getDataType()->getValueType()))
+                continue;
+
+            if (!func)
+            {
+                func = builder.createFunc();
+                builder.setDataType(func, builder.getFuncType(0, nullptr, builder.getVoidType()));
+                builder.addNameHintDecoration(func, toSlice("releaseGlobalVariables"));
+                builder.addDecoration(func, kIROp_GlobalVarReleaseFunctionDecoration);
+                // No instruction calls the function: the back end makes the image call it.
+                builder.addKeepAliveDecoration(func);
+                builder.setInsertInto(func);
+                builder.emitBlock();
+            }
+            emitStoreOfNullReferences(builder, globalVar);
+        }
+        if (func)
+            builder.emitReturn();
+        return func;
+    }
+
+    void processModule(GlobalVarRelease globalVarRelease)
     {
         // We collect the functions and global variables before changing anything, because the
         // pass adds functions to the module as it works: `IRBuilder::emitDefaultConstruct`
@@ -1593,7 +1626,7 @@ struct ExplicitOwnershipPass
         // references, so it needs no counting and is not processed.
         bool hasCountedReferenceType = false;
         List<IRGlobalValueWithCode*> funcs;
-        List<IRGlobalVar*> globalVarsWithoutInitializer;
+        List<IRGlobalVar*> globalVars;
         for (auto inst : m_module->getGlobalInsts())
         {
             // A module without a type of counted references has nothing to count.
@@ -1609,15 +1642,23 @@ struct ExplicitOwnershipPass
                 // The initializer of a global variable is processed like a function.
                 if (globalVar->getFirstBlock())
                     funcs.add(globalVar);
-                else
-                    globalVarsWithoutInitializer.add(globalVar);
+                globalVars.add(globalVar);
             }
         }
         if (!hasCountedReferenceType)
             return;
 
-        for (auto globalVar : globalVarsWithoutInitializer)
-            initializeGlobalVar(globalVar);
+        for (auto globalVar : globalVars)
+        {
+            if (!globalVar->getFirstBlock())
+                initializeGlobalVar(globalVar);
+        }
+
+        if (globalVarRelease == GlobalVarRelease::WhenImageIsUnloaded)
+        {
+            if (auto releaseFunc = createGlobalVarReleaseFunc(globalVars))
+                funcs.add(releaseFunc);
+        }
 
         for (auto func : funcs)
             processFunction(func);
@@ -1878,10 +1919,24 @@ void removeUnobservableKeepAliveMarkers(IRModule* module)
     }
 }
 
-void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context)
+void insertExplicitOwnership(
+    IRModule* module,
+    ExplicitOwnershipContext& context,
+    GlobalVarRelease globalVarRelease)
 {
     ExplicitOwnershipPass pass(module, context);
-    pass.processModule();
+    pass.processModule(globalVarRelease);
+}
+
+IRFunc* findGlobalVarReleaseFunc(IRModule* module)
+{
+    for (auto inst : module->getGlobalInsts())
+    {
+        auto func = as<IRFunc>(inst);
+        if (func && func->findDecoration<IRGlobalVarReleaseFunctionDecoration>())
+            return func;
+    }
+    return nullptr;
 }
 
 } // namespace Slang

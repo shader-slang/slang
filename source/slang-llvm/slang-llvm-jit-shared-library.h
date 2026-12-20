@@ -64,6 +64,12 @@ public:
     {
     }
 
+    /// Runs the global destructors of the code and the functions that the code registered with
+    /// `atexit`, and then unloads the code. The object is destroyed when its last reference is
+    /// released, so the process is still running, which is when an image that is unloaded
+    /// releases the references of its global variables.
+    ~LLVMJITSharedLibrary();
+
 protected:
     ISlangUnknown* getInterface(const SlangUUID& uuid);
     void* getObject(const SlangUUID& uuid);

@@ -2285,7 +2285,7 @@ public:
     // `CapabilityAtom` is its sequential number in `slang-capabilities.capdef` as well, so we
     // also raise the minimum version when a change there renumbers existing atoms.
     const static UInt k_minSupportedModuleVersion = 61;
-    const static UInt k_maxSupportedModuleVersion = 64;
+    const static UInt k_maxSupportedModuleVersion = 65;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

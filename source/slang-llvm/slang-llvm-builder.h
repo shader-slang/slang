@@ -500,6 +500,20 @@ public:
     // `emitCall` takes a function of the module, which knows its type, and an address does not.
     virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL
     emitIndirectCall(LLVMType* funcType, LLVMInst* funcPtr, Slice<LLVMInst*> params) = 0;
+
+    //==========================================================================
+    // Global destructors
+    //==========================================================================
+
+    // A library that has `createLLVMBuilder_V8` implements the method below.
+
+    // Registers `func`, a function of the module without parameters and without a result, as
+    // a global destructor (llvm.global_dtors). The library that `generateJITLibrary` returns
+    // runs the registered functions when the last reference to it is released, before it
+    // unloads the code. It does not run them when the process ends while the library is still
+    // loaded. An image that links the C library of its system runs them when the image is
+    // unloaded and when the process ends, so the compiler registers no function for one.
+    virtual SLANG_NO_THROW void SLANG_MCALL registerGlobalDestructor(LLVMInst* func) = 0;
 };
 
 } // namespace Slang

@@ -95,7 +95,9 @@ code refers to, such as `printf` and `sin`. The image has its own entry point.
 In an executable, the entry point runs the initializers of the global variables,
 calls `main`, and ends the process with the value that `main` returns. In a
 shared library, the entry point runs the initializers when the library is
-loaded. The link requires the Visual Studio toolchain.
+loaded, and releases the references of the global variables when the library is
+unloaded (see [Global variables that hold references](#global-variables-that-hold-references)).
+The link requires the Visual Studio toolchain.
 * On Linux and macOS, the image links the C library of the system, whose startup
 code runs the initializers of the global variables and calls `main`. The image
 depends on `slang-rt` only when it uses one of its functions.
@@ -144,6 +146,56 @@ A `String` is a reference to an array object that holds the bytes of the
 string and a zero byte behind them, and the empty string is the null reference.
 The SHADER targets have no objects, so a `String` is a `NativeString` there:
 the pointer to the bytes of a string literal.
+
+### Global variables that hold references
+
+A global variable whose type is a class, an array object or a `String`, or a
+struct, array or `Optional` that holds one, keeps its reference until the
+variable is assigned. The variable can be a `static` variable of a module, of a
+type or of a function. The generated code does not release these references
+when the process ends, so the object that such a variable refers to at that
+point is not destroyed, and its `__deinit` does not run. A program that needs
+the object destroyed assigns the variable before it ends:
+
+```slang
+class Log
+{
+    __deinit { printf("closed\n"); }
+}
+
+static Optional<Log> gLog = new Log();
+
+export __extern_cpp int main()
+{
+    gLog = none; // Prints "closed". Without this line, the program prints nothing.
+    return 0;
+}
+```
+
+Code that is unloaded while its process keeps running releases the references
+of its global variables, because nothing could destroy the objects afterwards.
+The generated code does so where the platform tells it that it is unloaded:
+
+* JIT compiled code of the `host-callable` target, on every platform, when the
+last reference to its `ISlangSharedLibrary` is released.
+* A shared library for Windows, when `FreeLibrary` unloads it. The library
+releases nothing when the process ends.
+
+The code releases the variables in the reverse of the order in which it
+initialized them. For each variable, it first stores the value that the
+variable would have without an initializer, in which every reference is null,
+and then releases the references of the old value. A `__deinit` that runs at
+that point finds the variables that were released before it null, and it never
+finds a reference to a destroyed object. The release takes away only the
+reference of the variable: an object that the host or another object still
+refers to lives on. The code releases each variable once, so a `__deinit` that
+assigns a variable that was released before it gives the variable a reference
+that nothing releases.
+
+On Windows, these deinitializers run while the loader of the system unloads the
+library, so they must not load or unload a library or wait for another thread.
+A shared library for Linux or macOS does not release its global variables (see
+[Platforms of executables and shared libraries](#platforms-of-executables-and-shared-libraries)).
 
 ### COM interfaces
 
@@ -532,6 +584,13 @@ functions with the `__stdcall` convention there, and the generated code calls
 them with the C convention.
 * The export of global variables from an image is not supported (see
 [Executables and shared libraries](#executables-and-shared-libraries)).
+* A shared library for Linux or macOS does not release the references of its
+global variables when `dlclose` unloads it (see
+[Global variables that hold references](#global-variables-that-hold-references)).
+The loader of these systems runs the same functions of a library when it
+unloads the library and when the process ends, and the library cannot tell the
+two apart. Code that unloads such a library assigns the variables first, for
+example in a function that the library exports.
 * The first call of a `[DllImport]` function is not synchronized, as on the C++
 based target: two threads that call imports for the first time at the same
 moment race.

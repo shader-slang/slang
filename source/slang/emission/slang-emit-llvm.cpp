@@ -9,6 +9,7 @@
 #include "core/slang-type-text-util.h"
 #include "slang-llvm/slang-llvm-builder.h"
 #include "slang-rt/slang-rt-c-library.h"
+#include "slang/ir-passes/slang-ir-explicit-ownership.h"
 #include "slang/ir-passes/slang-ir-lower-buffer-element-type.h"
 #include "slang/ir-passes/slang-ir-lower-native-calling-convention.h"
 #include "slang/ir/slang-ir-insts.h"
@@ -747,6 +748,11 @@ struct LLVMEmitter
     // has `SLANG_LLVM_FUNC_ATTR_EXPORTED`. The builder of an older library ignores the attribute.
     bool builderHasExportedFunctions = false;
 
+    // Whether the `slang-llvm` library that we loaded implements
+    // `ILLVMBuilder::registerGlobalDestructor`, and runs the registered functions when the
+    // library that its JIT returns is released.
+    bool builderHasGlobalDestructors = false;
+
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -756,6 +762,11 @@ struct LLVMEmitter
     // module has no such initializer. The entry point of a freestanding image calls the
     // function, so `processModule` emits that entry point after the constructor.
     LLVMInst* globalConstructor = nullptr;
+
+    // The function that releases the references of the global variables, which the image calls
+    // when it is unloaded while its process keeps running (`findGlobalVarReleaseFunc`). It is
+    // null when the module has no such function.
+    LLVMInst* globalVarReleaseFunc = nullptr;
 
     // Stack allocations are done in the function header block. They must be
     // done in the first block, because LLVM is bad at hoisting allocas from
@@ -820,14 +831,19 @@ struct LLVMEmitter
         const char* builderFuncName =
             isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
 
-        // Every version creates the same builder. From version 7 on the builder can call through
-        // the address of a function, from version 6 on it has the methods for the C calling
-        // convention, from version 5 on it has the atomic operations and takes `slang-rt` for the
-        // JIT, and from version 4 on it exports functions. Only code that calls through an
-        // address, that passes an aggregate to or from native code, that counts references, or
-        // that has a `[DllExport]` function, needs them, so an older library still serves the
-        // code that does not, through the version that its target requires.
-        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V7");
+        // Every version creates the same builder. From version 8 on the builder registers
+        // functions for the JIT to run when its code is unloaded, from version 7 on it can call
+        // through the address of a function, from version 6 on it has the methods for the C
+        // calling convention, from version 5 on it has the atomic operations and takes
+        // `slang-rt` for the JIT, and from version 4 on it exports functions. Only code for the
+        // JIT whose global variables hold references, code that calls through an address, that
+        // passes an aggregate to or from native code, that counts references, or that has a
+        // `[DllExport]` function, needs them, so an older library still serves the code that
+        // does not, through the version that its target requires.
+        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V8");
+        builderHasGlobalDestructors = builderFunc != nullptr;
+        if (!builderFunc)
+            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V7");
         builderHasIndirectCall = builderFunc != nullptr;
         if (!builderFunc)
             builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V6");
@@ -3638,9 +3654,25 @@ struct LLVMEmitter
         builder->endFunction(entryPoint);
     }
 
+    // Emits, at the end of the current block of `func`, a call of `callee` that runs when
+    // `condition` is true, and continues in a new block of `func` that both paths reach.
+    void emitCallIf(LLVMInst* func, LLVMInst* condition, LLVMInst* callee)
+    {
+        LLVMInst* callBlock = builder->emitBlock(func);
+        LLVMInst* endBlock = builder->emitBlock(func);
+        builder->emitCondBranch(condition, callBlock, endBlock);
+
+        builder->insertIntoBlock(callBlock);
+        builder->emitCall(callee, Slice<LLVMInst*>(nullptr, 0));
+        builder->emitBranch(endBlock);
+
+        builder->insertIntoBlock(endBlock);
+    }
+
     // Emits the function that the loader calls when it loads or unloads a freestanding shared
     // library, and for each thread that starts or ends. The function runs the initializers of
-    // the global variables when the process loads the library.
+    // the global variables when the process loads the library, and releases the references of
+    // the global variables when the process unloads the library and keeps running.
     void emitFreestandingSharedLibraryEntryPoint()
     {
         LLVMType* ptrType = builder->getPointerType();
@@ -3651,30 +3683,83 @@ struct LLVMEmitter
         LLVMInst* firstBlock = nullptr;
         LLVMInst* entryPoint =
             beginFreestandingEntryPoint(int32Type, Slice<LLVMType*>(paramTypes, 3), firstBlock);
+        LLVMInst* reason = builder->getFunctionArg(entryPoint, 1);
 
         if (globalConstructor)
         {
-            LLVMInst* initBlock = builder->emitBlock(entryPoint);
-            LLVMInst* endBlock = builder->emitBlock(entryPoint);
-
             // The reason 1 (`DLL_PROCESS_ATTACH`) is the call for the load of the library.
             LLVMInst* isProcessAttach = builder->emitCompareOp(
                 LLVMCompareOp::Equal,
-                builder->getFunctionArg(entryPoint, 1),
+                reason,
                 false,
                 builder->getConstantInt(int32Type, 1),
                 false);
-            builder->emitCondBranch(isProcessAttach, initBlock, endBlock);
+            emitCallIf(entryPoint, isProcessAttach, globalConstructor);
+        }
 
-            builder->insertIntoBlock(initBlock);
-            builder->emitCall(globalConstructor, Slice<LLVMInst*>(nullptr, 0));
-            builder->emitBranch(endBlock);
-
-            builder->insertIntoBlock(endBlock);
+        if (globalVarReleaseFunc)
+        {
+            // The reason 0 (`DLL_PROCESS_DETACH`) is the call for the unload of the library.
+            // The reserved pointer is null when `FreeLibrary` unloads the library, and it is
+            // not null when the process ends, where a program releases no global variable.
+            LLVMInst* isProcessDetach = builder->emitCompareOp(
+                LLVMCompareOp::Equal,
+                reason,
+                false,
+                builder->getConstantInt(int32Type, 0),
+                false);
+            LLVMInst* isProcessRunning = builder->emitCompareOp(
+                LLVMCompareOp::Equal,
+                builder->getFunctionArg(entryPoint, 2),
+                false,
+                builder->getConstantPtr(0),
+                false);
+            LLVMInst* isUnload =
+                builder->emitBinaryOp(LLVMBinaryOp::And, isProcessDetach, isProcessRunning);
+            emitCallIf(entryPoint, isUnload, globalVarReleaseFunc);
         }
 
         builder->emitReturn(builder->getConstantInt(int32Type, 1));
         builder->endFunction(entryPoint);
+    }
+
+    // Makes the image call the function that releases the references of its global variables,
+    // if the module has one, when the image is unloaded while its process keeps running. A
+    // freestanding shared library calls the function from its entry point
+    // (`emitFreestandingSharedLibraryEntryPoint`). For the code that the JIT loads, we register
+    // the function with the builder, and the library object that the JIT returns runs it when
+    // the last reference to that object is released.
+    SlangResult emitGlobalVarReleaseOnUnload(IRModule* irModule)
+    {
+        IRFunc* releaseFunc = findGlobalVarReleaseFunc(irModule);
+        if (!releaseFunc)
+            return SLANG_OK;
+        globalVarReleaseFunc = ensureFuncDecl(releaseFunc);
+
+        if (codeGenContext->getTargetFormat() != CodeGenTarget::HostHostCallable)
+        {
+            // `insertExplicitOwnership` generates the function only for an image that is told
+            // when it is unloaded, and the entry point of a freestanding shared library is the
+            // only other place that is.
+            SLANG_RELEASE_ASSERT(
+                isFreestandingImageTarget() &&
+                codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary);
+            return SLANG_OK;
+        }
+
+        if (!builderHasGlobalDestructors)
+        {
+            // The JIT of an older library never runs the function, so the objects that the
+            // global variables refer to would stay behind when the code is unloaded. The
+            // diagnostic is an internal error, which ends the compilation.
+            getSink()->diagnose(Diagnostics::Unimplemented{
+                .feature = "global variables that hold references in host-callable code with "
+                           "a `slang-llvm` library that is older than the compiler",
+                .location = releaseFunc->sourceLoc});
+            return SLANG_FAIL;
+        }
+        builder->registerGlobalDestructor(globalVarReleaseFunc);
+        return SLANG_OK;
     }
 
     // Defines the symbol `_fltused`, which the linker requires in an image that has
@@ -3733,6 +3818,7 @@ struct LLVMEmitter
         emitGlobalDeclarations(irModule);
         emitGlobalFunctions(irModule);
         emitGlobalInstructionCtor();
+        SLANG_RETURN_ON_FAIL(emitGlobalVarReleaseOnUnload(irModule));
         SLANG_RETURN_ON_FAIL(emitImageStartup(irModule));
 
         // Some debug types may have been left as forward declared if they

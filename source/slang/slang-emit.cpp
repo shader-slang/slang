@@ -432,6 +432,37 @@ static bool canTargetEmitGlobalInitializers(CodeGenContext* codeGenContext)
     return !isUnsupported;
 }
 
+// Return whether the image that `targetRequest` asks for releases the references of its global
+// variables when it is unloaded while its process keeps running.
+static GlobalVarRelease getGlobalVarRelease(TargetRequest* targetRequest)
+{
+    // A program does not release its global variables when it ends, so an image releases them
+    // only where something tells it that it is unloaded and that the process goes on.
+    const CodeGenTarget target = targetRequest->getTarget();
+    const bool isViaLLVM = isCPUTargetViaLLVM(targetRequest);
+
+    // The LLVM back end loads host-callable code with its JIT, and the library object that the
+    // compiler returns unloads the code when its last reference is released.
+    if (target == CodeGenTarget::HostHostCallable && isViaLLVM)
+        return GlobalVarRelease::WhenImageIsUnloaded;
+
+    // Every other image that can be unloaded is a shared library, which is also what the C++
+    // back end builds for host-callable code. The loader of Windows tells a library whether it
+    // is unloaded or the process ends. The loaders of Linux and macOS run the same functions
+    // of a library in both cases, so a library has no way to tell them apart there.
+    if (target == CodeGenTarget::HostSharedLibrary || target == CodeGenTarget::HostHostCallable)
+    {
+        // The LLVM back end hears from the loader in the entry point that it defines for a
+        // freestanding image, and the C++ back end in the `DllMain` of the host C++ prelude.
+        const bool isToldWhenUnloaded = isViaLLVM
+                                            ? getLLVMFreestandingEntryPointName().getLength() != 0
+                                            : bool(SLANG_WINDOWS_FAMILY);
+        if (isToldWhenUnloaded)
+            return GlobalVarRelease::WhenImageIsUnloaded;
+    }
+    return GlobalVarRelease::Never;
+}
+
 // Scan the IR module and determine which lowering/legalization passes are needed based
 // on the instructions we see.
 //
@@ -3037,7 +3068,7 @@ Result linkAndOptimizeIR(
         // The three passes ask the same questions about the same types, and none of them
         // changes a type, so they share what they find out.
         ExplicitOwnershipContext ownershipContext;
-        SLANG_PASS(insertExplicitOwnership, ownershipContext);
+        SLANG_PASS(insertExplicitOwnership, ownershipContext, getGlobalVarRelease(targetRequest));
         SLANG_PASS(foldRetainRelease, ownershipContext);
         SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy(ownershipContext));
         validateIRModuleIfEnabled(codeGenContext, irModule);

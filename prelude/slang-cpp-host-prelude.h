@@ -62,6 +62,24 @@
 
 #include "slang-cpp-scalar-intrinsics.h"
 
+// A shared library releases the references that its global variables hold when the process
+// unloads it and keeps running, and not when the process ends. The loader of Windows calls the
+// `DllMain` of a library for both, with the reason `DLL_PROCESS_DETACH` (0), and passes a
+// reserved pointer that is null for the unload. The macro defines that `DllMain`, which calls
+// `RELEASE_FUNC`, the function that the compiler generated to release the references. The C
+// runtime library calls `DllMain` before it shuts down, so the deinitializers that run can
+// still print. The loaders of the other platforms do not tell a library why its finalizers
+// run, so the compiler generates no such function there and does not use the macro.
+#if defined(_WIN32)
+#define SLANG_PRELUDE_RELEASE_GLOBAL_VARIABLES_ON_UNLOAD(RELEASE_FUNC)            \
+    extern "C" int __stdcall DllMain(void*, unsigned long reason, void* reserved) \
+    {                                                                             \
+        if (reason == 0 && !reserved)                                             \
+            RELEASE_FUNC();                                                       \
+        return 1;                                                                 \
+    }
+#endif
+
 using namespace Slang;
 
 template<typename TResult, typename... Args>

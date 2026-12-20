@@ -998,11 +998,14 @@ SlangResult LLVMDownstreamCompiler::compile(
 
                 // The name of the lib must be unique. Should be here as we are only thing adding
                 // libs
-                auto stdcLibExpected = es.createJITDylib("stdc");
-
-                if (stdcLibExpected)
+                //
+                // The library holds addresses of functions of the host and no code, so it is
+                // a bare library. `createJITDylib` would give it the symbols that the code
+                // of a program gets (`__dso_handle`, `atexit`, `__lljit_run_atexits`), whose
+                // definitions it could not link, and the JIT looks them up in every library
+                // of the link order when the code is unloaded (`~LLVMJITSharedLibrary`).
                 {
-                    auto& stdcLib = *stdcLibExpected;
+                    auto& stdcLib = es.createBareJITDylib("stdc");
 
                     // Add all the symbolmap
                     SymbolMap symbolMap;

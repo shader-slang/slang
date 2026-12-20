@@ -330,8 +330,16 @@ public:
         {
             // Without the library, the generator defines nothing, and the JIT names the
             // functions that it could not resolve. We report once, through the same channel,
-            // that the library is missing.
-            if (!m_hasReportedMissingLibrary)
+            // that the library is missing. A lookup that only asks whether a name exists
+            // fails nothing, so it is no reason for the report: the JIT asks every library
+            // of the link order this way for the functions to run when the code is unloaded.
+            bool hasRequiredSymbol = false;
+            for (const auto& symbol : symbols)
+            {
+                if (symbol.second == llvm::orc::SymbolLookupFlags::RequiredSymbol)
+                    hasRequiredSymbol = true;
+            }
+            if (hasRequiredSymbol && !m_hasReportedMissingLibrary)
             {
                 m_hasReportedMissingLibrary = true;
                 dylib.getExecutionSession().reportError(llvm::createStringError(
@@ -387,6 +395,17 @@ void linkSlangRuntimeLibrary(llvm::orc::LLJIT& jit, ISlangSharedLibrary* runtime
         runtimeLibrary,
         jit.getDataLayout().getGlobalPrefix()));
     jit.getMainJITDylib().addToLinkOrder(runtimeDylib);
+}
+
+LLVMJITSharedLibrary::~LLVMJITSharedLibrary()
+{
+    // The JIT runs the initializers of the code when the code is loaded (`LLJIT::initialize`),
+    // and leaves it to its owner to run the functions that the code registered for its unload
+    // (`ILLVMBuilder::registerGlobalDestructor`): destroying the JIT frees the code without
+    // running anything. The code is still loaded here, and so is `slang-rt`, which the JIT
+    // keeps loaded for as long as it exists.
+    if (auto error = m_jit->deinitialize(m_jit->getMainJITDylib()))
+        m_jit->getExecutionSession().reportError(std::move(error));
 }
 
 ISlangUnknown* LLVMJITSharedLibrary::getInterface(const SlangUUID& guid)

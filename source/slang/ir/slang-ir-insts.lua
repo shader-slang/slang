@@ -2959,6 +2959,15 @@ local insts = {
 				},
 			},
 			{
+				GlobalVarReleaseFunctionDecoration = {
+					-- Marks the function that releases the references that the global variables of
+					-- the module hold, and leaves every such reference null.
+					-- `insertExplicitOwnership` generates the function for an image that is told
+					-- when it is unloaded while its process keeps running, and the back end makes
+					-- the image call the function then. No other target has such a function.
+				},
+			},
+			{
 				COMWitnessDecoration = {
 					-- Marks a class type as a COM interface implementation, which enables
 					-- the witness table to be easily picked up by emit.
