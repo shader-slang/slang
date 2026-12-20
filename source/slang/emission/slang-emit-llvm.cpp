@@ -1205,9 +1205,11 @@ struct LLVMEmitter
             // A call at module scope is the initializer of a constant. If the call can have an
             // effect, it runs once, and the global constructor computes its result. A call
             // without an effect is handled like the other instructions at module scope: unless
-            // its type is an aggregate, it is computed where the constant is used, so it reads
-            // the global variables as they are at that point. The C-like emitters split the
-            // calls by effect in the same way (`CLikeSourceEmitter::getFoldPolicy`).
+            // its type is an aggregate, it is computed where the constant is used. It then
+            // reads the global variables as they are at that use, and not as they are at the
+            // start of the global constructor, where the initializer of no global variable has
+            // run. The C-like emitters split the calls by effect in the same way
+            // (`CLikeSourceEmitter::getFoldPolicy`).
             const bool runsOnce = op == kIROp_Call && inst->mightHaveSideEffects();
             if (inlineGlobalInstructions)
             {
@@ -1251,7 +1253,8 @@ struct LLVMEmitter
             // Global variables are pointers to the actual data. If the type
             // is not an aggregate, we need to load to get the value.
             // Aggregates are passed around as pointers so they don't need
-            // to be loaded.
+            // to be loaded. `emitLoad` also converts the value from its form in memory: a
+            // `bool` is a byte there, and an `i1` as a value.
             if (!types->isAggregateType(type))
                 llvmValue = emitLoad(llvmValue, type, defaultPointerRules);
 
@@ -3315,9 +3318,12 @@ struct LLVMEmitter
         stackHeaderBlock = builder->emitBlock(globalConstructor);
 
         // The constructor runs the promoted global instructions first, in `initBlock`, and
-        // then the global variables with non-trivial initializers. We emit the code of the
-        // variables first, because it can promote a global instruction that no function
-        // uses, and `initBlock` must store the value of every promoted instruction.
+        // then the global variables with non-trivial initializers. So a constant whose
+        // initializer has an effect gets its value ahead of every global variable, wherever
+        // the module declares it; the C-like emitters define such a constant ahead of the
+        // global variables as well. We emit the code of the variables first, because it can
+        // promote a global instruction that no function uses, and `initBlock` must store the
+        // value of every promoted instruction.
         LLVMInst* initBlock = builder->emitBlock(globalConstructor);
 
         // The block that `initBlock` continues to, which is the first block of the first
@@ -3367,9 +3373,9 @@ struct LLVMEmitter
         for (auto [inst, globalVar] : deferredGlobalInsts)
         {
             // Emit the instructions needed to construct the value, and store
-            // the results into the variable as appropriate. `findValue` emits a call
-            // with an effect that several promoted values share only once
-            // (`globalConstructorCallResults`).
+            // the results into the variable as appropriate. Several of the promoted
+            // instructions can use the same call with an effect, and `findValue` emits
+            // such a call only once (`globalConstructorCallResults`).
             auto llvmInst = findValue(inst);
             emitStore(globalVar, llvmInst, inst->getDataType(), defaultPointerRules);
         }
@@ -3418,7 +3424,8 @@ struct LLVMEmitter
         }
     }
 
-    // Returns the function `main` of the module, or null if the module does not define it.
+    // Returns the function of the module whose linkage name is `main`, which is the name that
+    // `export __extern_cpp int main(...)` gets, or null if the module does not define one.
     IRFunc* findMainFunc(IRModule* irModule)
     {
         for (auto inst : irModule->getGlobalInsts())
@@ -3443,23 +3450,23 @@ struct LLVMEmitter
         auto mainType = as<IRFuncType>(mainFunc->getDataType());
         const UInt paramCount = mainType->getParamCount();
 
-        bool hasArgumentParams = false;
+        bool takesArguments = false;
         if (paramCount == 2)
         {
             auto argvType = as<IRPtrType>(mainType->getParamType(1));
-            hasArgumentParams = mainType->getParamType(0)->getOp() == kIROp_IntType && argvType &&
-                                argvType->getValueType()->getOp() == kIROp_NativeStringType;
+            takesArguments = mainType->getParamType(0)->getOp() == kIROp_IntType && argvType &&
+                             argvType->getValueType()->getOp() == kIROp_NativeStringType;
         }
 
-        if ((paramCount != 0 && !hasArgumentParams) ||
-            mainType->getResultType()->getOp() != kIROp_IntType)
+        const bool hasSupportedParams = paramCount == 0 || takesArguments;
+        if (!hasSupportedParams || mainType->getResultType()->getOp() != kIROp_IntType)
         {
             getSink()->diagnose(
                 Diagnostics::ExecutableMainSignatureNotSupported{.location = mainFunc->sourceLoc});
             return SLANG_FAIL;
         }
 
-        outTakesArguments = hasArgumentParams;
+        outTakesArguments = takesArguments;
         return SLANG_OK;
     }
 
@@ -3587,7 +3594,8 @@ struct LLVMEmitter
 
     // Defines the symbol `_fltused`, which the linker requires in an image that has
     // floating-point code and which the C runtime library defines in other images. Every
-    // freestanding image defines it, with or without such code: the symbol is four bytes.
+    // freestanding image defines it, with or without such code: the four bytes of the symbol
+    // cost less than a search of the module for floating-point code.
     void defineFltused()
     {
         const int64_t size = 4;
@@ -3597,9 +3605,10 @@ struct LLVMEmitter
         builder->setName(fltused, CharSlice("_fltused"));
     }
 
-    // Emits what an executable or a shared library needs in order to start, and does nothing
-    // for another target. The function fails for an executable whose `main` the startup code
-    // cannot call.
+    // Checks the `main` of an executable on every platform, and fails if the startup code
+    // cannot call it. For a freestanding image, the function then emits the entry point. It
+    // emits nothing for an image that the C library of the system starts, and nothing for a
+    // target that is not an executable or a shared library.
     SlangResult emitImageStartup(IRModule* irModule)
     {
         const bool isExecutable =
