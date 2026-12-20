@@ -135,7 +135,7 @@ tests/cpu-program/dll-import-plain-data-signature.slang (cpu)
 tests/cpu-program/global-var-initializer-calls-function.slang (cpu)
 tests/cpu-program/host-cpp-capability.slang (cpu)
 tests/cpu-program/is-uniquely-referenced.slang (cpu)
-tests/cpu-program/native-marshal-interface-ir.slang
+tests/cpu-program/native-marshal-interface-ir.slang.0
 tests/cpu-program/native-marshal-unheld-type-argument.slang.1
 tests/cpu-program/pointer-basics.slang (cpu)
 tests/cpu-program/pointer-deref.slang (cpu)
