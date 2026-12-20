@@ -46,9 +46,7 @@
 // The pass works in this order (see `ClassTypeLoweringContext::processModule`):
 //
 // 1. It collects the instructions that operate on an object, together with the class of an
-//    instance, which only the `ClassRef` type of the operand tells. A function that holds one
-//    of them accesses the memory of an object from here on, so the pass removes the `ReadNone`
-//    decoration from it and from its callers.
+//    instance, which only the `ClassRef` type of the operand tells.
 // 2. It makes the struct of each class and of each type of array object, and replaces each
 //    `ClassRef` and each `RuntimeArrayObject` type with the pointer to the struct.
 // 3. It lowers the collected instructions. The layout of a struct is known from here on,
@@ -898,50 +896,6 @@ struct ClassTypeLoweringContext
         inst->removeAndDeallocate();
     }
 
-    /// Remove the `ReadNone` decoration from each function that holds one of `objectInsts`, and
-    /// from each function that calls such a function, directly or through other functions.
-    void removeReadNoneFromObjectFuncs(const List<ObjectInst>& objectInsts)
-    {
-        // `propagateFuncProperties` infers `ReadNone` while an object is a value: making a
-        // string or an array object is an instruction without a side effect there. Consider:
-        //
-        //     String makeText() { return "text"; }
-        //     String wrapText() { return makeText(); }
-        //
-        // Both functions are `ReadNone`, and the passes of this compiler that rely on that run
-        // before `insertExplicitOwnership`. The LLVM emitter passes the decoration on as the
-        // promise that the function accesses only the memory that its arguments point to. That
-        // promise does not hold for a function that allocates, counts or frees an object, and
-        // LLVM would evaluate `wrapText()` once for a loop that calls it in each iteration,
-        // while each iteration releases the string that it received.
-        List<IRFunc*> workList;
-        HashSet<IRFunc*> visitedFuncs;
-        auto addFuncOf = [&](IRInst* inst)
-        {
-            if (auto func = getParentFunc(inst))
-            {
-                if (visitedFuncs.add(func))
-                    workList.add(func);
-            }
-        };
-        for (const auto& objectInst : objectInsts)
-            addFuncOf(objectInst.inst);
-
-        // A function loses the decoration whether its callee had one or not: the helper
-        // functions that `lowerStringType` adds have none, and their callers still do.
-        for (Index i = 0; i < workList.getCount(); i++)
-        {
-            auto func = workList[i];
-            if (auto decoration = func->findDecoration<IRReadNoneDecoration>())
-                decoration->removeAndDeallocate();
-            for (auto use = func->firstUse; use; use = use->nextUse)
-            {
-                if (auto call = as<IRCall>(use->getUser()); call && call->getCallee() == func)
-                    addFuncOf(call);
-            }
-        }
-    }
-
     /// Lower every class and every type of array object of the module, and every instruction
     /// on an instance of a class or on an array object.
     void processModule()
@@ -964,7 +918,6 @@ struct ClassTypeLoweringContext
         // types, and no collected instruction is one of theirs.
         List<ObjectInst> objectInsts;
         collectObjectInsts(m_module->getModuleInst(), objectInsts);
-        removeReadNoneFromObjectFuncs(objectInsts);
 
         createObjectHeaderType();
         for (auto classType : classTypes)
