@@ -200,8 +200,8 @@ static String getValidNames(TestTargetFlags supportedTargets)
     return names.produceString();
 }
 
-// Sets `outError` for the name `name` of the token `token`, which is not the label of a target
-// in `supportedTargets`, and returns the failure.
+// Sets `outError` for the name `name` of the token `token`, which does not name a target of
+// `supportedTargets`, and returns the failure.
 static SlangResult reportUnknownTarget(
     const UnownedStringSlice& token,
     const UnownedStringSlice& name,

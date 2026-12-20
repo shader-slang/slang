@@ -150,17 +150,19 @@ SLANG_UNIT_TEST(slangTestTargetListErrors, NoRenderApi)
     SLANG_CHECK(parseError("all-cpp-llvm", hostTargets).indexOf("no target") >= 0);
 }
 
+// Returns true if `name` can be a name of a target in `targets=`. A hyphen would be ambiguous with
+// `all-<name>`, a plus sign or a space would end the name, and a comma would split it.
+static bool hasFormOfLabel(const UnownedStringSlice& name)
+{
+    return name.getLength() > 0 && name.indexOf('-') < 0 && name.indexOf('+') < 0 &&
+           name.indexOf(' ') < 0 && name.indexOf(',') < 0;
+}
+
 SLANG_UNIT_TEST(slangTestTargetLabels, NoRenderApi)
 {
-    // A hyphen in a label would be ambiguous with `all-<name>`, and a comma would split the label.
-    // Every label has neither.
     SLANG_CHECK(getTestTargetCount() > 0);
     for (Index i = 0; i < getTestTargetCount(); ++i)
-    {
-        const UnownedStringSlice label(getTestTargetAt(i).label);
-        SLANG_CHECK(label.indexOf('-') < 0);
-        SLANG_CHECK(label.indexOf(',') < 0);
-    }
+        SLANG_CHECK(hasFormOfLabel(UnownedStringSlice(getTestTargetAt(i).label)));
 }
 
 SLANG_UNIT_TEST(slangTestTargetArgs, NoRenderApi)
@@ -262,8 +264,8 @@ SLANG_UNIT_TEST(slangTestTargetDeprecatedLabels, NoRenderApi)
     SLANG_CHECK(replaced("vk+") == "vk+");
     SLANG_CHECK(replaced("cpus+vk") == "cpus+vk");
 
-    // A deprecated label has the form of a label, and it is not the label of a target, so that
-    // a name selects one target.
+    // A deprecated label has the form of a label, and it is not another name of any target, so
+    // that a name selects one target.
     for (Index i = 0; i < getTestTargetCount(); ++i)
     {
         const char* deprecatedLabel = getTestTargetAt(i).deprecatedLabel;
@@ -271,10 +273,14 @@ SLANG_UNIT_TEST(slangTestTargetDeprecatedLabels, NoRenderApi)
             continue;
 
         const UnownedStringSlice name(deprecatedLabel);
-        SLANG_CHECK(name.indexOf('-') < 0);
-        SLANG_CHECK(name.indexOf(',') < 0);
+        SLANG_CHECK(hasFormOfLabel(name));
         for (Index j = 0; j < getTestTargetCount(); ++j)
-            SLANG_CHECK(name != getTestTargetAt(j).label);
+        {
+            const TestTarget& other = getTestTargetAt(j);
+            SLANG_CHECK(name != other.label);
+            if (j != i && other.deprecatedLabel)
+                SLANG_CHECK(name != other.deprecatedLabel);
+        }
     }
 }
 

@@ -45,14 +45,18 @@ API expression syntax:
   - `-dx12`: Remove DirectX 12 from defaults
   - `all`: All APIs
   - `all-vk`: All APIs except Vulkan
-  - `gl+dx11`: Only OpenGL and DirectX 11
+  - `vk+dx11`: Only Vulkan and DirectX 11
 
 Available APIs:
 
-- OpenGL: `gl`, `ogl`, `opengl`
 - Vulkan: `vk`, `vulkan`
 - DirectX 12: `dx12`, `d3d12`
 - DirectX 11: `dx11`, `d3d11`
+- Metal: `mtl`, `metal`
+- CPU: `cpu`
+- CUDA: `cuda`
+- WebGPU: `wgpu`, `webgpu`
+- LLVM: `llvm`
 
 ### Test Execution Options
 
@@ -245,13 +249,13 @@ Follow these rules:
 
 #### The old name `cpu`
 
-The target `cpp` had the name `cpu`. `targets=` still accepts `cpu` as another name of `cpp`, so that a test line of a branch that started before the change of the name does not fail. For example, `targets=cuda+cpu` and `targets=all-cpu` select the same targets as `targets=cuda+cpp` and `targets=all-cpp`. `slang-test` prints a warning for such a line, and the warning has the value to write:
+The target `cpp` had the name `cpu`. `targets=` still accepts `cpu` as another name of `cpp`, so that a test line of a branch that started before the change of the name does not fail. For example, `targets=cuda+cpu` and `targets=all-cpu` select the same targets as `targets=cuda+cpp` and `targets=all-cpp`. `slang-test` prints a warning for such a line, and the warning has the value to write. A line that `DISABLE_TEST` disables does not run, so it gets no warning.
 
 ```
 warning: the test line in file 'tests/compute/my-test.slang' has an old name of a target in the option 'targets=cuda+cpu'. Write 'targets=cuda+cpp'. The macro 'TARGETS_<NAME>' of the target also has the new name.
 ```
 
-The old name changes nothing else. The name of the test is `tests/compute/my-test.slang (cpp)`, and the test defines the macro `TARGETS_CPP`. No test defines `TARGETS_CPU`. The valid names in an error message do not have `cpu`. Do not write `cpu` in a new test line: a later change removes the name.
+Only the option `targets=` accepts the old name. The name of the test is `tests/compute/my-test.slang (cpp)`, and the test defines the macro `TARGETS_CPP`. No test defines `TARGETS_CPU`. A list of tests, such as `tests/skip-force-g3.txt`, names a test as `slang-test` prints it, so an entry `tests/compute/my-test.slang (cpu)` does not match this test: write `(cpp)` in the entry. The valid names in an error message do not have `cpu`. Do not write `cpu` in a new test line: a later change removes the name.
 
 #### The option `cache-device=false`
 
