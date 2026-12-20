@@ -24,8 +24,9 @@ __extern_cpp bool takeBool(bool b);
 //CHECK:          ^^^^^^^^ C calling convention is not supported on this target
 //CHECK:          ^^^^^^^^ 'takeBool' passes a value of type 'bool' to or from native code
 
-// A signature of pointers and of scalars that fill a register is the same under every
-// convention, so this function needs no diagnostic.
+// A signature of pointers, floating-point values and integers of at least 32 bits needs no
+// rule of a convention from the compiler: LLVM passes such values as the C convention of the
+// target says, so this function needs no diagnostic.
 __extern_cpp int takeInt(int a, float* p, double d);
 
 // Calls the four functions above, so that the compiler has to generate a call of each.

@@ -2513,6 +2513,14 @@ IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRTyp
                 if (storageBufferType->getDataLayout())
                     layoutTypeOp = storageBufferType->getDataLayout()->getOp();
             }
+            else if (auto ptrType = as<IRPtrTypeBase>(bufferType))
+            {
+                // A pointer names its layout as a buffer does. The copy that the native
+                // calling convention passes to native code relies on it: that copy has the C
+                // layout whatever layout the options give to the memory of the program.
+                if (ptrType->getDataLayout())
+                    layoutTypeOp = ptrType->getDataLayout()->getOp();
+            }
             if (layoutTypeOp != kIROp_DefaultBufferLayoutType &&
                 layoutTypeOp != kIROp_DefaultPushConstantBufferLayoutType)
             {

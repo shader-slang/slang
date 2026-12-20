@@ -14,11 +14,11 @@ struct HalfAndInt
 
 __extern_cpp bool3 returnBoolVector(int a);
 //CHECK:           ^^^^^^^^^^^^^^^^ type cannot be passed to or from native code
-//CHECK:           ^^^^^^^^^^^^^^^^ 'returnBoolVector' passes a value of type 'vector<bool,3>' to or from native code by value, and the type has no C representation that the current code generation target can pass
+//CHECK:           ^^^^^^^^^^^^^^^^ 'returnBoolVector' passes a value of type 'vector<bool,3>' to or from native code, and the type has no C representation that the current code generation target can pass
 
 __extern_cpp float takeHalf(HalfAndInt v);
 //CHECK:           ^^^^^^^^ type cannot be passed to or from native code
-//CHECK:           ^^^^^^^^ 'takeHalf' passes a value of type 'HalfAndInt' to or from native code by value
+//CHECK:           ^^^^^^^^ 'takeHalf' passes a value of type 'HalfAndInt' to or from native code, and the type has no C representation
 
 // The address of such a value can cross the boundary, because nothing is passed by value.
 __extern_cpp float takeHalfAddress(HalfAndInt* v);
