@@ -2,11 +2,22 @@
 //TEST:SIMPLE(filecheck=KERNEL_CPP):-target cpp -whole-program
 //TEST:SIMPLE(filecheck=HOST_LLVM):-target llvm-host-ir -whole-program
 //TEST:SIMPLE(filecheck=KERNEL_LLVM):-target llvm-shader-ir -whole-program
+//TEST:SIMPLE(filecheck=HOST_CPP):-target host-cpp -whole-program -capability cpu_host
+//TEST:SIMPLE(filecheck=HOST_LLVM):-target llvm-host-ir -whole-program -capability cpu_host
+//TEST:SIMPLE(filecheck=HOST_LLVM):-target llvm-host-ir -whole-program -capability llvm
+//TEST:SIMPLE(filecheck=KERNEL_LLVM):-target llvm-shader-ir -whole-program -capability llvm
+//TEST:SIMPLE(filecheck=KERNEL_LLVM):-target llvm-shader-ir -whole-program -capability cpu_host
 
 // The capability `cpu_host` covers the two targets of host code, `cpu_host_cpp` and
 // `cpu_host_llvm`, so a `case cpu_host:` arm applies to host code of either backend and to no
 // kernel.
 // `tests/cpu-program/cpu-host-capability.slang` checks the same selection in an executable.
+//
+// The option `-capability` joins a capability to the capabilities of the target. `cpu_host` and
+// `llvm` each cover two targets, and the join keeps the target of the compilation: the
+// capability adds nothing to a target that it covers, and the compiler leaves it out for a
+// target that it does not cover, as the last line shows for a kernel. The lines with
+// `-capability` therefore select the same arms as the lines without it.
 
 // HOST_CPP: return int(1001);
 // KERNEL_CPP: return int(1000);
