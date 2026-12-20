@@ -156,6 +156,10 @@ class LLVMBuilder : public ComBaseObject, public ILLVMBuilder
     // LLVM IR.
     Dictionary<ExternalFunc, llvm::Function*> externalFuncs;
 
+    // `slang-rt` as the compiler loaded it, for the JIT to link the code against. Null when
+    // the compiler gave no library.
+    ComPtr<ISlangSharedLibrary> jitRuntimeLibrary;
+
 public:
     typedef ComBaseObject Super;
 
@@ -432,6 +436,8 @@ public:
         LLVMInst* value,
         int64_t alignment,
         LLVMAtomicOrdering ordering) override;
+
+    SLANG_NO_THROW void SLANG_MCALL setJITRuntimeLibrary(ISlangSharedLibrary* library) override;
 
     SLANG_NO_THROW LLVMType* SLANG_MCALL
     getArrayType(LLVMType* elementType, int64_t elementCount) override;
@@ -2453,7 +2459,7 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
 
     // An executable or a shared library gets `slang-rt` from the link that produces the image.
     // The JIT links its code when it loads it, so it is the JIT that has to know the library.
-    linkSlangRuntimeLibrary(*jit);
+    linkSlangRuntimeLibrary(*jit, jitRuntimeLibrary);
 
     // The DIBuilder and IRBuilders borrow *llvmModule / *llvmContext by reference;
     // llvmLinker borrows *llvmModule. Below we move both the module and context into ORC,
@@ -2582,6 +2588,11 @@ LLVMInst* LLVMBuilder::emitAtomicReadModifyWrite(
         getLLVMAtomicOrdering(ordering));
 }
 
+void LLVMBuilder::setJITRuntimeLibrary(ISlangSharedLibrary* library)
+{
+    jitRuntimeLibrary = library;
+}
+
 LLVMType* LLVMBuilder::getArrayType(LLVMType* elementType, int64_t elementCount)
 {
     return llvm::ArrayType::get(elementType, uint64_t(elementCount));
@@ -2679,8 +2690,8 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
 }
 
 // Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
-// the atomic operations of `ILLVMBuilder`, which follow the methods of the earlier versions, so
-// the compiler looks for it before it emits one.
+// the atomic operations of `ILLVMBuilder` and `setJITRuntimeLibrary`, which follow the methods of
+// the earlier versions, so the compiler looks for it before it calls one of them.
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V5(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
