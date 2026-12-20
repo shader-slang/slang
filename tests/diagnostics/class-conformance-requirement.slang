@@ -79,6 +79,24 @@ class UsesOnlyHostCpp : IAnyHost
 */
 }
 
+// Only a requirement of host code is read as a limit and not as a declaration. A function that
+// requires a target outside host code, here `cpu_kernel_cpp` through `cpp`, has to have the
+// targets of the member that it implements, with or without an attribute.
+[require(cpp)]
+int onlyCpp()
+{
+    return 2;
+}
+
+struct UsesKernelTarget : IHostCpp
+{
+    int get() { return onlyCpp(); }
+/*MEMBER:
+        ^^^ dependencies not compatible on target
+        ^^^ 'get' has dependencies that are not compatible on the required compilation target 'cpu_kernel_cpp'.
+*/
+}
+
 // Code that uses a class through an interface requires the target of the interface.
 class ConformsOnHostCpp : IHostCpp
 {

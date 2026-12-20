@@ -73,3 +73,76 @@ int useClassOnHostLlvm()
     ConformsOnHostCpp object = new ConformsOnHostCpp(3);
     return object.get();
 }
+
+// Capability inference gives the requirement of a class to every declaration that uses the
+// class, and it is not a declaration of the two targets there either. A function of a struct
+// or of an extension that names a class in its signature, holds one in a field, or creates one
+// implements a member of an interface that exists on one of the two targets.
+
+class Plain
+{
+    int value;
+}
+
+[require(cpu_host_cpp)]
+interface IUsesClass
+{
+    int read(Plain object);
+    int create();
+}
+
+struct StructUsesClass : IUsesClass
+{
+    Plain held;
+    int read(Plain object) { return object.value + held.value; }
+    int create()
+    {
+        Plain created = new Plain();
+        return created.value;
+    }
+}
+
+struct Extended
+{
+    int base;
+}
+
+extension Extended : IUsesClass
+{
+    int read(Plain object) { return object.value + base; }
+    int create()
+    {
+        Plain created = new Plain();
+        return created.value + base;
+    }
+}
+
+extension Plain : IUsesClass
+{
+    int read(Plain object) { return object.value + value; }
+    int create()
+    {
+        Plain copy = this;
+        return copy.value;
+    }
+}
+
+// An inferred requirement does not record where its targets come from, so the same holds for a
+// function that requires host code because it calls a function that declares `cpu_host`.
+
+[require(cpu_host)]
+int anyHost()
+{
+    return 5;
+}
+
+[require(cpu_host_cpp)]
+interface IHostCppValue
+{
+    int get();
+}
+
+struct StructUsesHostFunction : IHostCppValue
+{
+    int get() { return anyHost(); }
+}
