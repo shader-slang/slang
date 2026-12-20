@@ -16,12 +16,16 @@
 //     scalar    4   16      28
 //     C         4   16      32
 
+// The end of `Inner` tells the scalar layout from the other two: its size is 12 bytes with the
+// scalar layout, which adds no padding at the end of a struct, and 16 bytes with std430 and C.
 struct Inner
 {
     int64_t wide;
     int narrow;
 }
 
+// `b` tells std430, which aligns a vector of three `int` to 16 bytes, from the scalar and the C
+// layout, which align it to 4 bytes; `after` is at the end of `inner`, whose size differs.
 struct S
 {
     int a;
