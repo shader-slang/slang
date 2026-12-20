@@ -34,3 +34,12 @@ agent_self_assessment:
   confidence: high
   alternatives_considered:
     - "Intentional unsupported target: plausible since Metal/WGSL lack 64-bit float, but the compiler should emit a clean diagnostic (e.g. E36107-style capability error) rather than crash with E99997."
+resolution:
+  resolved_at: "2026-12-19T00:00:00+00:00"
+  note: |
+    Resolved by the `fp64` capability gate: `double` now requires `fp64`
+    (WGSL and Metal excluded), so an entry-point-reachable `double` is
+    rejected by capability checking with E36107 instead of reaching Metal
+    or WGSL emit. The `SLANG_UNEXPECTED` emit arm remains only as a
+    backstop. Pinned by
+    tests/language-feature/capability/double-requires-fp64-wgsl-metal.slang.

@@ -2,7 +2,7 @@
 // the double case must not run there.
 //TEST:COMPARE_COMPUTE(targets=all-wgpu-metal):-output-using-type -render-features half
 //TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type
-// Not supported in WGSL: Double and other unsupported scalar types
+// Not supported in WGSL or Metal: `double` and the other targets' unsupported scalar types
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;

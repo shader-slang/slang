@@ -2,7 +2,14 @@
 // specialization, so it must fold to the element count on every target, not
 // just the interpreter; this exercises the CPU backend. (shader-slang/slang#11317)
 
-//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK):-output-using-type
+// WGSL and Metal have no double, so the double case runs only where SUPPORT_DOUBLE is defined;
+// the counts are the same either way.
+//TEST:COMPARE_COMPUTE(targets=all-wgpu-metal, filecheck-buffer=CHECK):-output-using-type -xslang -DSUPPORT_DOUBLE=1
+//TEST:COMPARE_COMPUTE(targets=wgpu+metal, filecheck-buffer=CHECK):-output-using-type
+
+#ifndef SUPPORT_DOUBLE
+#define SUPPORT_DOUBLE 0
+#endif
 
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 RWStructuredBuffer<int> outputBuffer;
@@ -11,7 +18,11 @@ RWStructuredBuffer<int> outputBuffer;
 void computeMain()
 {
     int a5[5];
+#if SUPPORT_DOUBLE
     double d5[5];
+#else
+    uint64_t d5[5];
+#endif
     uint16_t h5[5];
     int2 v3[3];
 

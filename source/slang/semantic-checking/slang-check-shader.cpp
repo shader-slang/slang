@@ -2098,10 +2098,12 @@ bool validateTypeConformanceCapabilities(
             if (!targetCaps.isIncompatibleWith(
                     CapabilitySet{use.decl->inferredCapabilityRequirements}))
                 continue;
-            // The first arm takes methods and identity-reached declarations, whose
-            // requirements live in their bodies: their provenance walk leads into that code. A
-            // type that a field names has no use site of its own but the field walk pushed the
-            // field's location, so the fall-through points at the field.
+            // The first arm takes methods — their requirements are recorded on their bodies,
+            // so the provenance walk leads into that code — and declarations reached without a
+            // use site (the conforming type itself, an associated type's satisfying type), for
+            // which there is no location to emit `SeeUsingOf` against. Everything else was
+            // reached through a field type, which carries the field's pushed location, so the
+            // fall-through points at the field.
             if (as<FunctionDeclBase>(use.decl) || !use.loc.isValid())
             {
                 diagnoseMissingCapabilityProvenance(targetOptionSet, sink, use.decl, failedSet);

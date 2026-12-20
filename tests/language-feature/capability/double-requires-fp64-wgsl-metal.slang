@@ -90,6 +90,10 @@
 //DIAGNOSTIC_TEST:SIMPLE(diag=CONFEXT, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=34
 //DIAGNOSTIC_TEST:SIMPLE(diag=GROUPB, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=35
 //DIAGNOSTIC_TEST:SIMPLE(diag=GROUPB, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=35
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFDERIVED, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=36 -conformance "SDerivedD:IDerivedD=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=CONFDERIVED, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=36 -conformance "SDerivedD:IDerivedD=0"
+//DIAGNOSTIC_TEST:SIMPLE(diag=QUALGATED, non-exhaustive): -target wgsl -entry computeMain -stage compute -DCASE=37
+//DIAGNOSTIC_TEST:SIMPLE(diag=QUALGATED, non-exhaustive): -target metal -entry computeMain -stage compute -DCASE=37
 
 #if (CASE == 0)
 
@@ -938,6 +942,54 @@ void computeMain()
 */
 {
     groupGlobals.output[0] = 1.0f;
+}
+
+#elif (CASE == 36)
+
+//CONFDERIVED: dependencies not compatible on target
+//CONFDERIVED: see using of 'double'
+// Conforming to the derived interface reaches each implementation both through the nested
+// table and through the base's resolution; each note appears once.
+interface IBaseD
+{
+    float get();
+}
+
+interface IDerivedD : IBaseD
+{
+}
+
+struct SDerivedD : IDerivedD
+{
+    float get() { return (float)(1.0LF); }
+};
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = 1.0f;
+}
+
+#elif (CASE == 37)
+
+//QUALGATED: unavailable features in entry point
+//QUALGATED: see using of 'QGated'
+// A gated struct named only as a qualifier still reports its own requirement: naming the type
+// names its declared set everywhere.
+[require(hlsl)]
+struct QGated
+{
+    static float one() { return 1.0; }
+};
+
+RWStructuredBuffer<float> outputBuffer;
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    outputBuffer[0] = QGated.one();
 }
 
 #endif

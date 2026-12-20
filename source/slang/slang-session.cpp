@@ -315,6 +315,8 @@ Linkage::loadModule(const char* moduleName, slang::IBlob** outDiagnostics)
 {
     SLANG_AST_BUILDER_RAII(getASTBuilder());
 
+    // The source manager is load-bearing here: the capability validation below emits notes that
+    // carry source locations, which a default-constructed sink cannot render.
     DiagnosticSink sink(getSourceManager(), Lexer::sourceLocationLexer);
     applySettingsToDiagnosticSink(&sink, &sink, m_optionSet);
 

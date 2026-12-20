@@ -24124,24 +24124,18 @@ static void _visitInterfaceRequirementImplementations(
         if (as<ThisTypeDecl>(memberDecl) || as<ThisTypeConstraintDecl>(memberDecl))
             continue;
         Decl* requirementKey = memberDecl;
-        bool wrappedInGeneric = false;
         if (auto genericDecl = as<GenericDecl>(memberDecl))
         {
             // The common shape: a generic requirement is a `GenericDecl` member, and its
-            // implementation is keyed by the inner declaration.
+            // implementation is keyed by the inner declaration. When member enumeration
+            // yields the inner declaration directly, the key is already innermost.
             requirementKey = genericDecl->inner;
-            wrappedInGeneric = true;
         }
-        else if (as<GenericDecl>(memberDecl->parentDecl))
-        {
-            // The inner declaration itself, as member enumeration yields it when a generic
-            // wrapper is transparent; the key is already innermost, so it is not re-keyed.
-            wrappedInGeneric = true;
-        }
-        // The key is the innermost declaration, so the table lookup never counts a generic
-        // wrapper for it and cannot trip the resolver's wrapper assert; whatever flavor the
-        // witness holds flows to the switch below, where `declRef` names the implementing
-        // declaration and a `val` carries a type or a nested witness like any other member.
+        // The key is the innermost declaration either way, so the table lookup never counts
+        // a generic wrapper for it and cannot trip the resolver's wrapper assert; whatever
+        // flavor the witness holds flows to the switch below, where `declRef` names the
+        // implementing declaration and a `val` carries a type or a nested witness like any
+        // other member.
         auto requirementWitness = tryLookUpRequirementWitness(astBuilder, witness, requirementKey);
         switch (requirementWitness.getFlavor())
         {
@@ -24279,9 +24273,15 @@ CapabilitySet getTypeConformanceCapabilityRequirements(
 
     Dictionary<SubtypeWitness*, HashSet<DeclRefBase*>> visitedInterfaces;
     HashSet<WitnessTable*> visitedTables;
+    // The table walk and the member resolution can both reach one implementation (a nested
+    // table for an inherited interface, then the same requirement resolved through the base),
+    // so each implementation is counted once, keeping the per-use notes single.
+    HashSet<Decl*> visitedImplementations;
     auto visitDeclRefImpl = [&](DeclRef<Decl> implDeclRef)
     {
         auto implDecl = implDeclRef.getDecl();
+        if (!visitedImplementations.add(implDecl))
+            return;
         visitor->ensureDecl(implDecl, DeclCheckState::CapabilityChecked);
         processFunc(implDecl, implDecl->inferredCapabilityRequirements, implDecl->loc);
     };

@@ -792,11 +792,11 @@ Four emitter behaviors change what valid Slang produces on Metal:
   because MSL otherwise types a bare decimal as `double` and breaks
   constructs such as `as_type<ushort>(h)`. Non-finite literals stay bare,
   spelled as divisions (`(0.0 / 0.0)`, `(1.0 / 0.0)`, `(-1.0 / 0.0)`, lines
-  1216-1231). `double` is not an emittable Metal type:
-  `emitSimpleTypeImpl` answers `kIROp_DoubleType` with
-  `SLANG_UNEXPECTED("'double' type emitted")` (line 1322), so a `double`
-  that reaches Metal emit aborts with an internal error (`E99997`) instead
-  of a capability diagnostic. This is a known gap.
+  1216-1231). `double` is not an emittable Metal type: the `fp64` capability
+  excludes Metal, so an entry-point-reachable `double` is rejected by capability
+  checking (`E36107`) before emit. `emitSimpleTypeImpl` answers
+  `kIROp_DoubleType` with `SLANG_UNEXPECTED("'double' type emitted")`
+  (line 1322) as a backstop for a `double` that bypasses checking.
 - **Texture writes are fenced.** `insertMetalTextureFences` (Phase C row
   7a) puts a `kIROp_MetalTextureFence` before and after each write to a
   readable texture. `tryEmitInstExprImpl` (line 1046) renders it as
