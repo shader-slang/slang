@@ -7,7 +7,9 @@
 // Compile the CUDA through NVRTC (ignored where it is absent). __maxnreg__ needs NVRTC 12.4 or
 // later, and slang-test cannot require a version, so it only gets a source check.
 //TEST:SIMPLE(filecheck=PTX): -target ptx -entry solve -stage compute
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry solve -stage compute
+// The kernels take `float*` parameters, which DXC rejects in HLSL; the HLSL check only shows that the
+// attribute is dropped.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -entry solve -stage compute
 //TEST:SIMPLE(filecheck=SPV): -target spirv -entry solve -stage compute
 
 // CUDA: extern "C" __global__ __launch_bounds__(256, 8) void solve(
