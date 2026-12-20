@@ -7,16 +7,15 @@
 #include "llvm/Support/Memory.h"
 #include "llvm/Support/Process.h"
 #endif
-#include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
+#include "llvm/ExecutionEngine/Orc/AbsoluteSymbols.h"
 #include "llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 
-#include <core/slang-io.h>
 #include <core/slang-platform.h>
-#include <core/slang-shared-library.h>
 #include <core/slang-string.h>
+#include <slang-com-ptr.h>
 
 namespace slang_llvm
 {
@@ -304,14 +303,15 @@ llvm::Expected<std::unique_ptr<llvm::orc::LLJIT>> createSlangLLJIT()
 namespace
 {
 
-// Resolves the functions of `slang-rt` for the code of a JIT. The generator loads the library on
-// the first lookup that reaches it, which is the first lookup of a name that neither the code
-// nor the process defines, so a JIT whose code links without the library does not load it.
+// Resolves the functions of `slang-rt` for the code of a JIT from the library that the compiler
+// loaded. A lookup reaches the generator for a name that neither the code nor the process
+// defines. The generator holds a reference to the library, so the library stays loaded for as
+// long as the JIT exists.
 class SlangRuntimeLibraryGenerator : public llvm::orc::DefinitionGenerator
 {
 public:
-    explicit SlangRuntimeLibraryGenerator(char globalPrefix)
-        : m_globalPrefix(globalPrefix)
+    SlangRuntimeLibraryGenerator(ISlangSharedLibrary* library, char globalPrefix)
+        : m_library(library), m_globalPrefix(globalPrefix)
     {
     }
 
@@ -322,52 +322,70 @@ public:
         llvm::orc::JITDylibLookupFlags dylibLookupFlags,
         const llvm::orc::SymbolLookupSet& symbols) override
     {
-        if (!m_hasTriedToLoadLibrary)
+        SLANG_UNUSED(lookupState);
+        SLANG_UNUSED(lookupKind);
+        SLANG_UNUSED(dylibLookupFlags);
+
+        if (!m_library)
         {
-            m_hasTriedToLoadLibrary = true;
-
-            // `slang-rt` is installed in the directory of the library that holds this code.
-            const Slang::String directory = Slang::Path::getParentDirectory(
-                Slang::SharedLibraryUtils::getSharedLibraryFileName((void*)&createSlangLLJIT));
-            const Slang::String path = Slang::SharedLibrary::calcPlatformPath(
-                Slang::Path::combine(directory, "slang-rt").getUnownedSlice());
-
-            auto library =
-                llvm::orc::DynamicLibrarySearchGenerator::Load(path.getBuffer(), m_globalPrefix);
-            if (library)
+            // Without the library, the generator defines nothing, and the JIT names the
+            // functions that it could not resolve. We report once, through the same channel,
+            // that the library is missing.
+            if (!m_hasReportedMissingLibrary)
             {
-                m_library = std::move(*library);
+                m_hasReportedMissingLibrary = true;
+                dylib.getExecutionSession().reportError(llvm::createStringError(
+                    llvm::inconvertibleErrorCode(),
+                    "The shared library loader of the Slang session did not load `slang-rt`, "
+                    "the runtime library of the generated code."));
             }
-            else
+            return llvm::Error::success();
+        }
+
+        llvm::orc::SymbolMap definitions;
+        for (const auto& symbol : symbols)
+        {
+            // The JIT asks for the name that the linker of the platform uses, and the library
+            // knows a function by its name in C, which is that name without the global prefix.
+            llvm::StringRef name = *symbol.first;
+            if (m_globalPrefix != '\0')
             {
-                // Without the library, the generator defines nothing, and the JIT names the
-                // functions that it could not resolve. We report why the library is missing
-                // through the same channel.
-                dylib.getExecutionSession().reportError(library.takeError());
+                if (name.empty() || name.front() != m_globalPrefix)
+                    continue;
+                name = name.drop_front();
+            }
+            if (name.empty())
+                continue;
+
+            if (void* address = m_library->findSymbolAddressByName(name.str().c_str()))
+            {
+                definitions[symbol.first] = {
+                    llvm::orc::ExecutorAddr::fromPtr(address),
+                    llvm::JITSymbolFlags::Exported};
             }
         }
 
-        if (!m_library)
+        if (definitions.empty())
             return llvm::Error::success();
-        return m_library->tryToGenerate(lookupState, lookupKind, dylib, dylibLookupFlags, symbols);
+        return dylib.define(llvm::orc::absoluteSymbols(std::move(definitions)));
     }
 
 private:
+    Slang::ComPtr<ISlangSharedLibrary> m_library;
     char m_globalPrefix;
-    bool m_hasTriedToLoadLibrary = false;
-    std::unique_ptr<llvm::orc::DynamicLibrarySearchGenerator> m_library;
+    bool m_hasReportedMissingLibrary = false;
 };
 
 } // namespace
 
-void linkSlangRuntimeLibrary(llvm::orc::LLJIT& jit)
+void linkSlangRuntimeLibrary(llvm::orc::LLJIT& jit, ISlangSharedLibrary* runtimeLibrary)
 {
-    // The library goes to the end of the link order, behind the symbols of the process. Code
-    // keeps using the functions that the process provides already, and the JIT loads the
-    // library only for a function that nothing else provides.
+    // The library goes to the end of the link order, behind the symbols of the process, so code
+    // keeps using the functions that the process provides already.
     auto& runtimeDylib = jit.getExecutionSession().createBareJITDylib("slang-rt");
-    runtimeDylib.addGenerator(
-        std::make_unique<SlangRuntimeLibraryGenerator>(jit.getDataLayout().getGlobalPrefix()));
+    runtimeDylib.addGenerator(std::make_unique<SlangRuntimeLibraryGenerator>(
+        runtimeLibrary,
+        jit.getDataLayout().getGlobalPrefix()));
     jit.getMainJITDylib().addToLinkOrder(runtimeDylib);
 }
 

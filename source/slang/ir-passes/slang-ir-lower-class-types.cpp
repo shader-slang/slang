@@ -73,11 +73,13 @@
 //     }
 //     struct %Counter
 //     {
-//         field(%header, %ObjectHeader), field(%ICounter, Ptr(%ICounter_vtable)), field(%count,
-//         Int)
+//         field(%header, %ObjectHeader)
+//         field(%ICounter, Ptr(%ICounter_vtable))
+//         field(%count, Int)
 //     }
-//     %c : Ptr(Ptr(%ICounter_vtable)) = select(%counter != null, get_field_addr(%counter,
-//     %ICounter), null) %n : Int = call load(get_field_addr(load(%c), %ICounter_next))(bitCast(%c))
+//     %c : Ptr(Ptr(%ICounter_vtable)) =
+//         select(%counter != null, get_field_addr(%counter, %ICounter), null)
+//     %n : Int = call load(get_field_addr(load(%c), %ICounter_next))(bitCast(%c))
 //     call %_releaseComObject(bitCast(%c))
 //
 // The virtual table of the class is a global variable of the module. Each of its functions
@@ -1018,6 +1020,9 @@ struct ClassTypeLoweringContext
     /// of a pointer to a pointer to the virtual table of the interface.
     void replaceComReferenceType(IRType* referenceType)
     {
+        SLANG_ASSERT(
+            referenceType->getOp() == kIROp_ComPtrType ||
+            referenceType->getOp() == kIROp_NativePtrType);
         IRBuilder builder(m_module);
         builder.setInsertInto(m_module->getModuleInst());
         auto vtableType = getComVTableType(getReferencedComInterface(referenceType));
@@ -1832,6 +1837,11 @@ struct ClassTypeLoweringContext
         List<IRType*> comReferenceTypes;
         for (auto globalInst : m_module->getGlobalInsts())
         {
+            // `as` looks through a type that adds attributes to another type, such as the
+            // `unorm String` of a field, so we skip that type here. It keeps its attributes,
+            // and replacing the type inside it changes it.
+            if (globalInst->getOp() == kIROp_AttributedType)
+                continue;
             if (auto classType = as<IRClassDataType>(globalInst))
                 classTypes.add(classType);
             else if (auto arrayType = as<IRRuntimeArrayObjectType>(globalInst))
@@ -1864,10 +1874,10 @@ struct ClassTypeLoweringContext
         for (auto comReferenceType : comReferenceTypes)
             replaceComReferenceType(comReferenceType);
 
-        // Every virtual table that the module needs exists by now. An interface whose bases
-        // a virtual table cannot represent has been reported, and the instructions on it
-        // cannot be lowered, so the pass leaves the module as it is for the caller, which
-        // stops generating code.
+        // The struct of the virtual table of every COM interface that the module refers to
+        // exists by now. An interface whose bases a virtual table cannot represent has been
+        // reported, and the instructions on it cannot be lowered, so the pass leaves the
+        // module as it is for the caller, which stops generating code.
         if (m_sink->getErrorCount() != errorCount)
             return;
 

@@ -1838,8 +1838,9 @@ Result linkAndOptimizeIR(
     // through that address. They also give a `[DllExport]` function the same wrapper: a
     // function with the native signature and the name that native code looks for, which
     // converts its arguments to the ones that the `[DllExport]` function takes. The LLVM
-    // targets that generate host code also lower COM interfaces as the C++ targets do, and
-    // `lowerClassTypes` gives the references that this pass makes their representation.
+    // targets that generate host code also run `lowerComInterfaces` as the C++ targets do, and
+    // `lowerClassTypes` later turns the `ComPtr` and `NativePtr` references that
+    // `lowerComInterfaces` makes into pointers.
     if (isCPUTargetViaLLVM(targetRequest))
     {
         if (doesTargetSupportClassInstances(targetRequest))
