@@ -92,9 +92,14 @@ SLANG_C_ABI_SHARED_CODE(
     // A `bool` beside integers that are narrower than `int`.
     struct Flags { bool on; int8_t level; int16_t count; };
 
-    // The next four types have from 9 to 16 bytes.
+    // The next five types have from 9 to 16 bytes.
     // A float and an integer in the first 8 bytes, and a float alone in the rest.
     struct FloatIntFloat { float a; int b; float c; };
+    // A struct that ends in padding, inside another struct. C rounds the size of the inner
+    // struct up to its alignment and puts `tail` at offset 8, where a layout that packs the
+    // fields of a struct, such as the scalar layout, puts it at offset 5.
+    struct IntByte { int a; int8_t b; };
+    struct PaddedInside { IntByte head; int8_t tail; };
     // Floating-point values only.
     struct Double2 { double x; double y; };
     // Integers only.
@@ -247,6 +252,19 @@ SLANG_C_ABI_SHARED_CODE(
         return double(v.a) * 3.0 + double(v.b) * 5.0 + double(v.c) * 7.0;
     }
 
+    PaddedInside make_PaddedInside(int seed)
+    {
+        PaddedInside v;
+        v.head.a = seed * 9;
+        v.head.b = int8_t(seed + 4);
+        v.tail = int8_t(-seed - 2);
+        return v;
+    }
+    double checksum_PaddedInside(PaddedInside v)
+    {
+        return double(v.head.a) * 3.0 + double(v.head.b) * 5.0 + double(v.tail) * 7.0;
+    }
+
     Double2 make_Double2(int seed)
     {
         Double2 v = { double(seed) + 0.125, double(seed) * 8.0 };
@@ -291,6 +309,19 @@ SLANG_C_ABI_SHARED_CODE(
         for (int i = 0; i < 8; i++)
             sum += double(v.v[i]) * double(i + 1);
         return sum;
+    }
+    // Whether `v` is the value of `make_Big(seed)` with 1 added to element 3 and every other
+    // element unchanged, which is what a function that fills its parameters leaves in it.
+    bool isFilledBig(Big v, int seed)
+    {
+        Big expected = make_Big(seed);
+        expected.v[3] = expected.v[3] + 1.0f;
+        for (int i = 0; i < 8; i++)
+        {
+            if (v.v[i] != expected.v[i])
+                return false;
+        }
+        return true;
     }
 
     Nested make_Nested(int seed)
@@ -350,6 +381,7 @@ SLANG_C_ABI_SHARED_CODE(
     X(Bytes3)                       \
     X(Flags)                        \
     X(FloatIntFloat)                \
+    X(PaddedInside)                 \
     X(Double2)                      \
     X(Long2)                        \
     X(LongDouble)                   \
@@ -576,7 +608,7 @@ export __extern_cpp int slangCallHost(int seed)
         return 4;
     if (checksum_Nested(nested) != checksum_Nested(make_Nested(seed + 1)))
         return 5;
-    if (big.v[3] != make_Big(seed).v[3] + 1.0f || big.v[7] != make_Big(seed).v[7])
+    if (!isFilledBig(big, seed))
         return 6;
 
     // The narrow values come from wider ones whose upper bits are set, so the call passes the
@@ -625,21 +657,42 @@ export __extern_cpp int slangCheckModuleScopeCalls(int seed)
 static const char kSlangTypeFuncs[] = SLANG_C_ABI_STRUCT_TYPES(SLANG_C_ABI_TYPE_FUNCS_TEXT)
     SLANG_C_ABI_VALUE_TYPES(SLANG_C_ABI_TYPE_FUNCS_TEXT);
 
-// Makes the functions of the host above visible to the JIT, which resolves the functions that a
-// module declares among the global symbols of the process. On Windows, those are the exports
-// of every loaded module. Elsewhere, `slang-test` loads this library with `RTLD_LOCAL`, which
-// keeps its symbols out of the global scope, so we open the library again to promote them.
-// The result says whether the functions are visible.
-static bool tryMakeHostFuncsVisibleToJIT()
+// Makes the functions of the host above visible to the JIT for as long as it lives. The JIT
+// resolves the functions that a module declares among the global symbols of the process. On
+// Windows, those are the exports of every loaded module. Elsewhere, `slang-test` loads this
+// library with `RTLD_LOCAL`, which keeps its symbols out of the global scope, so we open the
+// library again to promote them, and close that second reference at the end.
+class HostFuncsVisibleToJIT
 {
+public:
+    HostFuncsVisibleToJIT()
+    {
 #if SLANG_WINDOWS_FAMILY
-    return true;
+        m_areVisible = true;
 #else
-    const String path =
-        SharedLibraryUtils::getSharedLibraryFileName((void*)&slangCAbiHostSumManyValues);
-    return dlopen(path.getBuffer(), RTLD_NOW | RTLD_NOLOAD | RTLD_GLOBAL) != nullptr;
+        const String path =
+            SharedLibraryUtils::getSharedLibraryFileName((void*)&slangCAbiHostSumManyValues);
+        m_library = dlopen(path.getBuffer(), RTLD_NOW | RTLD_NOLOAD | RTLD_GLOBAL);
+        m_areVisible = m_library != nullptr;
 #endif
-}
+    }
+
+    ~HostFuncsVisibleToJIT()
+    {
+#if !SLANG_WINDOWS_FAMILY
+        if (m_library)
+            dlclose(m_library);
+#endif
+    }
+
+    bool areVisible() const { return m_areVisible; }
+
+private:
+    bool m_areVisible = false;
+#if !SLANG_WINDOWS_FAMILY
+    void* m_library = nullptr;
+#endif
+};
 
 // Records the result of a function of the module that returns the number of its first failed
 // check, or 0. The reported text names the configuration and the number, because they say
@@ -656,6 +709,25 @@ static void checkModuleResult(
     getTestReporter()
         ->addResultWithLocation(failedCheck == 0, text.getBuffer(), __FILE__, __LINE__);
 }
+
+// Records a check that the host makes on a value that came from the module. The reported text
+// names the configuration, because every configuration runs the same checks.
+static void checkHostResult(const char* configuration, const char* check, bool passed, int line)
+{
+    StringBuilder text;
+    text << configuration << ": " << check;
+    getTestReporter()->addResultWithLocation(passed, text.getBuffer(), __FILE__, line);
+}
+#define SLANG_C_ABI_CHECK(CONDITION) \
+    checkHostResult(configuration, #CONDITION, (CONDITION), __LINE__)
+
+// The layout that the options of a compilation give to the memory of the program: the default
+// of the target, or the scalar layout, which packs the fields of a struct.
+enum class MemoryLayout
+{
+    TargetDefault,
+    Scalar,
+};
 
 // Checks that the layout that reflection reports by default for `Nested` is the layout that the
 // C++ compiler gives to the struct. Host code shares its memory with native code, which finds
@@ -676,25 +748,34 @@ static void checkDefaultLayoutIsCLayout(slang::IComponentType* program)
     SLANG_CHECK(layout->getFieldByIndex(3)->getOffset() == offsetof(Nested, inner));
 }
 
-// Compiles the Slang module for `target` at `optimizationLevel`, loads it with the JIT, and
-// passes values across the boundary in both directions. `configuration` names the two options
-// in the text of a failed check.
+// Compiles the Slang module for `target` at `optimizationLevel` with `memoryLayout`, loads it
+// with the JIT, and passes values across the boundary in both directions. `configuration`
+// names the three options in the text of a failed check.
 static void checkCallingConvention(
     slang::IGlobalSession* globalSession,
     const char* configuration,
     SlangCompileTarget target,
-    SlangOptimizationLevel optimizationLevel)
+    SlangOptimizationLevel optimizationLevel,
+    MemoryLayout memoryLayout)
 {
     slang::TargetDesc targetDesc = {};
     targetDesc.format = target;
 
-    slang::CompilerOptionEntry options[2] = {};
+    slang::CompilerOptionEntry options[3] = {};
     options[0].name = slang::CompilerOptionName::EmitCPUMethod;
     options[0].value.kind = slang::CompilerOptionValueKind::Int;
     options[0].value.intValue0 = int(SLANG_EMIT_CPU_VIA_LLVM);
     options[1].name = slang::CompilerOptionName::Optimization;
     options[1].value.kind = slang::CompilerOptionValueKind::Int;
     options[1].value.intValue0 = int(optimizationLevel);
+    options[2].name = slang::CompilerOptionName::GLSLForceScalarLayout;
+    options[2].value.kind = slang::CompilerOptionValueKind::Int;
+    options[2].value.intValue0 = memoryLayout == MemoryLayout::Scalar ? 1 : 0;
+
+    // Native code can use memory of the program by its address only where that memory has the
+    // C layout, which is the default of a host target.
+    const bool memoryHasCLayout =
+        target == SLANG_HOST_HOST_CALLABLE && memoryLayout == MemoryLayout::TargetDefault;
 
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
@@ -725,7 +806,7 @@ static void checkCallingConvention(
     ComPtr<slang::IComponentType> linked;
     SLANG_CHECK_ABORT(module->link(linked.writeRef(), diagnostics.writeRef()) == SLANG_OK);
 
-    if (target == SLANG_HOST_HOST_CALLABLE)
+    if (memoryHasCLayout)
         checkDefaultLayoutIsCLayout(linked);
 
     ComPtr<slang::IComponentType2> linked2;
@@ -753,8 +834,8 @@ static void checkCallingConvention(
         for (int seed = 1; seed <= 3; seed++)                                                 \
         {                                                                                     \
             T value = make_##T(seed);                                                         \
-            SLANG_CHECK(checksum_##T(slangMake(seed)) == checksum_##T(value));                \
-            SLANG_CHECK(slangSum(ARG) == checksum_##T(value));                                \
+            SLANG_C_ABI_CHECK(checksum_##T(slangMake(seed)) == checksum_##T(value));          \
+            SLANG_C_ABI_CHECK(slangSum(ARG) == checksum_##T(value));                          \
             checkModuleResult(configuration, "slangCallHost_" #T, seed, slangCallHost(seed)); \
         }                                                                                     \
     }
@@ -809,7 +890,7 @@ static void checkCallingConvention(
 
     for (int seed = 1; seed <= 3; seed++)
     {
-        SLANG_CHECK(
+        SLANG_C_ABI_CHECK(
             slangSumManyVectors(
                 make_float4(seed),
                 make_float4(seed + 1),
@@ -844,25 +925,24 @@ static void checkCallingConvention(
         Nested nested = {};
         Big big = make_Big(seed);
         slangFill(seed, &small, &vector, &nested, &big);
-        SLANG_CHECK(checksum_Small(small) == checksum_Small(make_Small(seed)));
-        SLANG_CHECK(vector.x == make_float3(seed).x);
-        SLANG_CHECK(vector.y == make_float3(seed).y + float(seed));
-        SLANG_CHECK(vector.z == make_float3(seed).z);
-        SLANG_CHECK(checksum_Nested(nested) == checksum_Nested(make_Nested(seed + 1)));
-        SLANG_CHECK(big.v[3] == make_Big(seed).v[3] + 1.0f);
-        SLANG_CHECK(big.v[7] == make_Big(seed).v[7]);
+        SLANG_C_ABI_CHECK(checksum_Small(small) == checksum_Small(make_Small(seed)));
+        SLANG_C_ABI_CHECK(vector.x == make_float3(seed).x);
+        SLANG_C_ABI_CHECK(vector.y == make_float3(seed).y + float(seed));
+        SLANG_C_ABI_CHECK(vector.z == make_float3(seed).z);
+        SLANG_C_ABI_CHECK(checksum_Nested(nested) == checksum_Nested(make_Nested(seed + 1)));
+        SLANG_C_ABI_CHECK(isFilledBig(big, seed));
 
-        // The memory of a host target has the C layout, so its code reads a struct of the
+        // Where the memory of the program has the C layout, its code reads a struct of the
         // host through a pointer. A kernel target gives the vector in `Nested` the alignment
         // of an LLVM vector, so its code would read the fields after it at other offsets.
-        if (target == SLANG_HOST_HOST_CALLABLE)
+        if (memoryHasCLayout)
         {
             const Nested hostNested = make_Nested(seed + 2);
-            SLANG_CHECK(slangSumAt(&hostNested) == checksum_Nested(hostNested));
+            SLANG_C_ABI_CHECK(slangSumAt(&hostNested) == checksum_Nested(hostNested));
         }
 
         const int wide = seed * 0x01010101 + 0x12a5c300;
-        SLANG_CHECK(
+        SLANG_C_ABI_CHECK(
             slangSumNarrow(
                 int8_t(wide >> 8),
                 uint8_t(wide >> 8),
@@ -875,9 +955,9 @@ static void checkCallingConvention(
                 int16_t(wide >> 4),
                 uint16_t(wide >> 4),
                 (wide & 1) != 0));
-        SLANG_CHECK(slangNarrow8(wide >> 8) == int8_t(wide >> 8));
-        SLANG_CHECK(slangNarrow16(wide >> 4) == uint16_t(wide >> 4));
-        SLANG_CHECK(slangIsOdd(seed) == ((seed & 1) != 0));
+        SLANG_C_ABI_CHECK(slangNarrow8(wide >> 8) == int8_t(wide >> 8));
+        SLANG_C_ABI_CHECK(slangNarrow16(wide >> 4) == uint16_t(wide >> 4));
+        SLANG_C_ABI_CHECK(slangIsOdd(seed) == ((seed & 1) != 0));
 
         checkModuleResult(configuration, "slangCallHost", seed, slangCallHost(seed));
     }
@@ -894,31 +974,49 @@ SLANG_UNIT_TEST(llvmCCallingConvention, NoRenderApi)
     {
         SLANG_IGNORE_TEST;
     }
-    SLANG_CHECK_ABORT(tryMakeHostFuncsVisibleToJIT());
+    HostFuncsVisibleToJIT hostFuncs;
+    SLANG_CHECK_ABORT(hostFuncs.areVisible());
 
     // The memory of a host target has the C layout, so its values cross the boundary as they
-    // are. A kernel target aligns a vector as LLVM does, so there the boundary also converts
-    // each value between the two layouts. Without optimization, each function that the module
-    // defines keeps a separate function for native code that converts and calls it; with
-    // optimization, LLVM inlines one into the other.
+    // are. A kernel target aligns a vector as LLVM does, and the scalar layout packs the
+    // fields of a struct, so there the boundary also converts each value between the two
+    // layouts. Without optimization, each function that the module defines keeps a separate
+    // function for native code that converts and calls it; with optimization, LLVM inlines one
+    // into the other.
     checkCallingConvention(
         globalSession,
         "host target without optimization",
         SLANG_HOST_HOST_CALLABLE,
-        SLANG_OPTIMIZATION_LEVEL_NONE);
+        SLANG_OPTIMIZATION_LEVEL_NONE,
+        MemoryLayout::TargetDefault);
     checkCallingConvention(
         globalSession,
         "host target with optimization",
         SLANG_HOST_HOST_CALLABLE,
-        SLANG_OPTIMIZATION_LEVEL_HIGH);
+        SLANG_OPTIMIZATION_LEVEL_HIGH,
+        MemoryLayout::TargetDefault);
     checkCallingConvention(
         globalSession,
         "kernel target without optimization",
         SLANG_SHADER_HOST_CALLABLE,
-        SLANG_OPTIMIZATION_LEVEL_NONE);
+        SLANG_OPTIMIZATION_LEVEL_NONE,
+        MemoryLayout::TargetDefault);
     checkCallingConvention(
         globalSession,
         "kernel target with optimization",
         SLANG_SHADER_HOST_CALLABLE,
-        SLANG_OPTIMIZATION_LEVEL_HIGH);
+        SLANG_OPTIMIZATION_LEVEL_HIGH,
+        MemoryLayout::TargetDefault);
+    checkCallingConvention(
+        globalSession,
+        "host target with the scalar layout, without optimization",
+        SLANG_HOST_HOST_CALLABLE,
+        SLANG_OPTIMIZATION_LEVEL_NONE,
+        MemoryLayout::Scalar);
+    checkCallingConvention(
+        globalSession,
+        "host target with the scalar layout, with optimization",
+        SLANG_HOST_HOST_CALLABLE,
+        SLANG_OPTIMIZATION_LEVEL_HIGH,
+        MemoryLayout::Scalar);
 }

@@ -6492,7 +6492,7 @@ err(
     "type-not-passable-by-native-calling-convention",
     55222,
     "type cannot be passed to or from native code",
-    span { loc = "location", message = "'~func:IRInst' passes a value of type '~type:IRInst' to or from native code by value, and the type has no C representation that the current code generation target can pass: it is or contains a vector of 'bool', a 'half' in an aggregate, a type without a size, or a type that C aligns to more than 8 bytes" }
+    span { loc = "location", message = "'~func:IRInst' passes a value of type '~type:IRInst' to or from native code, and the type has no C representation that the current code generation target can pass: it is or contains a vector of 'bool', a 'half' in an aggregate, a type without a size, or a type that C aligns to more than 8 bytes" }
 )
 
 err(

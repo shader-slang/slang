@@ -209,6 +209,16 @@ __extern_cpp float takeLargeArray(double a[3]);
 // WIN64-DAG: declare float @takeLargeArray(ptr)
 // AARCH64-DAG: declare float @takeLargeArray([3 x double])
 
+// A tuple is passed as a struct of its elements.
+__extern_cpp float takeTuple(Tuple<int, float> t);
+// SYSV-DAG: declare float @takeTuple(i64)
+// WIN64-DAG: declare float @takeTuple(i64)
+// AARCH64-DAG: declare float @takeTuple(i64)
+__extern_cpp Tuple<double, double, double> retLargeTuple();
+// SYSV-DAG: declare void @retLargeTuple(ptr sret([24 x i8]) align 8)
+// WIN64-DAG: declare void @retLargeTuple(ptr sret([24 x i8]) align 8)
+// AARCH64-DAG: declare [3 x double] @retLargeTuple()
+
 // The System V convention passes an aggregate in registers only when all of it fits in the
 // registers that the parameters before it have left: six general-purpose and eight vector
 // registers, of which a hidden result pointer takes one.
@@ -276,6 +286,7 @@ export __extern_cpp float callAll(Long2 l2, Double2 d2, LongDouble ld, Float2 f2
     float a[3] = { 1, 2, 3 };
     double b[3] = { 1, 2, 3 };
     r += takeArray(a) + takeLargeArray(b);
+    r += takeTuple(makeTuple(1, 2.0f)) + float(retLargeTuple()._0);
     manyIntegers(1, 2, 3, 4, 5, l2, 6, i1);
     manyFloats(1, 2, 3, 4, 5, 6, 7, d2, 8, f2);
     manyMixed(1, 2, 3, 4, 5, 6, ld, d2);

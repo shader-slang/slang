@@ -254,13 +254,14 @@ it reports an error for a function at this boundary that passes one by value:
 * a struct, a vector, a matrix or an array that holds a `half`,
 * a type without a fixed size.
 
-A vector of `bool` cannot cross the boundary in memory either, because LLVM
-generated code stores it as packed bits where C has one byte for each element.
-The compiler also reports a function at this boundary that has an `out`,
-`inout` or `__borrow` parameter of such a vector, or of a struct or an array
-that holds one, and a function of the Slang module that takes such a struct or
-array by address. The memory behind a pointer (`T*`) to such a vector holds the
-packed bits.
+A vector of `bool` cannot cross the boundary in memory either: LLVM generated
+code does not keep one in memory as C does, with one byte for each element, and
+a store of the whole vector writes packed bits. The compiler also reports a
+function at this boundary that has an `out`, `inout` or `__borrow` parameter of
+such a vector, or of a struct or an array that holds one, and a function of the
+Slang module that takes such a struct or array by address. It does not report a
+pointer (`T*`) to such a vector, and native code cannot read the memory behind
+one as an array of `bool`.
 
 The Microsoft C++ compiler returns a class that has a constructor through a
 hidden pointer, also where it returns a plain struct of the same size in a
