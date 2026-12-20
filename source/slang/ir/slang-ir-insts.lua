@@ -3316,6 +3316,10 @@ local insts = {
 			-- Operand 0 is the passing mode of the result and operand 1 + i is that of
 			-- parameter i, each an integer literal with a `NativeParamPassing` value.
 			{ NativeCallingConvention = { struct_name = "NativeCallingConventionAttr", min_operands = 1 } },
+			-- Marks the type of a function that native code defines and that the module only
+			-- has the address of. `lowerNativeCallingConvention` replaces the type by the one
+			-- that the C calling convention of the target gives the function.
+			{ NativeFunc = { struct_name = "NativeFuncAttr" } },
 		},
 	},
 	-- Liveness

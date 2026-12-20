@@ -19,11 +19,13 @@ struct DllImportContext
     IRFunc* loadDllFunc = nullptr;
     IRFunc* loadFuncPtrFunc = nullptr;
 
+    /// Declares the function `name` of the `slang-rt` library, which takes `paramCount`
+    /// parameters of `paramTypes` and returns `resultType`.
     IRFunc* createBuiltinIntrinsicFunc(
+        UnownedStringSlice name,
         UInt paramCount,
         IRType** paramTypes,
-        IRType* resultType,
-        UnownedStringSlice targetIntrinsic)
+        IRType* resultType)
     {
         IRBuilder builder(module);
         builder.setInsertInto(module->getModuleInst());
@@ -31,10 +33,24 @@ struct DllImportContext
         builder.setInsertInto(result);
         auto funcType = builder.getFuncType(paramCount, paramTypes, resultType);
         builder.setDataType(result, funcType);
+
+        // A back end that generates object code calls the function by its symbol, as it calls
+        // a function that the program declares with `__extern_cpp`.
+        builder.addNameHintDecoration(result, name);
+        builder.addExternCppDecoration(result, name);
+
+        // The C++ back end has the declaration of the function in `slang-rt.h`, which names
+        // the calling convention and the storage class of the function. A target intrinsic
+        // emits no declaration, so the generated code uses that one.
+        StringBuilder cppCall;
+        cppCall << name << "(";
+        for (UInt i = 0; i < paramCount; ++i)
+            cppCall << (i ? ", $" : "$") << i;
+        cppCall << ")";
         builder.addTargetIntrinsicDecoration(
             result,
             CapabilitySet(CapabilityName::cpp),
-            targetIntrinsic);
+            cppCall.getUnownedSlice());
         return result;
     }
 
@@ -48,10 +64,10 @@ struct DllImportContext
             // `NativeString`, so that the stub passes a constant and allocates nothing.
             IRType* stringType = builder.getNativeStringType();
             loadDllFunc = createBuiltinIntrinsicFunc(
+                UnownedStringSlice("_slang_rt_load_dll"),
                 1,
                 &stringType,
-                builder.getPtrType(builder.getVoidType()),
-                UnownedStringSlice("_slang_rt_load_dll($0)"));
+                builder.getPtrType(builder.getVoidType()));
         }
         return loadDllFunc;
     }
@@ -70,10 +86,10 @@ struct DllImportContext
                 stringType,
                 uintType};
             loadFuncPtrFunc = createBuiltinIntrinsicFunc(
+                UnownedStringSlice("_slang_rt_load_dll_func"),
                 3,
                 paramTypes,
-                builder.getPtrType(builder.getVoidType()),
-                UnownedStringSlice("_slang_rt_load_dll_func($0, $1, $2)"));
+                builder.getPtrType(builder.getVoidType()));
         }
         return loadFuncPtrFunc;
     }
@@ -109,7 +125,9 @@ struct DllImportContext
         if (!marshalContext.isFunctionSignatureValidForNativeCall(func))
             return;
 
-        auto nativeType = marshalContext.getNativeFuncType(builder, func->getDataType());
+        // The body has only the address of the native function, which it loads at run time,
+        // so the type of that address says that the function follows the C calling convention.
+        auto nativeType = marshalContext.getNativeFuncPtrType(builder, func->getDataType());
         builder.setInsertInto(module->getModuleInst());
         auto funcPtr = builder.createGlobalVar(nativeType);
         builder.setInsertInto(funcPtr);

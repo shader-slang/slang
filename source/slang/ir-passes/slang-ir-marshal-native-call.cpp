@@ -222,6 +222,21 @@ IRFuncType* NativeCallMarshallingContext::getNativeFuncType(
     return funcType;
 }
 
+IRFuncType* NativeCallMarshallingContext::getNativeFuncPtrType(
+    IRBuilder& builder,
+    IRFuncType* declaredFuncType)
+{
+    auto nativeFuncType = getNativeFuncType(builder, declaredFuncType);
+    List<IRType*> paramTypes;
+    for (UInt i = 0; i < nativeFuncType->getParamCount(); ++i)
+        paramTypes.add(nativeFuncType->getParamType(i));
+    return builder.getFuncType(
+        paramTypes.getCount(),
+        paramTypes.getBuffer(),
+        nativeFuncType->getResultType(),
+        builder.getAttr(kIROp_NativeFuncAttr));
+}
+
 void NativeCallMarshallingContext::marshalManagedValueToNativeValue(
     IRBuilder& builder,
     IRType* originalParamType,

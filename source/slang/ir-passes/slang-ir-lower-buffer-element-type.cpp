@@ -1333,7 +1333,14 @@ struct LoweredElementTypeContext
                                 // and push the cast to inside the callee.
                                 // We will process calls after other gep insts, so for now just add
                                 // it into a separate worklist.
-                                callWorkListSet.add((IRCall*)user);
+                                //
+                                // A call through the address of a function, such as the call in
+                                // the body of a `[DllImport]` function, has no callee in the
+                                // module to specialize. Its cast stays at the call, where
+                                // `materializeStorageToLogicalCasts` passes a pointer as it is
+                                // and unpacks a value.
+                                if (as<IRFunc>(((IRCall*)user)->getCallee()))
+                                    callWorkListSet.add((IRCall*)user);
                                 break;
                             }
                         case kIROp_Load:

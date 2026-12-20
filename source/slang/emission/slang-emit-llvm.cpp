@@ -740,6 +740,9 @@ struct LLVMEmitter
     // with these methods can.
     bool builderHasCCallingConvention = false;
 
+    // Whether the `slang-llvm` library that we loaded implements `ILLVMBuilder::emitIndirectCall`.
+    bool builderHasIndirectCall = false;
+
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -813,12 +816,16 @@ struct LLVMEmitter
         const char* builderFuncName =
             isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
 
-        // Every version creates the same builder. From version 6 on the builder has the methods
-        // for the C calling convention, and from version 5 on it has the atomic operations. Only
-        // code that passes an aggregate to or from native code, or that counts references, needs
-        // them, so an older library still serves the code that does not, through the version that
-        // its target requires.
-        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V6");
+        // Every version creates the same builder. From version 7 on the builder can call through
+        // the address of a function, from version 6 on it has the methods for the C calling
+        // convention, and from version 5 on it has the atomic operations. Only code that calls
+        // through an address, that passes an aggregate to or from native code, or that counts
+        // references, needs them, so an older library still serves the code that does not,
+        // through the version that its target requires.
+        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V7");
+        builderHasIndirectCall = builderFunc != nullptr;
+        if (!builderFunc)
+            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V6");
         builderHasCCallingConvention = builderFunc != nullptr;
         if (!builderFunc)
             builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V5");
@@ -2362,6 +2369,10 @@ struct LLVMEmitter
                 auto callInst = static_cast<IRCall*>(inst);
                 auto funcValue = callInst->getCallee();
 
+                // The callee is a function of the module, or a value that holds the address
+                // of a function, such as the address that a `[DllImport]` function loads.
+                bool isCalleeFunc = as<IRFunc>(funcValue) != nullptr;
+
                 if (!mapInstToLLVM.containsKey(funcValue))
                 {
                     // Function is missing - likely reason for this is that it's
@@ -2380,6 +2391,7 @@ struct LLVMEmitter
                             targetIntrinsic,
                             targetIntrinsic->getDefinition());
                         mapInstToLLVM[funcValue] = llvmFunc;
+                        isCalleeFunc = true;
                     }
                 }
 
@@ -2408,8 +2420,9 @@ struct LLVMEmitter
                     if (!followsCConvention)
                         args.add(allocValue);
                 }
-                auto returnVal =
-                    builder->emitCall(findValue(funcValue), Slice(args.begin(), args.getCount()));
+                auto llvmArgs = Slice(args.begin(), args.getCount());
+                auto returnVal = isCalleeFunc ? builder->emitCall(findValue(funcValue), llvmArgs)
+                                              : emitCallThroughAddress(callInst, llvmArgs);
                 if (followsCConvention)
                 {
                     // The call says how each argument is passed as the callee does. The
@@ -2685,6 +2698,29 @@ struct LLVMEmitter
         default:
             break;
         }
+    }
+
+    // Emits the call `callInst`, whose callee is a value that holds the address of a function,
+    // with the LLVM values `args`.
+    LLVMInst* emitCallThroughAddress(IRCall* callInst, Slice<LLVMInst*> args)
+    {
+        if (!builderHasIndirectCall)
+        {
+            // The builder of an older library does not have the method that we would call.
+            // The diagnostic is an internal error, which ends the compilation at this call.
+            getSink()->diagnose(Diagnostics::Unimplemented{
+                .feature = "a call through the address of a function with a `slang-llvm` "
+                           "library that is older than the compiler",
+                .location = callInst->sourceLoc});
+            return nullptr;
+        }
+
+        // The type of the address is the type of the function, which gives the call its
+        // signature.
+        auto callee = callInst->getCallee();
+        auto calleeType = as<IRFuncType>(callee->getDataType());
+        SLANG_RELEASE_ASSERT(calleeType);
+        return builder->emitIndirectCall(types->getFuncType(calleeType), findValue(callee), args);
     }
 
     // Loads the aggregate of `type` at `llvmPtr` as the LLVM value that a function following

@@ -447,6 +447,9 @@ public:
     setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned) override;
     SLANG_NO_THROW void SLANG_MCALL
     setResultExtension(LLVMInst* funcOrCall, bool isSigned) override;
+
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL
+    emitIndirectCall(LLVMType* funcType, LLVMInst* funcPtr, Slice<LLVMInst*> params) override;
 };
 
 LLVMBuilder::LLVMBuilder(LLVMBuilderOptions options, IArtifact** outErrorArtifact)
@@ -2644,6 +2647,17 @@ void LLVMBuilder::setResultExtension(LLVMInst* funcOrCall, bool isSigned)
         llvm::cast<llvm::CallBase>(funcOrCall)->addRetAttr(extension);
 }
 
+LLVMInst* LLVMBuilder::emitIndirectCall(
+    LLVMType* funcType,
+    LLVMInst* funcPtr,
+    Slice<LLVMInst*> params)
+{
+    return llvmBuilder->CreateCall(
+        llvm::cast<llvm::FunctionType>(funcType),
+        funcPtr,
+        sliceToArrayRef<llvm::Value>(params));
+}
+
 } // namespace slang_llvm
 
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
@@ -2693,6 +2707,18 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V5(
 // the methods of `ILLVMBuilder` for the C calling convention, so the compiler looks for it before
 // it emits a function that follows the C calling convention.
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V6(
+    const SlangUUID& intfGuid,
+    Slang::ILLVMBuilder** out,
+    Slang::LLVMBuilderOptions options,
+    Slang::IArtifact** outErrorArtifact)
+{
+    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
+}
+
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
+// `ILLVMBuilder::emitIndirectCall`, so the compiler looks for it before it emits a call through
+// the address of a function.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V7(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
     Slang::LLVMBuilderOptions options,

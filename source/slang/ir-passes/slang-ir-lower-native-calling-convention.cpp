@@ -33,6 +33,20 @@
 //         ... store %p in a buffer, and return `call %sum(the 8 bytes of the buffer)` ...
 //     }
 //
+// A module can also have only the address of a native function. A `[DllImport]` function has
+// a body that loads the address of the function of the library at run time and calls the
+// function through it, and the type of the address carries an `IRNativeFuncAttr`:
+//
+//     %f : Func(Float, Pair, NativeFunc) = load(%sumAddress)
+//     %r = call %f(%p)
+//
+// The pass converts the arguments of each call through such a value where the call is, and
+// gives the address the type that the C convention gives the function:
+//
+//     %f : Func(Float, UInt64, NativeCallingConvention(...)) = load(%sumAddress)
+//     ... store %p in a buffer ...
+//     %r = call %f(the 8 bytes of the buffer)
+//
 // A load or a store through a pointer with the C layout converts between the layout that the
 // target gives to memory and the layout of C. The two are the same on a target that generates
 // host code, and they differ for a vector on a target that generates a kernel.
@@ -738,7 +752,7 @@ struct NativeCallingConventionContext
             freeRegisters--;
     }
 
-    void diagnoseUnsupportedConvention(IRFunc* func, IRType* type)
+    void diagnoseUnsupportedConvention(IRInst* func, IRType* type)
     {
         if (!hasConventionQuery)
         {
@@ -759,10 +773,11 @@ struct NativeCallingConventionContext
             .location = func->sourceLoc});
     }
 
-    /// Decides how every parameter and the result of `func` cross the boundary, and builds
-    /// the type of the function on the native side. Returns false after reporting an error
-    /// when the function cannot cross it.
-    bool planSignature(IRFunc* func, IRFuncType* funcType, NativeSignaturePlan& plan)
+    /// Decides how every parameter and the result of a function of `funcType` cross the
+    /// boundary, and builds the type of the function on the native side. `func` is the
+    /// function itself, or the code that calls it through its address. Returns false after
+    /// reporting an error at `func` when the function cannot cross the boundary.
+    bool planSignature(IRInst* func, IRFuncType* funcType, NativeSignaturePlan& plan)
     {
         IRBuilder builder(module);
         builder.setInsertBefore(func);
@@ -1193,15 +1208,17 @@ struct NativeCallingConventionContext
         }
     }
 
-    /// Emits a call of `func`, a function that native code defines, which passes `args` and
-    /// takes the result as the C convention of `plan` says. Returns the result as a value of
-    /// the result type of `funcType`, the type that the function has for Slang code.
+    /// Emits a call of `func`, a function that native code defines or the address of one,
+    /// which passes `args` and takes the result as the C convention of `plan` says. Returns
+    /// the result as a value of the result type of `funcType`, the type that the function has
+    /// for Slang code. The call gets the source location `loc`.
     IRInst* emitNativeCall(
         IRBuilder& builder,
-        IRFunc* func,
+        IRInst* func,
         IRFuncType* funcType,
         NativeSignaturePlan& plan,
-        const List<IRInst*>& args)
+        const List<IRInst*>& args,
+        SourceLoc loc)
     {
         struct CopyBack
         {
@@ -1289,7 +1306,7 @@ struct NativeCallingConventionContext
         default:
             SLANG_UNEXPECTED("unexpected plan for a result");
         }
-        nativeCall->sourceLoc = func->sourceLoc;
+        nativeCall->sourceLoc = loc;
 
         for (const auto& copyBack : copyBacks)
             builder.emitStore(copyBack.slangAddress, builder.emitLoad(copyBack.nativeAddress));
@@ -1328,7 +1345,7 @@ struct NativeCallingConventionContext
         for (UInt i = 0; i < funcType->getParamCount(); i++)
             args.add(builder.emitParam(funcType->getParamType(i)));
 
-        auto result = emitNativeCall(builder, func, funcType, plan, args);
+        auto result = emitNativeCall(builder, func, funcType, plan, args, func->sourceLoc);
         if (as<IRVoidType>(funcType->getResultType()))
             builder.emitReturn();
         else
@@ -1367,6 +1384,86 @@ struct NativeCallingConventionContext
             func->setFullType(plan.nativeFuncType);
     }
 
+    /// Returns the calls whose callee is a value of the type `funcType`.
+    static List<IRCall*> collectCallsThroughValuesOfType(IRFuncType* funcType)
+    {
+        List<IRCall*> calls;
+        for (auto typeUse = funcType->firstUse; typeUse; typeUse = typeUse->nextUse)
+        {
+            // A use of the type is either the type of a value, or an operand of another type.
+            auto value = typeUse->getUser();
+            if (typeUse != &value->typeUse)
+                continue;
+            for (auto use = value->firstUse; use; use = use->nextUse)
+            {
+                if (auto call = as<IRCall>(use->getUser()); call && call->getCalleeUse() == use)
+                    calls.add(call);
+            }
+        }
+        return calls;
+    }
+
+    /// Returns the function or the global variable whose code `inst` belongs to.
+    static IRInst* getGlobalValueWithCodeOf(IRInst* inst)
+    {
+        while (!as<IRModuleInst>(inst->getParent()))
+            inst = inst->getParent();
+        return inst;
+    }
+
+    /// Rewrites the calls through a value of `nativeFuncType`, the type of the address of a
+    /// function that native code defines, to the C convention, and replaces the type by the
+    /// one that the convention gives the function.
+    void processNativeFuncType(IRFuncType* nativeFuncType)
+    {
+        IRBuilder builder(module);
+        builder.setInsertBefore(nativeFuncType);
+
+        // The parameters and the result are the ones that Slang code passes, so the type
+        // without the attribute is the type that the function has for Slang code.
+        List<IRType*> paramTypes;
+        for (UInt i = 0; i < nativeFuncType->getParamCount(); i++)
+            paramTypes.add(nativeFuncType->getParamType(i));
+        auto funcType = builder.getFuncType(paramTypes, nativeFuncType->getResultType());
+
+        // An address crosses no boundary until code calls through it, so the calls decide
+        // whether the signature has to be one that the target can pass.
+        IRFuncType* loweredFuncType = funcType;
+        auto calls = collectCallsThroughValuesOfType(nativeFuncType);
+        if (calls.getCount() != 0)
+        {
+            NativeSignaturePlan plan;
+            if (!planSignature(getGlobalValueWithCodeOf(calls[0]), funcType, plan))
+                return;
+            if (plan.nativeFuncType)
+                loweredFuncType = plan.nativeFuncType;
+            if (plan.needsConversion)
+            {
+                for (auto call : calls)
+                {
+                    builder.setInsertBefore(call);
+                    List<IRInst*> args;
+                    for (auto arg : call->getArgsList())
+                        args.add(arg);
+                    auto result = emitNativeCall(
+                        builder,
+                        call->getCallee(),
+                        funcType,
+                        plan,
+                        args,
+                        call->sourceLoc);
+                    call->replaceUsesWith(result);
+                    call->removeAndDeallocate();
+                }
+            }
+        }
+
+        // Every value of the type, such as the variable that holds the address, now has the
+        // type that the back end emits calls for.
+        nativeFuncType->replaceUsesWith(loweredFuncType);
+        nativeFuncType->removeAndDeallocate();
+    }
+
     void processModule()
     {
         // Without the library, the back end reports that it cannot generate code.
@@ -1374,13 +1471,19 @@ struct NativeCallingConventionContext
             return;
 
         List<IRFunc*> funcs;
+        List<IRFuncType*> nativeFuncTypes;
         for (auto inst : module->getGlobalInsts())
         {
             if (isNativeBoundaryFunc(inst))
                 funcs.add(as<IRFunc>(inst));
+            else if (auto funcType = as<IRFuncType>(inst);
+                     funcType && funcType->findAttr<IRNativeFuncAttr>())
+                nativeFuncTypes.add(funcType);
         }
         for (auto func : funcs)
             processFunc(func);
+        for (auto nativeFuncType : nativeFuncTypes)
+            processNativeFuncType(nativeFuncType);
     }
 };
 

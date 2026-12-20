@@ -1104,6 +1104,20 @@ private:
     }
 };
 
+/// An attribute of the type of the address of a function that native code defines.
+///
+/// A function that the module declares says by its decorations that it follows the C calling
+/// convention of the target. An address is a value, which has no decorations, so its type
+/// carries the fact: `generateDllImportFuncs` calls an imported function through a value of
+/// this type, whose parameters and result are the ones that Slang code passes.
+/// `lowerNativeCallingConvention` rewrites such calls and replaces the type by the one that
+/// the convention gives the function, which has no `IRNativeFuncAttr`.
+FIDDLE()
+struct IRNativeFuncAttr : IRAttr
+{
+    FIDDLE(leafInst())
+};
+
 
 /// An attribute that specifies size information for a single resource kind.
 FIDDLE()

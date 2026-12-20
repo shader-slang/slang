@@ -1833,6 +1833,12 @@ Result linkAndOptimizeIR(
         break;
     }
 
+    // The LLVM targets give a `[DllImport]` function the same body as the C++ targets do: it
+    // loads the address of the native function through `slang-rt` and calls the function
+    // through that address. They do not lower COM interfaces or `[DllExport]` functions yet.
+    if (isCPUTargetViaLLVM(targetRequest))
+        SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
+
     // A target that counts references represents a `String` as a reference to an array object
     // of bytes, so that strings are counted like every other reference. The passes above give
     // native calls their signatures, in which a `String` parameter is still a `String`, and

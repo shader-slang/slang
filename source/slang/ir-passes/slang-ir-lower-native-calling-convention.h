@@ -30,6 +30,11 @@ bool isNativeBoundaryFunc(IRInst* inst);
 /// For a declaration, a new function with the Slang signature takes over every use and calls
 /// the declaration, whose type now follows the C convention.
 ///
+/// A native function that the module only has the address of is a value whose type has an
+/// `IRNativeFuncAttr`. The pass converts the arguments and the result of each call through
+/// such a value where the call is, and replaces the type by the one that follows the C
+/// convention.
+///
 /// The pass runs on the targets that emit LLVM IR, after every pass that creates or changes a
 /// function, and reports an error for a signature that it cannot pass on the target.
 void lowerNativeCallingConvention(

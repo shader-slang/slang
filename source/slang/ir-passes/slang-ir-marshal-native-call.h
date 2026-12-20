@@ -33,6 +33,11 @@ public:
     // Get a native function type of `func`.
     IRFuncType* getNativeFuncType(IRBuilder& builder, IRFuncType* declaredFuncType);
 
+    /// Return the type of the address of a native function that is declared with
+    /// `declaredFuncType`: its native function type with an `IRNativeFuncAttr`, which says that a
+    /// call through a value of the type follows the C calling convention of the target.
+    IRFuncType* getNativeFuncPtrType(IRBuilder& builder, IRFuncType* declaredFuncType);
+
     /// Returns whether every parameter and the result of `func` can cross a native `[DllImport]`
     /// or `[DllExport]` boundary, and diagnoses each one that cannot. The function only validates;
     /// it generates no marshalling code.

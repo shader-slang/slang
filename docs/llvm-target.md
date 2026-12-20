@@ -174,7 +174,8 @@ as a struct of its elements; see [C calling convention](#c-calling-convention).
 
 A function that native code defines or calls follows the C calling convention
 of the target platform: a function declared `__extern_cpp` or `export`, other
-than a compute shader entry point. The compiler gives such a function the
+than a compute shader entry point, and a function that a `[DllImport]`
+declaration loads from a library. The compiler gives such a function the
 signature that a C compiler gives to the C function with the same parameters,
 where each Slang type stands for this C type:
 
@@ -269,9 +270,50 @@ __extern_cpp double hypot(double x, double y);
 ```
 
 The linker resolves the function when the object code is linked, and JIT
-compiled code finds it among the symbols of the process. Loading a function
-from a named library with `[DllImport]` is not supported yet; see
-[Limitations](#limitations).
+compiled code finds it among the symbols of the process.
+
+On the HOST targets, a module also calls a function of a shared library that
+the program loads at run time, after declaring it with `[DllImport]`:
+
+```slang
+struct Size { float width; float height; }
+
+[DllImport("shapes", "shapes_area")]
+float area(Size size);
+
+[DllImport("shapes", "shapes_find")]
+bool find(String name, out Size size);
+```
+
+The first call of `area` loads the library `shapes`, finds the function
+`shapes_area` in it and keeps its address, and every call calls the function
+through that address. The generated code calls `slang-rt` to load the library
+and to find the function, so the image depends on `slang-rt`. `slang-rt` names
+the file as the platform does, `shapes.dll` on Windows, `libshapes.so` on Linux
+and `libshapes.dylib` on macOS, and the platform searches for it as for any
+library that a program loads by name. An import whose library name is empty
+finds the function among the functions that the program itself exports. When
+the library or the function is missing, the program reports it and ends.
+
+The imported function follows the [C calling convention](#c-calling-convention)
+as a function that native code defines does, so the two functions above have
+these signatures in C:
+
+```c
+typedef struct { float width; float height; } Size;
+
+float shapes_area(Size size);
+bool shapes_find(const char* name, Size* size);
+```
+
+The signature of an import accepts the same types as on the C++ based target.
+Besides the types in the table of the C calling convention:
+
+* A `String` parameter is passed as a `const char*` that points to the bytes of
+the string, which end with a zero byte. The pointer is valid until the function
+returns. An import cannot return a `String`, or take one through an `out` or
+`inout` parameter.
+* A `Tuple` is passed as a struct of its elements.
 
 ## Limitations
 
@@ -310,13 +352,13 @@ There are limitations regarding features of the existing C++ based [CPU target](
 The following features are not yet supported:
 
 * COM interfaces.
-* `[DllImport]` and `[DllExport]` functions, and with them the conversion
-between a `String` and a pointer to characters where native code is called.
+* `[DllExport]` functions, and with them the conversion of a pointer to
+characters that native code passes into a `String`.
 
 The implementation of COM interfaces relies on C++ features, and is not trivial
 to implement in LLVM. Support for them may be added later. Until then, a
-function that exchanges a string with native code takes and returns a
-`NativeString`.
+function that the module defines for native code takes and returns a
+`NativeString` where it exchanges a string.
 
 ### Missing types
 

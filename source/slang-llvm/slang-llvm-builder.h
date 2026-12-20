@@ -477,6 +477,17 @@ public:
     setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned) = 0;
     virtual SLANG_NO_THROW void SLANG_MCALL
     setResultExtension(LLVMInst* funcOrCall, bool isSigned) = 0;
+
+    //==========================================================================
+    // Calls through the address of a function
+    //==========================================================================
+
+    // A library that has `createLLVMBuilder_V7` implements the method below.
+
+    // Calls the function of `funcType` whose address is the value `funcPtr`, with `params`.
+    // `emitCall` takes a function of the module, which knows its type, and an address does not.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL
+    emitIndirectCall(LLVMType* funcType, LLVMInst* funcPtr, Slice<LLVMInst*> params) = 0;
 };
 
 } // namespace Slang
