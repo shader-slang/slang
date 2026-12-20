@@ -18,13 +18,14 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     case kIROp_ArrayType:
     case kIROp_UnsizedArrayType:
         {
-            auto arrayType = as<IRArrayType>(type);
-            auto elementType = arrayType->getElementType();
-            auto nativeElementType = getNativeType(builder, elementType);
+            // The native type of an array is an array of the same kind that holds the native
+            // type of the elements.
+            auto arrayType = cast<IRArrayTypeBase>(type);
             return builder.getArrayTypeBase(
-                elementType->getOp(),
-                nativeElementType,
-                arrayType->getElementCount());
+                arrayType->getOp(),
+                getNativeType(builder, arrayType->getElementType()),
+                arrayType->getElementCount(),
+                arrayType->getArrayStride());
         }
     case kIROp_RefParamType:
         // A `ref` parameter is the address of the argument itself, which a copy cannot stand

@@ -120,6 +120,16 @@ float takeVector(float3 v);
 // AARCH64-LABEL: define private float @{{.*}}takeVector{{.*}}(
 // AARCH64: call float %{{[0-9]+}}([3 x float] %{{[0-9]+}})
 
+// An array is passed as a struct of its elements.
+[DllImport("native-library", "sumArray")]
+float sumArray(float v[4]);
+// SYSV-LABEL: define private float @{{.*}}sumArray{{.*}}(
+// SYSV: call float %{{[0-9]+}}(double %{{[0-9]+}}, double %{{[0-9]+}})
+// WIN64-LABEL: define private float @{{.*}}sumArray{{.*}}(
+// WIN64: call float %{{[0-9]+}}(ptr %{{[0-9]+}})
+// AARCH64-LABEL: define private float @{{.*}}sumArray{{.*}}(
+// AARCH64: call float %{{[0-9]+}}([4 x float] %{{[0-9]+}})
+
 // A `String` is passed as a pointer to its bytes, which end with a zero.
 [DllImport("native-library", "textLength")]
 int textLength(String text);
@@ -178,6 +188,8 @@ export __extern_cpp int main()
     r += takeFloat2(f2) + takeInt3(i3) + takeDouble3(d3);
     r += float(makeInt3(4).b) + float(makeDouble3(5).z);
     r += takeVector(float3(1, 2, 3));
+    float values[4] = { 1, 2, 3, 4 };
+    r += sumArray(values);
     r += float(textLength(makeText()));
     fill(i3, d3);
     ListNode* node = nextNode(nullptr);
