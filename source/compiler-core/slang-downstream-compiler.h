@@ -175,9 +175,10 @@ struct DownstreamCompileOptions
             EnableLogging = 0x40,        ///< If set compiles with support for shader logging
             RequiresOptix = 0x80,        ///< If set the code needs the OptiX headers (for example a
                                          ///< ray-tracing stage or OptiX cooperative vectors)
-            LinkOnlyUsedLibraries = 0x100, ///< If set the image depends only on the libraries of
-                                           ///< the link whose symbols it uses. The Visual Studio
-                                           ///< linker always does so, and needs no argument.
+            LinkOnlyUsedLibraries = 0x100, ///< If set, the image records a dependency only on a
+                                           ///< library of the link whose symbols it references.
+                                           ///< The Visual Studio linker always does so, and
+                                           ///< needs no argument.
         };
     };
 
