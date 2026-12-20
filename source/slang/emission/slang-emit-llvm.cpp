@@ -734,10 +734,6 @@ struct LLVMEmitter
     // exports functions and implements the methods that `ILLVMBuilder` has gained since version 3.
     bool builderHasVersion4 = false;
 
-    // Whether the builder of the `slang-llvm` library that we loaded exports a function that
-    // has `SLANG_LLVM_FUNC_ATTR_EXPORTED`. The builder of an older library ignores the attribute.
-    bool builderHasExportedFunctions = false;
-
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -816,7 +812,6 @@ struct LLVMEmitter
         // `builderHasVersion4` before the call.
         auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
         builderHasVersion4 = builderFunc != nullptr;
-        builderHasExportedFunctions = builderFunc != nullptr;
         if (!builderFunc && !isSharedLibrary)
             builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
@@ -2797,8 +2792,9 @@ struct LLVMEmitter
             if (isDefinition(func) &&
                 (isSharedLibrary || func->findDecoration<IRDllExportDecoration>()))
             {
-                // `init` requires a builder that exports functions for a shared library.
-                if (!builderHasExportedFunctions)
+                // The builder of a library without `createLLVMBuilder_V4` ignores the attribute.
+                // `init` requires that function for a shared library.
+                if (!builderHasVersion4)
                 {
                     // The diagnostic is an internal error, which ends the compilation, so that
                     // no image is generated without the export.
