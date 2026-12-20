@@ -4248,6 +4248,10 @@ SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtif
         break;
     }
 
+    // The output has the metadata of the linked program, as the output of every other back
+    // end does, so that `getTargetMetadata` gives it for the code that LLVM generated.
+    ArtifactUtil::addAssociated(outArtifact, linkedIR.metadata);
+
     return SLANG_OK;
 }
 
