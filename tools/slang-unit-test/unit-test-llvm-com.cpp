@@ -131,21 +131,6 @@ interface ILabel
     Double2 getLabelPair(int seed);
 }
 
-[COM("D2B85F04-6E19-47A3-8C50-F31A9B7E2C6D")]
-interface IValue
-{
-    int getValue();
-    Small getSmallValue(int seed);
-}
-
-// An interface whose virtual table begins with the methods of its base interface.
-[COM("71E0D9B6-2F4A-4C85-93D7-B8A51C6E0F42")]
-interface IScaledValue : IValue
-{
-    int scale(int factor);
-    float3 getScaledVector(int factor);
-}
-
 class Shape : IShape, ILabel
 {
     int id;
@@ -182,18 +167,6 @@ class Shape : IShape, ILabel
 
     int getLabel() { return id * 3; }
     Double2 getLabelPair(int seed) { return make_Double2(seed + id * 3); }
-}
-
-class ScaledValue : IScaledValue
-{
-    int value;
-
-    __init(int v) { value = v; }
-
-    int getValue() { return value; }
-    Small getSmallValue(int seed) { return make_Small(seed + value); }
-    int scale(int factor) { return value * factor; }
-    float3 getScaledVector(int factor) { return make_float3(value * factor); }
 }
 
 // Calls the methods of `shape`, which the other image may implement, and returns the number of
@@ -265,20 +238,6 @@ int checkLabel(ILabel label, int seed)
         return 1;
     return 0;
 }
-
-// Calls the methods of `scaled` and of its base interface, and returns the number of the first
-// check that failed, or 0.
-int checkScaledValue(IScaledValue scaled, int seed)
-{
-    let value = scaled.getValue();
-    if (checksum_Small(scaled.getSmallValue(seed)) != checksum_Small(make_Small(seed + value)))
-        return 1;
-    if (scaled.scale(seed + 2) != value * (seed + 2))
-        return 2;
-    if (checksum_float3(scaled.getScaledVector(seed)) != checksum_float3(make_float3(value * seed)))
-        return 3;
-    return 0;
-}
 )slang";
 
 static const char kLibraryFuncs[] = R"slang(
@@ -286,16 +245,10 @@ static const char kLibraryFuncs[] = R"slang(
 [DllExport] export IShape libraryMakeShape(int id) { return new Shape(id); }
 [DllExport] export void libraryMakeShapeInto(int id, out IShape result) { result = new Shape(id); }
 [DllExport] export ILabel libraryMakeLabel(int id) { return new Shape(id); }
-[DllExport] export IScaledValue libraryMakeScaledValue(int value) { return new ScaledValue(value); }
 
 // The library calls the methods of an object that the program implements.
 [DllExport] export int libraryCheckShape(IShape shape, int seed) { return checkShape(shape, seed); }
 [DllExport] export int libraryCheckLabel(ILabel label, int seed) { return checkLabel(label, seed); }
-[DllExport]
-export int libraryCheckScaledValue(IScaledValue scaled, int seed)
-{
-    return checkScaledValue(scaled, seed);
-}
 
 [DllExport] export int libraryLiveObjectCount() { return int(liveObjectCount()); }
 )slang";
@@ -311,17 +264,11 @@ void libraryMakeShapeInto(int id, out IShape result);
 [DllImport(LIBRARY, "libraryMakeLabel")]
 ILabel libraryMakeLabel(int id);
 
-[DllImport(LIBRARY, "libraryMakeScaledValue")]
-IScaledValue libraryMakeScaledValue(int value);
-
 [DllImport(LIBRARY, "libraryCheckShape")]
 int libraryCheckShape(IShape shape, int seed);
 
 [DllImport(LIBRARY, "libraryCheckLabel")]
 int libraryCheckLabel(ILabel label, int seed);
-
-[DllImport(LIBRARY, "libraryCheckScaledValue")]
-int libraryCheckScaledValue(IScaledValue scaled, int seed);
 
 [DllImport(LIBRARY, "libraryLiveObjectCount")]
 int libraryLiveObjectCount();
@@ -348,11 +295,6 @@ int checkObjectsOfLibrary(int seed)
     let failedLabelCheck = checkLabel(label, seed);
     if (failedLabelCheck != 0)
         return 200 + failedLabelCheck;
-
-    IScaledValue scaled = libraryMakeScaledValue(seed + 40);
-    let failedScaledCheck = checkScaledValue(scaled, seed);
-    if (failedScaledCheck != 0)
-        return 300 + failedScaledCheck;
     return 0;
 }
 
@@ -370,11 +312,6 @@ int checkObjectsOfProgram(int seed)
     let failedLabelCheck = libraryCheckLabel(label, seed);
     if (failedLabelCheck != 0)
         return 200 + failedLabelCheck;
-
-    IScaledValue scaled = new ScaledValue(seed + 70);
-    let failedScaledCheck = libraryCheckScaledValue(scaled, seed);
-    if (failedScaledCheck != 0)
-        return 300 + failedScaledCheck;
     return 0;
 }
 
@@ -399,6 +336,59 @@ export __extern_cpp int main()
     printf("%d objects alive in the program\n", int(liveObjectCount()));
     printf("%d objects alive in the library\n", libraryLiveObjectCount());
     return failures;
+}
+)slang";
+
+// An interface with a base interface, and a class that implements it. Only the code that the
+// JIT loads has them: for a class that implements such an interface, the C++ back end
+// generates C++ code that not every C++ compiler accepts.
+static const char kInheritanceSource[] = R"slang(
+[COM("D2B85F04-6E19-47A3-8C50-F31A9B7E2C6D")]
+interface IValue
+{
+    int getValue();
+    Small getSmallValue(int seed);
+}
+
+// An interface whose virtual table begins with the methods of its base interface.
+[COM("71E0D9B6-2F4A-4C85-93D7-B8A51C6E0F42")]
+interface IScaledValue : IValue
+{
+    int scale(int factor);
+    float3 getScaledVector(int factor);
+}
+
+class ScaledValue : IScaledValue
+{
+    int value;
+
+    __init(int v) { value = v; }
+
+    int getValue() { return value; }
+    Small getSmallValue(int seed) { return make_Small(seed + value); }
+    int scale(int factor) { return value * factor; }
+    float3 getScaledVector(int factor) { return make_float3(value * factor); }
+}
+
+[DllExport]
+export IScaledValue libraryMakeScaledValue(int value)
+{
+    return new ScaledValue(value);
+}
+
+// Calls the methods of `scaled` and of its base interface, and returns the number of the first
+// check that failed, or 0.
+[DllExport]
+export int libraryCheckScaledValue(IScaledValue scaled, int seed)
+{
+    let value = scaled.getValue();
+    if (checksum_Small(scaled.getSmallValue(seed)) != checksum_Small(make_Small(seed + value)))
+        return 1;
+    if (scaled.scale(seed + 2) != value * (seed + 2))
+        return 2;
+    if (checksum_float3(scaled.getScaledVector(seed)) != checksum_float3(make_float3(value * seed)))
+        return 3;
+    return 0;
 }
 )slang";
 
@@ -673,6 +663,61 @@ private:
 
 int32_t NativeShape::s_liveCount = 0;
 
+// An implementation of `IScaledValue` in C++ that does what the class `ScaledValue` of
+// `kInheritanceSource` does.
+class NativeScaledValue : public IScaledValue
+{
+public:
+    explicit NativeScaledValue(int32_t value)
+        : m_value(value)
+    {
+    }
+
+    virtual ~NativeScaledValue() {}
+
+    SLANG_NO_THROW SlangResult SLANG_MCALL queryInterface(SlangUUID const& uuid, void** outObject)
+        SLANG_OVERRIDE
+    {
+        if (uuid != ISlangUnknown::getTypeGuid() && uuid != IValue::getTypeGuid() &&
+            uuid != IScaledValue::getTypeGuid())
+            return SLANG_E_NO_INTERFACE;
+        addRef();
+        *outObject = static_cast<IScaledValue*>(this);
+        return SLANG_OK;
+    }
+
+    SLANG_NO_THROW uint32_t SLANG_MCALL addRef() SLANG_OVERRIDE { return ++m_referenceCount; }
+
+    SLANG_NO_THROW uint32_t SLANG_MCALL release() SLANG_OVERRIDE
+    {
+        const uint32_t count = --m_referenceCount;
+        if (count == 0)
+            delete this;
+        return count;
+    }
+
+    SLANG_NO_THROW int32_t SLANG_MCALL getValue() SLANG_OVERRIDE { return m_value; }
+
+    SLANG_NO_THROW Small SLANG_MCALL getSmallValue(int32_t seed) SLANG_OVERRIDE
+    {
+        return makeSmall(seed + m_value);
+    }
+
+    SLANG_NO_THROW int32_t SLANG_MCALL scale(int32_t factor) SLANG_OVERRIDE
+    {
+        return m_value * factor;
+    }
+
+    SLANG_NO_THROW Float3 SLANG_MCALL getScaledVector(int32_t factor) SLANG_OVERRIDE
+    {
+        return makeFloat3(m_value * factor);
+    }
+
+private:
+    uint32_t m_referenceCount = 1;
+    int32_t m_value;
+};
+
 // Compiles the code of the library at `optimizationLevel`, loads it with the JIT, and exchanges
 // objects with it.
 static void checkHostCallableObjects(
@@ -700,7 +745,7 @@ static void checkHostCallableObjects(
     SLANG_CHECK_ABORT(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
 
     StringBuilder source;
-    source << kSharedSource << kLibraryFuncs;
+    source << kSharedSource << kLibraryFuncs << kInheritanceSource;
 
     ComPtr<slang::IBlob> diagnostics;
     ComPtr<slang::IModule> module(session->loadModuleFromSourceString(
@@ -737,8 +782,11 @@ static void checkHostCallableObjects(
     auto makeScaledValue =
         (IScaledValue * (*)(int32_t)) library->findFuncByName("libraryMakeScaledValue");
     auto checkShape = (int32_t(*)(IShape*, int32_t))library->findFuncByName("libraryCheckShape");
+    auto checkScaledValue =
+        (int32_t(*)(IScaledValue*, int32_t))library->findFuncByName("libraryCheckScaledValue");
     auto liveObjectCount = (int32_t(*)())library->findFuncByName("libraryLiveObjectCount");
-    SLANG_CHECK_ABORT(makeShape && makeScaledValue && checkShape && liveObjectCount);
+    SLANG_CHECK_ABORT(makeShape && makeScaledValue && checkShape && checkScaledValue);
+    SLANG_CHECK_ABORT(liveObjectCount != nullptr);
 
     // Other tests may have left objects of JIT-compiled code alive, which `slang-rt` counts
     // together with the objects of this module.
@@ -856,6 +904,16 @@ static void checkHostCallableObjects(
     }
     SLANG_CHECK(liveObjectCount() == liveObjectCountAtStart);
     SLANG_CHECK(NativeShape::s_liveCount == 0);
+
+    // The module calls the methods of a C++ object through an interface with a base interface.
+    {
+        ComPtr<IScaledValue> native;
+        native.attach(new NativeScaledValue(9));
+        for (int32_t seed = 1; seed <= 3; seed++)
+            SLANG_CHECK(checkScaledValue(native, seed) == 0);
+        SLANG_CHECK(native->addRef() == 2);
+        SLANG_CHECK(native->release() == 1);
+    }
 }
 
 } // namespace LLVMComTest
