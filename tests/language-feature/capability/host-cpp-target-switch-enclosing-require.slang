@@ -13,6 +13,8 @@ int onlyHost(int value)
     return value;
 }
 
+// `Chooser` has no `[require]` attribute, so its members get `cpu_host_cpp` only from the
+// requirement that every class has.
 class Chooser
 {
     int value;
@@ -97,6 +99,8 @@ class Chooser
     }
 }
 
+// `HostChooser` is a struct, which requires nothing by itself, so its members get `cpu_host_cpp`
+// from the attribute.
 [require(cpu_host_cpp)]
 struct HostChooser
 {

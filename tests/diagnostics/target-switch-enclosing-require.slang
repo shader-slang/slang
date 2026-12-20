@@ -58,6 +58,7 @@ extension Unusable
     }
 }
 
+// `Unusable` is the class whose requirement no target satisfies.
 [require(hlsl)]
 class Unusable
 {
