@@ -948,6 +948,33 @@ static SlangResult _parseGCCFamilyLine(
     return SLANG_OK;
 }
 
+/// Adds to `outArgs` the `-l` argument of each library of `libraries` that is a binary for the
+/// CPU, and adds the directory of each such library to `ioLibPathPool`.
+static SlangResult _calcLibraryArgs(
+    const Slice<IArtifact*>& libraries,
+    StringSlicePool& ioLibPathPool,
+    List<String>& outArgs)
+{
+    for (IArtifact* artifact : libraries)
+    {
+        const auto artifactDesc = artifact->getDesc();
+        if (ArtifactDescUtil::isCpuBinary(artifactDesc) &&
+            artifactDesc.kind == ArtifactKind::Library)
+        {
+            ComPtr<IOSFileArtifactRepresentation> fileRep;
+
+            // Get the name and path (can be empty) to the library
+            SLANG_RETURN_ON_FAIL(artifact->requireFile(ArtifactKeep::Yes, fileRep.writeRef()));
+
+            const UnownedStringSlice path(fileRep->getPath());
+            ioLibPathPool.add(Path::getParentDirectory(path));
+
+            outArgs.add(String("-l") + ArtifactDescUtil::getBaseNameFromPath(artifactDesc, path));
+        }
+    }
+    return SLANG_OK;
+}
+
 /* static */ SlangResult GCCDownstreamCompilerUtil::calcArgs(
     const CompileOptions& options,
     CommandLine& cmdLine)
@@ -1203,27 +1230,17 @@ static SlangResult _parseGCCFamilyLine(
         libPathPool.add(libPath);
     }
 
-    // Artifacts might add library paths
-    for (IArtifact* artifact : options.libraries)
-    {
-        const auto artifactDesc = artifact->getDesc();
-        // If it's a library for CPU types, try and use it
-        if (ArtifactDescUtil::isCpuBinary(artifactDesc) &&
-            artifactDesc.kind == ArtifactKind::Library)
-        {
-            ComPtr<IOSFileArtifactRepresentation> fileRep;
+    // The linkers of this compiler family resolve symbols in the order of the command line: an
+    // input can use a library only if the library follows it. The libraries and the arguments of
+    // the user can use the runtime libraries, so the runtime libraries follow both. Their
+    // directories are still among the `-L` arguments, which precede the arguments of the user.
+    List<String> libraryArgs;
+    SLANG_RETURN_ON_FAIL(_calcLibraryArgs(options.libraries, libPathPool, libraryArgs));
+    List<String> runtimeLibraryArgs;
+    SLANG_RETURN_ON_FAIL(
+        _calcLibraryArgs(options.runtimeLibraries, libPathPool, runtimeLibraryArgs));
 
-            // Get the name and path (can be empty) to the library
-            SLANG_RETURN_ON_FAIL(artifact->requireFile(ArtifactKeep::Yes, fileRep.writeRef()));
-
-            const UnownedStringSlice path(fileRep->getPath());
-            libPathPool.add(Path::getParentDirectory(path));
-
-            cmdLine.addPrefixPathArg(
-                "-l",
-                ArtifactDescUtil::getBaseNameFromPath(artifact->getDesc(), path));
-        }
-    }
+    cmdLine.addArgs(libraryArgs.getBuffer(), libraryArgs.getCount());
 
     if (options.sourceLanguage == SLANG_SOURCE_LANGUAGE_CPP &&
         !PlatformUtil::isFamily(PlatformFamily::Windows, platformKind))
@@ -1249,6 +1266,8 @@ static SlangResult _parseGCCFamilyLine(
         const char* const arg = compilerSpecificArg;
         cmdLine.addArg(arg);
     }
+
+    cmdLine.addArgs(runtimeLibraryArgs.getBuffer(), runtimeLibraryArgs.getCount());
 
     return SLANG_OK;
 }

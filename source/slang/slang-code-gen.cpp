@@ -565,6 +565,7 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
     List<DownstreamCompileOptions::CapabilityVersion> requiredCapabilityVersions;
     List<String> compilerSpecificArguments;
     List<ComPtr<IArtifact>> libraries;
+    List<ComPtr<IArtifact>> runtimeLibraries;
     List<String> libraryPaths;
 
     // Set compiler specific args
@@ -810,7 +811,9 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
                 nullptr));
             artifact->addRepresentation(fileRep);
 
-            libraries.add(artifact);
+            // `slang-rt` is a runtime library: the code that the user links with the program
+            // can call it as well, so the link has it after the inputs of the user.
+            runtimeLibraries.add(artifact);
         }
     }
 
@@ -1072,6 +1075,7 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
     options.compilerSpecificArguments = allocator.allocate(compilerSpecificArguments);
     options.requiredCapabilityVersions = SliceUtil::asSlice(requiredCapabilityVersions);
     options.libraries = SliceUtil::asSlice(libraries);
+    options.runtimeLibraries = SliceUtil::asSlice(runtimeLibraries);
     options.libraryPaths = allocator.allocate(libraryPaths);
 
     if (m_targetProfile.getFamily() == ProfileFamily::DX)

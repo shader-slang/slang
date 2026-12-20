@@ -307,21 +307,25 @@ static void _addFile(
         libPathPool.add(libPath);
     }
 
-    // Link libraries.
-    for (IArtifact* artifact : options.libraries)
+    // Link libraries. The linker resolves a symbol with any library of its command line, so the
+    // runtime libraries need no position of their own.
+    for (const auto& libraries : {options.libraries, options.runtimeLibraries})
     {
-        auto desc = artifact->getDesc();
-
-        if (ArtifactDescUtil::isCpuBinary(desc) && desc.kind == ArtifactKind::Library)
+        for (IArtifact* artifact : libraries)
         {
-            // Get the libray name and path
-            ComPtr<IOSFileArtifactRepresentation> fileRep;
-            SLANG_RETURN_ON_FAIL(artifact->requireFile(ArtifactKeep::Yes, fileRep.writeRef()));
+            auto desc = artifact->getDesc();
 
-            const UnownedStringSlice path(fileRep->getPath());
-            libPathPool.add(Path::getParentDirectory(path));
-            // We need the extension for windows
-            cmdLine.addArg(ArtifactDescUtil::getBaseNameFromPath(desc, path) + ".lib");
+            if (ArtifactDescUtil::isCpuBinary(desc) && desc.kind == ArtifactKind::Library)
+            {
+                // Get the libray name and path
+                ComPtr<IOSFileArtifactRepresentation> fileRep;
+                SLANG_RETURN_ON_FAIL(artifact->requireFile(ArtifactKeep::Yes, fileRep.writeRef()));
+
+                const UnownedStringSlice path(fileRep->getPath());
+                libPathPool.add(Path::getParentDirectory(path));
+                // We need the extension for windows
+                cmdLine.addArg(ArtifactDescUtil::getBaseNameFromPath(desc, path) + ".lib");
+            }
         }
     }
 
