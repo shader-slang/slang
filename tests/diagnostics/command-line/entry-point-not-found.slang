@@ -3,8 +3,8 @@
 // An unknown `-entry` name is reported once, as E38000 with the name and a
 // location, not also as an empty "undefined identifier" from the lookup.
 
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -entry mian
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target cuda -entry mian
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target spirv -entry mian
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2):-target cuda -entry mian
 
 // CHECK-NOT: E30015
 // CHECK-NOT: undefined identifier
@@ -15,7 +15,7 @@
 
 // A name with non-ASCII letters is still an identifier, so it is reported once too.
 
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=NONASCII,exit-code=2):-target spirv -entry mäin
+//TEST:SIMPLE(filecheck=NONASCII,exit-code=2):-target spirv -entry mäin
 
 // NONASCII-NOT: undefined identifier
 // NONASCII: error[E38000]: no function found matching entry point name 'mäin'
@@ -24,7 +24,7 @@
 // When the name is more than an identifier, the lookup can fail in a part that
 // E38000 does not mention (here the generic argument), so its errors are kept.
 
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=GENERIC,exit-code=2):-target spirv -entry genericMain<MissingType>
+//TEST:SIMPLE(filecheck=GENERIC,exit-code=2):-target spirv -entry genericMain<MissingType>
 
 // GENERIC: error[E30015]: undefined identifier
 // GENERIC: error[E38000]: no function found matching entry point name 'genericMain<MissingType>'
@@ -32,12 +32,12 @@
 // A plain identifier that resolves keeps the lookup's diagnostics: a deprecated
 // entry point is a warning, and a removed one is an error.
 
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=DEPRECATED):-target spirv -entry deprecatedMain
+//TEST:SIMPLE(filecheck=DEPRECATED):-target spirv -entry deprecatedMain
 
 // DEPRECATED: warning[E31200]: use of deprecated declaration
 // DEPRECATED-NOT: E38000
 
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=REMOVED,exit-code=2):-target spirv -entry removedMain
+//TEST:SIMPLE(filecheck=REMOVED,exit-code=2):-target spirv -entry removedMain
 
 // REMOVED: error[E31207]: use of removed declaration
 // REMOVED-NOT: E38000
