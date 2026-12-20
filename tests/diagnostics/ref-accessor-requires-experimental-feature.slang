@@ -16,7 +16,7 @@ struct Test
     property prop : int
     {
         ref() { return val; }
-//CHECK:^^^ `ref` accessor definitions require '-experimental-feature'
+//CHECK:^^^ E30136
 //CHECK:^^^ `ref` accessor definitions are rejected in user code unless '-experimental-feature' is enabled.
     }
 }
@@ -30,7 +30,7 @@ struct SubscriptTest
     {
         get { return data[i]; }
         [mutating] ref { return data[i]; }
-//CHECK:           ^^^ `ref` accessor definitions require '-experimental-feature'
+//CHECK:           ^^^ E30136
 //CHECK:           ^^^ `ref` accessor definitions are rejected in user code unless '-experimental-feature' is enabled.
     }
 }
@@ -47,6 +47,7 @@ struct BodylessRef
     }
 }
 
+// Exercise a call site through the property to ensure the diagnostic fires before lowering.
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void computeMain(uint3 id : SV_DispatchThreadID)

@@ -806,12 +806,15 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     /// The type of storage is determined by the parent declaration.
     Type* _getAccessorStorageType(AccessorDecl* decl);
 
-    /// Check an accessor declaration before its body is checked.
+    /// Check a `get` or `ref` accessor declaration before its body is checked
+    /// (`set` accessors bypass this routine via `visitSetterDecl`).
     ///
     /// Rejects body-bearing user-defined `ref` accessors unless
     /// `-experimental-feature` is enabled, diagnoses non-setter accessor
-    /// parameters and interface-typed `ref` returns under dynamic dispatch, and
-    /// sets the accessor return type from the parent's storage type.
+    /// parameters, sets the accessor return type from the parent's storage
+    /// type (diagnosing interface-typed `ref` returns under dynamic dispatch
+    /// and replacing the return type with the error type), and runs
+    /// `checkCallableErrorType` and `checkDifferentiableCallableSignature`.
     void visitAccessorDecl(AccessorDecl* decl);
     void visitSetterDecl(SetterDecl* decl);
 
@@ -19397,11 +19400,13 @@ void SemanticsDeclHeaderVisitor::visitAccessorDecl(AccessorDecl* decl)
     // A `ref` accessor definition desugars into a function that returns a
     // reference, which most targets cannot express: HLSL gets an invalid
     // `Ptr<T>` return and SPIR-V fails validation on the call's result type
-    // (issue #9636). Gate bodied definitions behind '-experimental-feature',
-    // matching the '__ref_readonly' / '__ref_writeonly' parameter keyword
-    // gates. Body-less declarations (the `__intrinsic_op ... ref;` form used
-    // by the core and standard modules) produce no function of their own and
-    // are unaffected.
+    // (issue #9636). We gate body-bearing user definitions behind
+    // '-experimental-feature', matching the '__ref_readonly' /
+    // '__ref_writeonly' parameter keyword gates. Core-module definitions
+    // (`isFromCoreModule(decl)`) are trusted internal implementations and
+    // remain exempt, as do body-less declarations (the
+    // `__intrinsic_op ... ref;` form used by the core and standard modules),
+    // which produce no function of their own.
     if (as<RefAccessorDecl>(decl) && decl->body &&
         !getOptionSet().getBoolOption(CompilerOptionName::ExperimentalFeature) &&
         !isFromCoreModule(decl))
@@ -19428,9 +19433,9 @@ void SemanticsDeclHeaderVisitor::visitAccessorDecl(AccessorDecl* decl)
     //
     // A `ref` accessor currently relies on this logic even though it isn't
     // quite correct: the front end models its result as the stored value while
-    // lowering returns an address. User-defined bodied `ref` accessors are
-    // supported only behind '-experimental-feature' (gated above), and that
-    // experimental path still uses this return-type shortcut.
+    // lowering returns an address. User-defined body-bearing `ref` accessors
+    // are supported only behind '-experimental-feature' (gated above), and
+    // that experimental path still uses this return-type shortcut.
     //
     // TODO: Once we can support the by-reference return value
     // correctly *or* we can move to something like a coroutine-based

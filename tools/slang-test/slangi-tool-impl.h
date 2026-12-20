@@ -13,9 +13,11 @@ static void printCallback(const char* message, void* userData)
 // executes `fileName` using `sharedSession`, writing diagnostics and program
 // output through `stdWriters`. `experimentalFeature` enables
 // CompilerOptionName::ExperimentalFeature for the compilation session, and
-// `argc`/`argv` are forwarded to a two-parameter entry point. Returns SLANG_OK
-// after successful execution regardless of the entry point's return value, or
-// a failure code on compile/load/execution failure.
+// `argc`/`argv` are forwarded to `main(int argc, char** argv)` when the entry
+// point takes two parameters. When `disasm` is true, prints disassembly and
+// returns SLANG_OK early without executing. Otherwise returns SLANG_OK after
+// successful execution regardless of the entry point's return value, or a
+// failure code on compile/load/execution failure.
 static SlangResult compileAndInterpret(
     slang::IGlobalSession* sharedSession,
     StdWriters* stdWriters,
@@ -38,15 +40,16 @@ static SlangResult compileAndInterpret(
     slang::IGlobalSession* globalSession = sharedSession;
     slang::TargetDesc targetDesc = {};
     targetDesc.format = SLANG_HOST_VM;
+    // `sessionDesc` borrows `compilerOptions` until `createSession` returns.
     slang::CompilerOptionEntry compilerOptions[1] = {};
-    compilerOptions[0].name = slang::CompilerOptionName::ExperimentalFeature;
-    compilerOptions[0].value.kind = slang::CompilerOptionValueKind::Int;
-    compilerOptions[0].value.intValue0 = 1;
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
     sessionDesc.targets = &targetDesc;
     if (experimentalFeature)
     {
+        compilerOptions[0].name = slang::CompilerOptionName::ExperimentalFeature;
+        compilerOptions[0].value.kind = slang::CompilerOptionValueKind::Int;
+        compilerOptions[0].value.intValue0 = 1;
         sessionDesc.compilerOptionEntries = compilerOptions;
         sessionDesc.compilerOptionEntryCount = 1;
     }
