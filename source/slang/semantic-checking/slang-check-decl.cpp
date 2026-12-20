@@ -1540,7 +1540,9 @@ struct SemanticsDeclCapabilityVisitor : public SemanticsDeclVisitorBase,
     void visitInheritanceDecl(InheritanceDecl* inheritanceDecl);
 
     // Returns how the requirements of `decl` are compared with the requirements of the type or
-    // the interface member that `decl` conforms to.
+    // the interface member that `decl` conforms to. A declaration without `[require]` attributes
+    // that requires only host code can exist on more targets than what it conforms to; every
+    // other declaration has to exist on the same targets.
     CheckCapabilityRequirementOptions getConformanceCheckOptions(Decl* decl);
 
     // Check that a callable or property extension member's own [require(...)] attributes are
@@ -24295,9 +24297,9 @@ CheckCapabilityRequirementOptions SemanticsDeclCapabilityVisitor::getConformance
 {
     // The targets that `[require]` attributes give a declaration are a statement that it
     // supports each of them, so they have to be the targets of what the declaration conforms
-    // to. The requirement `cpu_host` that every class has with no attribute (see
-    // `getDeclaredCapabilitySet`) is not such a statement: it limits the class to host code,
-    // and capability inference gives it to every declaration that uses the class. An inferred
+    // to. The requirement `cpu_host` that `visitClassDecl` gives every class is not such a
+    // statement: no attribute states it, it limits the class to host code, and capability
+    // inference gives it to every declaration that uses the class. An inferred
     // requirement does not record where its targets come from, so we recognize this one by
     // what it names: a declaration without attributes whose requirement names only targets of
     // `cpu_host` has to exist on each target of what it conforms to, and can exist on the

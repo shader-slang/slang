@@ -33,6 +33,10 @@ class DeclaresBoth : IHostCpp
 */
 {
     int get() { return 3; }
+/*MEMBER:
+        ^^^ dependencies not compatible on target
+        ^^^ 'get' has dependencies that are not compatible on the required compilation target 'cpu_host_llvm'.
+*/
 }
 
 // A function of a class can declare the two targets as well.
@@ -60,6 +64,10 @@ class OnGpu : IGpu
 */
 {
     int get() { return 1; }
+/*MEMBER:
+        ^^^ requirement missing target/stage support
+        ^^^ requirement 'get' must have the same target/stage support as the implementation; 'get' is missing 'hlsl'
+*/
 }
 
 // This interface exists on both targets of host code, and the function that implements its
