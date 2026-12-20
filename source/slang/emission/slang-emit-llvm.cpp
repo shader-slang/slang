@@ -2634,6 +2634,14 @@ struct LLVMEmitter
         return inst->findDecoration<IREntryPointDecoration>() || isVisibleToNativeCode(inst);
     }
 
+    // Returns whether `func` has no body and takes its definition from a target intrinsic, as
+    // in `__target_intrinsic(llvm, "%result = add $0, 1") int addOne(int value);`.
+    bool isIntrinsicWithoutBody(IRFunc* func)
+    {
+        return !isDefinition(func) &&
+               Slang::findBestTargetIntrinsicDecoration(func, codeGenContext->getTargetCaps());
+    }
+
     // Marks parameter `paramIndex` of `funcOrCall`, a function that follows the C calling
     // convention or a call of one, as a parameter of `paramType` that is passed as `passing`.
     void applyNativeParamPassing(
@@ -2807,8 +2815,11 @@ struct LLVMEmitter
             linkageName = CharSlice(tmp.begin(), tmp.getLength());
         }
 
+        // The link resolves a function that the module does not define, such as an `extern`
+        // function of another module, so its declaration is visible outside the module as
+        // well. LLVM rejects a declaration with any other linkage.
         uint32_t funcAttributes = 0;
-        if (isDeclExternallyVisible(func))
+        if (isDeclExternallyVisible(func) || !isDefinition(func))
         {
             funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE;
 
@@ -2982,7 +2993,15 @@ struct LLVMEmitter
         for (auto inst : irModule->getGlobalInsts())
         {
             if (auto func = as<IRFunc>(inst))
+            {
+                // A function without a body that has an intrinsic definition for the target
+                // has no parameters that the definition could name, so it is not a function
+                // of the LLVM module. The first call of it creates one from the types of its
+                // arguments (see `kIROp_Call`).
+                if (isIntrinsicWithoutBody(func))
+                    continue;
                 ensureFuncDecl(func);
+            }
             else if (auto globalVar = as<IRGlobalVar>(inst))
                 emitGlobalVarDecl(globalVar);
         }
