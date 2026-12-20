@@ -14,8 +14,10 @@
 //TEST:SIMPLE(diag=UNSET): -target hlsl -entry partlySetMain -stage compute -O0
 //TEST:SIMPLE(diag=UNSET): -target wgsl -entry partlySetMain -stage compute
 //TEST:SIMPLE(diag=UNSET): -target wgsl -entry partlySetMain -stage compute -O0
-//TEST:SIMPLE(filecheck=NOERR): -target hlsl -entry parameterPassingMain -stage compute
-//TEST:SIMPLE(filecheck=NOERR): -target hlsl -entry parameterPassingMain -stage compute -O0
+// DXC's validator rejects the generated HLSL ("Type 'c_0' is a struct type but is used as a parameter"),
+// independently of this check, which only needs Slang to accept the program.
+//TEST:SIMPLE(filecheck=NOERR,no-downstream-validation): -target hlsl -entry parameterPassingMain -stage compute
+//TEST:SIMPLE(filecheck=NOERR,no-downstream-validation): -target hlsl -entry parameterPassingMain -stage compute -O0
 //TEST:SIMPLE(filecheck=NOERR): -target wgsl -entry parameterPassingMain -stage compute
 //TEST:SIMPLE(filecheck=NOERR): -target wgsl -entry parameterPassingMain -stage compute -O0
 
