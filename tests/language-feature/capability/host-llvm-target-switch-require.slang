@@ -1,5 +1,8 @@
-//TEST:SIMPLE(filecheck=HOST):-target llvm-host-ir -whole-program
+//TEST:SIMPLE(filecheck=HOST):-target llvm-host-ir -whole-program -O0
 
+// The test compiles with `-O0`, because the patterns look for the calls of `hostLLVMValue`, and
+// LLVM replaces such a call by the value that the function returns when it optimizes.
+//
 // A `case` of a `__target_switch` that names several targets is valid in a function with a
 // `[require(...)]` when the case and the requirement have a target and a stage in common; the
 // targets of the case that the requirement cannot reach are skipped. The two functions below
