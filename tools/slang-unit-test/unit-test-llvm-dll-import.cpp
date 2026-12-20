@@ -12,12 +12,14 @@
 
 using namespace Slang;
 
-// A program that the LLVM back end builds calls a `[DllImport]` function through the address
-// that `slang-rt` finds in a library, and passes each value as the C calling convention of the
-// host says. This test builds a library with the C++ back end, whose functions the C++ compiler
-// of the host compiles, and a program with the LLVM back end that imports them. The program
-// also imports functions of the C library of the host. A value survives a call only when both
-// sides agree on the registers and on the memory that hold it.
+// A program calls a `[DllImport]` function through the address that `slang-rt` finds in a
+// library, where the function is a `[DllExport]` function, and both sides pass each value as
+// the C calling convention of the host says. These tests build a library and a program that
+// imports the functions of the library. The C++ back end builds one of the two, whose
+// functions the C++ compiler of the host compiles, and the LLVM back end builds the other one.
+// The library also imports a function that the program exports, and the program imports
+// functions of the C library of the host. A value survives a call only when both sides agree
+// on the registers and on the memory that hold it.
 //
 // The library and the program are Slang code, so they share the text of the types, of the
 // functions that make a value of each type from a seed, and of the functions that reduce a
@@ -223,6 +225,16 @@ int checksum_narrowValues(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e)
 {
     return int(a) * 3 + int(b) * 5 + int(c) * 7 + int(d) * 11 + (e ? 13 : 0);
 }
+
+// The checksum of the bytes of a string.
+int checksum_text(String text)
+{
+    let bytes = Ptr<uint8_t>(NativeString(text).getBuffer());
+    int sum = 0;
+    for (int i = 0; i < text.length; i++)
+        sum += int(bytes[i]) * (i + 1);
+    return sum;
+}
 )";
 
 // The structs that the library takes and returns by value.
@@ -263,7 +275,7 @@ int checksum_narrowValues(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e)
 #define SLANG_DLL_IMPORT_RETURNED_TYPES(X) SLANG_DLL_IMPORT_TAKEN_TYPES(X)
 #endif
 
-// ## The library, which the C++ back end builds
+// ## The library
 
 static const char kLibraryFuncs[] = R"(
 #define SUM_FUNC(T) \
@@ -295,11 +307,34 @@ export int librarySumNarrow(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e)
     return checksum_narrowValues(a, b, c, d, e);
 }
 
+// The library takes an array by value as the struct of its elements.
+[DllExport]
+export double librarySumArray(float values[4], int scale)
+{
+    return double(values[0] + values[1] * 2.0f + values[2] * 3.0f + values[3] * 4.0f) *
+           double(scale);
+}
+
 [DllExport] export int8_t libraryNarrow8(int value) { return int8_t(value); }
 [DllExport] export uint16_t libraryNarrow16(int value) { return uint16_t(value); }
 [DllExport] export bool libraryIsOdd(int value) { return (value & 1) != 0; }
 
+// The library receives a `String` parameter as a pointer to bytes, and makes a string with a
+// copy of the bytes.
 [DllExport] export int libraryTextLength(String text) { return text.length; }
+[DllExport] export int libraryTextChecksum(String text) { return checksum_text(text); }
+
+// Changes a byte that the caller passed after the library has made `text` from the bytes, and
+// returns that byte of `text`, which keeps what it copied.
+[DllExport]
+export int libraryFirstByteOfCopy(String text, uint8_t* bytes)
+{
+    bytes[0] = uint8_t(88);
+    return int(Ptr<uint8_t>(NativeString(text).getBuffer())[0]);
+}
+
+// Returns the pointer to bytes that it received.
+[DllExport] export NativeString libraryEchoText(NativeString text) { return text; }
 
 [DllExport]
 export int librarySumList(ListNode* head)
@@ -309,6 +344,17 @@ export int librarySumList(ListNode* head)
         sum += node->value;
     return sum;
 }
+
+// A function that the program exports. The empty path names the program that loaded the
+// library.
+[DllImport("", "programSum")]
+double programSum(String text, FloatIntFloat value, int seed);
+
+[DllExport]
+export double libraryCallProgram(int seed)
+{
+    return programSum("from the library", make_FloatIntFloat(seed), seed);
+}
 )";
 
 #define SLANG_DLL_IMPORT_LIBRARY_SUM_FUNC_TEXT(T) "SUM_FUNC(" #T ")\n"
@@ -317,7 +363,7 @@ static const char kLibraryTypeFuncs[] =
     SLANG_DLL_IMPORT_TAKEN_TYPES(SLANG_DLL_IMPORT_LIBRARY_SUM_FUNC_TEXT)
         SLANG_DLL_IMPORT_RETURNED_TYPES(SLANG_DLL_IMPORT_LIBRARY_MAKE_FUNC_TEXT);
 
-// ## The program, which the LLVM back end builds
+// ## The program
 //
 // The text in front of `kProgramFuncs` defines `LIBRARY`, the path of the library without the
 // prefix and the extension that the platform gives to the file, and `C_LIBRARY`, the name of
@@ -351,6 +397,9 @@ void libraryFill(int seed, out Small small, inout float3 vector, out Nested nest
 [DllImport(LIBRARY, "librarySumNarrow")]
 int librarySumNarrow(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e);
 
+[DllImport(LIBRARY, "librarySumArray")]
+double librarySumArray(float values[4], int scale);
+
 [DllImport(LIBRARY, "libraryNarrow8")]
 int8_t libraryNarrow8(int value);
 
@@ -367,8 +416,29 @@ int libraryTextLength(String text);
 [DllImport(LIBRARY, "libraryTextLength")]
 int libraryNativeTextLength(NativeString text);
 
+[DllImport(LIBRARY, "libraryTextChecksum")]
+int libraryTextChecksum(String text);
+
+// The library declares the first parameter as a `String`, which it receives as a pointer to
+// bytes. The program declares the pointer, so that it can pass bytes that it changes later.
+[DllImport(LIBRARY, "libraryFirstByteOfCopy")]
+int libraryFirstByteOfCopy(uint8_t* text, uint8_t* bytes);
+
+[DllImport(LIBRARY, "libraryEchoText")]
+NativeString libraryEchoText(NativeString text);
+
 [DllImport(LIBRARY, "librarySumList")]
 int librarySumList(ListNode* head);
+
+[DllImport(LIBRARY, "libraryCallProgram")]
+double libraryCallProgram(int seed);
+
+// The function that the library imports from the program.
+[DllExport]
+export double programSum(String text, FloatIntFloat value, int seed)
+{
+    return double(checksum_text(text)) + checksum_FloatIntFloat(value) * 3.0 + double(seed) * 5.0;
+}
 
 // An import that the compiler inlines into its callers, so that the call through the address
 // of the native function is in the caller.
@@ -395,6 +465,12 @@ ListNode* allocateNode(size_t size);
 
 [DllImport(C_LIBRARY, "free")]
 void freeNode(ListNode* node);
+
+[DllImport(C_LIBRARY, "malloc")]
+uint8_t* allocateBytes(size_t size);
+
+[DllImport(C_LIBRARY, "free")]
+void freeBytes(uint8_t* bytes);
 
 // The initializer of a global variable calls an import at the scope of the module.
 static double gSumAtModuleScope = librarySum_Long3(make_Long3(7));
@@ -506,6 +582,34 @@ int checkOther(int seed)
     freeNode(second);
     if (listSum != seed + 8)
         return 19;
+
+    // The library reads the bytes of a string that it made from the bytes that it received,
+    // and the string does not change when those bytes do.
+    if (libraryTextChecksum("checksum") != checksum_text("checksum"))
+        return 20;
+    let text = makeText(seed);
+    if (libraryTextChecksum(text) != checksum_text(text))
+        return 21;
+    uint8_t* bytes = allocateBytes(size_t(3));
+    bytes[0] = uint8_t(97);
+    bytes[1] = uint8_t(98 + seed);
+    bytes[2] = uint8_t(0);
+    let firstByteOfCopy = libraryFirstByteOfCopy(bytes, bytes);
+    let firstByte = int(bytes[0]);
+    freeBytes(bytes);
+    if (firstByteOfCopy != 97 || firstByte != 88)
+        return 22;
+    if (checksum_text(String(libraryEchoText(text))) != checksum_text(text))
+        return 23;
+
+    // The library calls a function that the program exports.
+    if (libraryCallProgram(seed) != programSum("from the library", make_FloatIntFloat(seed), seed))
+        return 24;
+
+    float values[4] = { float(seed), 0.5f, float(seed) * 2.0f, -1.0f };
+    if (librarySumArray(values, seed + 1) !=
+        double(values[0] + values[1] * 2.0f + values[2] * 3.0f + values[3] * 4.0f) * double(seed + 1))
+        return 25;
     return 0;
 }
 
@@ -651,17 +755,50 @@ static SlangResult runProgram(const String& path, ExecuteResult& outResult)
     return result;
 }
 
-} // namespace LLVMDllImportTest
-
-SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
+// The image of a test that the LLVM back end builds. The C++ back end builds the other one.
+enum class ImageFromLLVM
 {
-    using namespace LLVMDllImportTest;
+    Library,
+    Program,
+};
 
+// Runs `slangc` to build the image at `outputPath` from the Slang code at `sourcePath`, and
+// returns whether it succeeded. `target` is `exe` or `sharedlib`. The LLVM back end builds the
+// image at `llvmOptimizationLevel`, and the C++ back end builds it when that level is null.
+static bool buildImage(
+    UnitTestContext* context,
+    const String& sourcePath,
+    const char* target,
+    const char* llvmOptimizationLevel,
+    const String& outputPath)
+{
+    List<String> args;
+    args.add(sourcePath);
+    args.add("-target");
+    args.add(target);
+    if (llvmOptimizationLevel)
+    {
+        args.add("-emit-cpu-via-llvm");
+        args.add(llvmOptimizationLevel);
+    }
+    args.add("-o");
+    args.add(outputPath);
+    return runSlangc(context, args);
+}
+
+// Builds the library and the program, runs the program, and checks that every call between
+// the two passed its values. The LLVM back end builds `imageFromLLVM` once without and once
+// with optimization, and the program runs with each. `name` starts the names of the files.
+static void testProgramAndLibrary(
+    UnitTestContext* unitTestContext,
+    const char* name,
+    ImageFromLLVM imageFromLLVM)
+{
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
     if (SLANG_FAILED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM)) ||
         SLANG_FAILED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_GENERIC_C_CPP)))
     {
-        // The C++ compiler of the host builds the library and links the program.
+        // The C++ compiler of the host builds one image and links the other one.
         SLANG_IGNORE_TEST;
     }
 
@@ -672,7 +809,7 @@ SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
     SLANG_CHECK_ABORT(
         SLANG_SUCCEEDED(Path::getCanonical(unitTestContext->executableDirectory, directory)));
     StringBuilder stemBuilder;
-    stemBuilder << "llvm-dll-import-" << Process::getId();
+    stemBuilder << name << "-" << Process::getId();
     const String stem = Path::combine(directory, stemBuilder.produceString());
 
     // `_slang_rt_load_dll` turns the path in the import into the path of the file, with the
@@ -681,11 +818,13 @@ SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
     const String libraryPath = SharedLibrary::calcPlatformPath(libraryImportPath.getUnownedSlice());
     const String librarySourcePath = stem + "-library.slang";
     const String programSourcePath = stem + "-program.slang";
+    const String programPath = stem + "-program" + Process::getExecutableSuffix();
 
     TemporaryFiles temporaryFiles;
     temporaryFiles.paths.add(librarySourcePath);
     temporaryFiles.paths.add(libraryPath);
     temporaryFiles.paths.add(programSourcePath);
+    temporaryFiles.paths.add(programPath);
 
     StringBuilder librarySource;
     librarySource << kSharedSource << kLibraryFuncs << kLibraryTypeFuncs;
@@ -702,37 +841,45 @@ SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
                   << kProgramTypeChecks << kProgramMainEnd;
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(programSourcePath, programSource)));
 
+    // The C++ back end builds its image once.
+    if (imageFromLLVM == ImageFromLLVM::Program)
     {
-        List<String> args;
-        args.add(librarySourcePath);
-        args.add("-target");
-        args.add("sharedlib");
-        args.add("-o");
-        args.add(libraryPath);
-        SLANG_CHECK_ABORT(runSlangc(unitTestContext, args));
+        SLANG_CHECK_ABORT(
+            buildImage(unitTestContext, librarySourcePath, "sharedlib", nullptr, libraryPath));
+    }
+    else
+    {
+        SLANG_CHECK_ABORT(
+            buildImage(unitTestContext, programSourcePath, "exe", nullptr, programPath));
     }
 
     // Without optimization, each import keeps its own function, which loads the address and
-    // calls the native function. With optimization, LLVM inlines that function into the code
-    // that calls the import.
+    // calls the native function, and each export keeps the function with the native signature
+    // that calls it. With optimization, LLVM inlines these functions into the code that calls
+    // the import, and the code of an export into the function with the native signature.
     static const char* const kOptimizationLevels[] = {"-O0", "-O2"};
     for (const char* optimizationLevel : kOptimizationLevels)
     {
-        StringBuilder programPathBuilder;
-        programPathBuilder << stem << "-program" << optimizationLevel
-                           << Process::getExecutableSuffix();
-        const String programPath = programPathBuilder.produceString();
-        temporaryFiles.paths.add(programPath);
-
-        List<String> args;
-        args.add(programSourcePath);
-        args.add("-target");
-        args.add("exe");
-        args.add("-emit-cpu-via-llvm");
-        args.add(optimizationLevel);
-        args.add("-o");
-        args.add(programPath);
-        SLANG_CHECK_ABORT(runSlangc(unitTestContext, args));
+        // The image of each level replaces the one of the level before, which no program uses
+        // any more.
+        if (imageFromLLVM == ImageFromLLVM::Program)
+        {
+            SLANG_CHECK_ABORT(buildImage(
+                unitTestContext,
+                programSourcePath,
+                "exe",
+                optimizationLevel,
+                programPath));
+        }
+        else
+        {
+            SLANG_CHECK_ABORT(buildImage(
+                unitTestContext,
+                librarySourcePath,
+                "sharedlib",
+                optimizationLevel,
+                libraryPath));
+        }
 
         ExecuteResult result;
         const SlangResult runResult = runProgram(programPath, result);
@@ -744,7 +891,9 @@ SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
         if (!passed)
         {
             StringBuilder text;
-            text << "the program built with " << optimizationLevel;
+            text << "the program with the "
+                 << (imageFromLLVM == ImageFromLLVM::Program ? "program" : "library")
+                 << " built with " << optimizationLevel;
             if (runResult == SLANG_E_TIME_OUT)
                 text << " did not end in " << kProgramTimeOutInSeconds << " seconds";
             else if (SLANG_FAILED(runResult))
@@ -756,4 +905,22 @@ SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
         }
         SLANG_CHECK(passed);
     }
+}
+
+} // namespace LLVMDllImportTest
+
+// The LLVM back end builds the program, which calls each import through the address that
+// `slang-rt` finds in the library, and which exports the function that the library imports.
+SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
+{
+    using namespace LLVMDllImportTest;
+    testProgramAndLibrary(unitTestContext, "llvm-dll-import", ImageFromLLVM::Program);
+}
+
+// The LLVM back end builds the library, which exports each `[DllExport]` function with the
+// signature that the program expects, and which imports a function of the program.
+SLANG_UNIT_TEST(llvmDllExport, NoRenderApi)
+{
+    using namespace LLVMDllImportTest;
+    testProgramAndLibrary(unitTestContext, "llvm-dll-export", ImageFromLLVM::Library);
 }

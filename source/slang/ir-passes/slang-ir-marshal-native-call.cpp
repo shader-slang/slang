@@ -327,6 +327,9 @@ IRFunc* NativeCallMarshallingContext::generateDLLExportWrapperFunc(
     auto funcType = getNativeFuncType(builder, originalFunc->getDataType());
     auto newFunc = builder.createFunc();
     newFunc->setFullType(funcType);
+    // The wrapper is what native code sees of `originalFunc`, so a later pass that cannot give
+    // the wrapper its native signature reports the error at `originalFunc`.
+    newFunc->sourceLoc = originalFunc->sourceLoc;
     builder.setInsertInto(newFunc);
     builder.emitBlock();
     List<IRInst*> params;

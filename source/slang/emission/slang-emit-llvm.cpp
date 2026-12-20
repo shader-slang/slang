@@ -743,6 +743,10 @@ struct LLVMEmitter
     // Whether the `slang-llvm` library that we loaded implements `ILLVMBuilder::emitIndirectCall`.
     bool builderHasIndirectCall = false;
 
+    // Whether the builder of the `slang-llvm` library that we loaded exports a function that
+    // has `SLANG_LLVM_FUNC_ATTR_EXPORTED`. The builder of an older library ignores the attribute.
+    bool builderHasExportedFunctions = false;
+
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -818,10 +822,11 @@ struct LLVMEmitter
 
         // Every version creates the same builder. From version 7 on the builder can call through
         // the address of a function, from version 6 on it has the methods for the C calling
-        // convention, and from version 5 on it has the atomic operations. Only code that calls
-        // through an address, that passes an aggregate to or from native code, or that counts
-        // references, needs them, so an older library still serves the code that does not,
-        // through the version that its target requires.
+        // convention, from version 5 on it has the atomic operations, and from version 4 on it
+        // exports functions. Only code that calls through an address, that passes an aggregate
+        // to or from native code, that counts references, or that has a `[DllExport]` function,
+        // needs them, so an older library still serves the code that does not, through the
+        // version that its target requires.
         auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V7");
         builderHasIndirectCall = builderFunc != nullptr;
         if (!builderFunc)
@@ -830,6 +835,9 @@ struct LLVMEmitter
         if (!builderFunc)
             builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V5");
         builderHasAtomicOperations = builderFunc != nullptr;
+        if (!builderFunc)
+            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
+        builderHasExportedFunctions = builderFunc != nullptr;
         if (!builderFunc)
             builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
@@ -2796,10 +2804,27 @@ struct LLVMEmitter
         {
             funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE;
 
-            // A shared library exports the externally visible functions that it defines.
-            if (codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary &&
-                isDefinition(func))
+            // A shared library exports the externally visible functions that it defines. A
+            // `[DllExport]` function is exported from the image that its code becomes a part
+            // of, which can also be an executable: a library that the executable loads finds
+            // the function there.
+            const bool isSharedLibrary =
+                codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
+            if (isDefinition(func) &&
+                (isSharedLibrary || func->findDecoration<IRDllExportDecoration>()))
+            {
+                // `init` requires a builder that exports functions for a shared library.
+                if (!builderHasExportedFunctions)
+                {
+                    // The diagnostic is an internal error, which ends the compilation, so that
+                    // no image is generated without the export.
+                    getSink()->diagnose(Diagnostics::Unimplemented{
+                        .feature = "a `[DllExport]` function with a `slang-llvm` library that "
+                                   "is older than the compiler",
+                        .location = func->sourceLoc});
+                }
                 funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXPORTED;
+            }
         }
 
         // Attach attributes based on decorations!

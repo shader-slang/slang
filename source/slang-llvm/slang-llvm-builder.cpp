@@ -1033,8 +1033,9 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
     if (attributes & SLANG_LLVM_FUNC_ATTR_READNONE)
         func->setOnlyAccessesArgMemory();
 
-    // Only the COFF format lists the exports of a shared library one by one. In the other
-    // formats, a shared library exports every externally visible symbol.
+    // Only the COFF format lists the exports of an image one by one. In the other formats, the
+    // link decides for all externally visible symbols at once: a shared library exports them,
+    // and an executable does when the link is asked for it (`-rdynamic`).
     if ((attributes & SLANG_LLVM_FUNC_ATTR_EXPORTED) &&
         targetMachine->getTargetTriple().isOSBinFormatCOFF())
         func->setDLLStorageClass(llvm::GlobalValue::DLLExportStorageClass);
@@ -2680,8 +2681,9 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
 }
 
 // Creates the same builder as `createLLVMBuilder_V3`. A library that has this function exports
-// the functions with `SLANG_LLVM_FUNC_ATTR_EXPORTED`, so the compiler asks for it when it emits a
-// shared library. An older library ignores the attribute, and would emit one without exports.
+// the functions with `SLANG_LLVM_FUNC_ATTR_EXPORTED`, so the compiler requires it when it emits a
+// shared library or a `[DllExport]` function. An older library ignores the attribute, and would
+// emit an image without exports.
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,

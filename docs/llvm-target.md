@@ -97,10 +97,11 @@ code runs the initializers of the global variables and calls `main`. The image
 depends on `slang-rt` only when it uses one of its functions.
 
 A shared library exports the functions that it defines and that are visible
-outside the module, such as the ones marked `export`. The export of global
-variables is not supported yet: a library for Windows exports none, and on Linux
-and macOS a variable is visible to other images only when it is visible outside
-the module and its initializer is not a constant.
+outside the module, such as the ones marked `export`. An executable exports its
+`[DllExport]` functions (see [Exported functions](#exported-functions)). The
+export of global variables is not supported yet: a library for Windows exports
+none, and on Linux and macOS a variable is visible to other images only when it
+is visible outside the module and its initializer is not a constant.
 
 ### Classes
 
@@ -174,9 +175,9 @@ as a struct of its elements; see [C calling convention](#c-calling-convention).
 ### C calling convention
 
 A function that native code defines or calls follows the C calling convention
-of the target platform: a function declared `__extern_cpp` or `export`, other
-than a compute shader entry point, and a function that a `[DllImport]`
-declaration loads from a library. The compiler gives such a function the
+of the target platform: a function declared `__extern_cpp`, `export` or
+`[DllExport]`, other than a compute shader entry point, and a function that a
+`[DllImport]` declaration loads from a library. The compiler gives such a function the
 signature that a C compiler gives to the C function with the same parameters,
 where each Slang type stands for this C type:
 
@@ -219,7 +220,9 @@ A function that the Slang module defines has the signature that the C++ based
 CPU target gives to the same function: it takes a struct or an array parameter
 by address and a vector or a matrix parameter by value, and it returns an array
 through an additional pointer parameter at the end of the parameter list and
-any other result by value.
+any other result by value. A `[DllExport]` function differs in one point, as it
+does on the C++ based target: it takes a struct or an array parameter by value
+(see [Exported functions](#exported-functions)).
 
 The compiler implements the convention of these platforms. How a struct, a
 vector, a matrix or an array is passed depends on its size and its fields:
@@ -332,6 +335,64 @@ returns. An import cannot return a `String`, or take one through an `out` or
 `inout` parameter.
 * A `Tuple` is passed as a struct of its elements.
 
+### Exported functions
+
+On the HOST targets, a module defines a function that native code finds by its
+name at run time with `[DllExport]`:
+
+```slang
+struct Size { float width; float height; }
+
+[DllExport]
+export float shapes_area(Size size) { return size.width * size.height; }
+
+[DllExport]
+export bool shapes_find(String name, out Size size) { /* ... */ }
+```
+
+The image that the code of the module becomes a part of exports the function
+under its name. The image can be a shared library, and it can be an executable:
+a library that the executable loads finds the function there, and so does an
+import of the executable itself whose library name is empty.
+
+* On Windows, the function is in the export table of the image. An executable
+exports only its `[DllExport]` functions.
+* On Linux and macOS, the function is among the dynamic symbols of the image.
+An executable has them because Slang links it with `-rdynamic`, with which it
+exports every function that is visible outside the module.
+
+The exported function follows the [C calling convention](#c-calling-convention),
+and it takes each parameter as its declaration says: a struct or an array by
+value, where a function that is only marked `export` takes its address. The two
+functions above have these signatures in C:
+
+```c
+typedef struct { float width; float height; } Size;
+
+float shapes_area(Size size);
+bool shapes_find(const char* name, Size* size);
+```
+
+The signature of an export accepts the same types as the signature of an
+import. Besides the types in the table of the C calling convention:
+
+* A `String` parameter is a `const char*` that points to bytes that end with a
+zero byte. The generated code makes a string with a copy of these bytes before
+it calls the function, and releases its reference to the string when the
+function has returned. The bytes stay with the caller. An export cannot return
+a `String`, or take one through an `out` or `inout` parameter; it returns a
+`NativeString`, a pointer to bytes that have to outlive the call.
+* A `Tuple` is passed as a struct of its elements.
+* An array result is written through an additional pointer parameter at the end
+of the parameter list, as for a function that is marked `export`.
+
+A program that the C++ based target of Slang builds declares a vector or a
+matrix that an import returns as the `Vector` or `Matrix` class of the C++
+prelude. On Windows, such a program therefore cannot receive a vector or a
+matrix that an exported function returns by value, as the C calling convention
+above explains for the Microsoft C++ compiler. C or C++ code that declares the
+result as a plain struct is not affected.
+
 ## Limitations
 
 The LLVM target support is work-in-progress, and there are currently many
@@ -369,13 +430,9 @@ There are limitations regarding features of the existing C++ based [CPU target](
 The following features are not yet supported:
 
 * COM interfaces.
-* `[DllExport]` functions, and with them the conversion of a pointer to
-characters that native code passes into a `String`.
 
 The implementation of COM interfaces relies on C++ features, and is not trivial
-to implement in LLVM. Support for them may be added later. Until then, a
-function that the module defines for native code takes and returns a
-`NativeString` where it exchanges a string.
+to implement in LLVM. Support for them may be added later.
 
 ### Missing types
 
