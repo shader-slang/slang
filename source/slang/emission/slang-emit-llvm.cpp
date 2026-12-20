@@ -3722,11 +3722,7 @@ struct LLVMEmitter
     }
 
     // Makes the image call the function that releases the references of its global variables,
-    // if the module has one, when the image is unloaded while its process keeps running. A
-    // freestanding shared library calls the function from its entry point
-    // (`emitFreestandingSharedLibraryEntryPoint`). For the code that the JIT loads, we register
-    // the function with the builder, and the library object that the JIT returns runs it when
-    // the last reference to that object is released.
+    // if the module has one, when the image is unloaded while its process keeps running.
     SlangResult emitGlobalVarReleaseOnUnload(IRModule* irModule)
     {
         IRFunc* releaseFunc = findGlobalVarReleaseFunc(irModule);
@@ -3737,8 +3733,9 @@ struct LLVMEmitter
         if (codeGenContext->getTargetFormat() != CodeGenTarget::HostHostCallable)
         {
             // `insertExplicitOwnership` generates the function only for an image that is told
-            // when it is unloaded, and the entry point of a freestanding shared library is the
-            // only other place that is.
+            // when it is unloaded. Apart from the code that the JIT loads, that is a
+            // freestanding shared library, which calls the function from its entry point
+            // (`emitFreestandingSharedLibraryEntryPoint`).
             SLANG_RELEASE_ASSERT(
                 isFreestandingImageTarget() &&
                 codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary);
@@ -3756,6 +3753,8 @@ struct LLVMEmitter
                 .location = releaseFunc->sourceLoc});
             return SLANG_FAIL;
         }
+        // The library object that the JIT returns runs the registered function when the last
+        // reference to that object is released.
         builder->registerGlobalDestructor(globalVarReleaseFunc);
         return SLANG_OK;
     }

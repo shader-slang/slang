@@ -176,10 +176,13 @@ Code that is unloaded while its process keeps running releases the references
 of its global variables, because nothing could destroy the objects afterwards.
 The generated code does so where the platform tells it that it is unloaded:
 
-* JIT compiled code of the `host-callable` target, on every platform, when the
-last reference to its `ISlangSharedLibrary` is released.
-* A shared library for Windows, when `FreeLibrary` unloads it. The library
-releases nothing when the process ends.
+* JIT compiled code of the `SLANG_HOST_HOST_CALLABLE` target, on every platform,
+when the last reference to its `ISlangSharedLibrary` is released.
+* A shared library that the `sharedlib` target builds for Windows, when
+`FreeLibrary` unloads it. The library releases nothing when the process ends.
+
+Object code of the `host-object-code` target is not told when the image that
+another build links it into is unloaded, so it releases nothing.
 
 The code releases the variables in the reverse of the order in which it
 initialized them. For each variable, it first stores the value that the

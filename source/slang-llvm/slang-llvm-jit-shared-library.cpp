@@ -399,9 +399,10 @@ void linkSlangRuntimeLibrary(llvm::orc::LLJIT& jit, ISlangSharedLibrary* runtime
 
 LLVMJITSharedLibrary::~LLVMJITSharedLibrary()
 {
-    // The JIT runs the initializers of the code when the code is loaded (`LLJIT::initialize`),
-    // and leaves it to its owner to run the functions that the code registered for its unload
-    // (`ILLVMBuilder::registerGlobalDestructor`): destroying the JIT frees the code without
+    // `LLJIT::deinitialize` is the counterpart of the `LLJIT::initialize` that each creator of
+    // the object ran after it loaded the code: it runs the functions that the code registered
+    // for its unload (`ILLVMBuilder::registerGlobalDestructor`, or `atexit` in C++ code). The
+    // owner of the JIT has to call it, because destroying the JIT frees the code without
     // running anything. The code is still loaded here, and so is `slang-rt`, which the JIT
     // keeps loaded for as long as it exists.
     if (auto error = m_jit->deinitialize(m_jit->getMainJITDylib()))

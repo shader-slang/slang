@@ -1,7 +1,9 @@
 // unit-test-global-variable-release.cpp
 
 #include "slang-com-ptr.h"
+#include "slang-rt/slang-rt-c-library.h"
 #include "slang.h"
+#include "unit-test-llvm-dll-import.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace Slang;
@@ -9,7 +11,8 @@ using namespace Slang;
 // A global variable holds its references until it is assigned, and a program does not release
 // them when it ends. An image that is unloaded while its process keeps running releases them:
 // the objects would otherwise stay behind for the rest of the process, with deinitializers whose
-// code is gone. The tests below load code, unload it, and check which deinitializers ran.
+// code is gone. The tests below load code, unload it, and check which deinitializers ran, and
+// they run a program that ends with a library loaded, and check that none ran.
 
 namespace
 {
@@ -58,11 +61,11 @@ const char* kLibrarySource = R"(
         return new Tracker(previous.id + 1);
     }
 
-    // The initializer of each of these variables reads the variable before it, so the image
-    // initializes them in this order.
-    static Tracker gFirst = new Tracker(1);
-    static Tracker gSecond = makeAfter(gFirst);
+    // The initializer of each of these variables reads the variable that is declared after it,
+    // so the image initializes them in the reverse of the order of their declarations.
     static Tracker gThird = makeAfter(gSecond);
+    static Tracker gSecond = makeAfter(gFirst);
+    static Tracker gFirst = new Tracker(1);
 
     struct Pair
     {
@@ -140,6 +143,47 @@ const char* kLiveObjectCountSource = R"(
         return _slang_rt_get_live_object_count();
     }
     )";
+
+// A library that a program loads and never unloads, and the program. The library prints every
+// line of the test, so that the lines have one order: the two images can have C libraries of
+// their own, each with its own buffer for the output.
+const char* kProcessEndLibrarySource = R"(
+    class Loud
+    {
+        int id;
+        __init(int i) { id = i; }
+        __deinit { printf("deinit %d\n", id); }
+    }
+
+    static Loud gKept = new Loud(1);
+    static Optional<Loud> gCleared = new Loud(2);
+
+    [DllExport]
+    export void libraryUseGlobals()
+    {
+        printf("ids: %d %d\n", gKept.id, gCleared.value.id);
+        // The assignment destroys the object, which shows that the test sees what a
+        // deinitializer prints.
+        gCleared = none;
+        printf("end of the program\n");
+    }
+    )";
+
+const char* kProcessEndProgramSource = R"(
+    [DllImport(LIBRARY, "libraryUseGlobals")]
+    void libraryUseGlobals();
+
+    export __extern_cpp int main()
+    {
+        libraryUseGlobals();
+        return 0;
+    }
+    )";
+
+// What the library prints when the end of the process does not destroy the object of `gKept`.
+const char* kProcessEndExpectedOutput = "ids: 1 2\n"
+                                        "deinit 2\n"
+                                        "end of the program\n";
 
 // Compiles `source` for `format` with the C++ or the LLVM back end and loads the result.
 // Returns null after reporting the diagnostics if that fails.
@@ -291,7 +335,8 @@ void checkGlobalVariableRelease(
     for (int32_t id = 1; id <= 9; id++)
         SLANG_CHECK(countEntries(log, id) == 1);
 
-    // The variables are released in the reverse of the order of their initialization.
+    // The variables are released in the reverse of the order of their initialization, which is
+    // the order of the declarations of these three.
     const int32_t thirdIndex = findEntry(log, 3);
     const int32_t secondIndex = findEntry(log, 2);
     const int32_t firstIndex = findEntry(log, 1);
@@ -346,12 +391,14 @@ SLANG_UNIT_TEST(globalVariableReleaseLLVMHostCallable, NoRenderApi)
 
 // A shared library is told that it is unloaded by the loader of Windows. The loaders of Linux
 // and macOS run the same functions of a library when it is unloaded and when the process ends,
-// so a library does not release its global variables there, and the tests below do not run.
+// so a library does not release its global variables there, and the three tests below do not
+// run.
 
-// The LLVM back end links a shared library whose entry point the loader calls.
+// The LLVM back end links a shared library whose entry point the loader calls, where it links
+// an image without the C library of the system (`SLANG_RT_HAS_C_LIBRARY`).
 SLANG_UNIT_TEST(globalVariableReleaseLLVMSharedLibrary, NoRenderApi)
 {
-#if SLANG_WINDOWS_FAMILY
+#if SLANG_RT_HAS_C_LIBRARY
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
     if (SLANG_FAILED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM)) ||
         SLANG_FAILED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_GENERIC_C_CPP)))
@@ -400,4 +447,32 @@ SLANG_UNIT_TEST(globalVariableReleaseCppHostCallable, NoRenderApi)
     SLANG_UNUSED(unitTestContext);
     SLANG_IGNORE_TEST;
 #endif
+}
+
+// A library that a program loaded and did not unload is still loaded when the process ends, and
+// it releases nothing then, on every platform. The loader of Windows calls a library for the
+// end of the process as it does for an unload, with a reserved pointer that is not null.
+
+// The LLVM back end builds the library, whose entry point the loader calls.
+SLANG_UNIT_TEST(globalVariableKeptAtProcessEndLLVMSharedLibrary, NoRenderApi)
+{
+    LLVMDllImportTest::testProgramAndLibrary(
+        unitTestContext,
+        "global-variable-kept-llvm-library",
+        LLVMDllImportTest::ImageFromLLVM::Library,
+        kProcessEndLibrarySource,
+        kProcessEndProgramSource,
+        kProcessEndExpectedOutput);
+}
+
+// The C++ back end builds the library, whose `DllMain` the loader calls.
+SLANG_UNIT_TEST(globalVariableKeptAtProcessEndCppSharedLibrary, NoRenderApi)
+{
+    LLVMDllImportTest::testProgramAndLibrary(
+        unitTestContext,
+        "global-variable-kept-cpp-library",
+        LLVMDllImportTest::ImageFromLLVM::Program,
+        kProcessEndLibrarySource,
+        kProcessEndProgramSource,
+        kProcessEndExpectedOutput);
 }

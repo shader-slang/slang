@@ -19,6 +19,10 @@
 
 using namespace Slang;
 
+// Defined in slang-rt.cpp, beside the table of the libraries. `slang-rt.h` does not declare the
+// function, because generated code includes that header.
+void slangRT_keepLibrariesLoaded();
+
 // Returns `value` converted to a `float` by rounding to odd, so that a later rounding of the
 // result to a narrower type equals the direct rounding of `value`.
 static float roundDoubleToOddFloat(double value)
@@ -71,6 +75,12 @@ extern "C"
     /// whose first thread returns keeps running while it has other threads.
     SLANG_RT_API void _slang_rt_exit(int exitCode)
     {
+        // `exit` destroys the global objects of `slang-rt` while the system still takes the
+        // process as running, and the table of the libraries that `[DllImport]` functions
+        // loaded would unload each of them. A library that is unloaded this way releases the
+        // references of its global variables, which a program does not do when it ends. We
+        // leave the libraries to the system, which unloads them as a part of ending the process.
+        slangRT_keepLibrariesLoaded();
         exit(exitCode);
     }
 

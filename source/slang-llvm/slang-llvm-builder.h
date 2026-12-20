@@ -508,11 +508,8 @@ public:
     // A library that has `createLLVMBuilder_V4` implements the method below.
 
     // Registers `func`, a function of the module without parameters and without a result, as
-    // a global destructor (llvm.global_dtors). The library that `generateJITLibrary` returns
-    // runs the registered functions when the last reference to it is released, before it
-    // unloads the code. It does not run them when the process ends while the library is still
-    // loaded. An image that links the C library of its system runs them when the image is
-    // unloaded and when the process ends, so the compiler registers no function for one.
+    // a global destructor (`llvm.global_dtors`). The library that `generateJITLibrary` returns
+    // runs these functions when its last reference is released, and only then.
     virtual SLANG_NO_THROW void SLANG_MCALL registerGlobalDestructor(LLVMInst* func) = 0;
 };
 
