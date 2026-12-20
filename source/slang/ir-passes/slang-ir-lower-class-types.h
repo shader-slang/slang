@@ -30,8 +30,12 @@ class TargetProgram;
 /// represent; the pass then leaves the module partly lowered, and the caller stops generating
 /// code.
 ///
-/// The pass runs after the ownership passes (`insertExplicitOwnership`, `foldRetainRelease` and
-/// `expandAggregateOps`), which tell a counted reference from a pointer by its type.
+/// The pass runs after `lowerComInterfaces`, which makes each reference to a COM interface a
+/// `ComPtr` or a `NativePtr` and gives each method the types that native code passes; after the
+/// ownership passes (`insertExplicitOwnership`, `foldRetainRelease` and `expandAggregateOps`),
+/// which tell a counted reference from a pointer by its type; and after
+/// `legalizeArrayReturnType`, which makes a method that returns an array return it through an
+/// `out` parameter, the form in which a function of a virtual table calls the method.
 void lowerClassTypes(IRModule* module, TargetProgram* targetProgram, DiagnosticSink* sink);
 
 } // namespace Slang

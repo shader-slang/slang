@@ -249,6 +249,9 @@ struct NativeCallingConventionContext
             break;
         }
 
+        // A library that is older than the compiler has only the first version of the query, or
+        // none, and the pass then reports what it cannot do as an internal error. No test
+        // covers those errors, because the tests run a compiler and a library of one build.
         using ConventionFunc = SlangResult (*)(CharSlice, TargetCCallingConvention*);
         auto conventionFunc =
             (ConventionFunc)library->findFuncByName("getLLVMTargetCCallingConvention_V2");
