@@ -1810,6 +1810,17 @@ Result linkAndOptimizeIR(
     if (targetProgram->getOptionSet().shouldRunNonEssentialValidation())
         SLANG_PASS(checkForOptionalNoneUsage, sink);
 
+    // An `Optional` of a type that a native signature converts is an error, because the
+    // conversion has no native value for `none`. We report it here, where `Optional<C>` is
+    // still distinct from a class `C`: `lowerOptionalType` below makes the two the same type,
+    // and the passes that marshal native calls would then convert a null reference.
+    if (requiredLoweringPassSet.optionalType && doesTargetMarshalNativeCalls(target))
+    {
+        SLANG_PASS(checkOptionalsInNativeSignatures, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
     if (requiredLoweringPassSet.optionalType)
         SLANG_PASS(lowerOptionalType, sink);
 

@@ -86,10 +86,17 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
     IRInst* getOutsideASM(IRInst* beforeInst) override { return beforeInst; }
 
     /// Return whether `inst` is a computation at module scope, which runs once: a call or a
-    /// read of a variable there, or a value that is computed from one.
-    static bool isModuleScopeComputation(IRInst* inst)
+    /// read of a variable there, or a value that is computed from one. `visited` holds the
+    /// values that the question has looked at.
+    static bool isModuleScopeComputation(IRInst* inst, HashSet<IRInst*>& visited)
     {
         if (!as<IRModuleInst>(inst->getParent()))
+            return false;
+
+        // Several operands can share one value, as both operands of `offset + offset` do. The
+        // first look at a value that is computed from a call or a read ends the whole question
+        // with `true`, so a value that is reached again is not computed from one.
+        if (!visited.add(inst))
             return false;
         switch (inst->getOp())
         {
@@ -101,7 +108,7 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
         }
         for (UInt i = 0; i < inst->getOperandCount(); i++)
         {
-            if (isModuleScopeComputation(inst->getOperand(i)))
+            if (isModuleScopeComputation(inst->getOperand(i), visited))
                 return true;
         }
         return false;
@@ -120,13 +127,16 @@ struct StringConstantInliningContext : GlobalInstInliningContextGeneric
         case kIROp_Load:
             return shouldInlineInst(inst);
         case kIROp_MakeString:
-            // Consider `static const int kLength = String(nativeText()).length;`, where
-            // `nativeText` returns a `NativeString`. The call neither takes nor makes a
-            // string, so it stays at module scope and runs once. The `makeString` of its
-            // result is copied into each use, where it reads the bytes behind the pointer when
-            // that use runs, which is the text of the constant only if nothing has changed the
-            // bytes since.
-            return isModuleScopeComputation(inst->getOperand(0));
+            {
+                // Consider `static const int kLength = String(nativeText()).length;`, where
+                // `nativeText` returns a `NativeString`. The call neither takes nor makes a
+                // string, so it stays at module scope and runs once. The `makeString` of its
+                // result is copied into each use, where it reads the bytes behind the pointer
+                // when that use runs, which is the text of the constant only if nothing has
+                // changed the bytes since.
+                HashSet<IRInst*> visited;
+                return isModuleScopeComputation(inst->getOperand(0), visited);
+            }
         default:
             return false;
         }

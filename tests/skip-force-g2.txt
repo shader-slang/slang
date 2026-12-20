@@ -99,7 +99,7 @@ tests/compute/unbounded-array-of-array-syntax.slang.2
 # tests/cpu-program/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 tests/cpu-program/class-reference-counting-ir.slang.1
 tests/cpu-program/class-reference-counting-ir.slang.2
-tests/cpu-program/native-marshal-interface-ir.slang
+tests/cpu-program/native-marshal-interface-ir.slang.0
 tests/cpu-program/native-marshal-unheld-type-argument.slang.1
 tests/cpu-program/runtime-array-object-ir.slang.2
 

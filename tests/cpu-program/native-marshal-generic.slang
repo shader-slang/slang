@@ -2,9 +2,10 @@
 
 // Checks the forms of an `__INativeMarshal` conformance that go beyond the declaration of a
 // struct that is not generic: the declaration of a generic struct, an extension of a struct,
-// and an extension of a generic struct that another module declares, `ArrayList<T>`. The
-// conformance of the list has an owner that holds memory which the list does not have, and the
-// test checks that this memory is alive while native code runs and freed afterwards.
+// an extension of a generic struct that another module declares, `ArrayList<T>`, and a struct
+// that conforms through an interface which inherits from `__INativeMarshal`. The conformance of
+// the list has an owner that holds memory which the list does not have, and the test checks
+// that this memory is alive while native code runs and freed afterwards.
 //
 // `native-marshal-interface.slang` covers the conversions themselves.
 
@@ -100,6 +101,35 @@ extension<T> ArrayList<T> : __INativeMarshal
     }
 }
 
+// An interface whose conforming types all conform to `__INativeMarshal`.
+interface IUnit : __INativeMarshal
+{
+    static int unitsPerBase();
+}
+
+// A mass, which native code sees as a whole number of grams. The struct states its conformance
+// to `IUnit`, and conforms to `__INativeMarshal` through it.
+struct Kilograms : IUnit
+{
+    float value;
+
+    static int unitsPerBase() { return 1000; }
+
+    typealias NativeType = int;
+    typealias NativeOwner = Kilograms;
+    Kilograms getNativeOwner() { return this; }
+    static int getNativeValue(Kilograms owner)
+    {
+        return int(owner.value * float(unitsPerBase()));
+    }
+    static Kilograms fromNativeValue(int nativeValue)
+    {
+        Kilograms result;
+        result.value = float(nativeValue) / float(unitsPerBase());
+        return result;
+    }
+}
+
 // Native code that receives the native value of a `Tagged<int>`.
 [DllExport]
 export int nativeDouble(int value)
@@ -139,6 +169,26 @@ export float metersOf(Meters length)
 
 [DllImport("", "metersOf")]
 float metersOfMillimeters(int millimeters);
+
+// Native code that receives the native value of a `Kilograms`.
+[DllExport]
+export int nativeGrams(int grams)
+{
+    return grams;
+}
+
+[DllImport("", "nativeGrams")]
+int gramsOf(Kilograms mass);
+
+// A function for native code, which passes a number of grams.
+[DllExport]
+export float kilogramsOf(Kilograms mass)
+{
+    return mass.value;
+}
+
+[DllImport("", "kilogramsOf")]
+float kilogramsOfGrams(int grams);
 
 // Native code that adds up the elements it is given, and prints the live count, which shows
 // that the owner of the caller's list is alive while the function runs.
@@ -242,6 +292,16 @@ void testExtension()
     printf("%.3f\n", metersOfMillimeters(2500));
 }
 
+// `Kilograms` conforms through `IUnit`, and a call finds that conformance as it finds one that
+// the struct states itself.
+void testInheritedConformance()
+{
+    Kilograms mass;
+    mass.value = 2.5f;
+    printf("%d\n", gramsOf(mass));
+    printf("%.2f\n", kilogramsOfGrams(750));
+}
+
 // An extension states the conformance of `ArrayList<T>`. The owner of the argument is a second
 // array object, which is alive while the native function runs and freed when it has returned.
 // The export makes a list of the pointer and the count that it is given.
@@ -293,6 +353,10 @@ export __extern_cpp int main()
     // CHECK-NEXT: 1250
     // CHECK-NEXT: 2.500
     testExtension();
+
+    // CHECK-NEXT: 2500
+    // CHECK-NEXT: 0.75
+    testInheritedConformance();
 
     // CHECK-NEXT: before the call: live 1
     // CHECK-NEXT: summing 3 elements (live 2)
