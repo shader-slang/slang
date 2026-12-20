@@ -1375,17 +1375,38 @@ struct ClassTypeLoweringContext
             // `lowerComInterfaces` has made the entry of the witness table a function that
             // takes the instance and the arguments as native code passes them.
             auto method = findMethodOfComWitnessTable(comInterface.witnessTable, key);
-            SLANG_RELEASE_ASSERT(method && method->getParamCount() == funcType->getParamCount());
+            SLANG_RELEASE_ASSERT(method);
             params[0] = emitObjectOfComInterface(
                 builder,
                 builder.getPtrType(m_structTypes.getValue(classType)),
                 params[0],
                 comInterface.offset);
-            auto result = builder.emitCallInst(funcType->getResultType(), method, params);
-            if (as<IRVoidType>(funcType->getResultType()))
+
+            // `legalizeArrayReturnType` has made a method with an array result return the array
+            // through an `out` parameter that follows its other parameters, while the function
+            // of the virtual table returns the array as native code does.
+            auto resultType = funcType->getResultType();
+            const bool returnsThroughOutParam =
+                as<IRVoidType>(method->getResultType()) && !as<IRVoidType>(resultType);
+            SLANG_RELEASE_ASSERT(
+                method->getParamCount() ==
+                funcType->getParamCount() + (returnsThroughOutParam ? 1 : 0));
+            if (returnsThroughOutParam)
+            {
+                auto resultVar = builder.emitVar(resultType);
+                params.add(resultVar);
+                builder.emitCallInst(builder.getVoidType(), method, params);
+                builder.emitReturn(builder.emitLoad(resultVar));
+            }
+            else if (as<IRVoidType>(resultType))
+            {
+                builder.emitCallInst(resultType, method, params);
                 builder.emitReturn();
+            }
             else
-                builder.emitReturn(result);
+            {
+                builder.emitReturn(builder.emitCallInst(resultType, method, params));
+            }
         }
         return func;
     }

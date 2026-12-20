@@ -26,6 +26,8 @@ struct Pair { float a; int b; }
 // x86-64 and in three registers on AArch64.
 struct Double3 { double x, y, z; }
 
+// The interface whose methods return and take the aggregates, which is where the conventions
+// differ.
 [COM("3F6A1C52-8B0D-4E97-A1C4-5D2E7F908B16")]
 interface IShape
 {
@@ -36,24 +38,29 @@ interface IShape
     float takePair(Pair p, int scale);
 }
 
+// The second interface of `Shape`, whose pointer is not at the start of the object.
 [COM("9C4E7A21-05D3-4B68-B7F1-2A6C8E0D4F39")]
 interface ILabel
 {
     int getLabel();
 }
 
+// The base interface of `IScaledValue`.
 [COM("D2B85F04-6E19-47A3-8C50-F31A9B7E2C6D")]
 interface IValue
 {
     int getValue();
 }
 
+// An interface whose virtual table begins with the methods of its base interface.
 [COM("71E0D9B6-2F4A-4C85-93D7-B8A51C6E0F42")]
 interface IScaledValue : IValue
 {
     int scale(int factor);
 }
 
+// The class that implements two interfaces, so that its objects hold two pointers to virtual
+// tables.
 class Shape : IShape, ILabel
 {
     int id;

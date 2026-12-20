@@ -8,7 +8,7 @@
 // the number of objects that are still alive at the end, which must be zero.
 //
 // `tests/cpu-program/throw-class-and-string.slang` checks the same rules together with a value
-// that is a reference to a COM interface, which the LLVM back end does not support yet.
+// that is a reference to a COM interface.
 
 __extern_cpp int64_t _slang_rt_get_live_object_count();
 

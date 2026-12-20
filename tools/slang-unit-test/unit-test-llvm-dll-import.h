@@ -1,6 +1,12 @@
 // unit-test-llvm-dll-import.h
 #pragma once
 
+// The tests of the native boundary of the LLVM back end build a library and a program from
+// Slang code, one with the LLVM back end and the other with the C++ back end, and run the
+// program, so that the code of each back end calls the code of the other. This header shares
+// the runner of such a pair of images between the tests of `[DllImport]` and `[DllExport]`
+// functions and the tests of COM interfaces.
+
 #include "core/slang-string.h"
 #include "unit-test/slang-unit-test.h"
 

@@ -175,7 +175,9 @@ macOS, that is the [C calling convention](#c-calling-convention) with the
 reference as the first parameter. On Windows, a method differs from a C
 function in how it returns a struct, a vector, a matrix or a tuple: whatever
 the size of the value is, the caller passes the address of memory for it after
-the reference, and the method returns that address.
+the reference, and the method returns that address. A method returns an array
+as it returns a struct whose only field is that array, which is what the array
+type of the C++ based target is.
 
 An instance of a class that implements COM interfaces holds one pointer to a
 virtual table for each interface, between its object header and its fields, as

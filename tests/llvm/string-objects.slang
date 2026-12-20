@@ -11,8 +11,8 @@
 //
 // `tests/cpu-program/string-array-object.slang` checks the same rules together with strings
 // that cross a native boundary: an argument of a COM method, and the arguments and results of
-// `[DllImport]` and `[DllExport]` functions. The LLVM back end does not lower COM interfaces
-// yet, so this test has the cases that stay inside the program.
+// `[DllImport]` and `[DllExport]` functions. This test has the cases that stay inside the
+// program.
 
 __extern_cpp int64_t _slang_rt_get_live_object_count();
 

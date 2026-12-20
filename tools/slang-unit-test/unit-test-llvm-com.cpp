@@ -96,6 +96,8 @@ double checksum_sumArguments(Small a, Double2 b, Big c, float3 d, int e, int id)
            checksum_float3(d) * 5.0 + double(e + id) * 7.0;
 }
 
+// The interface that both images implement and call, whose methods pass each kind of value in
+// each direction.
 [COM("3F6A1C52-8B0D-4E97-A1C4-5D2E7F908B16")]
 interface IShape
 {
@@ -131,6 +133,8 @@ interface ILabel
     Double2 getLabelPair(int seed);
 }
 
+// The class of the objects that an image makes. What a method returns depends on `id`, which
+// tells the caller that the object that it meant has answered.
 class Shape : IShape, ILabel
 {
     int id;
@@ -339,15 +343,20 @@ export __extern_cpp int main()
 }
 )slang";
 
-// An interface with a base interface, and a class that implements it. Only the code that the
-// JIT loads has them: for a class that implements such an interface, the C++ back end
-// generates C++ code that not every C++ compiler accepts.
+// An interface with a base interface and with a method that returns an array, and a class that
+// implements it. Only the code that the JIT loads has them: for a class that implements an
+// interface with a base interface, the C++ back end generates C++ code that not every C++
+// compiler accepts, and for a method that returns an array, C++ code that none accepts.
 static const char kInheritanceSource[] = R"slang(
+// The base interface of `IScaledValue`.
 [COM("D2B85F04-6E19-47A3-8C50-F31A9B7E2C6D")]
 interface IValue
 {
     int getValue();
     Small getSmallValue(int seed);
+
+    // Native code sees the array result as a struct that holds the array.
+    int[4] getValues(int seed);
 }
 
 // An interface whose virtual table begins with the methods of its base interface.
@@ -358,6 +367,7 @@ interface IScaledValue : IValue
     float3 getScaledVector(int factor);
 }
 
+// The class that implements `IScaledValue`, and with it the methods of `IValue`.
 class ScaledValue : IScaledValue
 {
     int value;
@@ -366,6 +376,11 @@ class ScaledValue : IScaledValue
 
     int getValue() { return value; }
     Small getSmallValue(int seed) { return make_Small(seed + value); }
+    int[4] getValues(int seed)
+    {
+        int[4] values = { value, value + seed, value + seed * 2, value + seed * 3 };
+        return values;
+    }
     int scale(int factor) { return value * factor; }
     float3 getScaledVector(int factor) { return make_float3(value * factor); }
 }
@@ -388,6 +403,12 @@ export int libraryCheckScaledValue(IScaledValue scaled, int seed)
         return 2;
     if (checksum_float3(scaled.getScaledVector(seed)) != checksum_float3(make_float3(value * seed)))
         return 3;
+    let values = scaled.getValues(seed);
+    for (int i = 0; i < 4; i++)
+    {
+        if (values[i] != value + seed * i)
+            return 4;
+    }
     return 0;
 }
 )slang";
@@ -419,20 +440,26 @@ static void testProgramAndLibraryObjects(
         kExpectedOutput);
 }
 
-// ## The C++ declarations of the types and interfaces of `kSharedSource`
+// ## The C++ declarations of the types and interfaces of the Slang code
+//
+// Each declaration has the layout of the Slang declaration with the same name, and each
+// interface declares its methods in the same order, which is their order in the virtual table.
 
+// `Small` of `kSharedSource`: a struct of 8 bytes.
 struct Small
 {
     float a;
     int32_t b;
 };
 
+// `Double2` of `kSharedSource`: a struct of 16 bytes.
 struct Double2
 {
     double x;
     double y;
 };
 
+// `Big` of `kSharedSource`: a struct that no convention returns in registers.
 struct Big
 {
     float v[8];
@@ -444,6 +471,13 @@ struct Float3
     float x;
     float y;
     float z;
+};
+
+// The struct that holds the elements of an `int[4]`, which is what native code sees of the
+// array.
+struct Int4
+{
+    int32_t v[4];
 };
 
 static Small makeSmall(int32_t seed)
@@ -504,6 +538,7 @@ static double checksumSumArguments(
            double(e + id) * 7.0;
 }
 
+// `IShape` of `kSharedSource`, whose methods pass each kind of value in each direction.
 class IShape : public ISlangUnknown
 {
 public:
@@ -527,6 +562,7 @@ public:
     virtual SLANG_NO_THROW int32_t SLANG_MCALL getAdoptedId() = 0;
 };
 
+// `ILabel` of `kSharedSource`, the second interface of an object of the class `Shape`.
 class ILabel : public ISlangUnknown
 {
 public:
@@ -540,6 +576,7 @@ public:
     virtual SLANG_NO_THROW Double2 SLANG_MCALL getLabelPair(int32_t seed) = 0;
 };
 
+// `IValue` of `kInheritanceSource`, the base interface of `IScaledValue`.
 class IValue : public ISlangUnknown
 {
 public:
@@ -551,8 +588,11 @@ public:
 
     virtual SLANG_NO_THROW int32_t SLANG_MCALL getValue() = 0;
     virtual SLANG_NO_THROW Small SLANG_MCALL getSmallValue(int32_t seed) = 0;
+    virtual SLANG_NO_THROW Int4 SLANG_MCALL getValues(int32_t seed) = 0;
 };
 
+// `IScaledValue` of `kInheritanceSource`, whose virtual table begins with the methods of
+// `IValue`.
 class IScaledValue : public IValue
 {
 public:
@@ -703,6 +743,11 @@ public:
         return makeSmall(seed + m_value);
     }
 
+    SLANG_NO_THROW Int4 SLANG_MCALL getValues(int32_t seed) SLANG_OVERRIDE
+    {
+        return Int4{{m_value, m_value + seed, m_value + seed * 2, m_value + seed * 3}};
+    }
+
     SLANG_NO_THROW int32_t SLANG_MCALL scale(int32_t factor) SLANG_OVERRIDE
     {
         return m_value * factor;
@@ -846,10 +891,12 @@ static void checkHostCallableObjects(
                 (void**)unknownOfLabel.writeRef()) == SLANG_OK);
         SLANG_CHECK(unknownOfShape != nullptr && unknownOfShape.get() == unknownOfLabel.get());
 
-        void* missing = nullptr;
+        // A failed query leaves its output as it was, as the query of the host C++ prelude
+        // does, so the output starts with a value that the check can tell from a stored one.
+        void* missing = shape.get();
         SLANG_CHECK(
             shape->queryInterface(IScaledValue::getTypeGuid(), &missing) == SLANG_E_NO_INTERFACE);
-        SLANG_CHECK(missing == nullptr);
+        SLANG_CHECK(missing == shape.get());
 
         // The references that the queries returned are counted in the one object.
         SLANG_CHECK(shape->addRef() == 6);
@@ -875,6 +922,8 @@ static void checkHostCallableObjects(
         scaled.attach(makeScaledValue(6));
         SLANG_CHECK(scaled->getValue() == 6);
         SLANG_CHECK(checksum(scaled->getSmallValue(2)) == checksum(makeSmall(8)));
+        const Int4 values = scaled->getValues(3);
+        SLANG_CHECK(values.v[0] == 6 && values.v[1] == 9 && values.v[2] == 12 && values.v[3] == 15);
         SLANG_CHECK(scaled->scale(5) == 30);
         SLANG_CHECK(checksum(scaled->getScaledVector(3)) == checksum(makeFloat3(18)));
 
@@ -884,6 +933,7 @@ static void checkHostCallableObjects(
         SLANG_CHECK_ABORT(value != nullptr);
         SLANG_CHECK(value->getValue() == 6);
         SLANG_CHECK(checksum(value->getSmallValue(3)) == checksum(makeSmall(9)));
+        SLANG_CHECK(value->getValues(2).v[3] == 12);
     }
     SLANG_CHECK(liveObjectCount() == liveObjectCountAtStart);
 
