@@ -689,9 +689,9 @@ struct LLVMEmitter
     LLVMType* int32Type = nullptr;
     LLVMType* int64Type = nullptr;
 
-    // Whether the `slang-llvm` library that we loaded implements the atomic operations of
-    // `ILLVMBuilder`.
-    bool builderHasAtomicOperations = false;
+    // Whether the `slang-llvm` library that we loaded implements the methods of `ILLVMBuilder`
+    // that come with `createLLVMBuilder_V5`: the atomic operations and `setJITRuntimeLibrary`.
+    bool builderHasVersion5Methods = false;
 
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
@@ -767,10 +767,11 @@ struct LLVMEmitter
             isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
 
         // Every version creates the same builder, and from version 5 on the builder has the atomic
-        // operations. Only code that counts references needs them, so a library without version 5
-        // still serves the code that does not, through the version that its target requires.
+        // operations and takes `slang-rt` for the JIT. Only code that counts references needs
+        // them, so a library without version 5 still serves the code that does not, through the
+        // version that its target requires.
         auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V5");
-        builderHasAtomicOperations = builderFunc != nullptr;
+        builderHasVersion5Methods = builderFunc != nullptr;
         if (!builderFunc)
             builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
@@ -1491,7 +1492,7 @@ struct LLVMEmitter
         auto valType = isLoad ? inst->getDataType() : val->getDataType();
         auto ordering = getAtomicOrdering(inst->getOperand(isLoad ? 1 : 2));
 
-        if (!builderHasAtomicOperations)
+        if (!builderHasVersion5Methods)
         {
             // The builder of an older library does not have the methods that we would call.
             // The diagnostic is an internal error, which ends the compilation at this call, so
@@ -3497,6 +3498,19 @@ SlangResult emitLLVMJITFromIR(
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext, true));
     SLANG_RETURN_ON_FAIL(emitter.processModule(irModule));
+
+    // The JIT links the code against `slang-rt`, and it has no linker that would find the
+    // library, so we load it here, with the shared library loader of the session, as we load
+    // every other library of the compiler. A failed load is not an error of this compilation:
+    // the JIT reports it if the code calls a function of the library. The builder of an older
+    // `slang-llvm` library has no method that takes the library, and its JIT does not link
+    // `slang-rt`.
+    if (emitter.builderHasVersion5Methods)
+    {
+        emitter.builder->setJITRuntimeLibrary(
+            codeGenContext->getSession()->getOrLoadSlangRuntime());
+    }
+
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateJITLibrary(artifact.writeRef());
     SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));

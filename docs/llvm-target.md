@@ -121,8 +121,9 @@ field behind a `float3` field is 16 bytes behind it here, and 12 bytes there.
 The generated code counts references inline. It calls `slang-rt` to allocate,
 destroy and free an instance, so an image that uses a class depends on
 `slang-rt` on every platform. JIT compiled code takes these functions from the
-process if it provides them, and otherwise from the `slang-rt` library in the
-directory of `slang-llvm`.
+process if it provides them, and otherwise from the `slang-rt` library, which
+the compiler loads with the shared library loader of the global session
+(`IGlobalSession::setSharedLibraryLoader`), as it loads `slang-llvm`.
 
 ## Application Binary Interface
 
