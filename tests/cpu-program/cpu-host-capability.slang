@@ -16,6 +16,8 @@ int selectHost()
     }
 }
 
+// Returns 2001 in the executable of the C++ backend and 2002 in the executable of the LLVM
+// backend. An executable never gets 2000, because each of the two targets has an arm of its own.
 int selectBackend()
 {
     __target_switch

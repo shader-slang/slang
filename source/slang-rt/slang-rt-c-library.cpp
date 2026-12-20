@@ -24,7 +24,7 @@ using namespace Slang;
 static float roundDoubleToOddFloat(double value)
 {
     const float nearest = float(value);
-    if (double(nearest) == value || value != value)
+    if (double(nearest) == value || Math::IsNaN(value))
         return nearest;
 
     // An inexact conversion gives the `float` toward zero with its lowest bit set. The bit keeps
@@ -57,7 +57,8 @@ static void parseCommandLineOnce()
 {
     static const errno_t result = _configure_narrow_argv(_crt_argv_unexpanded_arguments);
 
-    // A failure leaves no arguments, and `main` then receives none.
+    // The call fails only if it cannot allocate the list of the arguments. `__argc` is then 0,
+    // and `main` receives no arguments.
     SLANG_UNUSED(result);
 }
 
