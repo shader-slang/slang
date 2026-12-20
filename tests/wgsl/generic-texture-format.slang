@@ -43,6 +43,9 @@ void write<T : ITexelElement>(RWTexture2D<T> tex, uint2 pos, T value)
 
 // SPV-DAG: OpTypeImage %uint 2D 2 0 0 2 R32ui
 // SPV-DAG: OpTypeImage %int 2D 2 0 0 2 Rg32i
+// A `float` element gets no inferred format; only SPIR-V shows this, since WGSL spells both the
+// fallback and an inferred rgba32f as rgba32float.
+// SPV-DAG: OpTypeImage %float 2D 2 0 0 2 Unknown
 
 // With -default-image-format-unknown nothing is inferred, for the generic fields or the plain
 // declarations: every integer image keeps the Unknown format.
