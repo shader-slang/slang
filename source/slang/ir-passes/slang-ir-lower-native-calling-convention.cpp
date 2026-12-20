@@ -196,10 +196,6 @@ struct NativeCallingConventionContext
     /// target. A library that is older than the compiler cannot.
     bool hasLibrary = false;
     bool hasConventionQuery = false;
-    /// Whether the library tells Windows apart from the other systems on AArch64, where only
-    /// the convention of a C++ member function differs. The first version of the query of the
-    /// library does not.
-    bool hasMemberConventionQuery = false;
     TargetCCallingConvention convention = TargetCCallingConvention::Unknown;
     String targetTriple;
 
@@ -249,18 +245,9 @@ struct NativeCallingConventionContext
             break;
         }
 
-        // A library that is older than the compiler has only the first version of the query, or
-        // none, and the pass then reports what it cannot do as an internal error. No test
-        // covers those errors, because the tests run a compiler and a library of one build.
         using ConventionFunc = SlangResult (*)(CharSlice, TargetCCallingConvention*);
         auto conventionFunc =
-            (ConventionFunc)library->findFuncByName("getLLVMTargetCCallingConvention_V2");
-        hasMemberConventionQuery = conventionFunc != nullptr;
-        if (!conventionFunc)
-        {
-            conventionFunc =
-                (ConventionFunc)library->findFuncByName("getLLVMTargetCCallingConvention_V1");
-        }
+            (ConventionFunc)library->findFuncByName("getLLVMTargetCCallingConvention_V1");
         if (!conventionFunc)
             return;
         hasConventionQuery = SLANG_SUCCEEDED(conventionFunc(
@@ -869,25 +856,11 @@ struct NativeCallingConventionContext
 
     /// Changes the plan of the aggregate result of a C++ member function of `funcType` to what
     /// the convention of the target gives a member function, where that is not what it gives a
-    /// C function. Returns false after reporting an error at `location` when the pass cannot
-    /// tell the convention.
-    bool planAggregateResultOfMemberFunc(
-        SourceLoc location,
-        IRFuncType* funcType,
-        NativeSignaturePlan& plan)
+    /// C function.
+    void planAggregateResultOfMemberFunc(IRFuncType* funcType, NativeSignaturePlan& plan)
     {
-        if (convention == TargetCCallingConvention::AArch64 && !hasMemberConventionQuery)
-        {
-            // The library does not tell whether the target is Windows, where a member function
-            // returns an aggregate differently.
-            sink->diagnose(Diagnostics::Unimplemented{
-                .feature = "a method of a COM interface that returns an aggregate with a "
-                           "`slang-llvm` library that is older than the compiler",
-                .location = location});
-            return false;
-        }
         if (!hasMicrosoftMemberConvention())
-            return true;
+            return;
 
         // The Microsoft convention returns every aggregate of a member function through
         // memory, whatever its size. The caller passes the address after `this` like any other
@@ -897,7 +870,6 @@ struct NativeCallingConventionContext
         setMemoryPlan(plan.result, true);
         plan.result.passing = NativeParamPassing::Direct;
         plan.passesResultAddressAfterThis = true;
-        return true;
     }
 
     /// Decides how every parameter and the result of a function of `funcType` cross the
@@ -952,8 +924,8 @@ struct NativeCallingConventionContext
                     .location = location});
                 return false;
             }
-            if (isMemberFunc && !planAggregateResultOfMemberFunc(location, funcType, plan))
-                return false;
+            if (isMemberFunc)
+                planAggregateResultOfMemberFunc(funcType, plan);
             if (plan.result.kind == NativeValuePlan::Kind::Memory)
                 takeRegister(registers.freeIntegerRegisters);
         }
