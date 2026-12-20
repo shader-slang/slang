@@ -50,6 +50,8 @@ static int gDest[600];
 
 // The optimizer turns the loop of `copyGlobals` into `memcpy`, the loop of `shiftDown` into
 // `memmove`, and the loop of `clearDest` into `memset`.
+
+// `copyGlobals` copies the first `count` elements of `gSource` to `gDest`.
 [noinline]
 void copyGlobals(int count)
 {
@@ -57,6 +59,8 @@ void copyGlobals(int count)
         gDest[i] = gSource[i];
 }
 
+// `shiftDown` moves the elements 1 to `count` of `gSource` down by one index, so the elements
+// that it reads overlap the ones that it writes.
 [noinline]
 void shiftDown(int count)
 {
@@ -64,6 +68,7 @@ void shiftDown(int count)
         gSource[i] = gSource[i + 1];
 }
 
+// `clearDest` sets the first `count` elements of `gDest` to zero.
 [noinline]
 void clearDest(int count)
 {
@@ -231,6 +236,7 @@ export __extern_cpp int main(int argc, Ptr<NativeString> argv)
     // CHECK: memset ok
     check("memset", gDest[0] + gDest[199] + gDest[200], 200.0);
 
+    // `argc` is 1, so the first 40 bytes of `gText` are not zero, and the bytes after them are.
     for (int i = 0; i < 64; i++)
         gText[i] = i < 39 + argc ? uint8_t(96 + argc) : uint8_t(0);
     // CHECK: strlen ok

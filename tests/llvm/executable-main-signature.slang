@@ -1,6 +1,8 @@
 //TEST:EXECUTABLE(targets=llvm, filecheck=ARGV): -DARGV_IS_NOT_NATIVE_STRING
 //TEST:EXECUTABLE(targets=llvm, filecheck=RESULT): -DRESULT_IS_NOT_INT
 //TEST:EXECUTABLE(targets=llvm, filecheck=COUNT): -DONE_PARAMETER
+//TEST:EXECUTABLE(targets=llvm, filecheck=THREE): -DTHREE_PARAMETERS
+//TEST:EXECUTABLE(targets=llvm, filecheck=ARGC): -DARGC_IS_NOT_INT
 
 // The startup code of an executable calls `main` as `int main()` or as
 // `int main(int argc, NativeString* argv)`. The LLVM backend reports any other signature as an
@@ -33,6 +35,24 @@ export __extern_cpp float main()
 export __extern_cpp int main(int argc)
 {
     return argc;
+}
+
+#elif defined(THREE_PARAMETERS)
+
+// THREE: error[E55220]: unsupported signature of 'main' in an executable
+// THREE-NOT: error
+export __extern_cpp int main(int argc, NativeString* argv, NativeString* environment)
+{
+    return argc;
+}
+
+#elif defined(ARGC_IS_NOT_INT)
+
+// ARGC: error[E55220]: unsupported signature of 'main' in an executable
+// ARGC-NOT: error
+export __extern_cpp int main(uint argc, NativeString* argv)
+{
+    return int(argc);
 }
 
 #endif
