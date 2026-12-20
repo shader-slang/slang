@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // `E`'s base `IHasE<E(0)>` constructs an `E` value from an integer while `E` itself is still
 // being checked, so resolving the base runs an int -> enum conversion on a mid-check enum. That

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Companion to enum-self-referential-base-conversion.slang, for the enum -> tag conversion site.
 // `E`'s base `IHas<int(E.a)>` coerces an `E` value to its tag type while `E` is still being
