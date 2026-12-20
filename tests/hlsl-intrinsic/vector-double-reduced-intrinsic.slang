@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp):-output-using-type
 // TODO(JS):
 // On CI systems DX11 test failed, so disable for now
 //TEST:COMPARE_COMPUTE(targets=dx12):-output-using-type -render-feature hardware-device

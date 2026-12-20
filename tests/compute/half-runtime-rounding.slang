@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Khronos Group, Inc.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type -Xslang -O0
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -output-using-type -Xslang -O3
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK): -output-using-type -Xslang -O0
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK): -output-using-type -Xslang -O3
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -output-using-type -render-features half -Xslang -O0
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -output-using-type -render-features half -Xslang -O3
 

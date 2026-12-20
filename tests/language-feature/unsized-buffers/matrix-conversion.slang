@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK): -compute -output-using-type -xslang -matrix-layout-column-major

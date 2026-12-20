@@ -1,9 +1,9 @@
-//TEST:EXECUTABLE(targets=cpu):
+//TEST:EXECUTABLE(targets=cpp):
 
 // The C++ backend emits every global variable before every function definition, so a function
 // that the initializer of a global variable calls must be declared before the variable.
 //
-// The test runs on `cpu` only, because it checks the order of the declarations in the C++
+// The test runs on `cpp` only, because it checks the order of the declarations in the C++
 // source, and a C++ prelude defines `externalTriple`. The initializers of global variables run
 // on both back ends in `tests/llvm/executable-global-initializer.slang` and
 // `tests/llvm/class-objects.slang`.

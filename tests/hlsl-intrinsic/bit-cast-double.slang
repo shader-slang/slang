@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpu+llvm, filecheck-buffer=CHK):
+//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpp+llvm, filecheck-buffer=CHK):
 //TEST:COMPARE_COMPUTE(targets=vk+dx11, filecheck-buffer=CHK): -render-feature double
 
 //CHK: 1

@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu, filecheck=CHECK):
+//TEST:EXECUTABLE(targets=cpp, filecheck=CHECK):
 
 // A class conforms to an interface that requires `cpu_host_cpp`. The class has no `[require]`
 // attribute, so it and its functions require `cpu_host`, which names the two targets
@@ -7,7 +7,7 @@
 // both targets, so the conformance is valid, and the program runs as host C++.
 // `tests/diagnostics/class-conformance-requirement.slang` covers the rejected forms.
 //
-// The test runs on `cpu` only, because the interface exists on `cpu_host_cpp` alone.
+// The test runs on `cpp` only, because the interface exists on `cpu_host_cpp` alone.
 
 [require(cpu_host_cpp)]
 interface ICounter

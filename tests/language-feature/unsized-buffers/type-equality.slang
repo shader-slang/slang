@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -O0

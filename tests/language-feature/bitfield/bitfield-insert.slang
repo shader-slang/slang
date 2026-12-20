@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK,no-downstream-validation):
-//TEST:COMPARE_COMPUTE(targets=dx12+metal+cuda+cpu+wgpu, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=dx12+metal+cuda+cpp+wgpu, filecheck-buffer=CHECK):
 
 // CHECK: 8765432F
 // CHECK-NEXT: 876543F1

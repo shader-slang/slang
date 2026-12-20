@@ -377,7 +377,7 @@ def main():
     ]
     coreFile = "gen-generic-type-promotion-inference.slang"
     coreDirectives = [
-        "//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK): -output-using-type",
+        "//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpp, filecheck-buffer=CHECK): -output-using-type",
     ]
     with open(coreFile, "w") as f:
         f.write(
@@ -398,7 +398,7 @@ def main():
 
     ext64File = "gen-generic-type-promotion-inference-64bit.slang"
     ext64Directives = [
-        "//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK): -output-using-type",
+        "//TEST:COMPARE_COMPUTE(targets=cuda+cpp, filecheck-buffer=CHECK): -output-using-type",
     ]
     extNote = (
         "//\n"

@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp):-output-using-type
 // TODO: Remove `glsl` from the targets when https://github.com/shader-slang/slang/issues/14589 is fixed. glslang rejects `sin` of a
 // double.
 //TEST:COMPARE_COMPUTE(targets=all-vk-glsl-dx12-metal-wgpu): -output-using-type -render-feature double

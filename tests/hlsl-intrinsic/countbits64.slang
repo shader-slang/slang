@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cuda+cpu+llvm, filecheck-buffer=CHK):
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cuda+cpp+llvm, filecheck-buffer=CHK):
 // No support for uint64_t on fxc - we need SM6.0 and dxil to use uint64_t with d3d12
 // https://docs.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-shader-model-6-0-features-for-direct3d-12
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHK):-profile cs_6_0 -render-feature hardware-device

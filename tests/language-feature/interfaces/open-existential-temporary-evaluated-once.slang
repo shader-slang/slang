@@ -3,7 +3,7 @@
 // with such a call refers to that temporary when the member returns an associated type. Each
 // temporary is evaluated exactly once, also when the type of the variable depends on it.
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=BUF):-output-using-type
 
 interface IHandle
 {
