@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // A class can have a field of an interface type. The address of the field is taken through the
 // class reference, `get_field_addr(obj, key)`, and the class reference is not a pointer. The pass

@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 void writeln(NativeString text)
 {
     printf("%s\n", text);

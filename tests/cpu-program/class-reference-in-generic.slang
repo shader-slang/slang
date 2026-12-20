@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // A generic holds a class reference wherever one of its type arguments is a class, so the rules
 // for class references are checked again on the specialized code

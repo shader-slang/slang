@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // A `[DllImport]`/`[DllExport]` signature accepts plain-old-data types: scalars, vectors, structs,
 // tuples, and fixed-size arrays of them, raw pointers to such values (including self-referential

@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Every construction of a class goes through a constructor, which allocates the object and runs
 // the field initializers before the constructor's own body. A class reference is never null, so

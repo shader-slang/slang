@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // An `Optional<Node>` of a class `Node` and an `Optional<Ptr<int>>` are stored as the reference
 // itself, with the null reference as `none`. An `Optional<Optional<Node>>` therefore has to

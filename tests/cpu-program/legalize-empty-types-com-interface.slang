@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks that type legalization reaches the functions whose type mentions a COM interface.
 //

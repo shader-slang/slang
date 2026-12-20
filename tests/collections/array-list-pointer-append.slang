@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks that the program ends with an error when it appends to a list that
 // `lendElementPointer` has lent out. The list is empty during the call and gets its elements

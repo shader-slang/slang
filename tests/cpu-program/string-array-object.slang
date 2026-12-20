@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // Checks `String` on a host target, where a string is a counted reference to an array object
 // that holds its bytes and a zero byte behind them, and the empty string is the null reference.
@@ -198,6 +198,8 @@ void testCom()
 
 export __extern_cpp int main()
 {
+    // `main` returns 0, and the process ends with that value.
+    // CHECK: result code = 0
     // CHECK: made 4 4 (live 1)
     // CHECK-NEXT: literal (live 0)
     // CHECK-NEXT: 7

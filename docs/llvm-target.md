@@ -54,6 +54,7 @@ declaration with `[require(cpu_host)]` is for host code of either backend.
 * Compile stand-alone programs in Slang for platforms supported by LLVM
 * Focus on memory layout correctness: type layouts such as the scalar layout are handled correctly
 * Does not depend on external compilers. Only the `exe` and `sharedlib` targets use an external tool: the C++ compiler of the host links the image.
+* Builds the programs that the C++ based [CPU target](cpu-target.md) builds: the HOST targets support classes, strings, the containers of the `collections` module, COM interfaces, and `[DllImport]` and `[DllExport]` functions, with the same object layout and the same calling convention as that target. The tests of Slang that build and run a host program run on both backends.
 * Works well with debuggers!
 
 ## Standalone programs
@@ -496,7 +497,53 @@ lane. This aspect may be improved upon later.
 These are missing due to limitation of scope for the initial implementation,
 and may be added later.
 
+### Code that is written for the C++ backend
+
+A Slang module can hold C++ text for the C++ based [CPU target](cpu-target.md).
+The LLVM targets cannot use that text:
+
+* A function whose only definition is an intrinsic for C++ has no definition
+in the LLVM module:
+
+  ```slang
+  __target_intrinsic(cpp, "(($0) + 1)")
+  int addOne(int value);
+  ```
+
+  The module declares `addOne`, and the link reports it as an undefined symbol.
+  Give such a function a body in Slang, or an intrinsic for LLVM whose text is
+  LLVM IR, such as `__target_intrinsic(llvm, "%result = add $0, 1")`, where
+  `$0` stands for the first argument with its type.
+* In a function body, the text of an `__intrinsic_asm` is LLVM IR on these
+targets. A body that holds C++ text needs a `__target_switch` with a
+`case cpp:` for that text and a `case llvm:` for these targets.
+* `__requirePrelude`, which adds C++ text to the generated source file, is not
+supported. The compiler stops with an internal error for it.
+
+### Platforms of executables and shared libraries
+
+* The `exe` and `sharedlib` targets build an image for the machine that runs
+the Slang compiler. For another platform, generate object code with
+`-llvm-target-triple` and link it with the tools of that platform.
+* The [C calling convention](#c-calling-convention) is implemented for x86-64
+and AArch64. 32-bit x86 Windows is not a usable target: `slang-rt` defines its
+functions with the `__stdcall` convention there, and the generated code calls
+them with the C convention.
+* The export of global variables from an image is not supported (see
+[Executables and shared libraries](#executables-and-shared-libraries)).
+* The first call of a `[DllImport]` function is not synchronized, as on the C++
+based target: two threads that call imports for the first time at the same
+moment race.
+
 ## Gotchas
+
+### Inline LLVM IR is checked only on request
+
+The compiler runs the LLVM verifier on the module that it generates. It stops
+with an error for a module that the verifier rejects only with
+`-validate-with-downstream-compiler`. Without the option, it prints the message
+of the verifier and goes on, so a mistake in inline LLVM IR can produce an
+image that does not work.
 
 ### Out-of-bounds buffer access
 

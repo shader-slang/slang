@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // A `new` expression ends at its argument list, so the postfix operators that follow it apply to
 // the new object, and a statement can start with `new`.

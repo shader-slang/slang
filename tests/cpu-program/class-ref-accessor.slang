@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // Checks a `ref` accessor that returns a location inside an object. The accessor reads the
 // reference to the object out of `this`, so it holds a reference of its own while it computes

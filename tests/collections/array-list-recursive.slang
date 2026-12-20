@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks structs that hold a list of themselves, directly or with another type between the
 // list and the struct, together with the recursive functions that build and walk them. A list

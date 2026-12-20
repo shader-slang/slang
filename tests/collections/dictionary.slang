@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 #language slang 202c
 
 // Checks `Dictionary<K, V>` of the `collections` module: lookups find what was stored, also

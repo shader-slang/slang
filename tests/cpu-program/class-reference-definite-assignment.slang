@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // A local variable that holds a class reference may be declared without an initializer, as long
 // as every path assigns it before the function reads it. A struct is assigned as a whole or one

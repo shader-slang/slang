@@ -4,7 +4,7 @@
 // per element and a larger one with a loop, so the test builds arrays of both kinds. `main` also
 // prints the number of class instances that are still alive at the end, which must be zero.
 
-//TEST:EXECUTABLE(targets=cpu+llvm):-experimental-feature
+//TEST:EXECUTABLE:-experimental-feature
 
 import slang.functional;
 

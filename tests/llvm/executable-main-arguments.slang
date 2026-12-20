@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // An executable passes the arguments of its command line to `main`, and the result of `main` is
 // the exit code of the process. On Windows, an executable that the LLVM backend builds has no

@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks that a call through an interface-typed `var` dispatches on the value that the
 // variable holds at the call, when the function writes the variable between two uses:

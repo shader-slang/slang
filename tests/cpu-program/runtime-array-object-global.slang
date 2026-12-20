@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks a global variable that holds an array object. The initializer of the variable
 // allocates the array, so the generated C++ names the function that destroys the array before

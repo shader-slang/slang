@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `RuntimeArrayObject<T>.pin` and `unpin`, which give native code access to the
 // elements: the C function `memcpy` copies elements between two pinned arrays, and Slang code

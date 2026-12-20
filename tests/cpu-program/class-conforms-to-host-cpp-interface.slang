@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(filecheck=CHECK):
+//TEST:EXECUTABLE(targets=cpu, filecheck=CHECK):
 
 // A class conforms to an interface that requires `cpu_host_cpp`. The class has no `[require]`
 // attribute, so it and its functions require `cpu_host`, which names the two targets
@@ -6,6 +6,8 @@
 // requirement of a class limits it to host code and is not a statement that the class supports
 // both targets, so the conformance is valid, and the program runs as host C++.
 // `tests/diagnostics/class-conformance-requirement.slang` covers the rejected forms.
+//
+// The test runs on `cpu` only, because the interface exists on `cpu_host_cpp` alone.
 
 [require(cpu_host_cpp)]
 interface ICounter
@@ -44,6 +46,8 @@ export __extern_cpp int main()
 {
     Counter counter = new Counter(Counter.start());
 
+    // `main` returns 0, and the process ends with that value.
+    // CHECK: result code = 0
     // CHECK: next 11
     printf("next %d\n", counter.next());
 

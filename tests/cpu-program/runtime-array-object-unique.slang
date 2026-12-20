@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `__isUniquelyReferenced`, which a container with value semantics uses to decide whether
 // it has to copy its array before a write. `Values` is such a container in miniature: a copy

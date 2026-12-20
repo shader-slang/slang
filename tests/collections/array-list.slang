@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `ArrayList<T>` of the `collections` module: a list grows as elements are added, a copy
 // of a list has its own elements, and a list releases the references that its elements hold

@@ -1,5 +1,5 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK): -O2
+//TEST:EXECUTABLE(filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK): -O2
 
 // Checks functions that `throws` on both back ends that generate host code, when the value or
 // the error is an object: the result of such a function holds the value and the error in a
@@ -265,6 +265,8 @@ void testPropagation(int first, int second)
 
 export __extern_cpp int main()
 {
+    // `main` returns 0, and the process ends with that value.
+    // CHECK: result code = 0
     // CHECK: node: 3
     // CHECK-NEXT: node: error 0
     testNode(3);

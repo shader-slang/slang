@@ -1,5 +1,5 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK): -O2
+//TEST:EXECUTABLE(filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK): -O2
 
 // The object code that LLVM emits for a host program calls functions of the C library: the math
 // functions that LLVM does not expand inline, the conversions of `half`, the stack probe of a

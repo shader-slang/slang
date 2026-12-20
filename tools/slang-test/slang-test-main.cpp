@@ -6725,7 +6725,7 @@ static void _calcSynthesizedTests(
 // The line has no `targets=`, so it means `targets=all`. The function adds a copy of the line for
 // each target of `all`: `... -vk`, `... -dx11`, and so on. A line with `targets=all-vk-cuda` gets
 // the targets of that list, and a line with `targets=vk+cpu` gets exactly these two. An EXECUTABLE
-// line without `targets=` means `targets=cpu`, and its targets add an argument of `slangc`.
+// line without `targets=` means `targets=cpu+llvm`, and its targets add an argument of `slangc`.
 //
 // A line makes the tests of all its targets. Another line of the file does not change that, even if
 // the line tests the same target. Consider these two lines:

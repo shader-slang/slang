@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks when an object of a class that declares `__deinit` is destroyed, and what destroying
 // it does. `Guard` prints when it is created and when its deinitializer runs, and every case

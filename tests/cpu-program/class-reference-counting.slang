@@ -4,23 +4,50 @@
 // a value computed from the objects it builds, and `main` prints the number of instances that are
 // still alive after every case, which must be zero.
 
+// The helpers below read an object and call a COM interface in ways that Slang code cannot
+// express, so each has a C++ expression for the C++ back end and LLVM IR, or Slang code that
+// calls helpers made of LLVM IR, for the LLVM back end.
+
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 // Reads the 64-bit integer at the start of the object that `object` refers to, which is where
 // every class instance keeps its reference count.
 int64_t referenceCountAtObjectStart<T>(T object)
 {
-    __intrinsic_asm "(*(int64_t*)(void*)($0))";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "(*(int64_t*)(void*)($0))";
+    case llvm:
+        __intrinsic_asm "%result = load i64, $0";
+    }
 }
 
 // Reads the pointer that follows the reference count, which is reserved for run-time type
 // information and is null for now.
 bool isTypeInfoPointerNull<T>(T object)
 {
-    __intrinsic_asm "(((void**)(void*)($0))[1] == nullptr)";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "(((void**)(void*)($0))[1] == nullptr)";
+    case llvm:
+        __intrinsic_asm R"(
+            %slot = getelementptr ptr, $0, i64 1
+            %typeInfo = load ptr, ptr %slot
+            %result = icmp eq ptr %typeInfo, null)";
+    }
 }
 
 class Node
@@ -371,30 +398,134 @@ void testMultipleComInterfaces()
     printf("value through the second interface: %d\n", scale.scale(7));
 }
 
+// The identifier of a COM interface, with the layout of `SlangUUID`. The C++ back end takes the
+// identifier from the C++ class of the interface, and the LLVM back end has no such class, so
+// the helpers for it pass the result of one of the functions below.
+struct Guid
+{
+    uint32_t data1;
+    uint16_t data2;
+    uint16_t data3;
+    uint8_t data4[8];
+}
+
+Guid getCounterGuid()
+{
+    return Guid(0x6F1D2A0B, 0x3C4E, 0x4D5F, { 0x8A, 0x9B, 0x0C, 0x1D, 0x2E, 0x3F, 0x4A, 0x5B });
+}
+
+Guid getScaleGuid()
+{
+    return Guid(0x0B7E5D7A, 0x2F1C, 0x4E7B, { 0x9C, 0x55, 0x3D, 0x8A, 0x61, 0xF0, 0xC2, 0xE4 });
+}
+
+Guid getUnknownGuid()
+{
+    return Guid(0x00000000, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 });
+}
+
+// Returns the pointer that a COM reference holds. The LLVM back end uses it.
+Ptr<void> pointerOfCounter(ICounter reference)
+{
+    __intrinsic_asm "%result = getelementptr i8, $0, i64 0";
+}
+
+Ptr<void> pointerOfScale(IScale reference)
+{
+    __intrinsic_asm "%result = getelementptr i8, $0, i64 0";
+}
+
+// Calls `queryInterface`, the first function of the virtual table of the COM object at `object`,
+// for the interface `guid`. Returns the pointer that the query yields, which holds a reference
+// to the object, or null if the query fails. The LLVM back end uses it.
+Ptr<void> comQuery(Ptr<void> object, Guid guid)
+{
+    __intrinsic_asm R"(
+        %queried = alloca ptr
+        store ptr null, ptr %queried
+        %table = load ptr, $0
+        %query = load ptr, ptr %table
+        %status = call i32 %query($0, $1, ptr %queried)
+        %result = load ptr, ptr %queried)";
+}
+
+// Calls `release`, the third function of the virtual table of the COM object at `object`. The
+// LLVM back end uses it.
+void comRelease(Ptr<void> object)
+{
+    __intrinsic_asm R"(
+        %table = load ptr, $0
+        %slot = getelementptr ptr, ptr %table, i64 2
+        %release = load ptr, ptr %slot
+        %count = call i32 %release($0))";
+}
+
+// Returns the pointer that a COM query on the object at `object` for the interface `guid`
+// yields, or null if the query fails, and releases the reference that the query adds.
+Ptr<void> queryAndRelease(Ptr<void> object, Guid guid)
+{
+    let queried = comQuery(object, guid);
+    if (queried != nullptr)
+        comRelease(queried);
+    return queried;
+}
+
 // Returns whether a COM query on `source` for the interface of `target` yields the pointer that
 // `target` holds. The query adds a reference to the object, which is released before returning.
 bool queryYieldsSamePointer(ICounter source, IScale target)
 {
-    __intrinsic_asm "([](auto* source, auto* target) { using Target = std::remove_pointer_t<decltype(target)>; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target); })($0, $1)";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "([](auto* source, auto* target) { using Target = std::remove_pointer_t<decltype(target)>; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target); })($0, $1)";
+    case llvm:
+        return queryAndRelease(pointerOfCounter(source), getScaleGuid()) == pointerOfScale(target);
+    }
 }
 
 bool queryYieldsSamePointer(IScale source, ICounter target)
 {
-    __intrinsic_asm "([](auto* source, auto* target) { using Target = std::remove_pointer_t<decltype(target)>; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target); })($0, $1)";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "([](auto* source, auto* target) { using Target = std::remove_pointer_t<decltype(target)>; void* result = nullptr; if (SLANG_FAILED(source->queryInterface(Target::getTypeGuid(), &result))) return false; static_cast<Target*>(result)->release(); return result == static_cast<void*>(target); })($0, $1)";
+    case llvm:
+        return queryAndRelease(pointerOfScale(source), getCounterGuid()) == pointerOfCounter(target);
+    }
 }
 
 // Returns whether COM queries for `ISlangUnknown` on `first` and on `second` yield the same
 // pointer. The queries add references to the object, which are released before returning.
 bool queryUnknownIsSame(ICounter first, IScale second)
 {
-    __intrinsic_asm "([](auto const& first, auto const& second) { ISlangUnknown* a = nullptr; ISlangUnknown* b = nullptr; if (SLANG_FAILED(first->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&a)) || SLANG_FAILED(second->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&b))) return false; a->release(); b->release(); return a == b; })($0, $1)";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "([](auto const& first, auto const& second) { ISlangUnknown* a = nullptr; ISlangUnknown* b = nullptr; if (SLANG_FAILED(first->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&a)) || SLANG_FAILED(second->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&b))) return false; a->release(); b->release(); return a == b; })($0, $1)";
+    case llvm:
+        let a = queryAndRelease(pointerOfCounter(first), getUnknownGuid());
+        let b = queryAndRelease(pointerOfScale(second), getUnknownGuid());
+        return a != nullptr && a == b;
+    }
 }
 
 // Queries `source` for `ISlangUnknown`, and returns the reference count of `object` while the
 // result of the query is held. The result is released before returning.
 int64_t countWhileUnknownQueryHeld(IScale source, ScaledCounter object)
 {
-    __intrinsic_asm "([](auto const& source, void* object) { ISlangUnknown* unknown = nullptr; if (SLANG_FAILED(source->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&unknown))) return int64_t(-1); int64_t count = *(int64_t*)object; unknown->release(); return count; })($0, $1)";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "([](auto const& source, void* object) { ISlangUnknown* unknown = nullptr; if (SLANG_FAILED(source->queryInterface(ISlangUnknown::getTypeGuid(), (void**)&unknown))) return int64_t(-1); int64_t count = *(int64_t*)object; unknown->release(); return count; })($0, $1)";
+    // The case names the host target of LLVM, because its code passes on a class reference.
+    case cpu_host_llvm:
+        let unknown = comQuery(pointerOfScale(source), getUnknownGuid());
+        if (unknown == nullptr)
+            return -1;
+        let count = referenceCountAtObjectStart(object);
+        comRelease(unknown);
+        return count;
+    }
 }
 
 // An object that implements several COM interfaces has one identity: a query on any of its

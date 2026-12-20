@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks that a call of a COM method goes through the reference that the variable holds at
 // the call, after the function has replaced the reference that the variable was initialized

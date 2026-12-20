@@ -1,8 +1,14 @@
 // Test raw string literals.
 
 //TEST:EXECUTABLE:
+
+// The intrinsic is the definition of the function for C++, and the body is its definition for
+// the LLVM back end.
 __target_intrinsic(cpp, R"delim(printf("%c", $0))delim")
-void writeChar(int8_t ch);
+void writeChar(int8_t ch)
+{
+    printf("%c", ch);
+}
 
 void printLines(NativeString text)
 {

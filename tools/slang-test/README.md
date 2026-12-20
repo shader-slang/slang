@@ -288,32 +288,34 @@ Use `EXECUTABLE` to test a program for the host. The test file has the function 
 //TEST:EXECUTABLE(filecheck=CHECK):
 ```
 
-The Slang compiler has two paths to an executable. It emits C++ and compiles it with the C++ compiler of the host, or it emits object code with LLVM and links it. The option `targets=` chooses the paths. An `EXECUTABLE` line supports two of the names of [the option `targets=`](#the-option-targets):
-
-| Name   | Arguments of `slangc` | Predefined macro |
-| ------ | --------------------- | ---------------- |
-| `cpu`  | `-emit-cpu-via-cpp`   | `TARGETS_CPU`    |
-| `llvm` | `-emit-cpu-via-llvm`  | `TARGETS_LLVM`   |
-
-For example, this line builds and runs the program on both paths:
-
-```
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
-```
-
-The line makes one test for each target, and the name of each test has the target in parentheses:
+The Slang compiler has two paths to an executable. It emits C++ and compiles it with the C++ compiler of the host, or it emits object code with LLVM and links it. The line above builds and runs the program on both paths. It makes one test for each path, and the name of each test has the target in parentheses:
 
 ```
 tests/cpu-program/my-test.slang (cpu)
 tests/cpu-program/my-test.slang (llvm)
 ```
 
+The option `targets=` chooses the paths. An `EXECUTABLE` line supports two of the names of [the option `targets=`](#the-option-targets):
+
+| Name   | Arguments of `slangc` | Predefined macro |
+| ------ | --------------------- | ---------------- |
+| `cpu`  | `-emit-cpu-via-cpp`   | `TARGETS_CPU`    |
+| `llvm` | `-emit-cpu-via-llvm`  | `TARGETS_LLVM`   |
+
+A program that only one path can build names that path, and a comment in the test file says why the other path cannot build it. For example, a program that has C++ text in a target intrinsic runs on the C++ path only:
+
+```
+// The intrinsic of `addOne` is C++ text, so only the C++ back end can build the program.
+//TEST:EXECUTABLE(targets=cpu, filecheck=CHECK):
+```
+
 Follow these rules:
 
-- By default, `targets=cpu` is implied, because the LLVM path cannot build every program yet. Add `targets=cpu+llvm` to a test that the LLVM path can build.
+- A line without `targets=` means `targets=cpu+llvm`. Do not write `targets=cpu+llvm` or `targets=all` on a line, because the line means the same without it.
 - `all` is `cpu+llvm`. A name of another target, such as `vk`, is an error.
 - The tests of both targets check the same output: they read the same `CHECK` lines, or the same `.expected` file of the line.
-- The `llvm` test needs the `slang-llvm` library. `slang-test` ignores the test on a machine that does not have the library, and in a run whose `-api` option does not have `llvm`.
+- The output of a test starts with the line `result code = <exit code>`. A `.expected` file has that line, so it checks the exit code. A line with `filecheck=` checks the exit code only if one of its patterns matches that line. Write `// CHECK: result code = 0` in the test file of a program that must end with 0.
+- The `llvm` test needs the `slang-llvm` library. On a machine that does not have the library, and in a run whose `-api` or `-synthesizedTestApi` option does not have `llvm`, `slang-test` runs the `cpu` test only. It does not report the `llvm` test as failed or as ignored.
 - Do not write `-emit-cpu-via-cpp` or `-emit-cpu-via-llvm` in the arguments of the line. Such a line has the old format: it runs as one test, and `slang-test` prints a warning (see [Old format](#old-format-a-render-api-argument)).
 - `slang-test` passes the macro of the target to `slangc`, as `-DTARGETS_CPU` or `-DTARGETS_LLVM`.
 

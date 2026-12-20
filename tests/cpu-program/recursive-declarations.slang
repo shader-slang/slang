@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks structs that refer to themselves through a pointer or an array object, and functions
 // that call themselves. The generated C++ has to declare such a struct or function before the

@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks that the references to COM objects are counted where they move between Slang code and
 // a COM interface: as an argument, a result, an `out` and an `inout` parameter of a COM method

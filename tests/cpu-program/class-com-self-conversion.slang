@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks that a method of a class can convert an object of its own class to a COM interface
 // that the class implements. The witness table of the class for the interface holds the method,

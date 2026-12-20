@@ -1,5 +1,5 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK): -O2
+//TEST:EXECUTABLE(filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK): -O2
 
 // Checks `String` on both back ends that generate host code, where a string is a counted
 // reference to an array object that holds its bytes and a zero byte behind them, and the empty
@@ -197,6 +197,8 @@ void testCallInLoop()
 
 export __extern_cpp int main()
 {
+    // `main` returns 0, and the process ends with that value.
+    // CHECK: result code = 0
     // CHECK: made 4 4 (live 1)
     // CHECK-NEXT: literal (live 0)
     // CHECK-NEXT: 7

@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // The result of a function that `throws` holds the value and the error in a field of each type,
 // so the value and the error can be class references, COM references and strings. Most cases

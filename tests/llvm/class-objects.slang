@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):-experimental-feature
+//TEST:EXECUTABLE:-experimental-feature
 
 // Checks what the object runtime does for class instances, on both back ends that generate host
 // code: the destruction of a long chain of objects, the order in which objects are destroyed,

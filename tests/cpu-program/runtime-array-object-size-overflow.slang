@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks that the allocator of an array object rejects an element count whose object size does
 // not fit in `size_t`. `RuntimeArrayObject<T>` takes its count as an `int`, which is too small

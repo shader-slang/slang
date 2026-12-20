@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `__isUniquelyReferenced` on the kinds of counted reference other than an array object:
 // a class reference, an `Optional` of one, a reference in a field of an object, a reference

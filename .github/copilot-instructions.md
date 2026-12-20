@@ -172,4 +172,19 @@ void main()
 }
 ```
 
+Or you can craft your test as a program for the host. The test file has the function `main`, and `slang-test` builds it to an executable and runs it:
+
+```
+//TEST:EXECUTABLE(filecheck=CHECK):
+export __extern_cpp int main()
+{
+    // CHECK: result code = 0
+    // CHECK: hello!
+    printf("hello!\n");
+    return 0;
+}
+```
+
+The line makes two tests, `(cpu)` for the C++ back end and `(llvm)` for the LLVM back end. Add `targets=cpu` or `targets=llvm` only for a program that one back end cannot build, with a comment in the test file that says why. See "Host executable test" in `tools/slang-test/README.md`.
+
 If you are working on a GPU specific feature, don't try to run the test locally, just leave your PR to the CI for verification.

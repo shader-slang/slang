@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `IHashable` of the `collections` module: which values of the builtin types are
 // identical, the methods that the compiler provides for a struct, the identity of objects, and

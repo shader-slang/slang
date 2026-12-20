@@ -241,11 +241,13 @@ SLANG_UNIT_TEST(slangTestTargetsSupportedCommands, NoRenderApi)
     SLANG_CHECK(
         getDefaultTestTargets(UnownedStringSlice("COMPARE_COMPUTE")) == TestTargetFlag::AllOf);
 
-    // An `EXECUTABLE` line can name `cpu` and `llvm`, and it runs on `cpu` by default.
+    // An `EXECUTABLE` line can name `cpu` and `llvm`, and it runs on both by default.
     SLANG_CHECK(
         getSupportedTestTargets(UnownedStringSlice("EXECUTABLE")) ==
         (TestTargetFlag::Cpu | TestTargetFlag::Llvm));
-    SLANG_CHECK(getDefaultTestTargets(UnownedStringSlice("EXECUTABLE")) == TestTargetFlag::Cpu);
+    SLANG_CHECK(
+        getDefaultTestTargets(UnownedStringSlice("EXECUTABLE")) ==
+        (TestTargetFlag::Cpu | TestTargetFlag::Llvm));
 
     // A command that does not accept `targets=` has no targets.
     SLANG_CHECK(getSupportedTestTargets(UnownedStringSlice("SIMPLE")) == 0);

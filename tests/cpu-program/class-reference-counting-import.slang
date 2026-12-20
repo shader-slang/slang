@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks that a module which imports a class destroys its instances with the destroy function
 // of the module that defines the class. `Branch` holds a `Leaf`, so destroying a `Branch` here

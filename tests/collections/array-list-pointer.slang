@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `ArrayList.lendElementPointer`, which lends the elements of a list to a function
 // for the time of one call: the function gets a pointer to the first element, which it can

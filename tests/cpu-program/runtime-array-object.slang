@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks `RuntimeArrayObject<T>`, the array on the heap that library containers use as their
 // storage: its elements start out as zero, a write to an element releases the reference that

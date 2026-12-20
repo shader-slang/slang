@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
 // Checks that the references to a `RuntimeArrayObject` are counted in a program that declares no
 // class and uses no COM interface, so that the array is the only reference-counted type in it.

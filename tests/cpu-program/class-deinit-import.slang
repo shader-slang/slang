@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks that a module which imports a class with a deinitializer runs it. The importing
 // module cannot name the deinitializer; it releases its references, and the destroy function

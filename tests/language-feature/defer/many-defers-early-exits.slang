@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks the order in which the bodies of `defer` statements run, and in which local variables
 // of a class type are released, in functions that have many of them and leave their scopes in
