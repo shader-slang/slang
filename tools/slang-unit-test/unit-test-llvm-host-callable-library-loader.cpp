@@ -150,8 +150,8 @@ SLANG_UNIT_TEST(llvmHostCallableLibraryLoader, NoRenderApi)
 
     typedef int (*AddToCounterFunc)(int);
 
-    // The compiler asks the loader of the session for `slang-rt`, and the code runs with the
-    // library that the loader returns.
+    // The compiler asks the loader of the global session for `slang-rt`, and the code runs with
+    // the library that the loader returns.
     {
         ComPtr<ISlangSharedLibrary> sharedLibrary;
         ComPtr<slang::IBlob> diagnostics;
@@ -167,7 +167,8 @@ SLANG_UNIT_TEST(llvmHostCallableLibraryLoader, NoRenderApi)
         SLANG_CHECK(addToCounter(2) == 42);
     }
 
-    // The session keeps the library, so a second compilation does not ask the loader again.
+    // The global session keeps the library, so a second compilation, in a session of its own,
+    // does not ask the loader again.
     {
         ComPtr<ISlangSharedLibrary> sharedLibrary;
         ComPtr<slang::IBlob> diagnostics;
@@ -179,7 +180,8 @@ SLANG_UNIT_TEST(llvmHostCallableLibraryLoader, NoRenderApi)
         SLANG_CHECK(loader->slangRuntimeRequestCount == 1);
     }
 
-    // A new loader decides anew: the session does not keep the library of the loader before.
+    // A new loader decides anew: the global session does not keep the library of the loader
+    // before.
     ComPtr<CountingSharedLibraryLoader> refusingLoader(new CountingSharedLibraryLoader(true));
     globalSession->setSharedLibraryLoader(refusingLoader);
 
