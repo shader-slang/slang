@@ -87,7 +87,7 @@ Double support
 
 Target   | Compiler/Binary  |  Double Type   |   Intrinsics          |  Notes
 ---------|------------------|----------------|-----------------------|-----------
-CPU      |                  |      Yes       |          Yes          |  1
+CPU      |                  |      Yes       |          Yes          |  1, 5
 CUDA     | Nvrtx/PTX        |      Yes       |          Yes          |  1
 D3D12    | DXC/DXIL         |      Yes       |          Small Subset |  4 
 Vulkan   | GlSlang/Spir-V   |      Yes       |          Partial      |  2
@@ -96,6 +96,9 @@ D3D12    | FXC/DXBC         |      Yes       |          Small Subset |  3, 4
 
 1) CUDA and CPU support most intrinsics, with the notable exception currently of matrix invert
 2) In terms of lack of general intrinsic support, the restriction is described in  https://www.khronos.org/registry/spir-v/specs/1.0/GLSL.std.450.html
+5) `double` requires the `fp64` capability, which covers the CPU targets that compile to C++ but not the
+   C source target: `-target c` rejects `double` code with a capability error by design, because no prelude
+   supports the `double` intrinsics there.
 
 The following intrinsics are available for Vulkan 
 
