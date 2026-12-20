@@ -191,6 +191,12 @@ begin with the virtual table of the one base interface.
 Microsoft C++ compiler places overloaded virtual functions of a C++ class in
 another order, so an interface that native code declares with overloaded
 methods does not match.
+* A virtual table holds only the functions of its interface. It has no C++
+run-time type information, so `dynamic_cast` and `typeid` do not work on a
+reference to an object of a Slang class, and a tool that checks that
+information on each call, such as the `vptr` check of
+UndefinedBehaviorSanitizer, rejects the calls through such a reference.
+`queryInterface` gives another interface of an object.
 * The SHADER targets do not support COM interfaces, as they do not support
 classes.
 
