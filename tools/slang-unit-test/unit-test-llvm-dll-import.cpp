@@ -225,36 +225,51 @@ int checksum_narrowValues(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e)
 }
 )";
 
-// A type that the library returns and takes by value. A vector of at most 8 bytes is not in
-// the list: the C++ back end declares a vector as a C++ class, which the Microsoft x64
-// convention returns through a hidden pointer, and the LLVM back end as the C struct of its
-// elements, which that convention returns in a register. The library only takes a `float2`.
-#define SLANG_DLL_IMPORT_TYPES(X) \
-    X(Small)                      \
-    X(IntPair)                    \
-    X(Bytes3)                     \
-    X(Flags)                      \
-    X(FloatIntFloat)              \
-    X(Double2)                    \
-    X(Long2)                      \
-    X(LongDouble)                 \
-    X(Long3)                      \
-    X(Big)                        \
-    X(Nested)                     \
-    X(float3)                     \
-    X(float4)                     \
-    X(int3)                       \
-    X(double3)                    \
+// The structs that the library takes and returns by value.
+#define SLANG_DLL_IMPORT_STRUCT_TYPES(X) \
+    X(Small)                             \
+    X(IntPair)                           \
+    X(Bytes3)                            \
+    X(Flags)                             \
+    X(FloatIntFloat)                     \
+    X(Double2)                           \
+    X(Long2)                             \
+    X(LongDouble)                        \
+    X(Long3)                             \
+    X(Big)                               \
+    X(Nested)
+
+// The vectors and the matrix that the library takes by value.
+#define SLANG_DLL_IMPORT_VECTOR_TYPES(X) \
+    X(float2)                            \
+    X(float3)                            \
+    X(float4)                            \
+    X(int3)                              \
+    X(double3)                           \
     X(float2x2)
+
+#define SLANG_DLL_IMPORT_TAKEN_TYPES(X) \
+    SLANG_DLL_IMPORT_STRUCT_TYPES(X)    \
+    SLANG_DLL_IMPORT_VECTOR_TYPES(X)
+
+// The library returns a vector or a matrix by value only on the platforms where the C++
+// compiler returns the class that the C++ prelude declares for it as it returns the C struct
+// of the elements, which is what the LLVM back end expects. The Microsoft C++ compiler
+// returns a class that has a constructor through a hidden pointer, unlike a struct of 1, 2,
+// 4 or 8 bytes on x64 and unlike a struct of any size on ARM64.
+#if SLANG_WINDOWS_FAMILY
+#define SLANG_DLL_IMPORT_RETURNED_TYPES(X) SLANG_DLL_IMPORT_STRUCT_TYPES(X)
+#else
+#define SLANG_DLL_IMPORT_RETURNED_TYPES(X) SLANG_DLL_IMPORT_TAKEN_TYPES(X)
+#endif
 
 // ## The library, which the C++ back end builds
 
 static const char kLibraryFuncs[] = R"(
-#define TYPE_FUNCS(T) \
-    [DllExport] export T libraryMake_##T(int seed) { return make_##T(seed); } \
+#define SUM_FUNC(T) \
     [DllExport] export double librarySum_##T(T value) { return checksum_##T(value); }
-
-[DllExport] export double librarySum_float2(float2 value) { return checksum_float2(value); }
+#define MAKE_FUNC(T) \
+    [DllExport] export T libraryMake_##T(int seed) { return make_##T(seed); }
 
 [DllExport]
 export double librarySumManyValues(
@@ -296,9 +311,11 @@ export int librarySumList(ListNode* head)
 }
 )";
 
-#define SLANG_DLL_IMPORT_LIBRARY_TYPE_FUNCS_TEXT(T) "TYPE_FUNCS(" #T ")\n"
+#define SLANG_DLL_IMPORT_LIBRARY_SUM_FUNC_TEXT(T) "SUM_FUNC(" #T ")\n"
+#define SLANG_DLL_IMPORT_LIBRARY_MAKE_FUNC_TEXT(T) "MAKE_FUNC(" #T ")\n"
 static const char kLibraryTypeFuncs[] =
-    SLANG_DLL_IMPORT_TYPES(SLANG_DLL_IMPORT_LIBRARY_TYPE_FUNCS_TEXT);
+    SLANG_DLL_IMPORT_TAKEN_TYPES(SLANG_DLL_IMPORT_LIBRARY_SUM_FUNC_TEXT)
+        SLANG_DLL_IMPORT_RETURNED_TYPES(SLANG_DLL_IMPORT_LIBRARY_MAKE_FUNC_TEXT);
 
 // ## The program, which the LLVM back end builds
 //
@@ -307,21 +324,21 @@ static const char kLibraryTypeFuncs[] =
 // the C library of the host.
 
 static const char kProgramFuncs[] = R"(
-#define TYPE_FUNCS(T, MAKE_NAME, SUM_NAME) \
-    [DllImport(LIBRARY, MAKE_NAME)] T libraryMake_##T(int seed); \
-    [DllImport(LIBRARY, SUM_NAME)] double librarySum_##T(T value); \
-    int check_##T(int seed) \
+// An import that takes a `T`, and the check that the library received the value.
+#define SUM_FUNCS(T, NAME) \
+    [DllImport(LIBRARY, NAME)] double librarySum_##T(T value); \
+    int checkSum_##T(int seed) \
     { \
-        let expected = checksum_##T(make_##T(seed)); \
-        if (checksum_##T(libraryMake_##T(seed)) != expected) \
-            return 1; \
-        if (librarySum_##T(make_##T(seed)) != expected) \
-            return 2; \
-        return 0; \
+        return librarySum_##T(make_##T(seed)) == checksum_##T(make_##T(seed)) ? 0 : 1; \
     }
 
-[DllImport(LIBRARY, "librarySum_float2")]
-double librarySum_float2(float2 value);
+// An import that returns a `T`, and the check that the program received the value.
+#define MAKE_FUNCS(T, NAME) \
+    [DllImport(LIBRARY, NAME)] T libraryMake_##T(int seed); \
+    int checkMake_##T(int seed) \
+    { \
+        return checksum_##T(libraryMake_##T(seed)) == checksum_##T(make_##T(seed)) ? 0 : 1; \
+    }
 
 [DllImport(LIBRARY, "librarySumManyValues")]
 double librarySumManyValues(
@@ -406,9 +423,6 @@ String makeText(int seed)
 // that failed, or 0.
 int checkOther(int seed)
 {
-    if (librarySum_float2(make_float2(seed)) != checksum_float2(make_float2(seed)))
-        return 1;
-
     let manyValues = librarySumManyValues(
         make_Small(seed), make_Double2(seed + 1), seed + 2, make_LongDouble(seed + 3),
         make_float2(seed + 4), make_Long3(seed + 5), make_float4(seed + 6), double(seed) * 0.5,
@@ -419,7 +433,7 @@ int checkOther(int seed)
             make_float2(seed + 4), make_Long3(seed + 5), make_float4(seed + 6), double(seed) * 0.5,
             make_IntPair(seed + 7), make_float3(seed + 8), make_Big(seed + 9), int64_t(seed) - 40,
             make_Bytes3(seed + 10), make_Nested(seed + 11)))
-        return 2;
+        return 1;
 
     Small small;
     float3 vector = make_float3(seed);
@@ -427,14 +441,14 @@ int checkOther(int seed)
     Big big = make_Big(seed);
     libraryFill(seed, small, vector, nested, big);
     if (checksum_Small(small) != checksum_Small(make_Small(seed)))
-        return 3;
+        return 2;
     if (vector.x != make_float3(seed).x || vector.y != make_float3(seed).y + float(seed) ||
         vector.z != make_float3(seed).z)
-        return 4;
+        return 3;
     if (checksum_Nested(nested) != checksum_Nested(make_Nested(seed + 1)))
-        return 5;
+        return 4;
     if (big.v[3] != make_Big(seed).v[3] + 1.0f || big.v[7] != make_Big(seed).v[7])
-        return 6;
+        return 5;
 
     // The narrow values come from wider ones whose upper bits are set, so the call passes the
     // right value only when it extends each of them as the convention requires.
@@ -445,41 +459,41 @@ int checkOther(int seed)
         checksum_narrowValues(
             int8_t(wide >> 8), uint8_t(wide >> 8), int16_t(wide >> 4), uint16_t(wide >> 4),
             (wide & 1) != 0))
-        return 7;
+        return 6;
     if (libraryNarrow8(wide >> 8) != int8_t(wide >> 8))
-        return 8;
+        return 7;
     if (libraryNarrow16(wide >> 4) != uint16_t(wide >> 4))
-        return 9;
+        return 8;
     if (libraryIsOdd(seed) != ((seed & 1) != 0))
-        return 10;
+        return 9;
 
     // A string literal, a string that the program made, and a pointer to bytes.
     if (libraryTextLength("literal") != 7)
-        return 11;
+        return 10;
     if (libraryTextLength(makeText(seed)) != (seed == 1 ? 3 : 7))
-        return 12;
+        return 11;
     if (libraryNativeTextLength("native") != 6)
-        return 13;
+        return 12;
 
     if (librarySumInlined(make_Double2(seed)) != checksum_Double2(make_Double2(seed)))
-        return 14;
+        return 13;
     if (gSumAtModuleScope != checksum_Long3(make_Long3(7)))
-        return 15;
+        return 14;
     IntPair pairAtModuleScope = { 21, -4 };
     if (gInlinedSumAtModuleScope != checksum_IntPair(pairAtModuleScope))
-        return 16;
+        return 15;
 
     // The C library reads the bytes of a string, returns a struct in a register and a struct
     // of 16 bytes, and allocates the nodes of a list that the library reads.
     if (parseInt("1234") != 1234)
-        return 17;
+        return 16;
     let quotient = divide(47 + seed, 7);
     if (quotient.quot != (47 + seed) / 7 || quotient.rem != (47 + seed) % 7)
-        return 18;
+        return 17;
     let wideNumerator = int64_t(seed) * int64_t(65536) * int64_t(65536) + 5;
     let longQuotient = divideLong(wideNumerator, 3);
     if (longQuotient.quot != wideNumerator / 3 || longQuotient.rem != wideNumerator % 3)
-        return 19;
+        return 18;
 
     ListNode* second = allocateNode(size_t(sizeof(ListNode)));
     second.value = seed + 5;
@@ -491,7 +505,7 @@ int checkOther(int seed)
     freeNode(first);
     freeNode(second);
     if (listSum != seed + 8)
-        return 20;
+        return 19;
     return 0;
 }
 
@@ -505,25 +519,33 @@ int report(NativeString name, int seed, int failedCheck)
 }
 )";
 
-#define SLANG_DLL_IMPORT_PROGRAM_TYPE_FUNCS_TEXT(T) \
-    "TYPE_FUNCS(" #T ", \"libraryMake_" #T "\", \"librarySum_" #T "\")\n"
+#define SLANG_DLL_IMPORT_PROGRAM_SUM_FUNCS_TEXT(T) "SUM_FUNCS(" #T ", \"librarySum_" #T "\")\n"
+#define SLANG_DLL_IMPORT_PROGRAM_MAKE_FUNCS_TEXT(T) "MAKE_FUNCS(" #T ", \"libraryMake_" #T "\")\n"
 static const char kProgramTypeFuncs[] =
-    SLANG_DLL_IMPORT_TYPES(SLANG_DLL_IMPORT_PROGRAM_TYPE_FUNCS_TEXT);
+    SLANG_DLL_IMPORT_TAKEN_TYPES(SLANG_DLL_IMPORT_PROGRAM_SUM_FUNCS_TEXT)
+        SLANG_DLL_IMPORT_RETURNED_TYPES(SLANG_DLL_IMPORT_PROGRAM_MAKE_FUNCS_TEXT);
 
-#define SLANG_DLL_IMPORT_PROGRAM_CHECK_TEXT(T) \
-    "        failures += report(\"" #T "\", seed, check_" #T "(seed));\n"
-static const char kProgramMain[] =
+#define SLANG_DLL_IMPORT_PROGRAM_SUM_CHECK_TEXT(T) \
+    "        failures += report(\"librarySum_" #T "\", seed, checkSum_" #T "(seed));\n"
+#define SLANG_DLL_IMPORT_PROGRAM_MAKE_CHECK_TEXT(T) \
+    "        failures += report(\"libraryMake_" #T "\", seed, checkMake_" #T "(seed));\n"
+// The loop ends after the first seed for which a check failed, so that the program prints at
+// most one line for each check, which is less than a pipe holds.
+static const char kProgramMainStart[] =
     "export __extern_cpp int main()\n"
     "{\n"
     "    int failures = 0;\n"
-    "    for (int seed = 1; seed <= 3; seed++)\n"
-    "    {\n" SLANG_DLL_IMPORT_TYPES(
-        SLANG_DLL_IMPORT_PROGRAM_CHECK_TEXT) "        failures += report(\"other\", seed, "
-                                             "checkOther(seed));\n"
-                                             "    }\n"
-                                             "    printf(\"%d checks failed\\n\", failures);\n"
-                                             "    return failures;\n"
-                                             "}\n";
+    "    for (int seed = 1; seed <= 3 && failures == 0; seed++)\n"
+    "    {\n";
+static const char kProgramTypeChecks[] =
+    SLANG_DLL_IMPORT_TAKEN_TYPES(SLANG_DLL_IMPORT_PROGRAM_SUM_CHECK_TEXT)
+        SLANG_DLL_IMPORT_RETURNED_TYPES(SLANG_DLL_IMPORT_PROGRAM_MAKE_CHECK_TEXT);
+static const char kProgramMainEnd[] =
+    "        failures += report(\"other\", seed, checkOther(seed));\n"
+    "    }\n"
+    "    printf(\"%d checks failed\\n\", failures);\n"
+    "    return failures;\n"
+    "}\n";
 
 // What the program prints when every import passed its values.
 static const char kExpectedOutput[] = "0 checks failed\n";
@@ -559,23 +581,43 @@ static bool runSlangc(UnitTestContext* context, const List<String>& args)
         commandLine.addArg(arg);
 
     ExecuteResult result;
-    if (SLANG_SUCCEEDED(ProcessUtil::execute(commandLine, result)) && result.resultCode == 0)
-        return true;
-
     StringBuilder text;
-    text << "slangc failed with code " << result.resultCode << ":\n"
-         << result.standardOutput << result.standardError;
+    if (SLANG_FAILED(ProcessUtil::execute(commandLine, result)))
+    {
+        text << "slangc could not be run\n";
+    }
+    else if (result.resultCode != 0)
+    {
+        text << "slangc failed with code " << result.resultCode << ":\n"
+             << result.standardOutput << result.standardError;
+    }
+    else
+    {
+        return true;
+    }
     getTestReporter()->message(TestMessageType::TestFailure, text.getBuffer());
     return false;
 }
 
-// Runs the program at `path` and writes what happened to `outResult`. On Linux, the sanitizer
-// build asks with `SLANG_TEST_EXECUTABLE_LD_PRELOAD` for the library that a program built by
-// `slangc` has to load first, as `slang-test` documents for its `EXECUTABLE` tests.
+// The time after which the test ends a program that still runs. On Windows, a program that
+// cannot load a library or find a function in it shows a dialog of `slang-rt`, and runs until
+// someone closes the dialog.
+static const int kProgramTimeOutInSeconds = 120;
+
+// Runs the program at `path`, and writes its exit code and what it printed to `outResult`.
+// Returns `SLANG_E_TIME_OUT` after ending a program that ran for `kProgramTimeOutInSeconds`.
 static SlangResult runProgram(const String& path, ExecuteResult& outResult)
 {
+    outResult.init();
+
     CommandLine commandLine;
+    ExecutableLocation location;
+    location.setPath(path);
+    commandLine.setExecutableLocation(location);
 #if SLANG_LINUX_FAMILY
+    // The sanitizer build asks with `SLANG_TEST_EXECUTABLE_LD_PRELOAD` for the library that a
+    // program built by `slangc` has to load first, as `slang-test` documents for its
+    // `EXECUTABLE` tests.
     StringBuilder preloadValue;
     if (SLANG_SUCCEEDED(PlatformUtil::getEnvironmentVariable(
             UnownedStringSlice("SLANG_TEST_EXECUTABLE_LD_PRELOAD"),
@@ -587,13 +629,26 @@ static SlangResult runProgram(const String& path, ExecuteResult& outResult)
         preloadAssignment << "LD_PRELOAD=" << preloadValue;
         commandLine.addArg(preloadAssignment.produceString());
         commandLine.addArg(path);
-        return ProcessUtil::execute(commandLine, outResult);
     }
 #endif
-    ExecutableLocation location;
-    location.setPath(path);
-    commandLine.setExecutableLocation(location);
-    return ProcessUtil::execute(commandLine, outResult);
+
+    RefPtr<Process> process;
+    SLANG_RETURN_ON_FAIL(Process::create(commandLine, 0, process));
+
+    // The test reads what the program printed after the program has ended. The program prints
+    // less than a pipe holds, so it never waits for the test to read.
+    SlangResult result = SLANG_OK;
+    if (!process->waitForTermination(kProgramTimeOutInSeconds * 1000))
+    {
+        // The test waits until the program is gone, so that it can remove the files that the
+        // program has open.
+        process->terminate(-1);
+        if (!process->waitForTermination(5 * 1000))
+            process->kill(-1);
+        result = SLANG_E_TIME_OUT;
+    }
+    SLANG_RETURN_ON_FAIL(ProcessUtil::readUntilTermination(process, outResult));
+    return result;
 }
 
 } // namespace LLVMDllImportTest
@@ -643,7 +698,8 @@ SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
         libraryImportPath.getUnownedSlice(),
         programSource);
     programSource << "\n#define C_LIBRARY \"" << kCLibraryName << "\"\n";
-    programSource << kSharedSource << kProgramFuncs << kProgramTypeFuncs << kProgramMain;
+    programSource << kSharedSource << kProgramFuncs << kProgramTypeFuncs << kProgramMainStart
+                  << kProgramTypeChecks << kProgramMainEnd;
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(programSourcePath, programSource)));
 
     {
@@ -679,17 +735,23 @@ SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
         SLANG_CHECK_ABORT(runSlangc(unitTestContext, args));
 
         ExecuteResult result;
-        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(runProgram(programPath, result)));
+        const SlangResult runResult = runProgram(programPath, result);
         // The program ends its lines as the platform does.
-        const bool passed = result.resultCode == 0 && StringUtil::areLinesEqual(
-                                                          result.standardOutput.getUnownedSlice(),
-                                                          UnownedStringSlice(kExpectedOutput));
+        const bool passed = SLANG_SUCCEEDED(runResult) && result.resultCode == 0 &&
+                            StringUtil::areLinesEqual(
+                                result.standardOutput.getUnownedSlice(),
+                                UnownedStringSlice(kExpectedOutput));
         if (!passed)
         {
             StringBuilder text;
-            text << "the program built with " << optimizationLevel << " returned "
-                 << result.resultCode << " and printed:\n"
-                 << result.standardOutput << result.standardError;
+            text << "the program built with " << optimizationLevel;
+            if (runResult == SLANG_E_TIME_OUT)
+                text << " did not end in " << kProgramTimeOutInSeconds << " seconds";
+            else if (SLANG_FAILED(runResult))
+                text << " could not be run";
+            else
+                text << " returned " << result.resultCode;
+            text << " and printed:\n" << result.standardOutput << result.standardError;
             getTestReporter()->message(TestMessageType::TestFailure, text.getBuffer());
         }
         SLANG_CHECK(passed);
