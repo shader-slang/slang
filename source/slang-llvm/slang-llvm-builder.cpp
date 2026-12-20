@@ -2691,47 +2691,10 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
     return SLANG_E_NO_INTERFACE;
 }
 
-// Creates the same builder as `createLLVMBuilder_V3`. The function was added together with
-// `SLANG_LLVM_FUNC_ATTR_EXPORTED`, so a library that has it implements the attribute. The compiler
-// asks for it when it emits a shared library or a `[DllExport]` function, because an older
-// library ignores the attribute and would emit an image without exports.
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function knows
+// `SLANG_LLVM_FUNC_ATTR_EXPORTED` and implements the methods of `ILLVMBuilder` from the atomic
+// operations on, so the compiler looks for the function before it relies on one of them.
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
-    const SlangUUID& intfGuid,
-    Slang::ILLVMBuilder** out,
-    Slang::LLVMBuilderOptions options,
-    Slang::IArtifact** outErrorArtifact)
-{
-    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
-}
-
-// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
-// the atomic operations of `ILLVMBuilder` and `setJITRuntimeLibrary`, which follow the methods of
-// the earlier versions, so the compiler looks for it before it calls one of them.
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V5(
-    const SlangUUID& intfGuid,
-    Slang::ILLVMBuilder** out,
-    Slang::LLVMBuilderOptions options,
-    Slang::IArtifact** outErrorArtifact)
-{
-    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
-}
-
-// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
-// the methods of `ILLVMBuilder` for the C calling convention, so the compiler looks for it before
-// it emits a function that follows the C calling convention.
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V6(
-    const SlangUUID& intfGuid,
-    Slang::ILLVMBuilder** out,
-    Slang::LLVMBuilderOptions options,
-    Slang::IArtifact** outErrorArtifact)
-{
-    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
-}
-
-// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
-// `ILLVMBuilder::emitIndirectCall`, so the compiler looks for it before it emits a call through
-// the address of a function.
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V7(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
     Slang::LLVMBuilderOptions options,
