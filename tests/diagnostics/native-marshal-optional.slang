@@ -60,6 +60,29 @@ void importOutOptionalHandle(out Optional<Handle> handle);
      ^^^^^^^^^^^^^^^^^^^^^^^ 'importOutOptionalHandle' cannot use 'Optional<Handle>' as a by-reference parameter
 */
 
+// A call of native code converts a `Handle` that is its result or an `inout` or `__constref`
+// parameter, and an `Optional` of one in the same place is rejected like the `out` above.
+[DllImport("native", "importOptionalHandleResult")]
+Optional<Handle> importOptionalHandleResult();
+/*CHECK:
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^ E41037
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^ 'importOptionalHandleResult' cannot use 'Optional<Handle>' as a result
+*/
+
+[DllImport("native", "importInOutOptionalHandle")]
+void importInOutOptionalHandle(inout Optional<Handle> handle);
+/*CHECK:
+     ^^^^^^^^^^^^^^^^^^^^^^^^^ E41037
+     ^^^^^^^^^^^^^^^^^^^^^^^^^ 'importInOutOptionalHandle' cannot use 'Optional<Handle>' as a by-reference parameter
+*/
+
+[DllImport("native", "importConstRefOptionalHandle")]
+void importConstRefOptionalHandle(__constref Optional<Handle> handle);
+/*CHECK:
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ E41037
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 'importConstRefOptionalHandle' cannot use 'Optional<Handle>' as a by-reference parameter
+*/
+
 [DllExport]
 export int exportOptionalHandle(Optional<Handle> handle)
 //CHECK:   ^^^^^^^^^^^^^^^^^^^^ E41037
@@ -105,6 +128,9 @@ export __extern_cpp int main()
     Conditional<Optional<Handle>, true> conditional = handle;
     importConditionalHandle(conditional);
     importOutOptionalHandle(handle);
+    handle = importOptionalHandleResult();
+    importInOutOptionalHandle(handle);
+    importConstRefOptionalHandle(handle);
     Optional<Celsius> temperature = none;
     importOptionalCelsius(temperature);
     importRegistry(new Registry());
