@@ -1,17 +1,17 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=PTR): -target wgsl -entry pointerMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PTR): -target hlsl -entry pointerMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PTR): -target wgsl -entry pointerMain -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=PTR): -target hlsl -entry pointerMain -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARAM): -target hlsl -entry parameterMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARAM): -target hlsl -entry parameterMain -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARAMW): -target wgsl -entry parameterMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARAMW): -target wgsl -entry parameterMain -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=BF16): -target wgsl -entry bfloat16Main -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=BF16): -target wgsl -entry bfloat16Main -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=BF16C): -target wgsl -entry bfloat16ConstantMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=BF16C): -target wgsl -entry bfloat16ConstantMain -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=BF16M): -target wgsl -entry bfloat16MoreMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=BF16M): -target wgsl -entry bfloat16MoreMain -stage compute -O0
+//TEST:SIMPLE(diag=PTR): -target wgsl -entry pointerMain -stage compute
+//TEST:SIMPLE(diag=PTR): -target hlsl -entry pointerMain -stage compute
+//TEST:SIMPLE(diag=PTR): -target wgsl -entry pointerMain -stage compute -O0
+//TEST:SIMPLE(diag=PTR): -target hlsl -entry pointerMain -stage compute -O0
+//TEST:SIMPLE(diag=PARAM): -target hlsl -entry parameterMain -stage compute
+//TEST:SIMPLE(diag=PARAM): -target hlsl -entry parameterMain -stage compute -O0
+//TEST:SIMPLE(diag=PARAMW): -target wgsl -entry parameterMain -stage compute
+//TEST:SIMPLE(diag=PARAMW): -target wgsl -entry parameterMain -stage compute -O0
+//TEST:SIMPLE(diag=BF16): -target wgsl -entry bfloat16Main -stage compute
+//TEST:SIMPLE(diag=BF16): -target wgsl -entry bfloat16Main -stage compute -O0
+//TEST:SIMPLE(diag=BF16C): -target wgsl -entry bfloat16ConstantMain -stage compute
+//TEST:SIMPLE(diag=BF16C): -target wgsl -entry bfloat16ConstantMain -stage compute -O0
+//TEST:SIMPLE(diag=BF16M): -target wgsl -entry bfloat16MoreMain -stage compute
+//TEST:SIMPLE(diag=BF16M): -target wgsl -entry bfloat16MoreMain -stage compute -O0
 //TEST:SIMPLE(filecheck=SPV): -target spirv-asm -entry pointerMain -stage compute
 
 // WGSL and HLSL have no pointers to memory addresses, and WGSL has no bfloat16 type. A pointer read

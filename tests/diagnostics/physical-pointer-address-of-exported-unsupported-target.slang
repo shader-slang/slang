@@ -1,8 +1,8 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -profile lib_6_6
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute -O0
+//TEST:SIMPLE(diag=CHECK): -target hlsl -profile lib_6_6
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute -O0
+//TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute -O0
 
 // `operator&` is not available on WGSL and HLSL, but that is checked for the code that the entry
 // points reach. An exported function that no entry point calls can still take the address of a

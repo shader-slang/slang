@@ -1,8 +1,8 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -profile lib_6_6
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute -O0
+//TEST:SIMPLE(diag=CHECK): -target hlsl -profile lib_6_6
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute -O0
+//TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute -O0
 
 // An exported function is kept without a caller in the module, so its parameters are set from
 // outside, like an entry point's (#13632). A pointer parameter is diagnosed at its declaration,
