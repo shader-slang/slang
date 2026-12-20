@@ -3582,9 +3582,9 @@ static LegalVal declareVars(
                     }
                 }
 
-                // While no location is known yet, take this field key's. The check repeats at
-                // every level, so the outermost key with a location wins. The copy keeps the
-                // other members, such as `originatingEntryPoint`.
+                // While no location is known yet, this field key's location stands in. The check
+                // repeats at every level, so the outermost key with a location wins. The copy keeps
+                // the other members, such as `originatingEntryPoint`.
                 IRGlobalParamInfo fieldParamInfo;
                 IRGlobalParamInfo* effectiveGlobalParamInfo = globalParamInfo;
                 if (globalParamInfo && !globalParamInfo->sourceLoc.isValid())

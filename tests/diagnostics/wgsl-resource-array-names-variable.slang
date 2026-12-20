@@ -1,5 +1,5 @@
 // Issue #15282: E56105 (array of resource types not supported in WGSL) names the
-// variable it is about and points at it, including an array that resource
+// variable it is about and points at it, including an array that type
 // legalization split out of a struct held in the global uniform buffer.
 
 //TEST:SIMPLE(diag=CHECK):-target wgsl -entry main -stage compute
@@ -27,6 +27,16 @@ struct U
     StructuredBuffer<float> e[2];
 };
 
+// A resource array two struct levels down: the caret stays on the outermost declaration `w`.
+struct V
+{
+    StructuredBuffer<float> f[2];
+};
+struct W
+{
+    V v;
+};
+
 uniform StructuredBuffer<float> bufs[4];
 //CHECK:                        ^^^^ array of resource types not supported in WGSL: 'bufs'
 //CHECK:                        ^^^^ 'bufs' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support.
@@ -41,11 +51,14 @@ uniform U u;
 //CHECK:  ^ 'u.d' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support.
 //CHECK:  ^ array of resource types not supported in WGSL: 'u.e'
 //CHECK:  ^ 'u.e' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support.
+uniform W w;
+//CHECK:  ^ array of resource types not supported in WGSL: 'w.v.f'
+//CHECK:  ^ 'w.v.f' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support.
 RWStructuredBuffer<float> o;
 
 [numthreads(1, 1, 1)]
 void main(uint3 tid: SV_DispatchThreadID)
 {
     o[0] = bufs[0][0] + bufs[3][0] + arr[tid.x].b[0] * arr[0].k + t.c[0][0] + t.c[1][0]
-           + u.d[0][0] + u.e[1][0];
+           + u.d[0][0] + u.e[1][0] + w.v.f[1][0];
 }

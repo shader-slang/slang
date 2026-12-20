@@ -919,9 +919,9 @@ void WGSLSourceEmitter::emitVarKeywordImpl(IRType* type, IRInst* varDecl)
         // Arrays of structured/byte-address buffers are not representable in WGSL
         // because the buffer types themselves map to runtime-sized arrays, and WGSL
         // does not allow runtime-sized arrays as element types of fixed-size arrays.
-        // Name the variable by its source-level name hint: an array that type legalization
-        // split out of a struct points at the enclosing declaration, not at the field, so the
-        // name says which field it is.
+        // The diagnostic names the variable by its source-level name hint: an array that type
+        // legalization split out of a struct points at the enclosing declaration, not at the field,
+        // so the name says which field it is.
         diagnoseOnce(
             Diagnostics::ArrayOfResourceTypeNotSupportedInWgsl{
                 .name = getUnmangledName(varDecl),
