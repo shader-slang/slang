@@ -577,12 +577,14 @@ struct ClassTypeLoweringContext
             {
                 // The error that the object runtime reports for a deinitializer that stored
                 // `this` names the class as the program spells it. A module whose names were
-                // stripped has only the name that the class has in the generated code.
+                // stripped has only the name that the class has in the generated code. A class
+                // is always lowered from a declaration, which gives it that name.
                 UnownedStringSlice className;
                 if (auto nameHint = classType->findDecoration<IRNameHintDecoration>())
                     className = nameHint->getName();
                 else if (auto linkage = classType->findDecoration<IRLinkageDecoration>())
                     className = linkage->getMangledName();
+                SLANG_ASSERT(className.getLength() != 0);
                 IRInst* args[] = {
                     builder.emitBitCast(m_headerPtrType, inst->getOperand(0)),
                     builder.getNativeStringValue(className)};

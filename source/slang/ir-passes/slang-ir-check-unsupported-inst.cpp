@@ -802,6 +802,15 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
             continue;
         auto loc =
             globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findNearestUseLoc(globalInst);
+        // A target that has class instances and lacks array objects generates host code, so
+        // the error for a class, which says that only host code has class instances, does not
+        // describe it, and we report the array type as a type that the target lacks.
+        if (supportsClassInstances)
+        {
+            sink->diagnose(
+                Diagnostics::UnsupportedBuiltinType{.type = globalInst, .location = loc});
+            continue;
+        }
         sink->diagnose(Diagnostics::ClassTypeNotSupportedOnTarget{
             .type = globalInst,
             .target = target->getTarget(),
