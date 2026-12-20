@@ -24055,6 +24055,12 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
 {
     setParentFuncOfVisitor(funcDecl);
 
+    // The capabilities that `funcDecl` declares to require include those of the type that
+    // encloses it, so we check that type before we read them.
+    auto parentAggTypeDecl = getParentAggTypeDecl(funcDecl);
+    if (parentAggTypeDecl)
+        ensureDecl(parentAggTypeDecl, DeclCheckState::CapabilityChecked);
+
     // Get require of decl + add parents
     auto declaredCaps = getDeclaredCapabilitySet(funcDecl);
 
@@ -24109,21 +24115,15 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
 
     // non-static function join's capabilities with parent
     // to become a superset of the parent.
-    if (!isEffectivelyStatic(funcDecl))
+    if (parentAggTypeDecl && !isEffectivelyStatic(funcDecl))
     {
-        auto parentAggTypeDecl = getParentAggTypeDecl(funcDecl);
-        if (parentAggTypeDecl)
-        {
-            ensureDecl(parentAggTypeDecl, DeclCheckState::CapabilityChecked);
-
-            _propagateRequirement(
-                this,
-                mutableFuncDeclCapSet,
-                funcDecl,
-                parentAggTypeDecl,
-                parentAggTypeDecl->inferredCapabilityRequirements,
-                funcDecl->loc);
-        }
+        _propagateRequirement(
+            this,
+            mutableFuncDeclCapSet,
+            funcDecl,
+            parentAggTypeDecl,
+            parentAggTypeDecl->inferredCapabilityRequirements,
+            funcDecl->loc);
     }
 
     funcDecl->inferredCapabilityRequirements = mutableFuncDeclCapSet.freeze(getASTBuilder());

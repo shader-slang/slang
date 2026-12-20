@@ -45,3 +45,30 @@ int noRequirement()
         return 0;
     }
 }
+
+// `Unusable` requires only HLSL, which no class can run on, so the class adds nothing to what
+// `choose` declares to require, and the switch in `choose` is checked like one in a function
+// with no requirement. The extension comes first so that `choose` is checked before the class
+// that encloses it, and the result is the same as when the class is checked first.
+extension Unusable
+{
+    int chooseViaExtension()
+    {
+        return choose();
+    }
+}
+
+[require(hlsl)]
+class Unusable
+{
+    int choose()
+    {
+        __target_switch
+        {
+        case cpp:
+            return 1;
+        default:
+            return 0;
+        }
+    }
+}
