@@ -314,6 +314,13 @@ float shapes_area(Size size);
 bool shapes_find(const char* name, Size* size);
 ```
 
+A shared library that the C++ based target of Slang builds returns a vector or
+a matrix as the `Vector` or `Matrix` class of the C++ prelude. On Windows, an
+import therefore cannot receive a vector or a matrix that such a library
+returns by value, as the C calling convention above explains for the Microsoft
+C++ compiler. A vector or a matrix that the import passes as a parameter is not
+affected.
+
 The signature of an import accepts the same types as on the C++ based target.
 Besides the types in the table of the C calling convention:
 

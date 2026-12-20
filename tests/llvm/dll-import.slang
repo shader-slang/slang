@@ -29,18 +29,25 @@ struct Double3 { double x, y, z; }
 // CHECK: @[[FROM_PROGRAM_NAME:[0-9]+]] = private unnamed_addr constant [12 x i8] c"fromProgram\00"
 
 // The last argument of `_slang_rt_load_dll_func` is the size of the arguments of the native
-// function, which is part of the name of a `stdcall` function on 32-bit Windows.
+// function, which is part of the name of a `stdcall` function on 32-bit Windows. Only the path
+// on which the variable is null asks `slang-rt` for the address, and both paths then call
+// through the address that the variable holds.
 [DllImport("native-library", "addInts")]
 int addInts(int a, int b);
 // CHECK-LABEL: define private i32 @{{.*}}addInts{{.*}}(i32 %0, i32 %1)
+// CHECK-NOT: call
 // CHECK: %[[ADDRESS:[0-9]+]] = load ptr, ptr @[[VARIABLE:[0-9]+]]
-// CHECK: icmp eq ptr %[[ADDRESS]], null
+// CHECK-NEXT: %[[IS_NULL:[0-9]+]] = icmp eq ptr %[[ADDRESS]], null
+// CHECK-NEXT: br i1 %[[IS_NULL]], label %[[LOAD:[0-9]+]], label %[[CALL:[0-9]+]]
+// CHECK: {{^}}[[LOAD]]:
 // CHECK: %[[LIBRARY:[0-9]+]] = call ptr @_slang_rt_load_dll(ptr @[[LIBRARY_NAME]])
 // CHECK: call ptr @_slang_rt_load_dll_func(ptr %[[LIBRARY]], ptr @[[ADD_INTS_NAME]], i32 8)
 // CHECK: store ptr %{{[0-9]+}}, ptr @[[VARIABLE]]
-// CHECK: %[[CALLEE:[0-9]+]] = load ptr, ptr @[[VARIABLE]]
-// CHECK: %[[RESULT:[0-9]+]] = call i32 %[[CALLEE]](i32 %0, i32 %1)
-// CHECK: ret i32 %[[RESULT]]
+// CHECK-NEXT: br label %[[CALL]]
+// CHECK: {{^}}[[CALL]]:
+// CHECK-NEXT: %[[CALLEE:[0-9]+]] = load ptr, ptr @[[VARIABLE]]
+// CHECK-NEXT: %[[RESULT:[0-9]+]] = call i32 %[[CALLEE]](i32 %0, i32 %1)
+// CHECK-NEXT: ret i32 %[[RESULT]]
 
 // The caller extends an integer that is narrower than a register where the convention says
 // that it does.

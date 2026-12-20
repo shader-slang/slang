@@ -26,20 +26,25 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
                 nativeElementType,
                 arrayType->getElementCount());
         }
-    case kIROp_BorrowInOutParamType:
     case kIROp_RefParamType:
-    case kIROp_BorrowInParamType:
+        // A `ref` parameter is the address of the argument itself, which a copy cannot stand
+        // for, so a pointer type describes it fully.
         return builder.getPtrType(getNativeType(builder, (IRType*)type->getOperand(0)));
     case kIROp_OutParamType:
+    case kIROp_BorrowInOutParamType:
+    case kIROp_BorrowInParamType:
         {
-            // An `out` parameter keeps its direction in a native signature, because the
-            // direction says that the callee gets memory without a value in it, which decides
-            // who releases a reference there (see slang-ir-explicit-ownership.h). The other
-            // directions pass the address of a value, which a pointer type describes fully.
-            auto outParamType = cast<IROutParamType>(type);
+            // An `out`, `inout` or `__borrow` parameter keeps its direction in a native
+            // signature. The direction says that native code uses the memory of the argument,
+            // so a back end that follows the C calling convention checks that this memory
+            // holds what C expects (see slang-ir-lower-native-calling-convention.h). The
+            // direction of an `out` parameter also says that the callee gets memory without a
+            // value in it, which decides who releases a reference there (see
+            // slang-ir-explicit-ownership.h).
+            auto paramPtrType = cast<IRPtrTypeBase>(type);
             return builder.getPtrTypeWithAddressSpace(
-                getNativeType(builder, outParamType->getValueType()),
-                outParamType);
+                getNativeType(builder, paramPtrType->getValueType()),
+                paramPtrType);
         }
     default:
         return type;

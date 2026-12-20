@@ -10,6 +10,10 @@
 namespace Slang
 {
 
+/// Gives every `[DllImport]` function a body. The body asks `slang-rt` for the address of the
+/// native function the first time it runs, keeps the address in a global variable, and calls
+/// the native function through it. The type of the address says that the call follows the C
+/// calling convention, which a back end that generates object code then implements.
 struct DllImportContext
 {
     IRModule* module;

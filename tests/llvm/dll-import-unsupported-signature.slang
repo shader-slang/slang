@@ -28,37 +28,67 @@ String makeName(int id);
 bool3 returnBoolVector(int a);
 /*CHECK:
       ^^^^^^^^^^^^^^^^ type cannot be passed to or from native code
-      ^^^^^^^^^^^^^^^^ 'returnBoolVector' passes a value of type 'vector<bool,3>' to or from native code by value, and the type has no C representation that the current code generation target can pass
+      ^^^^^^^^^^^^^^^^ 'returnBoolVector' passes a value of type 'vector<bool,3>' to or from native code
 */
 
 [DllImport("native-library", "takeHalf")]
 float takeHalf(HalfAndInt v);
 /*CHECK:
       ^^^^^^^^ type cannot be passed to or from native code
-      ^^^^^^^^ 'takeHalf' passes a value of type 'HalfAndInt' to or from native code by value
+      ^^^^^^^^ 'takeHalf' passes a value of type 'HalfAndInt' to or from native code
 */
 
 // The address of such a value can cross the boundary, because nothing is passed by value.
 [DllImport("native-library", "takeHalfAddress")]
 float takeHalfAddress(HalfAndInt* v);
 
-// The compiler inlines this import, so the call through the address of the native function
-// is in `caller`, and the diagnostic names `caller`.
+// Native code uses the memory of the argument of an `inout` or a `__borrow` parameter, which
+// holds a vector of `bool` as packed bits.
+[DllImport("native-library", "updateBoolVector")]
+void updateBoolVector(inout bool3 v);
+/*CHECK:
+     ^^^^^^^^^^^^^^^^ type cannot be passed to or from native code
+     ^^^^^^^^^^^^^^^^ 'updateBoolVector' passes a value of type 'vector<bool,3>' to or from native code
+*/
+
+[DllImport("native-library", "readBoolVector")]
+int readBoolVector(__borrow bool3 v);
+/*CHECK:
+    ^^^^^^^^^^^^^^ type cannot be passed to or from native code
+    ^^^^^^^^^^^^^^ 'readBoolVector' passes a value of type 'vector<bool,3>' to or from native code
+*/
+
+// The compiler inlines these imports, so the call through the address of the native function
+// is in the code that calls the import. The diagnostic points at the call of the import, and
+// names the function or the global variable whose code the call is in.
 [ForceInline]
 [DllImport("native-library", "takeDoubleHalf")]
 float takeDoubleHalf(HalfAndInt v, HalfAndInt w);
 
+[ForceInline]
+[DllImport("native-library", "makeBoolVector")]
+bool2 makeBoolVector(int a);
+
+static bool2 gFlags = makeBoolVector(1);
+//CHECK:                            ^ type cannot be passed to or from native code
+//CHECK:                            ^ 'gFlags' passes a value of type 'vector<bool,2>' to or from native code
+
 // Calls the functions above, so that the compiler has to generate a call of each.
 export __extern_cpp float caller(float x)
-//CHECK:                  ^^^^^^ type cannot be passed to or from native code
-//CHECK:                  ^^^^^^ 'caller' passes a value of type 'HalfAndInt' to or from native code by value
 {
     HalfAndInt v;
     v.h = half(x);
     v.b = 2;
     float r = takeHalf(v) + takeHalfAddress(nullptr) + takeDoubleHalf(v, v);
+//CHECK:                                                             ^ type cannot be passed to or from native code
+//CHECK:                                                             ^ 'caller' passes a value of type 'HalfAndInt' to or from native code
     if (returnBoolVector(1).x)
         r += 1;
+    if (gFlags.x)
+        r += 1;
+    bool3 flags = bool3(true, false, true);
+    updateBoolVector(flags);
+    r += float(readBoolVector(flags));
 #ifdef MANAGED
     r += float(makeName(1).length);
 #endif

@@ -780,7 +780,7 @@ struct NativeCallingConventionContext
             freeRegisters--;
     }
 
-    void diagnoseUnsupportedConvention(IRInst* func, IRType* type)
+    void diagnoseUnsupportedConvention(IRInst* func, SourceLoc location, IRType* type)
     {
         if (!hasConventionQuery)
         {
@@ -790,7 +790,7 @@ struct NativeCallingConventionContext
             sink->diagnose(Diagnostics::Unimplemented{
                 .feature = "the C calling convention with a `slang-llvm` library that is older "
                            "than the compiler",
-                .location = func->sourceLoc});
+                .location = location});
             return;
         }
         sink->diagnose(Diagnostics::NativeCallingConventionNotSupportedOnTarget{
@@ -798,7 +798,7 @@ struct NativeCallingConventionContext
             .type = type,
             .target =
                 targetTriple.getLength() ? "target '" + targetTriple + "'" : String("the host"),
-            .location = func->sourceLoc});
+            .location = location});
     }
 
     /// Decides how a parameter that is the address of a `valueType` by the rules of Slang
@@ -827,8 +827,13 @@ struct NativeCallingConventionContext
     /// Decides how every parameter and the result of a function of `funcType` cross the
     /// boundary, and builds the type of the function on the native side. `func` is the
     /// function itself, or the code that calls it through its address. Returns false after
-    /// reporting an error at `func` when the function cannot cross the boundary.
-    bool planSignature(IRInst* func, IRFuncType* funcType, NativeSignaturePlan& plan)
+    /// reporting an error that names `func` at `location` when the function cannot cross the
+    /// boundary.
+    bool planSignature(
+        IRInst* func,
+        SourceLoc location,
+        IRFuncType* funcType,
+        NativeSignaturePlan& plan)
     {
         IRBuilder builder(module);
         builder.setInsertBefore(func);
@@ -852,7 +857,7 @@ struct NativeCallingConventionContext
         {
             if (!isKnownConvention)
             {
-                diagnoseUnsupportedConvention(func, resultType);
+                diagnoseUnsupportedConvention(func, location, resultType);
                 return false;
             }
             if (!classifyAggregate(
@@ -866,7 +871,7 @@ struct NativeCallingConventionContext
                 sink->diagnose(Diagnostics::TypeNotPassableByNativeCallingConvention{
                     .func = func,
                     .type = unsupportedType,
-                    .location = func->sourceLoc});
+                    .location = location});
                 return false;
             }
             if (plan.result.kind == NativeValuePlan::Kind::Memory)
@@ -874,7 +879,7 @@ struct NativeCallingConventionContext
         }
         else if (!tryGetScalarPassing(resultType, plan.result.passing))
         {
-            diagnoseUnsupportedConvention(func, resultType);
+            diagnoseUnsupportedConvention(func, location, resultType);
             return false;
         }
 
@@ -899,7 +904,7 @@ struct NativeCallingConventionContext
                         sink->diagnose(Diagnostics::TypeNotPassableByNativeCallingConvention{
                             .func = func,
                             .type = typeWithoutCLayout,
-                            .location = func->sourceLoc});
+                            .location = location});
                         return false;
                     }
                     break;
@@ -911,7 +916,7 @@ struct NativeCallingConventionContext
             {
                 if (!isKnownConvention)
                 {
-                    diagnoseUnsupportedConvention(func, paramType);
+                    diagnoseUnsupportedConvention(func, location, paramType);
                     return false;
                 }
                 if (!classifyAggregate(
@@ -925,7 +930,7 @@ struct NativeCallingConventionContext
                     sink->diagnose(Diagnostics::TypeNotPassableByNativeCallingConvention{
                         .func = func,
                         .type = unsupportedType,
-                        .location = func->sourceLoc});
+                        .location = location});
                     return false;
                 }
             }
@@ -933,7 +938,7 @@ struct NativeCallingConventionContext
             {
                 if (!tryGetScalarPassing(paramType, paramPlan.passing))
                 {
-                    diagnoseUnsupportedConvention(func, paramType);
+                    diagnoseUnsupportedConvention(func, location, paramType);
                     return false;
                 }
                 if (isFloatingType(unwrapType(paramType)))
@@ -1399,7 +1404,7 @@ struct NativeCallingConventionContext
             return;
 
         NativeSignaturePlan plan;
-        if (!planSignature(func, funcType, plan))
+        if (!planSignature(func, func->sourceLoc, funcType, plan))
             return;
         if (!plan.nativeFuncType)
             return;
@@ -1472,8 +1477,13 @@ struct NativeCallingConventionContext
         auto calls = collectCallsThroughValuesOfType(nativeFuncType);
         if (calls.getCount() != 0)
         {
+            // A call that the compiler has inlined from the body of an import has the location
+            // of the call of the import in the program, which an error then points at. The call
+            // in the body of an import has no location, so that an error points at the import.
+            auto caller = getGlobalValueWithCodeOf(calls[0]);
+            auto location = calls[0]->sourceLoc.isValid() ? calls[0]->sourceLoc : caller->sourceLoc;
             NativeSignaturePlan plan;
-            if (!planSignature(getGlobalValueWithCodeOf(calls[0]), funcType, plan))
+            if (!planSignature(caller, location, funcType, plan))
                 return;
             if (plan.nativeFuncType)
                 loweredFuncType = plan.nativeFuncType;
