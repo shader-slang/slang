@@ -1,4 +1,5 @@
-// Give each global texture (or array of textures) the storage format it needs in its IR type.
+// This pass gives each global texture, or one-level array of textures, the storage format it
+// needs in its IR type. A nested array such as `RWTexture2D<uint4> t[2][2]` is not unwrapped.
 // A texture field of a generic struct (for example inside a `ParameterBlock`) reaches this pass
 // as its own global: specialization makes its element type concrete, and type legalization splits
 // the struct's resources out into globals.
@@ -51,7 +52,10 @@ static IRType* replaceImageElementType(IRInst* originalType, IRInst* newElementT
 // check time gets no `[format]`, so this runs once specialization has made the element type
 // concrete. An element type with `unorm`/`snorm` (an `IRAttributedType`) is not unwrapped: the
 // front end infers nothing for it either, and the SPIR-V emitter derives its format from the
-// attribute only while the format is still unknown.
+// attribute only while the format is still unknown. Only the SPIR-V emitter reads the attribute
+// today; the GLSL and WGSL emitters apply their own fallback to an unknown format.
+// After specialization a vector's width is a constant. A non-constant width is not expected here;
+// it gets no format, where the front end would treat it as a width of 1.
 static ImageFormat inferImageFormatFromElementType(IRType* elementType)
 {
     Int vectorWidth = 1;

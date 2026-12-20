@@ -1380,7 +1380,9 @@ const ImageFormatInfo& getImageFormatInfo(ImageFormat format)
 
 ImageFormat inferImageFormatFromScalarType(BaseType baseType, Int vectorWidth)
 {
-    // Formats for vector widths 1, 2 and 4; a width of 3 has no format.
+    // Formats for vector widths 1, 2 and 4; a width of 3 has no format. `float` and `double` are
+    // left unknown on purpose, so each emitter keeps its own fallback for them (for example
+    // `rgba32float` on WGSL, or the Unknown format with the WithoutFormat capabilities on SPIR-V).
     auto pick = [&](ImageFormat r, ImageFormat rg, ImageFormat rgba)
     {
         switch (vectorWidth)
