@@ -274,11 +274,39 @@ struct NativeCallingConventionContext
         return outSizeAndAlignment.size != IRSizeAndAlignment::kIndeterminateSize;
     }
 
+    /// Returns the vector of `bool` that `type` is or holds, or null when it holds none.
+    ///
+    /// The back end keeps a vector of `bool` in memory as packed bits, where C has a byte for
+    /// each element, so native code cannot use the memory of one.
+    IRType* findBoolVectorType(IRType* type)
+    {
+        type = unwrapType(type);
+        switch (type->getOp())
+        {
+        case kIROp_StructType:
+            for (auto field : as<IRStructType>(type)->getFields())
+            {
+                if (auto found = findBoolVectorType(field->getFieldType()))
+                    return found;
+            }
+            return nullptr;
+        case kIROp_ArrayType:
+        case kIROp_UnsizedArrayType:
+            return findBoolVectorType(as<IRArrayTypeBase>(type)->getElementType());
+        case kIROp_VectorType:
+            if (as<IRBoolType>(unwrapType(as<IRVectorType>(type)->getElementType())))
+                return type;
+            return nullptr;
+        default:
+            return nullptr;
+        }
+    }
+
     /// Returns the part of `type` that the back end cannot convert to its C layout, or null
     /// when it can convert all of `type`.
     ///
-    /// The back end holds a vector of `bool` as an LLVM vector of bits, whose image in memory
-    /// is not the array of bytes that C has, and an array without a size has no copy.
+    /// A vector of `bool` has no C image in the memory of the back end, and an array without a
+    /// size has no copy.
     IRType* findTypeWithoutCLayout(IRType* type)
     {
         type = unwrapType(type);
@@ -298,7 +326,7 @@ struct NativeCallingConventionContext
                 return type;
             return findTypeWithoutCLayout(as<IRArrayType>(type)->getElementType());
         case kIROp_VectorType:
-            if (as<IRBoolType>(unwrapType(as<IRVectorType>(type)->getElementType())))
+            if (findBoolVectorType(type))
                 return type;
             if (!as<IRIntLit>(as<IRVectorType>(type)->getElementCount()))
                 return type;
@@ -773,6 +801,29 @@ struct NativeCallingConventionContext
             .location = func->sourceLoc});
     }
 
+    /// Decides how a parameter that is the address of a `valueType` by the rules of Slang
+    /// crosses the boundary. Returns the part of `valueType` that native code cannot use, or
+    /// null when the parameter can cross.
+    IRType* planReferenceParam(IRType* valueType, NativeValuePlan& plan)
+    {
+        // Native code uses the memory of the argument itself where the two layouts agree, so
+        // that memory has to hold the image that C has.
+        if (auto boolVectorType = findBoolVectorType(valueType))
+            return boolVectorType;
+        if (hasSameLayoutInC(valueType))
+            return nullptr;
+
+        // Where the layouts differ, native code gets a copy in the C layout.
+        if (auto typeWithoutCLayout = findTypeWithoutCLayout(valueType))
+            return typeWithoutCLayout;
+        IRSizeAndAlignment sizeAndAlignment;
+        if (!getCSizeAndAlignment(valueType, sizeAndAlignment) || sizeAndAlignment.alignment > 8)
+            return valueType;
+        plan.kind = NativeValuePlan::Kind::CopiedReference;
+        plan.aggregateType = valueType;
+        return nullptr;
+    }
+
     /// Decides how every parameter and the result of a function of `funcType` cross the
     /// boundary, and builds the type of the function on the native side. `func` is the
     /// function itself, or the code that calls it through its address. Returns false after
@@ -842,25 +893,14 @@ struct NativeCallingConventionContext
                 case kIROp_OutParamType:
                 case kIROp_BorrowInOutParamType:
                 case kIROp_BorrowInParamType:
-                    if (!hasSameLayoutInC(ptrType->getValueType()))
+                    if (auto typeWithoutCLayout =
+                            planReferenceParam(ptrType->getValueType(), paramPlan))
                     {
-                        auto valueType = ptrType->getValueType();
-                        auto typeWithoutCLayout = findTypeWithoutCLayout(valueType);
-                        IRSizeAndAlignment sizeAndAlignment;
-                        if (!typeWithoutCLayout &&
-                            (!getCSizeAndAlignment(valueType, sizeAndAlignment) ||
-                             sizeAndAlignment.alignment > 8))
-                            typeWithoutCLayout = valueType;
-                        if (typeWithoutCLayout)
-                        {
-                            sink->diagnose(Diagnostics::TypeNotPassableByNativeCallingConvention{
-                                .func = func,
-                                .type = typeWithoutCLayout,
-                                .location = func->sourceLoc});
-                            return false;
-                        }
-                        paramPlan.kind = NativeValuePlan::Kind::CopiedReference;
-                        paramPlan.aggregateType = valueType;
+                        sink->diagnose(Diagnostics::TypeNotPassableByNativeCallingConvention{
+                            .func = func,
+                            .type = typeWithoutCLayout,
+                            .location = func->sourceLoc});
+                        return false;
                     }
                     break;
                 default:

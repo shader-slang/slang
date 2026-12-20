@@ -166,7 +166,6 @@ enum class CheckCapabilityRequirementResult
     // `available` is not a superset to `required`
     AvailableIsNotASuperSetToRequired,
     // `available` has abstract atoms that `required` is missing.
-    // Only possible with CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms
     RequiredIsMissingAbstractAtoms,
 };
 

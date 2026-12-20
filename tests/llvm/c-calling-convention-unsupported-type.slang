@@ -23,7 +23,29 @@ __extern_cpp float takeHalf(HalfAndInt v);
 // The address of such a value can cross the boundary, because nothing is passed by value.
 __extern_cpp float takeHalfAddress(HalfAndInt* v);
 
-// Calls the three functions above, so that the compiler has to generate a call of each.
+// A struct that holds a vector of `bool`.
+struct IntAndBoolVector
+{
+    int count;
+    bool3 bits;
+}
+
+// Native code writes an `out` parameter into the memory of the argument, and that memory holds
+// a vector of `bool` as bits, so such a vector cannot cross behind an `out` parameter either.
+__extern_cpp void fillBoolVector(out bool3 flags);
+//CHECK:          ^^^^^^^^^^^^^^ type cannot be passed to or from native code
+//CHECK:          ^^^^^^^^^^^^^^ 'fillBoolVector' passes a value of type 'vector<bool,3>' to or from native code
+
+// A function that the module defines takes a struct by address, so native code would read the
+// vector of `bool` from the memory of its own struct.
+export __extern_cpp int countBits(IntAndBoolVector v)
+//CHECK:                ^^^^^^^^^ type cannot be passed to or from native code
+//CHECK:                ^^^^^^^^^ 'countBits' passes a value of type 'vector<bool,3>' to or from native code
+{
+    return v.count + (v.bits.x ? 1 : 0);
+}
+
+// Calls the declared functions above, so that the compiler has to generate a call of each.
 export __extern_cpp float caller(float x)
 {
     HalfAndInt v;
@@ -31,6 +53,10 @@ export __extern_cpp float caller(float x)
     v.b = 2;
     float r = takeHalf(v) + takeHalfAddress(nullptr);
     if (returnBoolVector(1).x)
+        r += 1;
+    bool3 flags;
+    fillBoolVector(flags);
+    if (flags.y)
         r += 1;
     return r;
 }
