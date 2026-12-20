@@ -412,9 +412,9 @@ public:
     // Atomic operations
     //==========================================================================
 
-    // A library that has `createLLVMBuilder_V5` implements the methods from here to
-    // `setJITRuntimeLibrary`. They follow the methods of the earlier versions, so that the
-    // compiler can use an older library for code that needs none of them.
+    // A library that has `createLLVMBuilder_V4` implements the methods from here to the end of
+    // the interface. They follow the methods of version 3, so that the compiler can use an
+    // older library for code that needs none of them.
     //
     // `ptr` is the address of the value that the operation is on, and `alignment` is the
     // alignment of that address in bytes.
