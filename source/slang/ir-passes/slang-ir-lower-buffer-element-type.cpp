@@ -2501,6 +2501,20 @@ IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRTyp
         if (!target->shouldEmitSPIRVDirectly() && !isCPUTargetViaLLVM(targetReq))
             return IRTypeLayoutRuleName::Natural;
 
+        // The scalar and the C layout option decide the layout of every buffer of an LLVM
+        // target, also of one with an explicit layout, because the layout that reflection
+        // reports for these targets (`LLVMLayoutRulesFamilyImpl`) applies the two options first,
+        // in this order. The pointer that replaces the buffer names the layout chosen here, and
+        // the back end lays the memory out as that pointer says.
+        if (isCPUTargetViaLLVM(targetReq) && !as<IRPtrTypeBase>(bufferType))
+        {
+            auto& options = target->getOptionSet();
+            if (options.shouldUseScalarLayout())
+                return IRTypeLayoutRuleName::Natural;
+            if (options.shouldUseCLayout())
+                return IRTypeLayoutRuleName::C;
+        }
+
         // An explicit (non-default) layout annotation on the buffer takes precedence
         // over global compiler options such as forceScalarLayout.
         {
@@ -2550,7 +2564,11 @@ IRTypeLayoutRuleName getTypeLayoutRuleNameForBuffer(TargetProgram* target, IRTyp
     {
         if (as<IRUniformParameterGroupType>(bufferType))
         {
-            return IRTypeLayoutRuleName::D3DConstantBuffer;
+            // The LLVM targets have no D3D constant buffer layout: reflection gives a parameter
+            // group of such a target the same layout with and without `-fvk-use-dx-layout`, so
+            // the layout is chosen below as it is without the option.
+            if (!isCPUTargetViaLLVM(targetReq))
+                return IRTypeLayoutRuleName::D3DConstantBuffer;
         }
         else
             return IRTypeLayoutRuleName::Natural;

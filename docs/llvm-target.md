@@ -158,7 +158,8 @@ power of two: a `float3` is aligned to 16 bytes and occupies 16 bytes.
 
 If you specify a different layout with flags like `-fvk-use-c-layout` or
 `-fvk-use-scalar-layout`, all structure and array types on the stack and heap
-will follow those layout rules.
+will follow those layout rules. The memory behind a pointer whose type names a
+layout, such as `LayoutPtr<T, CDataLayout>`, keeps that layout.
 
 ### Types and resources
 
