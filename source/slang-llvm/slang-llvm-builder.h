@@ -412,9 +412,9 @@ public:
     // Atomic operations
     //==========================================================================
 
-    // A library that has `createLLVMBuilder_V5` implements the methods below. They follow the
-    // methods of the earlier versions, so that the compiler can use an older library for
-    // code that has no atomic operation.
+    // A library that has `createLLVMBuilder_V5` implements the methods from here to
+    // `setJITRuntimeLibrary`. They follow the methods of the earlier versions, so that the
+    // compiler can use an older library for code that needs none of them.
     //
     // `ptr` is the address of the value that the operation is on, and `alignment` is the
     // alignment of that address in bytes.
@@ -441,6 +441,17 @@ public:
         LLVMInst* value,
         int64_t alignment,
         LLVMAtomicOrdering ordering) = 0;
+
+    //==========================================================================
+    // Runtime library of the JIT
+    //==========================================================================
+
+    // Gives the builder `slang-rt`, the runtime library of the host code that Slang generates,
+    // for `generateJITLibrary` to link the code against. The compiler loads the library, with
+    // the shared library loader of its session, because the JIT has no linker that would find
+    // it. `library` is null when the loader did not load the library; the JIT then fails to
+    // link code that calls a function of the library, and links any other code.
+    virtual SLANG_NO_THROW void SLANG_MCALL setJITRuntimeLibrary(ISlangSharedLibrary* library) = 0;
 
     //==========================================================================
     // C calling convention
