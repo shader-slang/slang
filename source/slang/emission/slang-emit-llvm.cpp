@@ -730,15 +730,9 @@ struct LLVMEmitter
     LLVMType* int32Type = nullptr;
     LLVMType* int64Type = nullptr;
 
-    // Whether the `slang-llvm` library that we loaded implements the methods of `ILLVMBuilder`
-    // that come with `createLLVMBuilder_V5`: the atomic operations and `setJITRuntimeLibrary`.
-    bool builderHasVersion5Methods = false;
-
-    // Whether the `slang-llvm` library that we loaded implements the methods of `ILLVMBuilder`
-    // for the C calling convention. `lowerNativeCallingConvention` only produces a signature
-    // that needs them when the library can tell the convention of the target, which a library
-    // with these methods can.
-    bool builderHasCCallingConvention = false;
+    // Whether the `slang-llvm` library that we loaded has `createLLVMBuilder_V4`. Its builder then
+    // exports functions and implements the methods that `ILLVMBuilder` has gained since version 3.
+    bool builderHasVersion4 = false;
 
     // Whether the `slang-llvm` library that we loaded implements `ILLVMBuilder::emitIndirectCall`.
     bool builderHasIndirectCall = false;
@@ -807,30 +801,25 @@ struct LLVMEmitter
 
         // A shared library needs a builder that exports functions, which `slang-llvm` has from
         // version 4 on. A developer build can run with the prebuilt library of an older release,
-        // and that library serves every other target. We ask for a new version only where a
-        // target cannot do without a capability of the builder. A fix inside the builder, such as
-        // a global variable that is zero until its initializer has run, comes with the library
-        // for all of its targets alike, so an executable does not ask for it.
+        // and that library serves every other target. We require version 4 only where a target
+        // cannot do without a capability of the builder. A fix inside the builder, such as a
+        // global variable that is zero until its initializer has run, comes with the library for
+        // all of its targets alike, so an executable does not require the version for it.
         const bool isSharedLibrary =
             codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
         const char* builderFuncName =
             isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
 
-        // Every version creates the same builder. From version 7 on the builder can call through
-        // the address of a function, from version 6 on it has the methods for the C calling
-        // convention, and from version 5 on it has the atomic operations and takes `slang-rt` for
-        // the JIT. Only code that calls through an address, that passes an aggregate to or from
-        // native code, or that counts references, needs them, so an older library still serves
-        // the code that does not, through the version that its target requires.
+        // Every version creates the same builder. A library without version 4 still serves the
+        // code that needs none of the methods of that version; the code that needs one checks
+        // `builderHasVersion4` before the call. Version 7 adds the call through the address of a
+        // function.
         auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V7");
         builderHasIndirectCall = builderFunc != nullptr;
         if (!builderFunc)
-            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V6");
-        builderHasCCallingConvention = builderFunc != nullptr;
-        if (!builderFunc)
-            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V5");
-        builderHasVersion5Methods = builderFunc != nullptr;
-        if (!builderFunc)
+            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
+        builderHasVersion4 = builderFunc != nullptr;
+        if (!builderFunc && !isSharedLibrary)
             builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
         {
@@ -1550,7 +1539,7 @@ struct LLVMEmitter
         auto valType = isLoad ? inst->getDataType() : val->getDataType();
         auto ordering = getAtomicOrdering(inst->getOperand(isLoad ? 1 : 2));
 
-        if (!builderHasVersion5Methods)
+        if (!builderHasVersion4)
         {
             // The builder of an older library does not have the methods that we would call.
             // The diagnostic is an internal error, which ends the compilation at this call, so
@@ -2679,7 +2668,9 @@ struct LLVMEmitter
         auto nativeAttr = funcType->findAttr<IRNativeCallingConventionAttr>();
         if (!nativeAttr)
             return;
-        SLANG_RELEASE_ASSERT(builderHasCCallingConvention);
+        // `lowerNativeCallingConvention` attaches the attribute only for a convention that the
+        // `slang-llvm` library has named, and a library that names one has version 4.
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         for (UInt i = 0; i < funcType->getParamCount(); ++i)
         {
@@ -2730,7 +2721,7 @@ struct LLVMEmitter
     // the C calling convention takes or returns.
     LLVMInst* emitNativeAggregateLoad(LLVMInst* llvmPtr, IRType* type)
     {
-        SLANG_RELEASE_ASSERT(builderHasCCallingConvention);
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
         auto alignment = types->getSizeAndAlignment(type, defaultPointerRules).alignment;
         return builder->emitLoad(types->getNativeValueType(type), llvmPtr, alignment);
     }
@@ -3740,7 +3731,7 @@ SlangResult emitLLVMJITFromIR(
     // the JIT reports it if the code calls a function of the library. The builder of an older
     // `slang-llvm` library has no method that takes the library, and its JIT does not link
     // `slang-rt`.
-    if (emitter.builderHasVersion5Methods)
+    if (emitter.builderHasVersion4)
     {
         emitter.builder->setJITRuntimeLibrary(
             codeGenContext->getSession()->getOrLoadSlangRuntime());
