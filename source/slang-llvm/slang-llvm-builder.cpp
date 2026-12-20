@@ -2768,15 +2768,3 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V7(
 {
     return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
 }
-
-// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function implements
-// `ILLVMBuilder::registerGlobalDestructor`, and the library that its JIT returns runs the
-// registered functions when it is released, so the compiler looks for it before it registers one.
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V8(
-    const SlangUUID& intfGuid,
-    Slang::ILLVMBuilder** out,
-    Slang::LLVMBuilderOptions options,
-    Slang::IArtifact** outErrorArtifact)
-{
-    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
-}

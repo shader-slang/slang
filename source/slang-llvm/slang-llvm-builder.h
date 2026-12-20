@@ -505,7 +505,7 @@ public:
     // Global destructors
     //==========================================================================
 
-    // A library that has `createLLVMBuilder_V8` implements the method below.
+    // A library that has `createLLVMBuilder_V4` implements the method below.
 
     // Registers `func`, a function of the module without parameters and without a result, as
     // a global destructor (llvm.global_dtors). The library that `generateJITLibrary` returns

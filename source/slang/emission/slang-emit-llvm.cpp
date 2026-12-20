@@ -831,19 +831,14 @@ struct LLVMEmitter
         const char* builderFuncName =
             isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
 
-        // Every version creates the same builder. From version 8 on the builder registers
-        // functions for the JIT to run when its code is unloaded, from version 7 on it can call
-        // through the address of a function, from version 6 on it has the methods for the C
-        // calling convention, from version 5 on it has the atomic operations and takes
-        // `slang-rt` for the JIT, and from version 4 on it exports functions. Only code for the
-        // JIT whose global variables hold references, code that calls through an address, that
-        // passes an aggregate to or from native code, that counts references, or that has a
-        // `[DllExport]` function, needs them, so an older library still serves the code that
-        // does not, through the version that its target requires.
-        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V8");
-        builderHasGlobalDestructors = builderFunc != nullptr;
-        if (!builderFunc)
-            builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V7");
+        // Every version creates the same builder. From version 7 on the builder can call through
+        // the address of a function, from version 6 on it has the methods for the C calling
+        // convention, from version 5 on it has the atomic operations and takes `slang-rt` for the
+        // JIT, and from version 4 on it exports functions. Only code that calls through an
+        // address, that passes an aggregate to or from native code, that counts references, or
+        // that has a `[DllExport]` function, needs them, so an older library still serves the
+        // code that does not, through the version that its target requires.
+        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V7");
         builderHasIndirectCall = builderFunc != nullptr;
         if (!builderFunc)
             builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V6");
@@ -854,6 +849,9 @@ struct LLVMEmitter
         if (!builderFunc)
             builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
         builderHasExportedFunctions = builderFunc != nullptr;
+        // `registerGlobalDestructor` has no version of its own: a library that has version 4
+        // implements it, and code for the JIT whose global variables hold references needs it.
+        builderHasGlobalDestructors = builderFunc != nullptr;
         if (!builderFunc)
             builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
