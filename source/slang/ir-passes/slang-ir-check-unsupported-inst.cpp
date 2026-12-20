@@ -764,7 +764,7 @@ static bool introducesValueOfType(IRInst* inst, bool (*isLeaf)(IRInst*), bool (*
 // other uses. Lowering and legalization can create an instruction without a location: the pointer
 // that `bit_cast` makes, or the load of a `BFloat16` matrix's storage struct and the extractions
 // from it, for example.
-static SourceLoc findNearestUseLoc(IRInst* inst)
+static SourceLoc findLocOfInstOrNearestUse(IRInst* inst)
 {
     List<IRInst*> worklist;
     HashSet<IRInst*> seen;
@@ -826,7 +826,7 @@ static void reportOncePerLocation(
         if (!introduces(inst))
             return;
         typeIsPresent = true;
-        auto loc = findNearestUseLoc(inst);
+        auto loc = findLocOfInstOrNearestUse(inst);
         if (loc.isValid() && diagnosedLocations.add(loc.getRaw()))
             diagnose(loc);
     };
