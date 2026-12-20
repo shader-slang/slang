@@ -69,13 +69,17 @@ struct float4x4
     float4 rows[4];
 };
 
-// The row of a matrix is the one expression that the two languages spell differently.
+// The row of a matrix is the one expression that the two languages spell differently, and a
+// field at the offset of 8 bytes behind a 4-byte field is the one declaration: Slang names the
+// offset, and C++ aligns the field to 8 bytes, which gives it the same offset.
 #define ROW(matrix, index) matrix.rows[index]
-static const char kSlangRowMacro[] = "#define ROW(matrix, index) matrix[index]\n";
+#define AT_OFFSET_8 alignas(8)
+static const char kSlangMacros[] = "#define ROW(matrix, index) matrix[index]\n"
+                                   "#define AT_OFFSET_8 [[vk::offset(8)]]\n";
 
 // Compiles its argument as C++ and also keeps it as the text `kSharedSource` for Slang. The `#`
-// operator does not expand the macros of its operand, so `ROW` stays in the text for the Slang
-// preprocessor.
+// operator does not expand the macros of its operand, so `ROW` and `AT_OFFSET_8` stay in the
+// text for the Slang preprocessor.
 #define SLANG_C_ABI_SHARED_CODE(...) \
     __VA_ARGS__                      \
     static const char kSharedSource[] = #__VA_ARGS__;
@@ -92,7 +96,7 @@ SLANG_C_ABI_SHARED_CODE(
     // A `bool` beside integers that are narrower than `int`.
     struct Flags { bool on; int8_t level; int16_t count; };
 
-    // The next five types have from 9 to 16 bytes.
+    // The next seven types have from 9 to 16 bytes.
     // A float and an integer in the first 8 bytes, and a float alone in the rest.
     struct FloatIntFloat { float a; int b; float c; };
     // A struct that ends in padding, inside another struct. C rounds the size of the inner
@@ -106,6 +110,10 @@ SLANG_C_ABI_SHARED_CODE(
     struct Long2 { int64_t a; int64_t b; };
     // One 8-byte part of each kind.
     struct LongDouble { int64_t a; double b; };
+    // A field at an explicit offset, which leaves 4 bytes of padding behind the first field:
+    // each 8-byte part holds one 4-byte value, one of each kind, in both orders.
+    struct SpacedFloatInt { float a; AT_OFFSET_8 int b; };
+    struct SpacedIntFloat { int a; AT_OFFSET_8 float b; };
 
     // The last three types have more than 16 bytes.
     // Integers only.
@@ -286,6 +294,26 @@ SLANG_C_ABI_SHARED_CODE(
     }
     double checksum_LongDouble(LongDouble v) { return double(v.a) * 3.0 + v.b * 5.0; }
 
+    SpacedFloatInt make_SpacedFloatInt(int seed)
+    {
+        SpacedFloatInt v = { float(seed) + 0.75f, seed * 6 };
+        return v;
+    }
+    double checksum_SpacedFloatInt(SpacedFloatInt v)
+    {
+        return double(v.a) * 3.0 + double(v.b) * 5.0;
+    }
+
+    SpacedIntFloat make_SpacedIntFloat(int seed)
+    {
+        SpacedIntFloat v = { seed - 12, float(seed) * 1.5f };
+        return v;
+    }
+    double checksum_SpacedIntFloat(SpacedIntFloat v)
+    {
+        return double(v.a) * 3.0 + double(v.b) * 5.0;
+    }
+
     Long3 make_Long3(int seed)
     {
         Long3 v = { int64_t(seed), int64_t(seed) * int64_t(65536) * int64_t(65536), int64_t(seed) - 11 };
@@ -385,6 +413,8 @@ SLANG_C_ABI_SHARED_CODE(
     X(Double2)                      \
     X(Long2)                        \
     X(LongDouble)                   \
+    X(SpacedFloatInt)               \
+    X(SpacedIntFloat)               \
     X(Long3)                        \
     X(Big)                          \
     X(Nested)
@@ -787,7 +817,7 @@ static void checkCallingConvention(
     SLANG_CHECK_ABORT(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
 
     StringBuilder source;
-    source << kSlangRowMacro << kSharedSource << "\n" << kSlangFuncs << kSlangTypeFuncs;
+    source << kSlangMacros << kSharedSource << "\n" << kSlangFuncs << kSlangTypeFuncs;
 
     ComPtr<slang::IBlob> diagnostics;
     ComPtr<slang::IModule> module(session->loadModuleFromSourceString(
