@@ -5,8 +5,10 @@
 // looked-up texture passed to a function parameter (https://issues.chromium.org/issues/574322344).
 // A global texture passed to a function keeps its parameter. See shader-slang/slang#13641.
 
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table
-//TEST:SIMPLE(filecheck=NOTEMP): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table -DNO_GLOBAL_HELPER
+// Tint does not accept Chromium's experimental resource table or a binding_array of textures yet, so
+// the WGSL output is not validated downstream.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table
+//TEST:SIMPLE(filecheck=NOTEMP,no-downstream-validation): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table -DNO_GLOBAL_HELPER
 
 // No texture or sampler is bound to a function-scope `let` or `var`, and no function takes one.
 // NOTEMP-NOT: {{^ +(let|var) [A-Za-z0-9_]+ : (texture|sampler)}}

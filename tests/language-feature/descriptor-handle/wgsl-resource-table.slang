@@ -7,9 +7,11 @@
 // The resource-table output was checked with Tint from Dawn c943ea32 (`tint file.wgsl`); the Tint
 // bundled with slang-test predates the extension, so `wgsl-spirv-asm` cannot validate it here.
 
-//TEST:SIMPLE(filecheck=TABLE): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table
-//TEST:SIMPLE(filecheck=NOHEAP): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table
-//TEST:SIMPLE(filecheck=HEAP): -target wgsl -stage compute -entry main
+// Tint does not accept Chromium's experimental resource table or a binding_array of textures yet, so
+// the WGSL output is not validated downstream.
+//TEST:SIMPLE(filecheck=TABLE,no-downstream-validation): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table
+//TEST:SIMPLE(filecheck=NOHEAP,no-downstream-validation): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table
+//TEST:SIMPLE(filecheck=HEAP,no-downstream-validation): -target wgsl -stage compute -entry main
 
 // TABLE: enable chromium_experimental_resource_table;
 // TABLE-DAG: tex_0 : vec2<u32>

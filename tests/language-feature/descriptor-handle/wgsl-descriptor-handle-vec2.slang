@@ -3,7 +3,9 @@
 // the resource type instead, which is invalid in a uniform block or a storage-buffer struct.
 // See shader-slang/slang#13641.
 
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -stage compute -entry main
+// Tint does not accept Chromium's experimental resource table or a binding_array of textures yet, so
+// the WGSL output is not validated downstream.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target wgsl -stage compute -entry main
 
 // CHECK-NOT: : texture_2d<f32>,
 // CHECK: gTex_0 : vec2<u32>

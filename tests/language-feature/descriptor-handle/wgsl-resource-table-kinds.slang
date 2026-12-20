@@ -2,7 +2,9 @@
 // multisampled textures, `sampler` and `sampler_comparison`) maps to `getResource<T>`.
 // See shader-slang/slang#13641. Checked with Tint from Dawn c943ea32.
 
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -stage fragment -entry fragMain -capability wgsl_chromium_experimental_resource_table
+// Tint does not accept Chromium's experimental resource table or a binding_array of textures yet, so
+// the WGSL output is not validated downstream.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target wgsl -stage fragment -entry fragMain -capability wgsl_chromium_experimental_resource_table
 
 // CHECK: enable chromium_experimental_resource_table;
 // CHECK-DAG: getResource<texture_1d<f32>>
