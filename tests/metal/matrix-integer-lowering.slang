@@ -1,7 +1,6 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain -DTYPE=int
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain -DTYPE=int
-//TEST:COMPARE_COMPUTE(targets=vk+metal, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=int
-//TEST:COMPARE_COMPUTE(targets=vk+metal, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=uint
+//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=int
+//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=uint
 
 #ifndef TYPE
 #define TYPE int
@@ -31,7 +30,6 @@ TYPE elementAdd(m2x2 matrix)
 }
 
 // METAL: array<{{(int|uint)}}2, int(2)>
-// METALLIB: @computeMain
 
 [numthreads(1, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)

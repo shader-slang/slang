@@ -765,6 +765,8 @@ struct LLVMEmitter
         for (const auto& arg : downstreamArgs)
             llvmArguments.add(TerminatedCharSlice(arg.getBuffer()));
         builderOpt.llvmArguments = Slice(llvmArguments.begin(), llvmArguments.getCount());
+        builderOpt.verifyModule =
+            getOptions().getBoolOption(CompilerOptionName::ValidateWithDownstreamCompiler);
 
         ComPtr<IArtifact> errorArtifact;
         SLANG_RETURN_ON_FAIL(builderFunc(
@@ -775,12 +777,7 @@ struct LLVMEmitter
 
         if (errorArtifact)
         {
-            auto diagnostics = findAssociatedRepresentation<IArtifactDiagnostics>(errorArtifact);
-            for (Int i = 0; i < diagnostics->getCount(); ++i)
-            {
-                auto diag = diagnostics->getAt(i);
-                getSink()->diagnoseRaw(Severity(diag->severity), diag->text);
-            }
+            diagnoseBuilderError(errorArtifact);
             return SLANG_FAIL;
         }
 
@@ -795,6 +792,32 @@ struct LLVMEmitter
     }
 
     DiagnosticSink* getSink() { return codeGenContext->getSink(); }
+
+    // Reports the diagnostics of an error artifact that the LLVM builder returned.
+    void diagnoseBuilderError(IArtifact* errorArtifact)
+    {
+        auto diagnostics = findAssociatedRepresentation<IArtifactDiagnostics>(errorArtifact);
+        if (!diagnostics)
+            return;
+        for (Int i = 0; i < diagnostics->getCount(); ++i)
+        {
+            auto diag = diagnostics->getAt(i);
+            getSink()->diagnoseRaw(Severity(diag->severity), diag->text);
+        }
+    }
+
+    // Reports the error that the LLVM builder returned when it generated the output. A failed
+    // builder call, for example one that the LLVM verifier makes fail with
+    // `-validate-with-downstream-compiler`, returns an artifact that has the diagnostics instead
+    // of the output.
+    SlangResult checkBuilderResult(SlangResult result, IArtifact* artifact)
+    {
+        if (SLANG_SUCCEEDED(result))
+            return result;
+        if (artifact)
+            diagnoseBuilderError(artifact);
+        return result;
+    }
 
     CompilerOptionSet& getOptions() { return codeGenContext->getTargetProgram()->getOptionSet(); }
 
@@ -2172,11 +2195,8 @@ struct LLVMEmitter
             {
                 List<LLVMInst*> args;
                 List<bool> argIsSigned;
-                if (inst->getOperandCount() == 2)
-                {
-                    auto operand = inst->getOperand(1);
-                    emitDecomposedStructValues(operand, args, argIsSigned);
-                }
+                for (UInt i = 1; i < inst->getOperandCount(); i++)
+                    emitDecomposedStructValues(inst->getOperand(i), args, argIsSigned);
 
                 llvmInst = builder->emitPrintf(
                     findValue(inst->getOperand(0)),
@@ -2257,6 +2277,38 @@ struct LLVMEmitter
                     return nullptr;
                 auto value = findValue(debugValueInst->getValue());
                 builder->emitDebugValue(instToDebugLLVM.getValue(debugVar), value);
+            }
+            return nullptr;
+
+        case kIROp_DebugDeclare:
+            debugInsts.add(inst);
+            if (debug)
+            {
+                auto debugDeclare = static_cast<IRDebugDeclare*>(inst);
+
+                // We can declare a variable only at a stack variable, which is an `IRVar` in
+                // the IR and an alloca in LLVM. The builder call below would record any other
+                // address, such as a pointer parameter, as a value of the variable and not as
+                // its storage. For such an address we emit nothing, and the variable's
+                // `DebugValue`s describe it instead.
+                auto address = debugDeclare->getAddress();
+                if (!as<IRVar>(address))
+                    return nullptr;
+
+                // The `DebugVar` is an operand of the declaration, so it dominates the
+                // declaration. We emit blocks in reverse post-order, so the `kIROp_DebugVar`
+                // case above has already recorded the LLVM debug variable, and `getValue`
+                // fails loudly if that ever stops being true.
+                auto llvmDebugVar = instToDebugLLVM.getValue(debugDeclare->getDebugVar());
+
+                // We declare the variable through `ILLVMBuilder::emitDebugValue`, whose name
+                // does not match what it does here: when the first value bound to a variable
+                // is an alloca, the builder emits `#dbg_declare` for it and ignores the values
+                // bound to that variable afterwards. `ILLVMBuilder` is a binary interface
+                // shared with the prebuilt slang-llvm library, so we cannot add a separate
+                // entry point that declares a variable.
+                auto llvmAddress = findValue(address);
+                builder->emitDebugValue(llvmDebugVar, llvmAddress);
             }
             return nullptr;
 
@@ -2956,7 +3008,11 @@ SlangResult emitLLVMAssemblyFromIR(
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext));
     emitter.processModule(irModule);
-    return emitter.builder->generateAssembly(outArtifact);
+    ComPtr<IArtifact> artifact;
+    SlangResult result = emitter.builder->generateAssembly(artifact.writeRef());
+    SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
+    *outArtifact = artifact.detach();
+    return SLANG_OK;
 }
 
 SlangResult emitLLVMObjectFromIR(
@@ -2967,7 +3023,11 @@ SlangResult emitLLVMObjectFromIR(
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext));
     emitter.processModule(irModule);
-    return emitter.builder->generateObjectCode(outArtifact);
+    ComPtr<IArtifact> artifact;
+    SlangResult result = emitter.builder->generateObjectCode(artifact.writeRef());
+    SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
+    *outArtifact = artifact.detach();
+    return SLANG_OK;
 }
 
 SlangResult emitLLVMJITFromIR(
@@ -2978,7 +3038,11 @@ SlangResult emitLLVMJITFromIR(
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext, true));
     emitter.processModule(irModule);
-    return emitter.builder->generateJITLibrary(outArtifact);
+    ComPtr<IArtifact> artifact;
+    SlangResult result = emitter.builder->generateJITLibrary(artifact.writeRef());
+    SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
+    *outArtifact = artifact.detach();
+    return SLANG_OK;
 }
 
 } // namespace Slang

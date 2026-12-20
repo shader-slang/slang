@@ -3,9 +3,9 @@
 // An `inout` parameter is both a stage input and a stage output, so it must
 // not be labelled as only "output".
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=OUT,non-exhaustive):-target spirv -entry outParam -stage fragment
-//DIAGNOSTIC_TEST:SIMPLE(diag=INOUT,non-exhaustive):-target spirv -entry inoutParam -stage fragment
-//DIAGNOSTIC_TEST:SIMPLE(diag=IN_OUT,non-exhaustive):-target spirv -entry inAndOutParam -stage fragment
+//TEST:SIMPLE(diag=OUT,non-exhaustive):-target spirv -entry outParam -stage fragment
+//TEST:SIMPLE(diag=INOUT,non-exhaustive):-target spirv -entry inoutParam -stage fragment
+//TEST:SIMPLE(diag=IN_OUT,non-exhaustive):-target spirv -entry inAndOutParam -stage fragment
 
 [shader("fragment")]
 void outParam(out DifferentialPair<float> dp : SV_Target0)

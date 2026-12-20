@@ -1174,7 +1174,7 @@ void DocMarkdownWriter::_appendExpr(StringBuilder& sb, Expr* expr)
     }
     else if (auto litExpr = as<LiteralExpr>(expr))
     {
-        sb << litExpr->token.getContent();
+        sb << litExpr->token.getLogicalSpelling();
     }
     else
     {
@@ -1186,7 +1186,7 @@ void DocMarkdownWriter::_appendRequirements(const Requirement& requirement)
 {
     auto capabilitySet = requirement.capabilitySet;
     m_builder->append("Defined for the following targets:\n\n");
-    for (auto targetSet : capabilitySet.getCapabilityTargetSets())
+    for (const auto& targetSet : capabilitySet.getCapabilityTargetSets())
     {
         m_builder->append("#### ");
         m_builder->append(getCapabilityName(targetSet.first));
@@ -1200,7 +1200,7 @@ void DocMarkdownWriter::_appendRequirements(const Requirement& requirement)
         {
             m_builder->append("Available in stages: ");
             bool isFirst = true;
-            for (auto& stage : targetSet.second.shaderStageSets)
+            for (const auto& stage : targetSet.second.shaderStageSets)
             {
                 if (!isFirst)
                 {

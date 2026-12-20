@@ -14,7 +14,7 @@
 // `[WaveSize]` only accepts hardware wave widths, which are powers of two. 7 is
 // outside that set, and the CHECK pins the invalid-wave-size error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 [numthreads(1,1,1)]
 [WaveSize(7)]
 void main() {}

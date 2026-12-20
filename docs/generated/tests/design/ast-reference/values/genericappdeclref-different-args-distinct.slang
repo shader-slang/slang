@@ -15,7 +15,7 @@
 // spellings, which proves the two applications did not collapse to one
 // type despite the shared decl.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Box<T> { T v; }
 

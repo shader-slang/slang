@@ -54,12 +54,6 @@ docs/generated/tests/conformance/types-vector-and-matrix/vector-binary-scalar-br
 # doc shows this as a supported construct.
 docs/generated/tests/conformance/types-vector-and-matrix/vector-swizzle-assign.slang
 
-# Pending: docs/generated/tests/_meta/findings/slangi-vm-matrix-mij-swizzle-working-set-oob.yaml
-# slangi VM triggers "operand access out of bounds in working set
-# section" when reading a matrix element via `_mij` swizzle. Doc
-# lists this as supported.
-docs/generated/tests/conformance/expressions-member-access/matrix-mij-zero-based.slang
-
 # Pending: docs/generated/tests/_meta/findings/slangi-vm-global-var-bytecode-unsupported.yaml
 # slangi VM aborts with "unsupported global inst for vm bytecode
 # emit" when any module-scope global variable is declared (e.g.
@@ -89,19 +83,6 @@ docs/generated/tests/conformance/types-extension/enum-extension-static-members.s
 #    generates that test, so the entry no longer resolved to a file.
 docs/generated/tests/conformance/types-pointer/pointer-arithmetic-spirv-emission.slang
 
-# Pending: docs/generated/tests/_meta/findings/new-expr-with-constructor-args-internal-error.yaml
-# The `E99997 ... could not resolve target declaration for call` abort this
-# block was opened for is fixed by
-# https://github.com/shader-slang/slang/pull/12519, so the hlsl (`.slang`),
-# metal (`.slang.3`) and wgsl (`.slang.4`) directives now pass and have been
-# removed from this block. What remains is the separate emission gap #12519
-# called out: a class object materialized in a shader still fails to emit on
-# the Khronos targets, so glsl (`.slang.1`) reports `E99999 ... unhandled
-# type` and spirv-asm (`.slang.2`) reports `E99997 ... Unhandled global inst
-# in spirv-emit`. Remove these two once class emission works there.
-docs/generated/tests/design/ast-reference/expressions/new-expr-constructor-args.slang.1
-docs/generated/tests/design/ast-reference/expressions/new-expr-constructor-args.slang.2
-
 # Pending: docs/generated/tests/_meta/findings/switch-case-decl-used-in-later-case-invalid-cpp-emit.yaml
 # A local declared under one `switch` case label and used under another is
 # accepted silently by the frontend, but the C++ emitted with debug info
@@ -109,7 +90,10 @@ docs/generated/tests/design/ast-reference/expressions/new-expr-constructor-args.
 # undeclared `shared_0`, so clang rejects the generated file. (Will become
 # a tracking issue after human triage.) The LLVM CPU backend reports the same
 # shape of failure: _meta/findings/llvm-cpu-switch-case-decl-undeclared-local.yaml
+# `slang-test` also runs the test for CUDA on a machine that has NVRTC, and
+# NVRTC rejects the same undeclared `shared_0`.
 docs/generated/tests/design/ast-reference/statements/switchstmt-case-decl-used-in-later-case.slang (cpu)
+docs/generated/tests/design/ast-reference/statements/switchstmt-case-decl-used-in-later-case.slang.1 (cuda)
 
 # Pending: docs/generated/tests/_meta/findings/metal-append-buffer-params-missing-binding-slot.yaml
 # On `-target metal` the element and counter pointers that
@@ -195,7 +179,6 @@ docs/generated/tests/coverage/lower-to-ir/switch-fallthrough-and-shared-case.sla
 docs/generated/tests/coverage/parser/gpu-foreach-statement.slang
 docs/generated/tests/coverage/parser/target-switch-multi-statement-case.slang
 docs/generated/tests/coverage/type-layout/array-of-struct-of-resources-register-striding.slang
-docs/generated/tests/design/ast-reference/expressions/new-expr-class-instance.slang
 docs/generated/tests/design/ast-reference/expressions/tuple-expr-empty.slang
 docs/generated/tests/design/ast-reference/expressions/tuple-expr-pair-construction.slang
 docs/generated/tests/design/ast-reference/statements/targetcase-stacked-labels-share-body.slang
@@ -222,7 +205,6 @@ docs/generated/tests/design/pipeline/overview/ast-to-ir-lowers-global-var.slang
 docs/generated/tests/design/pipeline/overview/ast-to-ir-lowers-nested-control-flow.slang
 docs/generated/tests/design/pipeline/overview/end-to-end-flow-all-targets.slang
 docs/generated/tests/design/pipeline/overview/preprocess-completes-before-parse.slang
-docs/generated/tests/design/syntax-reference/grammar/expr-new-class-instance.slang
 docs/generated/tests/design/syntax-reference/grammar/stmt-require-capability-multiple-atoms.slang
 docs/generated/tests/design/syntax-reference/keywords-and-builtins/boundary-rwstructuredbuffer-index-zero-emission.slang
 docs/generated/tests/design/target-pipelines/hlsl/eliminate-phis-default-options.slang
@@ -234,3 +216,10 @@ docs/generated/tests/design/target-pipelines/hlsl/matrix-swizzle-store-lowered-t
 docs/generated/tests/design/target-pipelines/hlsl/move-global-var-init-to-entry.slang
 docs/generated/tests/design/target-pipelines/hlsl/stress-deeply-nested-if-else.slang
 docs/generated/tests/design/target-pipelines/hlsl/stress-many-case-switch.slang
+
+# https://github.com/shader-slang/slang/pull/15263 — on a host target a `String`
+# is a counted array of bytes, and the length of a string literal is a constant.
+# This bundle expects the text of a literal whose only use is `getLength()` in
+# the generated C++, where it no longer appears, and needs regenerating; remove
+# the entry once its regenerated bundle passes.
+docs/generated/tests/design/ast-reference/types/stringtype-literal-emitted.slang

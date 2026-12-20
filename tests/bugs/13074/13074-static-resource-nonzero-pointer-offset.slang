@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cpp -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target cpp -entry main -stage compute -validate-ir
 
 Texture2D<float4> inputTexture;
 static Texture2D<float4> cachedTextures[2][1];

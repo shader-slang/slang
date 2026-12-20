@@ -318,6 +318,7 @@ SlangResult CUDASourceEmitter::calcTypeName(IRType* type, CodeGenTarget target, 
                 auto elemCount = int(getIntVal(coopVecType->getElementCount()));
                 auto elemType = coopVecType->getElementType();
 
+                m_extensionTracker->requireOptiX();
                 out << "OptixCoopVec<" << getBuiltinTypeName(elemType->getOp()) << ", " << elemCount
                     << ">";
                 return SLANG_OK;
@@ -439,6 +440,16 @@ void CUDASourceEmitter::emitEntryPointAttributesImpl(
 {
     SLANG_UNUSED(irFunc);
     SLANG_UNUSED(entryPointDecor);
+}
+
+void CUDASourceEmitter::emitPostKeywordTypeAttributesImpl(IRInst* inst)
+{
+    if (auto alignmentDecor = inst->findDecoration<IRAlignmentDecoration>())
+    {
+        m_writer->emit("__align__(");
+        m_writer->emit(getIntVal(alignmentDecor->getAlignmentOperand()));
+        m_writer->emit(") ");
+    }
 }
 
 static bool _isCudaDeviceFunctionDefinitionExported(IRFunc* func)
@@ -964,6 +975,7 @@ bool CUDASourceEmitter::tryEmitInstStmtImpl(IRInst* inst)
                 return true;
             }
 
+            m_extensionTracker->requireOptiX();
             m_writer->emit("optixCoopVecOuterProductAccumulate(");
             emitOperand(outerProduct->getA(), getInfo(EmitOp::General));
             m_writer->emit(", ");
@@ -1005,6 +1017,7 @@ bool CUDASourceEmitter::tryEmitInstStmtImpl(IRInst* inst)
                 return true;
             }
 
+            m_extensionTracker->requireOptiX();
             m_writer->emit("optixCoopVecReduceSumAccumulate(");
             emitOperand(reduceSum->getValue(), getInfo(EmitOp::General));
             m_writer->emit(", (CUdeviceptr)(&(");
@@ -1327,6 +1340,7 @@ bool CUDASourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
                 }
             }
 
+            m_extensionTracker->requireOptiX();
             m_writer->emit("(");
             m_writer->emit("slangOptixCoopVecMatMul<");
             emitType(inst->getDataType());

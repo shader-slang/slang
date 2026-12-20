@@ -1,4 +1,4 @@
-//TEST(smoke):LANG_SERVER:
+//TEST:LANG_SERVER:
 //COMPLETE:31,21
 //HOVER:25,30
 //SIGNATURE:25,40
@@ -29,5 +29,5 @@ void m()
 {
     Pair<MyType, Pair<MyType, MyType>> v;
     v.first = v.second.first;
-    
+
 }

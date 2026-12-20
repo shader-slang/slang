@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive):
 
 // Subscript and property containers only allow accessors (and empty decls).
 

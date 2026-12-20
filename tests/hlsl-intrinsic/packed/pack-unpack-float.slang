@@ -1,13 +1,13 @@
-//TEST(compute):SIMPLE(filecheck=CHECK_SPV): -target spirv
-//TEST(compute):SIMPLE(filecheck=CHECK_GLSL): -target glsl
-//TEST(compute):SIMPLE(filecheck=CHECK_METAL): -target metal
-//TEST(compute):SIMPLE(filecheck=CHECK_WGSL): -target wgsl
+//TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv
+//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl
+//TEST:SIMPLE(filecheck=CHECK_METAL): -target metal
+//TEST:SIMPLE(filecheck=CHECK_WGSL): -target wgsl
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cpu+llvm, filecheck-buffer=BUF):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-profile cs_6_6 -render-feature hardware-device -output-using-type
 
 // 16 bit variants are not supported by WGSL.
-//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-xslang -DWGSL -render-feature half -output-using-type
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-render-feature half -output-using-type
 // Debug info for inlining errors can be given out, so disable them for this test.
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUF):-g0 -output-using-type
 

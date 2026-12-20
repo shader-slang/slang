@@ -16,7 +16,8 @@
 // add survives at all, which is the "stores rather than accumulates"
 // distinction the row draws.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main -trace-coverage -trace-coverage-boolean
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token 'uint64_t'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main -trace-coverage -trace-coverage-boolean
 
 RWStructuredBuffer<int> outBuf;
 

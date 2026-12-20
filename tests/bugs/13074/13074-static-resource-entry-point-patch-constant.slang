@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry hullMain -stage hull -entry constants -stage hull -O0 -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry hullMain -stage hull -entry constants -stage hull -O0 -validate-ir
 
 // `constants` is both an entry point and the patch-constant function for `hullMain`.
 // Resource-global legalization can create and initialize a local for its normal entry-point

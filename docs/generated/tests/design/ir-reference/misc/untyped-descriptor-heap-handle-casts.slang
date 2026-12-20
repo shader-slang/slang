@@ -18,10 +18,13 @@
 // the generated source.
 
 //TEST:SIMPLE(filecheck=IR):-target spirv-asm -dump-ir -o - -stage compute -entry main
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'ResourceDescriptorHeap'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry main
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry main
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when Tint accepts the output.
+// The output uses the type `binding_array`, which Tint does not know.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -stage compute -entry main
 
 uniform uint ridx;
 uniform uint sidx;

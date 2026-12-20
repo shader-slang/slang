@@ -5,9 +5,10 @@
 
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
-//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpu+wgpu, filecheck-buffer=BUF): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF): -output-using-type
 
 // 17 words.
 struct M

@@ -1270,77 +1270,46 @@ void SerialReader::handleSharedPtr(void*& value, SerializerCallback callback, vo
     //
     if (auto found = _context.mapFossilizedObjectPtrToObjectInfo.tryGetValue(targetValPtr.get()))
     {
+        // We've seen this object before, but we may still be in the middle
+        // of reading it in a call to handleSharedPtr() further up the stack.
+        // For example, while reading a parent we might read a child that
+        // refers back to that same parent.
+        //
+        // If the callback has already stored a pointer to the parent, we
+        // can use that pointer even if the callback hasn't returned yet.
+        // If the callback is still active and the pointer is null, we have
+        // a circular dependency. Reading the child requires the parent, but
+        // the parent callback is waiting for us to finish reading the child.
+        //
+        // Once the callback has returned, we use its result even if it is null.
+        // For example, the callback may have deliberately returned null
+        // because the application chose to skip an optional object.
+        //
         auto objectInfo = *found;
-
-        // We've seen this object before, although it
-        // is still possible that we are in the middle
-        // of reading it as part of an invocation
-        // of `handleSharedPtr()` further up the call
-        // stack.
-        //
-        // If a non-nullpointer value has already been
-        // written into the `objectInfo`, then that means
-        // the callback that was run for the prior (or
-        // in-flight) read operation has already allocated
-        // or found an object and written it out.
-        // In that case we will trust the value.
-        //
-        if (objectInfo->resurrectedObjectPtr == nullptr)
-        {
-            // It is possible that the pointer is null because
-            // the callback that was invoked explicitly *chose*
-            // to yield a null pointer (perhaps the application
-            // is choosing not to deserialize some optional
-            // piece of state).
-            //
-            // However, if there is still a callback in-flight
-            // to read this object, and the pointer is null,
-            // then we have reached a circular reference,
-            // and need to signal an error.
-            //
-            if (objectInfo->state == ObjectState::ReadingInProgress)
-            {
-                SLANG_UNEXPECTED("circularity detected in fossil deserialization");
-            }
-        }
+        if (!objectInfo->resurrectedObjectPtr && objectInfo->isReading)
+            SLANG_UNEXPECTED("circularity detected in fossil deserialization");
         value = objectInfo->resurrectedObjectPtr;
         return;
     }
 
-    // At this point we are reading a reference to an
-    // object index that has not yet been read at all.
+    // This is the first reference we've read to this object. We record its
+    // slot in the dictionary before invoking the callback so that any
+    // recursive read of the same object will find the read in progress.
     //
-    auto objectInfo = RefPtr(new ObjectInfo());
+    auto objectInfo = _context.objects.add(ObjectInfo());
     _context.mapFossilizedObjectPtrToObjectInfo.add(targetValPtr.get(), objectInfo);
 
-    objectInfo->fossilizedObjectPtr = targetValPtr;
-
-    // We cannot return from this function until we have
-    // stored a pointer into `value`, to represent the
-    // deserialized object.
+    // Before we return, we need to store the pointer to the deserialized
+    // object in `value`. We therefore read from the object's definition
+    // and invoke the callback now so it can allocate or find the object.
     //
-    // Thus we will set ourselves up to start reading
-    // from the relevant object definition, and invoke
-    // the callback that was passed in.
+    // Following every pointer immediately could lead to unbounded recursion
+    // even along a chain of distinct objects. The callback can use
+    // deferSerializeObjectContents() to put off reading fields it doesn't
+    // need in order to construct the object.
     //
-    // Calling into user-defined serialization logic from
-    // within this function creates the possibility of
-    // unbounded/infinite recursion, so it is vital that
-    // the user is properly using `deferSerializeObjectContents()`
-    // to delay reading data that isn't immediately
-    // necessary.
-    //
-    // We will still set the `objectInfo.state` to reflect
-    // this in-flight operation so that we can detect
-    // a cirularity if one occurs at runtime.
-    //
-    objectInfo->state = ObjectState::ReadingInProgress;
-
-    // We save/restore the current cursor around
-    // the callback, because we need to be able
-    // to return to the current state to continue
-    // reading whatever comes after the pointer
-    // we were invoked to read.
+    // We save and restore the cursor around the callback so we can resume
+    // reading whatever comes after the pointer.
     //
     Scope callbackScope;
     _pushState(callbackScope);
@@ -1349,25 +1318,15 @@ void SerialReader::handleSharedPtr(void*& value, SerializerCallback callback, vo
     _state.layoutCursor = targetValPtr.getLayout();
     _state.remainingValueCount = 1;
 
-    // Note that we are passing the address of `objectInfo.ptr`,
-    // and `objectInfo` is a reference to an element of the
-    // `_objects` array. Thus whenever the `callback` stores
-    // a pointer into that output parameter, the value it writes
-    // will automatically be visible to any subsequent calls
-    // to `handleSharedPtr()`, even if they occur before
-    // `callback` returns.
-    //
-    // Thus a "true" circularity can only occur if the callback
-    // recursively reads a reference to the same object again
-    // *before* it allocates the in-memory representation of
-    // that objects and stores a pointer to it into the output
-    // parameter.
+    // We pass the address of the pointer in the slot so a recursive read
+    // sees the pointer as soon as the callback writes it. The slot stays
+    // at the same address even if reading other objects grows the dictionary.
     //
     callback(&objectInfo->resurrectedObjectPtr, this, context);
 
     _popState(callbackScope);
 
-    objectInfo->state = ObjectState::ReadingComplete;
+    objectInfo->isReading = false;
 
     value = objectInfo->resurrectedObjectPtr;
 }

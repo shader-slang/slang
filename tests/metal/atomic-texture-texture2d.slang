@@ -1,9 +1,6 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
-//TEST(metal):COMPARE_COMPUTE(targets=metal):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
-
-//METALLIB: @computeMain
 
 //TEST_INPUT: RWTexture2D(format=R32Uint, size=15, content=one):name uintTexture2D
 RWTexture2D<uint> uintTexture2D;

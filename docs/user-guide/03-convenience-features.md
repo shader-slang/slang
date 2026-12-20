@@ -585,6 +585,99 @@ void test()
 }
 ```
 
+## `for`-`in` loops
+
+Slang supports the `for (name in sequence)` syntax to visit the elements of a sequence one at a time. The loop
+is part of Slang 202c, which a program selects with the `-std 202c` option or with `#language slang 202c`. The
+loop declares `name` as an immutable variable that holds a copy of the current element, for example:
+
+```slang
+int sum(int values[4])
+{
+    int result = 0;
+    for (x in values)
+        result += x;
+    return result;
+}
+```
+
+The loop takes the name of its variable alone, so it cannot be written with `let` or `var` in front of the name.
+The variable is immutable, and an assignment to it would not change the element in the sequence.
+
+`break` and `continue` work as in any other loop. The sequence can be an array, or a value of any type that
+conforms to the `IEnumerable<T>` interface, where `T` is the type of the elements. A sequence hands out its
+elements through a cursor, which is a value that records how far the loop has come. A type conforms by providing
+a type `Cursor`, a `makeCursor` method, which returns a cursor at the first element, and a `readAndMoveNext`
+method, which returns the element at a cursor and moves the cursor to the next element, or returns `none` after
+the last one:
+
+```slang
+// The integers from `first` up to, but not including, `end`.
+struct IntRange : IEnumerable<int>
+{
+    int first;
+    int end;
+
+    // A cursor is the next integer that the range hands out.
+    typealias Cursor = int;
+
+    Cursor makeCursor() { return first; }
+
+    Optional<int> readAndMoveNext(inout Cursor cursor)
+    {
+        if (cursor >= end)
+            return none;
+        cursor++;
+        return cursor - 1;
+    }
+}
+
+int sumOfRange()
+{
+    int result = 0;
+    for (i in IntRange(0, 4))
+        result += i; // 0 + 1 + 2 + 3
+    return result;
+}
+```
+
+The loop requires the conformance. A type that has methods named `makeCursor` and `readAndMoveNext` and does not
+conform to `IEnumerable<T>` cannot be used as the sequence of a loop, and neither can a type that conforms to
+`IEnumerable<T>` for more than one type `T`, because the loop would have no single element type. The conformance
+is that of the type of `sequence` itself: the loop does not dereference a pointer as a member reference does, so
+a pointer to a sequence is not a sequence, and `for (x in *pointer)` visits the sequence that `pointer` points to.
+
+The loop `for (x in sequence) body` is shorthand for the following code, in which `cursor` stands for a variable
+that the program cannot name and the two calls go to the methods that satisfy the requirements of
+`IEnumerable<T>`, except that the loop evaluates `sequence` only once, before the first iteration:
+
+```slang
+for (var cursor = sequence.makeCursor();;)
+{
+    if (let x = sequence.readAndMoveNext(cursor))
+        body
+    else
+        break;
+}
+```
+
+The sequence keeps the elements, so a loop over an array does not copy the array. In return, a loop reads its
+sequence until the loop ends, and nothing may write to the sequence meanwhile: the body must not assign to the
+sequence or to one of its elements, and it must not add an element or remove one. The behavior of a loop whose
+sequence is written to is undefined.
+
+A generic function can accept any sequence by using `IEnumerable<T>` as a constraint:
+
+```slang
+int sum<S : IEnumerable<int>>(S sequence)
+{
+    int result = 0;
+    for (x in sequence)
+        result += x;
+    return result;
+}
+```
+
 ## `reinterpret<T>` operation
 
 Sometimes it is useful to reinterpret the bits of one type as another type, for example:
@@ -844,12 +937,11 @@ descriptor type a particular shader accesses. This affects only the default `OpC
 entries are unaffected.
 
 > **Note on `RaytracingAccelerationStructure`:** When the `spvDescriptorHeapEXT` capability is active and
-> a `DescriptorHandle<RaytracingAccelerationStructure>` is dereferenced, Slang loads a 64-bit device address
-> from the descriptor heap and converts it to an acceleration structure handle via
-> `OpConvertUToAccelerationStructureKHR`. The heap entry type is `uint64_t`, so the default heap stride is
-> based on the address width rather than the opaque acceleration structure type. This matches how GPU
-> drivers expose acceleration structure descriptors in the heap (as device addresses), and requires either
-> the `SPV_KHR_ray_tracing` or `SPV_KHR_ray_query` extension.
+> a `DescriptorHandle<RaytracingAccelerationStructure>` is dereferenced, Slang loads an
+> `OpTypeAccelerationStructureKHR` descriptor directly from the descriptor heap. The heap is a runtime
+> array of acceleration structures with an explicit stride of 8 bytes (the size of a device address),
+> unless `-spirv-resource-heap-stride` selects a larger one. This requires either the
+> `SPV_KHR_ray_tracing` or `SPV_KHR_ray_query` extension.
 
 ### Custom Descriptor Fetch
 
@@ -990,8 +1082,7 @@ void test(DescriptorHandle<Texture2D> t)
 If the resource pointer value is not uniform and `nonuniform` is not called, the result may be
 undefined.
 
-Extensions
---------------------
+## Extensions
 
 Slang allows defining additional methods for a type outside its initial definition. For example, suppose we already have a type defined:
 
@@ -1028,8 +1119,7 @@ This feature is similar to extensions in Swift and extension methods in C#.
 >
 > You can only extend a type with additional methods. Extending with additional data fields is not allowed.
 
-Multi-level break
--------------------
+## Multi-level break
 
 Slang allows `break` statements with a label to jump into any ancestor control flow break points, and not just the immediate parent.
 Example:
@@ -1047,8 +1137,7 @@ for (int i = 0; i < 5; i++)
 }
 ```
 
-Force inlining
------------------
+## Force inlining
 
 Most downstream shader compilers will inline all function calls. However, you can instruct the Slang compiler to do the inlining
 by using the `[ForceInline]` decoration:
@@ -1058,8 +1147,7 @@ by using the `[ForceInline]` decoration:
 int f(int x) { return x + 1; }
 ```
 
-Error handling
------------------
+## Error handling
 
 Slang supports an error handling mechanism that is superficially similar to
 exceptions in many other languages, but has some unique characteristics.
@@ -1130,8 +1218,7 @@ A shader entry point function may not have a `throws` declaration, since it is
 invoked by the pipeline rather than by other Slang code. An entry point that
 calls a throwing function must handle the error with a `do-catch` statement.
 
-Special Scoping Syntax
--------------------
+## Special Scoping Syntax
 
 Slang supports three special scoping constructs to allow users to mix in custom decorators and content in the shader code. These constructs allow a rendering engine to define custom metadata in the shader, or map engine-specific block syntax to a meaningful block that is understood by the compiler via proper `#define`s.
 
@@ -1194,8 +1281,7 @@ __file_decl
 }
 ```
 
-Lambda Expressions (Experimental)
--------------------
+## Lambda Expressions (Experimental)
 
 > **Note:** Lambda support is experimental. Syntax and capture semantics may change in future versions.
 
@@ -1297,8 +1383,7 @@ Named function-object types (conforming to `IFunc`) work in the same position as
 - Captured variables are read-only (see above).
 - Each lambda expression has a unique anonymous type; two lambdas with the same signature are not directly interconvertible.
 
-User-Defined Attributes (Experimental)
--------------------
+## User-Defined Attributes (Experimental)
 
 In addition to many system-defined attributes, users can define their own custom attribute types to be used in the `[UserDefinedAttribute(args...)]` syntax. The following example shows how to define a custom attribute type.
 

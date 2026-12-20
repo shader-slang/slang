@@ -14,7 +14,7 @@
 // interface. A plain struct base drives the class-inheritance branch of
 // the decl check. CHECK pins E30814 and the type-name substitutions.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct NotIface {}
 class C : NotIface {}

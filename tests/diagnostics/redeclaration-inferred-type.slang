@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // A declaration whose type is inferred from its initializer is checked up to
 // `DefinitionChecked` in one step. This test confirms that such a declaration is still

@@ -1,0 +1,116 @@
+name: Approve Human Pull Requests
+
+# Gives a pull request into master that a person opened the approvals that no
+# person has to give. .github/scripts/approve-pull-requests.js decides them.
+#
+# The rule this serves is that somebody other than the person who started a
+# pull request approves it before it merges. master requires two approvals, and
+# GitHub does not let the author of a pull request approve it:
+#
+#   - A pull request that a person opened gets the first approval here, so it
+#     needs the approval of one other person.
+#   - A pull request that a bot opened, such as nv-slang-bot, gets no approval
+#     here, so it needs two people. The person who asked the bot for the change
+#     can be one of them, because the bot is the author.
+#
+# master also dismisses the approvals of a pull request at every push, so that
+# nobody can change a pull request after its review and merge it on that
+# review. For an author who is a committer, the approval that another committer
+# gave to an earlier commit is given again here, as the sticky approval. A
+# pull request of anybody else needs a person to approve the new commits.
+#
+# Two GitHub Apps approve, because GitHub counts the approvals of one account
+# on a pull request once. The secrets SLANG_REVIEW_POLICY_APP_CLIENT_ID and
+# SLANG_REVIEW_POLICY_APP_PRIVATE_KEY hold the credentials of the App that
+# gives the first approval, and SLANG_STICKY_APPROVAL_APP_CLIENT_ID and
+# SLANG_STICKY_APPROVAL_APP_PRIVATE_KEY those of the App that gives the
+# sticky one. The first approval is not a review, and it has no effect unless
+# master requires two approvals.
+#
+# pull_request_target runs in the base repository's context, which gives the
+# job the Apps' credentials for a pull request from a fork. Only the default
+# branch is checked out, so the script that runs is the reviewed one on master.
+# The pull request is read through the API and is never checked out or
+# executed.
+#
+# The workflow runs when a pull request is opened, pushed to, reopened, made
+# ready for review or edited. An edit matters when it changes the base branch
+# to master; after any other edit the run finds nothing to do. A manual run
+# handles one pull request, or every open one when no number is given.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to approve; empty for every open PR into master"
+        required: false
+        type: number
+  pull_request_target:
+    branches: [master]
+    types: [opened, synchronize, ready_for_review, reopened, edited]
+
+permissions: {}
+
+jobs:
+  approve:
+    # A fork has neither the Apps nor the committers team.
+    if: github.repository == 'shader-slang/slang'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    concurrency:
+      group: approve-human-pull-requests-${{ github.event.pull_request.number || github.event.inputs.pr_number || 'all' }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # The token can only read the members of the organization and its teams,
+      # whatever else the App is allowed to do.
+      - name: Create the token that reads the committers team
+        id: members-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ secrets.SLANG_REVIEW_POLICY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
+          permission-members: read
+
+      # Each approval token can only review pull requests of this repository,
+      # whatever else its App is allowed to do.
+      - name: Create the token of the first approval
+        id: first-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ secrets.SLANG_REVIEW_POLICY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SLANG_REVIEW_POLICY_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Create the token of the sticky approval
+        id: sticky-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          client-id: ${{ secrets.SLANG_STICKY_APPROVAL_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SLANG_STICKY_APPROVAL_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      # The first approver's token also reads the pull requests, so that the
+      # reads do not use up the requests of the workflows' shared token.
+      - name: Approve
+        env:
+          GH_TOKEN: ${{ steps.first-token.outputs.token }}
+          STICKY_APPROVAL_TOKEN: ${{ steps.sticky-token.outputs.token }}
+          MEMBERS_TOKEN: ${{ steps.members-token.outputs.token }}
+          FIRST_APPROVER: ${{ steps.first-token.outputs.app-slug }}[bot]
+          STICKY_APPROVER: ${{ steps.sticky-token.outputs.app-slug }}[bot]
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY")
+          args+=(--first-approver "$FIRST_APPROVER" --sticky-approver "$STICKY_APPROVER")
+          if [ -n "$PR_NUMBER" ]; then
+            args+=(--pr "$PR_NUMBER")
+          fi
+          node .github/scripts/approve-pull-requests.js "${args[@]}"

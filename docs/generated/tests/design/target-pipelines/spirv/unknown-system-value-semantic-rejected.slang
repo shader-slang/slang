@@ -17,7 +17,7 @@
 // reports the span, and the stable code E49999 is pinned rather than the
 // message wording.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
 
 RWStructuredBuffer<uint> outBuf;
 

@@ -1,24 +1,24 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUFFER):-entry computeMain -xslang -experimental-feature -output-using-type
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-entry computeMain -xslang -experimental-feature -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUFFER):-entry computeMain -xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUFFER):-entry computeMain -output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=ROUNDTRIP):-entry roundTripMain -xslang -experimental-feature -output-using-type
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=ROUNDTRIP):-entry roundTripMain -xslang -experimental-feature -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=ROUNDTRIP):-entry roundTripMain -xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=ROUNDTRIP):-entry roundTripMain -output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=LONGMASK):-entry longMaskMain -xslang -experimental-feature -output-using-type
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=LONGMASK):-entry longMaskMain -xslang -experimental-feature -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=LONGMASK):-entry longMaskMain -xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=LONGMASK):-entry longMaskMain -output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=MULTITILE):-entry multiTileMain -xslang -experimental-feature -output-using-type
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=MULTITILE):-entry multiTileMain -xslang -experimental-feature -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=MULTITILE):-entry multiTileMain -xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=MULTITILE):-entry multiTileMain -output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=HALFROUNDTRIP):-entry halfRoundTripMain -xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=HALFROUNDTRIP):-entry halfRoundTripMain -output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=TOPBIT):-entry topBitMaskMain -xslang -experimental-feature -output-using-type
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=TOPBIT):-entry topBitMaskMain -xslang -experimental-feature -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=TOPBIT):-entry topBitMaskMain -xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=TOPBIT):-entry topBitMaskMain -output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=MIXEDROUNDTRIP):-entry mixedBiasRoundTripMain -xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=MIXEDROUNDTRIP):-entry mixedBiasRoundTripMain -output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=THREADCOUNTS):-entry threadCountBoundaryMain -xslang -experimental-feature -output-using-type
-//TEST(metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=THREADCOUNTS):-entry threadCountBoundaryMain -xslang -experimental-feature -output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=THREADCOUNTS):-entry threadCountBoundaryMain -xslang -experimental-feature -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=THREADCOUNTS):-entry threadCountBoundaryMain -output-using-type -capability cuda_sm_8_0 -xslang -experimental-feature
 
 import slang.neural;

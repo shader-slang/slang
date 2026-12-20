@@ -2741,12 +2741,12 @@ struct ForwardDiffTranslationContext
         case kIROp_NonUniformResourceIndex:
         case kIROp_IsType:
         case kIROp_StaticAssert:
+        case kIROp_DeferredClassReferenceCheck:
         case kIROp_ImageSubscript:
         case kIROp_ImageLoad:
         case kIROp_ImageStore:
         case kIROp_SubpassLoad:
         case kIROp_UnpackAnyValue:
-        case kIROp_GetNativePtr:
         case kIROp_CastIntToFloat:
         case kIROp_CastFloatToInt:
         case kIROp_CastIntToEnum:
@@ -2777,6 +2777,7 @@ struct ForwardDiffTranslationContext
         case kIROp_DebugLine:
         case kIROp_DebugVar:
         case kIROp_DebugValue:
+        case kIROp_DebugDeclare:
         case kIROp_DebugInlinedAt:
         case kIROp_DebugScope:
         case kIROp_DebugNoScope:
@@ -2810,6 +2811,18 @@ struct ForwardDiffTranslationContext
             // existential object but with a dzero() for it's value.
             //
         case kIROp_CreateExistentialObject:
+            return translateNonDiffInst(builder, origInst);
+
+            // A `keepAliveUntilHere` marks where a local variable goes out of scope, and the
+            // instructions of a temp scope say how long the temporaries of a full expression
+            // stay alive. They compute nothing, so the primal code keeps them and they have
+            // no derivative.
+        case kIROp_KeepAliveUntilHere:
+        case kIROp_KeepPinnedUntilHere:
+        case kIROp_BeginTempScope:
+        case kIROp_HoldLifetimeInTempScope:
+        case kIROp_PinInTempScope:
+        case kIROp_EndTempScope:
             return translateNonDiffInst(builder, origInst);
 
         case kIROp_StructKey:

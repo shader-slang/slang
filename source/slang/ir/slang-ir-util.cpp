@@ -80,6 +80,8 @@ bool doesInstOnlyDependOnOperandTypes(IRInst* inst)
     case kIROp_IsSignedInt:
     case kIROp_IsHalf:
     case kIROp_IsFloat:
+    case kIROp_IsDouble:
+    case kIROp_IsFloatingPoint:
     case kIROp_IsCoopFloat:
     case kIROp_IsVector:
     case kIROp_IsBindlessTextureNVEncodable:
@@ -358,9 +360,30 @@ bool isAnnotation(IRInst* inst)
     return as<IRAnnotation>(inst);
 }
 
-bool isPtrToClassType(IRInst* type)
+bool isPtrToClassRefType(IRInst* type)
 {
-    return isPointerOfType(type, kIROp_ClassType);
+    return isPointerOfType(type, kIROp_ClassRefType);
+}
+
+IRClassDataType* getReferencedClassDataType(IRInst* type)
+{
+    auto classRefType = as<IRClassRefType>(unwrapAttributedType(type));
+    if (!classRefType)
+        return nullptr;
+    return as<IRClassDataType>(classRefType->getClassDataType());
+}
+
+bool isCountedReferenceType(IRInst* type)
+{
+    switch (type->getOp())
+    {
+    case kIROp_ClassRefType:
+    case kIROp_RuntimeArrayObjectType:
+    case kIROp_ComPtrType:
+        return true;
+    default:
+        return false;
+    }
 }
 
 bool isPtrToArrayType(IRInst* type)
@@ -368,6 +391,14 @@ bool isPtrToArrayType(IRInst* type)
     return isPointerOfType(type, kIROp_ArrayType) || isPointerOfType(type, kIROp_UnsizedArrayType);
 }
 
+IRTupleNameType* findTupleNameSentinel(IRInst* tupleType)
+{
+    SLANG_ASSERT(as<IRTupleType>(tupleType));
+    UInt operandCount = tupleType->getOperandCount();
+    if (operandCount == 0)
+        return nullptr;
+    return as<IRTupleNameType>(tupleType->getOperand(operandCount - 1));
+}
 
 bool isComInterfaceType(IRType* type)
 {
@@ -561,6 +592,15 @@ IRInst* maybeSpecializeWithGeneric(
 }
 
 // Returns true if is not possible to produce side-effect from a value of `dataType`.
+//
+// We do not look into the elements of a composite type: a struct, tuple or array that holds a
+// pointer or class reference is still a value type here. This function only asks whether a value
+// of `dataType` can itself be used to access memory. Consider `struct Holder { Counter counter; }`
+// where `Counter` is a class. Code that receives a `Holder` must first extract `counter` with a
+// projection such as `get_field` before it can access the object, and the analysis of that
+// projected value already treats the object as unknown memory. For example, a callee that reads
+// `h.counter.value` is not inferred `ReadNone`, so its callers do not need to inspect the fields
+// of the `Holder` argument.
 bool isValueType(IRInst* dataType)
 {
     dataType = getResolvedInstForDecorations(unwrapAttributedType(dataType));
@@ -570,7 +610,6 @@ bool isValueType(IRInst* dataType)
     {
     case kIROp_StructType:
     case kIROp_InterfaceType:
-    case kIROp_ClassType:
     case kIROp_VectorType:
     case kIROp_MatrixType:
     case kIROp_TupleType:
@@ -678,6 +717,7 @@ bool isWrapperType(IRInst* inst)
     case kIROp_PtrType:
     case kIROp_RefParamType:
     case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
     case kIROp_HLSLStructuredBufferType:
     case kIROp_HLSLRWStructuredBufferType:
     case kIROp_HLSLUnsizedStructuredBufferType:
@@ -904,6 +944,11 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
         getTypeNameHint(sb, type->getOperand(0));
         sb << ">";
         break;
+    case kIROp_OptionalType:
+        sb << "Optional<";
+        getTypeNameHint(sb, as<IROptionalType>(type)->getValueType());
+        sb << ">";
+        break;
     case kIROp_SubpassInputType:
         {
             auto subpassInputType = as<IRSubpassInputType>(type);
@@ -1048,6 +1093,15 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
                 sb << ">";
             }
         }
+        break;
+    case kIROp_ClassRefType:
+        // User code names the type of a reference to an instance by the class itself.
+        getTypeNameHint(sb, as<IRClassRefType>(type)->getClassDataType());
+        break;
+    case kIROp_RuntimeArrayObjectType:
+        sb << "RuntimeArrayObject<";
+        getTypeNameHint(sb, as<IRRuntimeArrayObjectType>(type)->getElementType());
+        sb << ">";
         break;
     case kIROp_ParameterBlockType:
         sb << "ParameterBlock<";
@@ -1640,9 +1694,12 @@ bool isPtrLikeOrHandleType(IRInst* type)
         return true;
     if (as<IRHLSLStructuredBufferTypeBase>(type))
         return true;
+    // A counted reference refers to an object that any other reference to it can read and write,
+    // so it is a handle to mutable storage just like a pointer.
+    if (isCountedReferenceType(type))
+        return true;
     switch (type->getOp())
     {
-    case kIROp_ComPtrType:
     case kIROp_RawPointerType:
     case kIROp_RTTIPointerType:
     case kIROp_OutParamType:
@@ -1650,6 +1707,7 @@ bool isPtrLikeOrHandleType(IRInst* type)
     case kIROp_PtrType:
     case kIROp_RefParamType:
     case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
     case kIROp_GLSLShaderStorageBufferType:
     // Work-graph output records are mutable handles, so treat them as pointer-like.
     case kIROp_ThreadNodeOutputRecordsType:
@@ -1696,6 +1754,7 @@ static bool isCallerExclusiveRoot(IRGlobalValueWithCode* func, IRInst* root)
         case kIROp_OutParamType:
         case kIROp_BorrowInOutParamType:
         case kIROp_BorrowInParamType:
+        case kIROp_ByValueBorrowInParamType:
             return true;
         }
 
@@ -1846,6 +1905,37 @@ bool canInstHaveSideEffectAtAddress(
     return false;
 }
 
+bool canCallAccessAddress(
+    IRGlobalValueWithCode* func,
+    IRCall* call,
+    IRInst* addr,
+    Dictionary<IRInst*, bool>* calleeSideEffectCache)
+{
+    // A callee without side effects can still read memory. Consider this example, where `Counter`
+    // is a class and `gShared` refers to the same object as `c`:
+    //
+    //     int readShared() { return gShared.value; }
+    //
+    //     c.value = 1;
+    //     int r = readShared();
+    //     c.value = 2;
+    //
+    // `readShared` is `NoSideEffect`, but it reads the value of the first store. Unless `addr` is
+    // memory that only `func` can reach, only a `ReadNone` callee, which reads no memory beyond
+    // what its arguments point to, is known not to read it.
+    //
+    if (!isCallerExclusiveRoot(func, getRootAddr(addr)))
+    {
+        auto callee = call->getCallee();
+        if (!callee || !isReadNoneCallee(callee))
+            return true;
+    }
+
+    // Memory that the arguments point to is covered by the same check as for writes: an argument
+    // that may alias `addr` lets the callee both read and write it.
+    return canInstHaveSideEffectAtAddress(func, call, addr, calleeSideEffectCache);
+}
+
 IRInst* getUnitPoisonVal(IRBuilder* builder)
 {
     builder->setInsertInto(builder->getModule()->getModuleInst());
@@ -1902,6 +1992,36 @@ IRInst* emitLoopBlocks(
     loopBuilder.setInsertInto(ifBreakBlock);
     loopBuilder.emitBranch(loopBreakBlock);
     return loopParam;
+}
+
+IRBlock* splitBlockAt(IRInsertLoc insertLoc)
+{
+    IRBuilder builder(insertLoc.getInst());
+    builder.setInsertBefore(insertLoc.getInst());
+    if (insertLoc.getMode() == IRInsertLoc::Mode::Before)
+    {
+        auto newBlock = builder.emitBlock();
+        for (auto inst = insertLoc.getInst(); inst;)
+        {
+            auto nextInst = inst->getNextInst();
+            inst->insertAtEnd(newBlock);
+            inst = nextInst;
+        }
+        return newBlock;
+    }
+    if (insertLoc.getMode() == IRInsertLoc::Mode::AtEnd)
+    {
+        // Nothing to split, just return a new block.
+        return builder.emitBlock();
+    }
+    else if (insertLoc.getMode() == IRInsertLoc::Mode::AtStart)
+    {
+        return insertLoc.getBlock();
+    }
+    else
+    {
+        SLANG_UNIMPLEMENTED_X("splitBlockAt: unsupported insert loc mode");
+    }
 }
 
 void sortBlocksInFunc(IRGlobalValueWithCode* func)
@@ -2425,6 +2545,41 @@ bool isZero(IRInst* inst)
     }
 }
 
+bool isAllZeroBitsConstant(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_IntLit:
+        return as<IRIntLit>(inst)->getValue() == 0;
+    case kIROp_BoolLit:
+        return as<IRBoolLit>(inst)->getValue() == false;
+    case kIROp_FloatLit:
+        return bitCast<UInt64>(as<IRFloatLit>(inst)->getValue()) == 0;
+    // Converting a zero integer or positive zero yields zero bits; lowering keeps such a
+    // conversion explicit, as in `uint4 v = 0;`, until constant folding removes it.
+    case kIROp_IntCast:
+    case kIROp_FloatCast:
+    case kIROp_CastIntToFloat:
+    case kIROp_CastFloatToInt:
+        return isAllZeroBitsConstant(inst->getOperand(0));
+    case kIROp_MakeVector:
+    case kIROp_MakeVectorFromScalar:
+    case kIROp_MakeMatrix:
+    case kIROp_MakeMatrixFromScalar:
+    case kIROp_MakeArray:
+    case kIROp_MakeArrayFromElement:
+    case kIROp_MakeStruct:
+        for (UInt i = 0; i < inst->getOperandCount(); i++)
+        {
+            if (!isAllZeroBitsConstant(inst->getOperand(i)))
+                return false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool isOne(IRInst* inst)
 {
     switch (inst->getOp())
@@ -2475,6 +2630,7 @@ IRPtrTypeBase* isMutablePointerType(IRInst* inst)
     switch (inst->getOp())
     {
     case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
         return nullptr;
     default:
         return asRelevantPtrType(inst);
@@ -2801,6 +2957,22 @@ IRParam* getParamAt(IRBlock* block, UIndex ii)
     SLANG_UNEXPECTED("ii >= paramCount");
 }
 
+List<IRParam*> collectParams(IRBlock* block)
+{
+    List<IRParam*> params;
+    for (auto param : block->getParams())
+        params.add(param);
+    return params;
+}
+
+List<IRParam*> collectParams(IRGlobalValueWithParams* func)
+{
+    List<IRParam*> params;
+    for (auto param : func->getParams())
+        params.add(param);
+    return params;
+}
+
 UnownedStringSlice getBasicTypeNameHint(IRType* basicType)
 {
     switch (basicType->getOp())
@@ -2893,7 +3065,7 @@ struct GenericChildrenMigrationContextImpl
                 case kIROp_StructType:
                 case kIROp_StructKey:
                 case kIROp_InterfaceType:
-                case kIROp_ClassType:
+                case kIROp_ClassDataType:
                 case kIROp_Func:
                 case kIROp_Generic:
                 case kIROp_Expand:
@@ -3326,6 +3498,14 @@ void legalizeDefUse(IRGlobalValueWithCode* func, TargetProgram* target)
                                 builder.setInsertBefore(use->getUser());
                                 IRCloneEnv env;
                                 auto clonedInst = Slang::cloneInst(&env, &builder, inst);
+
+                                // A hoistable clone (e.g. a type) is placed next to its
+                                // operands, not at the insert point. If it still does not
+                                // reach the use, rerunning would loop forever.
+                                if (!isInstAvailableAtBlock(*dom, clonedInst, userBlock))
+                                    SLANG_UNEXPECTED("legalizeDefUse: cannot make a hoistable inst "
+                                                     "available at its use site");
+
                                 builder.replaceOperand(use, clonedInst);
 
                                 // If any operands of the gep inst is not defined at the use site,
@@ -3653,6 +3833,18 @@ bool isArtificialInst(IRInst* inst)
     return inst->findDecoration<IRArtificialDecoration>() != nullptr;
 }
 
+bool isLoadForKeepAliveMarker(IRInst* inst)
+{
+    if (!as<IRLoad>(inst) || !inst->hasUses())
+        return false;
+    for (auto use = inst->firstUse; use; use = use->nextUse)
+    {
+        if (use->getUser()->getOp() != kIROp_KeepAliveUntilHere)
+            return false;
+    }
+    return true;
+}
+
 bool isDebugInfoInst(IRInst* inst)
 {
     // Debug instructions describe source locations, variables, and scopes rather than executing at
@@ -3661,6 +3853,7 @@ bool isDebugInfoInst(IRInst* inst)
     switch (inst->getOp())
     {
     case kIROp_DebugValue:
+    case kIROp_DebugDeclare:
     case kIROp_DebugVar:
     case kIROp_DebugLine:
     case kIROp_DebugLocationDecoration:
@@ -3786,6 +3979,27 @@ bool isPointerToImmutableLocation(IRInst* loc)
             return true;
     }
     return false;
+}
+
+bool isBorrowableImmutableAddress(IRInst* addr)
+{
+    auto root = getRootAddr(addr);
+    if (!root)
+        return false;
+    if (root->findDecorationImpl(kIROp_TempCallArgImmutableVarDecoration))
+        return true;
+    if (!root->getDataType())
+        return false;
+    switch (root->getDataType()->getOp())
+    {
+    case kIROp_ConstantBufferType:
+    case kIROp_ParameterBlockType:
+    case kIROp_BorrowInParamType:
+    case kIROp_ByValueBorrowInParamType:
+        return true;
+    default:
+        return false;
+    }
 }
 
 bool isGenericParameter(IRInst* inst)

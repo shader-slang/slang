@@ -23,8 +23,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint3 r7 = countbits(int16_t3(int16_t(0b0) << 8, int16_t(0b1) << 8, int16_t(0b11) << 8));
     uint4 r8 = countbits(int16_t4(int16_t(0b0) << 8, int16_t(0b1) << 8, int16_t(0b11) << 8, int16_t(0b111) << 8));
 
-    uint16_t smallShiftU16 = uint16_t(0b111) << 16;
-    int16_t smallShiftI16 = int16_t(0b1111) << 16;
+    uint16_t smallShiftU16 = uint16_t(0b1110) << 15;
+    int16_t smallShiftI16 = int16_t(0b11110) << 15;
 
     uint bitCountBigShiftU16 = countbits(smallShiftU16);
     uint bitCountBigShiftI16 = countbits(smallShiftI16);

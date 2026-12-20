@@ -14,7 +14,7 @@
 // fresh ScopeDecl, so body locals live in the body BlockStmt's scope
 // only. A read after the loop must fail as an undefined identifier.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

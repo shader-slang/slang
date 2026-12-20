@@ -1,6 +1,6 @@
 // incomplete-member-decl.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Regresion test to ensure parser doesn't go into infinite loop
 // on incomplete/malformed member decalration

@@ -13,7 +13,7 @@
 // expression, not a call, so the check must look through the parentheses to
 // find the discarded call. CHECK pins E30059.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [NoDiscard]
 int f()

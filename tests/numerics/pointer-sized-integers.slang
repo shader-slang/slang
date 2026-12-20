@@ -2,7 +2,8 @@
 // builtin integer types. SPIR-V code generation for intptr_t currently has an unrelated
 // SizeAndAlignment limitation, so keep this conformance check on HLSL.
 
-//TEST:SIMPLE: -target hlsl -entry main -stage compute -o numeric-interfaces-pointer-sized.hlsl -experimental-feature
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE(no-downstream-validation): -target hlsl -entry main -stage compute -o numeric-interfaces-pointer-sized.hlsl -experimental-feature
 
 import slang.numerics;
 

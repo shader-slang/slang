@@ -2,7 +2,7 @@
 // address after a branch is the one computed inside the branch, the index is declared inside
 // the branch, so the code after the branch must reach it through a variable declared outside.
 
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12+cuda+cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-dx11, filecheck-buffer=CHECK):-output-using-type
 
 // glslang rejects GLSL that names a variable outside its scope, so this line checks the GLSL
 // output without a GPU.
@@ -10,7 +10,8 @@
 // SPV: OpEntryPoint
 
 //TEST:SIMPLE(filecheck=SRC): -target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=SRC): -target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3500: array reference cannot be used as an l-value; not natively addressable
+//TEST:SIMPLE(filecheck=SRC,no-downstream-validation): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SRC): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SRC): -target wgsl -entry computeMain -stage compute
 

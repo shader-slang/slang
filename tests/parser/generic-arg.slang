@@ -1,6 +1,6 @@
 // generic-arg.slang
 
-//DIAGNOSTIC_TEST:SIMPLE:
+//TEST:SIMPLE:
 
 // Test disambiguation of expression and generic app.
 

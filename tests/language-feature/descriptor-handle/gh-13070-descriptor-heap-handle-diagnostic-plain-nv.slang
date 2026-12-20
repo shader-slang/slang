@@ -6,7 +6,7 @@
 // same common message, which points the user at spvDescriptorHeapEXT and a direct resource/sampler
 // assignment. See shader-slang/slang#13070.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -capability spvBindlessTextureNV -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target spirv -capability spvBindlessTextureNV -stage compute -entry computeMain
 
 [[vk::binding(0)]] RWStructuredBuffer<float> outputBuffer;
 

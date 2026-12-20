@@ -16,7 +16,7 @@
 // "the module was never loaded" from "the module loaded but the name
 // is spelled differently".
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 RWStructuredBuffer<uint> outBuf;
 

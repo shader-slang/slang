@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave, compute)
 // Test WaveGetLaneEqMask, WaveGetLaneGeMask, WaveGetLaneGtMask, WaveGetLaneLeMask, WaveGetLaneLtMask
 // These are equivalent to GLSL gl_SubgroupEqMask, gl_SubgroupGeMask, etc.
 
