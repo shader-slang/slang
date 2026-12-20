@@ -1300,6 +1300,20 @@ ISlangSharedLibrary* Session::getOrLoadSlangLLVM()
     return m_slangLLVM.get();
 }
 
+ComPtr<ISlangSharedLibrary> Session::getOrLoadSlangRuntime()
+{
+    std::lock_guard<std::recursive_mutex> lock(m_downstreamCompilerMutex);
+
+    if (!m_slangRuntime)
+    {
+        // A failed load leaves the library null, and the next request asks the loader again.
+        if (SLANG_FAILED(
+                m_sharedLibraryLoader->loadSharedLibrary("slang-rt", m_slangRuntime.writeRef())))
+            m_slangRuntime.setNull();
+    }
+    return m_slangRuntime;
+}
+
 SlangResult checkExternalCompilerSupport(Session* session, PassThroughMode passThrough)
 {
     // Check if the type is supported on this compile
