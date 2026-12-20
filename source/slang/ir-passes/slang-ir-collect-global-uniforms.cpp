@@ -290,6 +290,10 @@ struct CollectGlobalUniformParametersContext
             // had been put on the global parameter (notably including any name hint)
             //
             globalParam->transferDecorationsTo(fieldKey);
+
+            // The source location is not a decoration, so it is copied separately. Type
+            // legalization reads it from the key (see `IRGlobalParamInfo::sourceLoc`) so that
+            // diagnostics about the parameters it splits out point at this parameter.
             fieldKey->sourceLoc = globalParam->sourceLoc;
 
             // Now we can add a field to the `GlobalParams` type that

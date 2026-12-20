@@ -122,9 +122,11 @@ static void registerLegalizedValue(
 struct IRGlobalParamInfo
 {
     IRFunc* originatingEntryPoint = nullptr;
-    // Source location for the new params: the original param's, or, when that
-    // has none (e.g. the synthesized global uniform buffer), the outermost field key
-    // that has one.
+    // Source location that `declareSimpleVar` gives each new global param, for diagnostics.
+    // `legalizeGlobalParam` sets it to the original param's location. When that has none (the
+    // synthesized global uniform buffer), the tuple case of `declareVars` fills it in from the
+    // field keys on each leaf's own path, outermost first, so the outermost key with a location
+    // wins and deeper levels keep it.
     SourceLoc sourceLoc;
 };
 
@@ -2954,8 +2956,9 @@ static LegalVal declareSimpleVar(
             globalParam->removeFromParent();
             globalParam->insertBefore(context->insertBeforeGlobal);
             // The new parameter replaces part of the original global parameter, so it keeps
-            // that parameter's source location (or its field's, see `IRGlobalParamInfo`) for
-            // diagnostics that later passes report about it.
+            // that parameter's source location for diagnostics that later passes report about
+            // it. For the global uniform buffer, which has none, this is the location of the
+            // field key standing in for the user's parameter (see `IRGlobalParamInfo`).
             SLANG_ASSERT(globalParamInfo);
             globalParam->sourceLoc = globalParamInfo->sourceLoc;
 
@@ -3579,13 +3582,16 @@ static LegalVal declareVars(
                     }
                 }
 
+                // While no location is known yet, take this field key's. The check repeats at
+                // every level, so the outermost key with a location wins. The copy keeps the
+                // other members, such as `originatingEntryPoint`.
                 IRGlobalParamInfo fieldParamInfo;
-                IRGlobalParamInfo* fieldGlobalParamInfo = globalParamInfo;
+                IRGlobalParamInfo* effectiveGlobalParamInfo = globalParamInfo;
                 if (globalParamInfo && !globalParamInfo->sourceLoc.isValid())
                 {
                     fieldParamInfo = *globalParamInfo;
                     fieldParamInfo.sourceLoc = ee.key->sourceLoc;
-                    fieldGlobalParamInfo = &fieldParamInfo;
+                    effectiveGlobalParamInfo = &fieldParamInfo;
                 }
 
                 LegalVal fieldVal = declareVars(
@@ -3596,7 +3602,7 @@ static LegalVal declareVars(
                     newVarChain,
                     fieldNameHint,
                     ee.key,
-                    fieldGlobalParamInfo,
+                    effectiveGlobalParamInfo,
                     true);
 
                 TuplePseudoVal::Element element;

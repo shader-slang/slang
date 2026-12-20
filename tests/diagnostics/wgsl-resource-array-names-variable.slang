@@ -19,6 +19,14 @@ struct T
     StructuredBuffer<float> c[2];
 };
 
+// Two resource arrays: both split-out arrays point at `u`, so only their names tell the two
+// diagnostics apart, and both must be reported.
+struct U
+{
+    StructuredBuffer<float> d[2];
+    StructuredBuffer<float> e[2];
+};
+
 uniform StructuredBuffer<float> bufs[4];
 //CHECK:                        ^^^^ array of resource types not supported in WGSL: 'bufs'
 //CHECK:                        ^^^^ 'bufs' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support.
@@ -28,10 +36,16 @@ uniform S arr[2];
 uniform T t;
 //CHECK:  ^ array of resource types not supported in WGSL: 't.c'
 //CHECK:  ^ 't.c' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support.
+uniform U u;
+//CHECK:  ^ array of resource types not supported in WGSL: 'u.d'
+//CHECK:  ^ 'u.d' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support.
+//CHECK:  ^ array of resource types not supported in WGSL: 'u.e'
+//CHECK:  ^ 'u.e' is an array of resource types (e.g., 'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer'), which WGSL does not support.
 RWStructuredBuffer<float> o;
 
 [numthreads(1, 1, 1)]
 void main(uint3 tid: SV_DispatchThreadID)
 {
-    o[0] = bufs[0][0] + bufs[3][0] + arr[tid.x].b[0] * arr[0].k + t.c[0][0] + t.c[1][0];
+    o[0] = bufs[0][0] + bufs[3][0] + arr[tid.x].b[0] * arr[0].k + t.c[0][0] + t.c[1][0]
+           + u.d[0][0] + u.e[1][0];
 }
