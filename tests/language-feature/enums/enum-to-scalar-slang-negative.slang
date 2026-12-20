@@ -7,7 +7,7 @@
 // the `SourceLanguage::HLSL` half of the gate. The reporter's original repro is
 // exactly this shape, and it remains `E30019` by design.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -entry computeMain -stage compute -unscoped-enum
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -entry computeMain -stage compute -unscoped-enum
 
 enum Color { Red, Green, Blue }
 

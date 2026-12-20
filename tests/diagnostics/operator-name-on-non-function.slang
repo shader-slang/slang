@@ -5,7 +5,7 @@
 // filter cannot mask a missing diagnostic. The legal operator-function forms are checked in the
 // companion test `operator-name-on-function.slang`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // Variable.
 int operator+ = 10;

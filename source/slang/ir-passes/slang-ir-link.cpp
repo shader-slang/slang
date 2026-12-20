@@ -345,7 +345,7 @@ IRInst* IRSpecContext::maybeCloneValue(IRInst* originalValue)
     switch (originalValue->getOp())
     {
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_Func:
     case kIROp_Generic:
     case kIROp_GlobalVar:
@@ -388,8 +388,9 @@ IRInst* IRSpecContext::maybeCloneValue(IRInst* originalValue)
 
     case kIROp_StringLit:
         {
+            // A string literal is a `String` or a `NativeString`, as its type says.
             IRConstant* c = (IRConstant*)originalValue;
-            return builder->getStringValue(c->getStringSlice());
+            return builder->getStringValue(cloneType(this, c->getDataType()), c->getStringSlice());
         }
         break;
 
@@ -642,6 +643,12 @@ void cloneSimpleGlobalValueImpl(
     // we picked as the primary/best).
     //
     cloneExtraDecorations(context, clonedInst, originalValues);
+
+    // `cloneExtraDecorations` takes the source location from the symbols of the value. A value
+    // without linkage, such as the constant of a function-scope `static const` variable, has
+    // no symbol, so we copy its location here.
+    if (!clonedInst->sourceLoc.isValid())
+        clonedInst->sourceLoc = originalInst->sourceLoc;
 }
 
 IRGlobalParam* cloneGlobalParamImpl(
@@ -1217,6 +1224,23 @@ IRFunc* specializeIRForEntryPoint(
         // an entry point and an ordinary function anyway.
         //
         auto specializedClone = specializeGeneric(clonedSpec);
+
+        // Specialization fails when the entry point is specialized with an interface type, as
+        // `-specialize IFoo` does for `computeMain<T : IFoo>`, because there is then no witness
+        // table for the constraint. We report that the way the specialization pass reports
+        // other generics specialized with an existential type, and `linkAndOptimizeIR` stops
+        // on the error.
+        //
+        if (!specializedClone)
+        {
+            if (auto sink = context->shared->sink)
+            {
+                sink->diagnose(Diagnostics::CannotSpecializeGenericWithExistential{
+                    .generic = getText(entryPoint->getName()),
+                    .location = entryPoint->getFuncDecl()->getNameLoc()});
+            }
+            return nullptr;
+        }
 
         // One special case we need to be aware of is that there
         // might be decorations attached to the `specialize`
@@ -2331,11 +2355,16 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
         auto entryPointMangledName = program->getEntryPointMangledName(entryPointIndex);
         auto nameOverride = program->getEntryPointNameOverride(entryPointIndex);
         auto entryPoint = program->getEntryPoint(entryPointIndex).get();
-        irEntryPoints.add(specializeIRForEntryPoint(
-            context,
-            entryPointMangledName,
-            entryPoint,
-            nameOverride.getUnownedSlice()));
+
+        // An entry point that cannot be specialized has been reported and is left out.
+        if (auto irEntryPoint = specializeIRForEntryPoint(
+                context,
+                entryPointMangledName,
+                entryPoint,
+                nameOverride.getUnownedSlice()))
+        {
+            irEntryPoints.add(irEntryPoint);
+        }
     }
 
     // Layout information for global shader parameters is also required,
@@ -2633,8 +2662,8 @@ struct IRPrelinkContext : IRSpecContext
         case kIROp_StructType:
             clonedInst = builderForClone->createStructType();
             break;
-        case kIROp_ClassType:
-            clonedInst = builderForClone->createClassType();
+        case kIROp_ClassDataType:
+            clonedInst = builderForClone->createClassDataType();
             break;
         case kIROp_EnumType:
             clonedInst = builderForClone->createEnumType(

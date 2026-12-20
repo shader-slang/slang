@@ -1,7 +1,7 @@
 // An applicable target-intrinsic definition replaces the fallback IR body. The fallback body
 // therefore cannot prove how the emitted implementation uses an address passed to it.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
 
 Texture2D<float4> inputTexture;
 static Texture2D<float4> cachedTexture;

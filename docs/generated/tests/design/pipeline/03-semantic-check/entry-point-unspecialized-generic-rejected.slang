@@ -14,7 +14,7 @@
 // concrete type to lower to; the check turns that into a diagnostic at the
 // entry-point declaration. CHECK pins E38014 on the entry-point name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
 
 RWStructuredBuffer<int> outputBuffer;
 

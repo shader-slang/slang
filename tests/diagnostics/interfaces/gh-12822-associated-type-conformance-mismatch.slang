@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // On-demand resolution must expose the concrete associated type before testing its conformance.
 // This is the conformance-direction counterpart to the associated-type equality mismatch test.

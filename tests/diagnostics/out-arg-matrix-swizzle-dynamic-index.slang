@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
 
 // Dynamic subscripts of matrix/vector swizzle l-values are not yet assignable.
 // Diagnose them explicitly instead of falling through to the out-argument

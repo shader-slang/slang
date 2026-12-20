@@ -209,7 +209,7 @@ Modifier/attribute claims split into two observation styles:
 - **Diagnostic** — for "the misuse is rejected" claims
   (`const` assignment, `private` access from outside,
   non-`[mutating]` assignment through `this`). Use
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):` and
+  `//TEST:SIMPLE(diag=CHECK,non-exhaustive):` and
   copy the exact wording from the runner's "Suggested annotations"
   output.
 - **Functional / emit-text** — for "the modifier/attribute
@@ -269,7 +269,7 @@ covered by `pipeline/06-emit/` and target-specific bundles).
       name of a private field, or the parent class in the C++
       hierarchy.
 - [ ] No test depends on a GPU. `INTERPRET`, text-emit
-      `SIMPLE(filecheck=...)`, and `DIAGNOSTIC_TEST` directives
+      `SIMPLE(filecheck=...)`, and `TEST` directives
       carry the whole bundle.
 - [ ] No test was written by inspecting an uncovered source line.
 - [ ] `README.md` `## Doc gaps observed` is honest.

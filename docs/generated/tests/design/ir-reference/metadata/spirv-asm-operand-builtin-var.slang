@@ -15,7 +15,9 @@
 // integer operand, which is what lets a later pass materialise the actual
 // built-in variable.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir -o - -entry main -stage compute -capability spvGroupNonUniform
+// `no-downstream-validation`: the inline asm loads the built-in `SubgroupSize`, but the module does not
+// declare the capability `GroupNonUniform`, so the SPIR-V is not valid. The test only reads the IR dump.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv-asm -dump-ir -o - -entry main -stage compute -capability spvGroupNonUniform
 
 uniform RWStructuredBuffer<uint> buf;
 

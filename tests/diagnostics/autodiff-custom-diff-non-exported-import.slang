@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Verifies that a public custom derivative is rejected when it points at
 // a helper imported from another module without `__exported import`.

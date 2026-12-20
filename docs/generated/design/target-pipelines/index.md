@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-02T22:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: fb0c54d112f6e8200c9f5c0b19aaf2d3e968adf8b0c80f4bbc191766994f4b9f
+generated_at: 2026-12-14T23:26:52Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 280a25916b94576b24fafab4f7f7ed5d69727f612a53f0feb0bff7e63e3a8418
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -14,7 +14,7 @@ in `target-pipelines/`, written for compiler developers who need
 to pick the right per-target page. Each peer page documents one target's
 ordered IR-pass and downstream-tool sequence as a four-phase
 control-flow-graph view of the shared orchestrator
-`linkAndOptimizeIR` (line 1015 of
+`linkAndOptimizeIR` (line 1112 of
 [../../../../source/slang/slang-emit.cpp](../../../../source/slang/slang-emit.cpp)).
 For an unordered, topical catalog of every IR pass — grouped by
 category rather than by execution order — see
@@ -93,11 +93,11 @@ is which switch arm each target lands in.
 
 | Target | CodeGenTarget enum values | Phase C entry | Phase D emitter | Downstream tools | Loops |
 | --- | --- | --- | --- | --- | --- |
-| SPIR-V | `SPIRV`, `SPIRVAssembly` | (no single entry in `linkAndOptimizeIR`; per-pass SPIR-V arms) — the `legalizeIRForSPIRV` driver ([slang-ir-spirv-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-spirv-legalize.cpp) line 3433) runs in **Phase D**, called from `emitSPIRVFromIR` | `emitSPIRVForEntryPointsDirectly` ([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 3774) → `emitSPIRVFromIR` ([slang-emit-spirv.cpp](../../../../source/slang/emission/slang-emit-spirv.cpp) line 12469) | spirv-link, spirv-val, spirv-opt | **Yes** — `simplifyIRForSpirvLegalization` and the forward-declared-pointer fixup in `emitSPIRVFromIR` both run to convergence (see note below). |
+| SPIR-V | `SPIRV`, `SPIRVAssembly` | (no single entry in `linkAndOptimizeIR`; per-pass SPIR-V arms) — the `legalizeIRForSPIRV` driver ([slang-ir-spirv-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-spirv-legalize.cpp) line 3513) runs in **Phase D**, called from `emitSPIRVFromIR` | `emitSPIRVForEntryPointsDirectly` ([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 4009) → `emitSPIRVFromIR` ([slang-emit-spirv.cpp](../../../../source/slang/emission/slang-emit-spirv.cpp) line 12500) | spirv-link, spirv-val, spirv-opt | **Yes** — `simplifyIRForSpirvLegalization` and the forward-declared-pointer fixup in `emitSPIRVFromIR` both run to convergence (see note below). |
 | HLSL | `HLSL` (plus downstream `DXIL`, `DXBytecode`, and their `*Assembly` variants) | (no single entry; per-pass HLSL arms, e.g. `validateBarrierFlagsForHLSL` in [slang-ir-hlsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-hlsl-legalize.cpp)) | `HLSLSourceEmitter` ([slang-emit-hlsl.cpp](../../../../source/slang/emission/slang-emit-hlsl.cpp)) | DXC (for `DXIL*`), fxc (for `DXBytecode*`) | **No** loops in `linkAndOptimizeIR`. |
 | Metal | `Metal`, `MetalLib`, `MetalLibAssembly` | `legalizeIRForMetal` ([slang-ir-metal-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-metal-legalize.cpp)) | `MetalSourceEmitter` ([slang-emit-metal.cpp](../../../../source/slang/emission/slang-emit-metal.cpp)) | Apple `metal` compiler (for `MetalLib*`) | **No** loops in `linkAndOptimizeIR`; `legalizeIRForMetal` is single-pass. |
 | WGSL | `WGSL`, `WGSLSPIRV`, `WGSLSPIRVAssembly` | `legalizeIRForWGSL` ([slang-ir-wgsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-wgsl-legalize.cpp)) | `WGSLSourceEmitter` ([slang-emit-wgsl.cpp](../../../../source/slang/emission/slang-emit-wgsl.cpp)) | Tint (for `WGSLSPIRV*`) | **No** loops in `linkAndOptimizeIR`; `legalizeIRForWGSL` is single-pass. |
-| CUDA | `CUDASource`, `CUDAHeader`, `PTX` | (no single entry; per-pass CUDA arms, e.g. `lowerImmutableBufferLoadForCUDA` in [slang-ir-cuda-immutable-load.cpp](../../../../source/slang/ir-passes/slang-ir-cuda-immutable-load.cpp)) | `CUDASourceEmitter` ([slang-emit-cuda.cpp](../../../../source/slang/emission/slang-emit-cuda.cpp), inheriting from `CPPSourceEmitter`) | nvrtc / runtime CUDA compiler (for `PTX`) | **No** loops at the `linkAndOptimizeIR` level; one pass has an internal fixed-point loop, documented in [cuda.md](cuda.md). |
+| CUDA | `CUDASource`, `CUDAHeader`, `PTX` | (no single entry; per-pass CUDA arms, e.g. `lowerImmutableOrAlignedBufferLoadForCUDA` in [slang-ir-cuda-immutable-load.cpp](../../../../source/slang/ir-passes/slang-ir-cuda-immutable-load.cpp)) | `CUDASourceEmitter` ([slang-emit-cuda.cpp](../../../../source/slang/emission/slang-emit-cuda.cpp), inheriting from `CPPSourceEmitter`) | nvrtc / runtime CUDA compiler (for `PTX`) | **No** loops at the `linkAndOptimizeIR` level; one pass has an internal fixed-point loop, documented in [cuda.md](cuda.md). |
 
 Two entries in that table need a caveat.
 
@@ -114,7 +114,7 @@ belongs to Phase D on [spirv.md](spirv.md) rather than Phase C.
 
 **The SPIR-V loop bounds are not enforced.** At
 [slang-ir-spirv-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-spirv-legalize.cpp)
-lines 3130-3165, `simplifyIRForSpirvLegalization` declares
+lines 3214-3249, `simplifyIRForSpirvLegalization` declares
 `kMaxIterations = 8` with `iterationCounter = 0` and
 `kMaxFuncIterations = 16` with `funcIterationCount = 0`, but
 neither counter is ever incremented. The loop conditions
@@ -150,7 +150,7 @@ the CPU / Host / LLVM variants, etc.). A glance at one page does
 **not** show the global ordering of `linkAndOptimizeIR`; it shows
 only the passes reachable for that target. Where two targets
 share an arm (for example, Metal, CUDA, and the CPP targets all hit
-the `undoParameterCopy` arm at line 2524), each page that lists the
+the `undoParameterCopy` arm at line 2703), each page that lists the
 pass also documents the shared arm in its prose.
 
 ### Filtering by IR content: `RequiredLoweringPassSet`
@@ -159,9 +159,9 @@ Most backend passes are additionally skipped when the linked module
 contains no IR that needs them. The predicate is
 `struct RequiredLoweringPassSet`, declared at line 52 of
 [../../../../source/slang/slang-code-gen.h](../../../../source/slang/slang-code-gen.h)
-and filled by `calcRequiredLoweringPassSet` (line 409 of
+and filled by `calcRequiredLoweringPassSet` (line 435 of
 [../../../../source/slang/slang-emit.cpp](../../../../source/slang/slang-emit.cpp)),
-which `linkAndOptimizeIR` runs twice, at lines 1085 and 1666. For
+which `linkAndOptimizeIR` runs twice, at lines 1191 and 1818. For
 most gates the condition is therefore not a target predicate at
 all; each per-target page's `## Conditional gates` section lists
 the flags that apply to that target.

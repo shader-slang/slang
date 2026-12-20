@@ -1,5 +1,6 @@
 #include "slang-ir-expand-autodiff-parameter-contexts.h"
 
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir.h"
 
@@ -146,51 +147,6 @@ struct ExpandAutodiffParameterContextsContext
         }
     }
 
-    // A reconstructed aggregate is now a local debug value, while unchanged parameters keep their
-    // argument identity at the updated index.
-    void updateDebugArgumentIndices(IRFunc* func, List<Index> const& newIndices)
-    {
-        for (auto block : func->getBlocks())
-        {
-            for (auto inst = block->getFirstInst(); inst;)
-            {
-                auto next = inst->getNextInst();
-                if (auto debugVar = as<IRDebugVar>(inst))
-                {
-                    if (auto index = as<IRIntLit>(debugVar->getArgIndex()))
-                    {
-                        auto oldIndex = index->getValue();
-                        if (oldIndex >= 0 && oldIndex < newIndices.getCount())
-                        {
-                            auto newIndex = newIndices[(Index)oldIndex];
-                            builder.setInsertBefore(debugVar);
-                            if (newIndex >= 0)
-                                debugVar->setArgIndex(
-                                    builder.getIntValue(index->getFullType(), newIndex));
-                            else
-                            {
-                                IRInst* operands[] = {
-                                    debugVar->getSource(),
-                                    debugVar->getLine(),
-                                    debugVar->getCol()};
-                                auto localVar = builder.emitIntrinsicInst(
-                                    debugVar->getFullType(),
-                                    kIROp_DebugVar,
-                                    3,
-                                    operands);
-                                localVar->sourceLoc = debugVar->sourceLoc;
-                                debugVar->transferDecorationsTo(localVar);
-                                debugVar->replaceUsesWith(localVar);
-                                debugVar->removeAndDeallocate();
-                            }
-                        }
-                    }
-                }
-                inst = next;
-            }
-        }
-    }
-
     void processFunction(IRFunc* func)
     {
         List<IRCall*> calls;
@@ -247,7 +203,9 @@ struct ExpandAutodiffParameterContextsContext
             call->replaceUsesWith(newCall);
             call->removeAndDeallocate();
         }
-        updateDebugArgumentIndices(func, newIndices);
+        // A reconstructed aggregate is now a local debug value, while unchanged parameters keep
+        // their argument identity at the updated index.
+        remapDebugVarArgIndices(func, newIndices.getArrayView());
         module->invalidateAnalysisForInst(func);
     }
 

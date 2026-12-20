@@ -14,7 +14,7 @@
 // A bit-field cannot be wider than the type that stores it. Requesting 40 bits
 // from a 32-bit `int` overflows the storage, and the CHECK pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 struct S { int a : 40; }
 [numthreads(1,1,1)]
 void main() { S s; }

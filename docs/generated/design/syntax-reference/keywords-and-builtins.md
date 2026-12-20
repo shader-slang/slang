@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 686b8730f14d503c2c40ba8ae76a5c904f438901aace8656656d58178d874fee
+generated_at: 2026-12-14T23:30:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: cf09fb0ce1c8900980dd54ee9d2127f64c7548274dd106c21fb17e08907b252e
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -11,9 +11,7 @@ warning: "Auto-generated. May drift from source. Do not edit by hand."
 
 This document inventories Slang's syntactic keywords for a developer
 adding a new keyword or trying to understand why a specific identifier
-is special. The non-obvious
-fact it must convey: most "keywords" are not lexer-level reserved
-words. They arrive at the parser as `TokenType::Identifier` (see
+is special. Most "keywords" are not lexer-level reserved words. They arrive at the parser as `TokenType::Identifier` (see
 [tokens.md](tokens.md)) and become keywords only because a
 `SyntaxDecl` in the active environment binds them to a parsing
 callback. Adding or renaming a keyword therefore touches the parser's
@@ -47,11 +45,13 @@ Three sources contribute keywords:
 
 ## Lexer-recognized keywords
 
-The lexer does *not* recognize alphabetic keywords. The only tokens
-spelled out in the lexer / token catalog are punctuation and operators
-— see [tokens.md](tokens.md) for the full list (`Semicolon`,
-`Scope (::)`, `RightArrow (->)`, `DoubleRightArrow (=>)`, all the
-`Op*` operators, etc.).
+The lexer does *not* recognize alphabetic keywords. Its lexeme classes,
+declared in
+[lexeme-defs.lua](../../../../source/compiler-core/lexeme-defs.lua),
+include `Identifier` but no keyword class; the only tokens spelled out
+there are punctuation and operators — see [tokens.md](tokens.md) for the
+full list (`Semicolon`, `Scope (::)`, `RightArrow (->)`,
+`DoubleRightArrow (=>)`, all the `Op*` operators, etc.).
 
 ## Parser-registered syntax keywords
 
@@ -80,7 +80,7 @@ grammar above, are `syntax <name> : <SyntaxClass>;` and
 in [core.meta.slang](../../../../source/slang/core.meta.slang) are
 representative. The `= <existingKeyword>` alias form copies the named
 keyword's parse callback and user data, and inherits its syntax class
-only when no explicit class was given (`slang-parser.cpp` 5522-5529),
+only when no explicit class was given (`slang-parser.cpp` 5629-5636),
 so the new spelling is a drop-in alias in that case; no `.slang` source in the tree uses it at
 `source_commit`.
 
@@ -93,35 +93,35 @@ Cited line numbers refer to
 
 | Keyword | Where parsed |
 | --- | --- |
-| `if` | line 7288 (`LookAheadToken("if")`) in `Parser::ParseStatement` (line 7281, whose second parameter is the `AllowCaseDefaultStatements` flag described in the `case` row). A second lookahead for `let` two tokens ahead (line 7290) routes the `if let` binding form to `parseIfLetStatement` (line 7677) instead of `parseIfStatement` (line 7773); `else` is consumed inside the latter at line 7784 |
-| `for` | line 7299 (statement entry). The compile-time form is reached from `parseCompileTimeStmt` (line 7267), which reads a `$` and then checks for `for` at line 7270 before calling `parseCompileTimeForStmt` (line 7210). Its header is not the ordinary `(init; cond; update)` triple but `$for(i in Range(N))`: `parseCompileTimeForStmt` reads the loop variable, then the literal tokens `in` and `Range`, then one or two range expressions — `Range(end)` or `Range(begin, end)`. It first checks the module's language version: from 2025 it reports `CompileTimeForIsDeprecated` and from 202c `CompileTimeForIsRemoved` (lines 7218-7227), and then parses the loop regardless |
-| `while` | line 7301 |
-| `do` | line 7303 |
-| `break` | line 7305 |
-| `continue` | line 7307 |
-| `return` | line 7309 |
-| `switch` | line 7318 |
-| `__target_switch` | line 7320 (`parseTargetSwitchStmt`); compiler-internal |
-| `__stage_switch` | line 7322 (`parseStageSwitchStmt`); compiler-internal |
-| `__intrinsic_asm` | line 7324 (`parseIntrinsicAsmStmt`); compiler-internal |
-| `case` | line 7326 (and in the switch body at lines 6975, 7005). The statement parser accepts `case` anywhere and then diagnoses it: `ParseCaseStmt` always builds a node, and a caller that did not pass `AllowCaseDefaultStatements::Allow` reports `CaseOutsideSwitch` (E39999) at line 7331 |
-| `default` | line 7333 (and in the switch body at lines 6981, 7005). Same shape as `case`: parsed unconditionally, then reported as `DefaultOutsideSwitch` (E39999) at line 7338 unless the caller allowed it |
-| `__GPU_FOREACH` | line 7340 (`ParseGpuForeachStmt`); compiler-internal |
-| `discard` | line 7311 |
-| `defer` | line 7346 |
-| `throw` | line 7354 |
-| `__requireCapability` | line 7358 (`Parser::ParseRequireCapabilityStatement`, line 8002); compiler-internal |
-| `catch` | `Parser::ParseDoCatchStatement` (line 7882), reached from `ParseDoStatement` at line 7929. `catch` does **not** pair with `try` at statement level |
+| `if` | line 7426 (`LookAheadToken("if")`) in `Parser::ParseStatement` (line 7419, whose second parameter is the `AllowCaseDefaultStatements` flag described in the `case` row). A second lookahead for `let` two tokens ahead (line 7428) routes the `if let` binding form to `parseIfLetStatement` (line 7815) instead of `parseIfStatement` (line 8166); `else` is consumed inside the latter at line 8178 |
+| `for` | line 7437 (statement entry). The compile-time form is reached from `parseCompileTimeStmt` (line 7405), which reads a `$` and then checks for `for` at line 7408 before calling `parseCompileTimeForStmt` (line 7347). Its header is not the ordinary `(init; cond; update)` triple but `$for(i in Range(N))`: `parseCompileTimeForStmt` reads the loop variable, then the literal tokens `in` and `Range`, then one or two range expressions — `Range(end)` or `Range(begin, end)`. It first checks the module's language version: from 2025 it reports `CompileTimeForIsDeprecated` and from 202c `CompileTimeForIsRemoved` (lines 7355-7365), and then parses the loop regardless |
+| `while` | line 7439 |
+| `do` | line 7441 |
+| `break` | line 7443 |
+| `continue` | line 7445 |
+| `return` | line 7447 |
+| `switch` | line 7456 |
+| `__target_switch` | line 7458 (`parseTargetSwitchStmt`); compiler-internal |
+| `__stage_switch` | line 7460 (`parseStageSwitchStmt`); compiler-internal |
+| `__intrinsic_asm` | line 7462 (`parseIntrinsicAsmStmt`); compiler-internal |
+| `case` | line 7464 (and in the switch body at lines 7107, 7142). The statement parser accepts `case` anywhere and then diagnoses it: `ParseCaseStmt` always builds a node, and a caller that did not pass `AllowCaseDefaultStatements::Allow` reports `CaseOutsideSwitch` (E39999) at line 7469 |
+| `default` | line 7471 (and in the switch body at lines 7113, 7142). Same shape as `case`: parsed unconditionally, then reported as `DefaultOutsideSwitch` (E39999) at line 7476 unless the caller allowed it |
+| `__GPU_FOREACH` | line 7478 (`ParseGpuForeachStmt`); compiler-internal |
+| `discard` | line 7449 |
+| `defer` | line 7484 |
+| `throw` | line 7492 |
+| `__requireCapability` | line 7496 (`Parser::ParseRequireCapabilityStatement`, line 8404); compiler-internal |
+| `catch` | `Parser::ParseDoCatchStatement` (line 8284), reached from `ParseDoStatement` at line 8331. `catch` does **not** pair with `try` at statement level |
 
 These keywords are not in the syntax-decl table because Slang treats
 control-flow as a closed grammar; they cannot be redefined by user
 code. Note that `try` is an *expression* keyword (see
 `## Expression keywords` below), although `ParseStatement` also has a
-`try` branch (line 7350) that hands a statement starting with `try`
+`try` branch (line 7488) that hands a statement starting with `try`
 to the expression-statement parser; the statement-level exception
 handler is `do { ... } catch ( ... ) { ... }`, parsed at
 [slang-parser.cpp lines
-7882-7913](../../../../source/slang/parser/slang-parser.cpp). The error
+8284-8315](../../../../source/slang/parser/slang-parser.cpp). The error
 parameter is optional — a bare `catch` catches every error type — and
 `ParseDoCatchStatement` loops while another `catch` follows, using each
 `CatchStmt` as the `tryBody` of the next so a chain of `catch` clauses
@@ -146,8 +146,8 @@ one in core-module source can recognize it:
 ### Decl keywords
 
 Registered in `g_parseSyntaxEntries[]` at
-[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) line 11106
-through `_makeParseDecl(...)` (defined at line 11077). Identifiers that begin with double
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) line 11591
+through `_makeParseDecl(...)` (defined at line 11562). Identifiers that begin with double
 underscore (`__`) are intentionally namespaced as compiler-internal /
 non-stable.
 
@@ -155,16 +155,17 @@ non-stable.
 | --- | --- |
 | `typedef` | C-style type alias (`parseTypeDef`) |
 | `typealias` | Slang-style type alias (`parseTypeAliasDecl`) |
-| `associatedtype` | Interface associated type (`parseAssocType`, line 4551) |
-| `__constraint` | Interface-level constraint requirement (`parseInterfaceConstraintDecl`, line 4593) |
-| `__associatedfunc` | Interface associated function (`parseAssocFunc`, line 4620) |
+| `associatedtype` | Interface associated type (`parseAssocType`, line 4615) |
+| `__constraint` | Interface-level constraint requirement (`parseInterfaceConstraintDecl`, line 4657) |
+| `__associatedfunc` | Interface associated function (`parseAssocFunc`, line 4684) |
 | `type_param` | Module-level generic type parameter (`parseGlobalGenericTypeParamDecl`) |
 | `__generic` | Generic-parameter list head (`parseGenericDecl`) |
 | `__generic_value_param` | Module-level generic value parameter (`parseGlobalGenericValueParamDecl`) |
 | `extension`, `__extension` | Type extension (`parseExtensionDecl`) |
-| `__func_extension` | Function extension shorthand for custom derivatives (`parseFuncExtensionDecl`, line 4494); experimental: semantic checking rejects it unless the `-experimental-feature` flag, which takes no value, is given |
+| `__func_extension` | Function extension shorthand for custom derivatives (`parseFuncExtensionDecl`, line 4558); experimental: semantic checking rejects it unless the `-experimental-feature` flag, which takes no value, is given |
 | `interface` | Interface (`parseInterfaceDecl`) |
 | `__init` | Constructor (`parseConstructorDecl`) |
+| `__deinit` | Deinitializer (`parseDeinitDecl`, line 5040): a member function with no parameter list whose body is mandatory |
 | `__subscript` | Subscript (`parseSubscriptDecl`) |
 | `property` | Property (`parsePropertyDecl`) |
 | `semantic` | HLSL-style semantic decl (`parseSemanticDecl`) |
@@ -208,7 +209,7 @@ callback name alone does not imply one:
   one of the differentiation expression keywords, as in
   `__func_extension<T : __BuiltinFloatingPointType, let N : int> fwd_diff(CoopVec<T, N>::__subscript::get)(DifferentialPair<CoopVec<T, N>> self, int index) -> DifferentialPair<T> { ... }`
   from [hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang)
-  (line 33606; the `-experimental-feature` flag is the whole
+  (line 33940; the `-experimental-feature` flag is the whole
   invocation, as above).
 
 `struct`, `class`, and `enum` are also decl keywords, but they are
@@ -217,20 +218,20 @@ callback name alone does not imply one:
 identifier lookahead in the type-specifier parser
 `_parseSimpleTypeSpec`
 ([slang-parser.cpp lines
-3662-3688](../../../../source/slang/parser/slang-parser.cpp)), reached through
+3725-3751](../../../../source/slang/parser/slang-parser.cpp)), reached through
 `ParseDeclaratorDecl` and `_parseTypeSpec` from the fallback case of
 `ParseDeclWithModifiers`
 ([slang-parser.cpp line
-6268](../../../../source/slang/parser/slang-parser.cpp)). The dedicated
-parse routines (`ParseStruct` at line 6719, `ParseClass`
-at line 6789, `parseEnumDecl` at line 6838) construct the
+6399](../../../../source/slang/parser/slang-parser.cpp)). The dedicated
+parse routines (`ParseStruct` at line 6850, `ParseClass`
+at line 6921, `parseEnumDecl` at line 6970) construct the
 corresponding AST nodes directly. A block statement also routes a
 leading `struct`, or in HLSL source a leading `class`, to the
 declaration parser (`isLookaheadADeclKeywordAllowedInStmtContexts`,
-line 7507, used at line 7567).
+line 7645, used at line 7705).
 
 What `class` means to a user depends on the source language the parser
-was given (`Parser::getSourceLanguage()`). In HLSL source (lines 3669-3677)
+was given (`Parser::getSourceLanguage()`). In HLSL source (lines 3732-3740)
 `class` is parsed by `ParseStruct` with an `HLSLClassDecl` node, so it
 takes the full struct grammar and its comment calls the result a type
 with value semantics. In any other source language `ParseClass`
@@ -249,30 +250,30 @@ leaves every semantic consequence of the choice to later stages
 The same type-specifier parser also recognizes the variadic-pack type
 forms `expand` and `each` by direct identifier lookahead
 ([slang-parser.cpp lines
-3689-3698](../../../../source/slang/parser/slang-parser.cpp)), in the same
+3752-3761](../../../../source/slang/parser/slang-parser.cpp)), in the same
 branch as the `__first` / `__last` / `__trimFirst` / `__trimLast` /
 `__shapeConcat` / `__shapePermute` / `__shapeSwap` / `__shapeReduce` /
 `__packBranch` shape utilities, which hands off to `parsePrefixExpr`.
 `expand` and `each` are not in `g_parseSyntaxEntries[]`; the shape
 utilities are (listed under `## Expression keywords`) and are reached
 by both routes. After that branch the same chain accepts `functype`
-(line 3705), which hands off to `parseFuncTypeExpr` (line 3403) to
+(line 3768), which hands off to `parseFuncTypeExpr` (line 3466) to
 parse a function type; it too is matched by lookahead rather than
 registered as syntax. `__func_as_type` is matched the same way (line
-3710). The spelling is
+3773). The spelling is
 `functype(<parameter types>) -> <result type>` — zero or more
 comma-separated parameter type expressions, a mandatory `->`, and a
 result type. The core module uses it for higher-order parameters, as in
 `This MapElement(functype(uint32_t, uint32_t, T)->T mapOp)` in
 [hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) (line
-30554); a parameter of such a type accepts a function name as its
+30888); a parameter of such a type accepts a function name as its
 argument. Nothing in the parser says whether a value of such a type can
 be called, so this document does not claim it. A generic parameter list
-accepts the same keyword in the form `functype F` (line 1731) to
+accepts the same keyword in the form `functype F` (line 1789) to
 declare a function-typed generic parameter.
 
 When the source language is HLSL, the first branch of that chain
-(line 3658) recognizes `unsigned` and `signed` through
+(line 3721) recognizes `unsigned` and `signed` through
 `isHLSLTraditionalIntegerTypeSpecifierStart`: `unsigned int` is
 accepted (bare `unsigned` too), while `signed` and the `char` /
 `short` / `long` widths are diagnosed.
@@ -332,13 +333,13 @@ effect of a modifier such as `row_major` or `nointerpolation`.
 
 | Keyword | Parses | Written as |
 | --- | --- | --- |
-| `shared` | `parseSharedModifier` (line 10661) | `shared` (bare) |
-| `volatile` | `parseVolatileModifier` (line 10679) | `volatile` (bare) |
+| `shared` | `parseSharedModifier` (line 11146) | `shared` (bare) |
+| `volatile` | `parseVolatileModifier` (line 11164) | `volatile` (bare) |
 | `coherent` | `parseCoherentModifier` | `coherent` (bare) |
 | `restrict` | `parseRestrictModifier` | `restrict` (bare) |
 | `readonly` | `parseReadonlyModifier` | `readonly` (bare) |
 | `writeonly` | `parseWriteonlyModifier` | `writeonly` (bare) |
-| `layout` | `parseLayoutModifier` (line 10764; GLSL-style layout block) | `layout(local_size_x = 8, std430)` |
+| `layout` | `parseLayoutModifier` (line 11249; GLSL-style layout block) | `layout(local_size_x = 8, std430)` |
 | `hitAttributeEXT` | `parseHitAttributeEXTModifier` (raytracing) | `hitAttributeEXT` (bare) |
 | `__intrinsic_op` | `parseIntrinsicOpModifier` | `__intrinsic_op(<opcode or name>)`, or bare |
 | `__target_intrinsic` | `parseTargetIntrinsicModifier` | `__target_intrinsic(hlsl, "name")`, or bare |
@@ -397,7 +398,7 @@ Registered through `_makeParseExpr` in
 | `__fwd_diff`, `fwd_diff` | Forward-mode differentiation (`parseForwardDifferentiate`) |
 | `__bwd_diff`, `bwd_diff` | Reverse-mode differentiation (`parseBackwardDifferentiate`) |
 | `__apply` | Apply-for-backward higher-order expression (`parseApplyForBwd`); used inside `__func_extension` to expose the primal-with-context companion to a custom `bwd_diff`; experimental |
-| `new` | Heap-style allocation expression; parsed specially by the `AdvanceIf(parser, "new")` branch of `parsePrefixExpr` at [slang-parser.cpp line 10093](../../../../source/slang/parser/slang-parser.cpp) (`parsePrefixExpr` defined at line 10085; not via `_makeParseExpr`) |
+| `new` | Heap-style allocation expression; parsed specially by the `AdvanceIf(parser, "new")` branch of `parsePrefixExpr` at [slang-parser.cpp line 10581](../../../../source/slang/parser/slang-parser.cpp) (`parsePrefixExpr` defined at line 10573; not via `_makeParseExpr`) |
 | `__return_val` | Compiler-internal return-value reference |
 | `__func_as_type` | Function-as-type reflection |
 | `__dispatch_kernel` | Kernel-dispatch primitive |
@@ -450,7 +451,7 @@ Process notes:
   not interchangeable. `WaveGetWaveIndex()` is an ordinary core-module
   function: it carries
   `[require(cuda_glsl_hlsl_metal_spirv_wgsl, subgroup_workgroup_index)]`
-  and a `__target_switch` body with an arm per target (line 18430), so
+  and a `__target_switch` body with an arm per target (line 18723), so
   its availability is stated in the module itself. `SV_WaveIndex` and
   `SV_GroupIndex` are not functions but system-value semantics, written
   after a `:` on the hidden `in` globals `__builtinWaveIndex` and
@@ -459,22 +460,22 @@ Process notes:
   accept one is decided by entry-point varying-parameter legalization
   ([slang-ir-legalize-varying-params.cpp](../../../../source/slang/ir-passes/slang-ir-legalize-varying-params.cpp)),
   not here. In that file only two per-target contexts map `SV_WaveIndex`:
-  the Metal one (line 4608, to `simdgroup_index_in_threadgroup`) and the
-  WGSL one (line 5380, to `subgroup_id`). It has no arm for it on any
+  the Metal one (line 4611, to `simdgroup_index_in_threadgroup`) and the
+  WGSL one (line 5383, to `subgroup_id`). It has no arm for it on any
   other target, so a source written with the semantic is portable to
   those two only; the GLSL / SPIR-V path is a separate legalizer that
   this file does not contain. `WaveGetWaveIndex()` is therefore the
   portable spelling.
 - The same file declares the descriptor-heap vocabulary —
-  `UntypedResourceHandle` and `UntypedSamplerHandle` (lines 29254 and
-  29263), together with the `__ResourceDescriptorHeapType` /
-  `__SamplerDescriptorHeapType` types (lines 29279 and 29288) whose
+  `UntypedResourceHandle` and `UntypedSamplerHandle` (lines 29579 and
+  29588), together with the `__ResourceDescriptorHeapType` /
+  `__SamplerDescriptorHeapType` types (lines 29604 and 29613) whose
   `__subscript` turns an index into a handle — each gated by
   `[require(glsl_hlsl_spirv_wgsl, descriptor_handle)]` so unsupported
   targets are diagnosed at the indexing site. The user-level spelling of
   those two types is the pair of `static const` globals
-  `ResourceDescriptorHeap` and `SamplerDescriptorHeap` (lines 29297 and
-  29298), so the surface form is `ResourceDescriptorHeap[i]`. The
+  `ResourceDescriptorHeap` and `SamplerDescriptorHeap` (lines 29622 and
+  29623), so the surface form is `ResourceDescriptorHeap[i]`. The
   untyped handle it yields is not written down: every heap-castable
   resource type declares an `__implicit_conversion` constructor taking
   the handle, so the concrete type is recovered from the assignment
@@ -513,10 +514,10 @@ encoded by the meta-modules. Both prefixes are advisory naming policy:
 the parser raises no diagnostic for either, so a user declaration
 whose name begins with one, such as a local named `SV_userVar`, is
 parsed like any other declaration. The parser inspects the `gl_` prefix
-in exactly one place (line 6252) — a GLSL interface block whose name starts with `gl_`
+in exactly one place (line 6383) — a GLSL interface block whose name starts with `gl_`
 is taken as a redeclaration of a built-in block and replaced with an
 `EmptyDecl` — and never inspects `SV_` at all. The parser's only
-reserved-name check is `isReservedKeywordName` (line 2607), which warns
+reserved-name check is `isReservedKeywordName` (line 2661), which warns
 (`KeywordUsedAsName`) when a declarator is named `struct`, `class`,
 `enum`, `typealias`, or `typedef` — the five spellings that open a type
 specifier, so a name that collides with one cannot be referenced at
@@ -529,7 +530,7 @@ The one place the parser looks at a `__` prefix on a user-chosen name is
 inline SPIR-V assembly: when parsing the core module, a named `%id`
 register must start with `__` (an assertion at
 [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) lines
-9828-9831), so that the register reads as compiler-internal.
+10307-10310), so that the register reads as compiler-internal.
 
 The `__` prefix is the one that is really load-bearing, and it is
 load-bearing only for the exact spellings the tables above list. Only

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target metal
+//TEST:SIMPLE(diag=CHECK): -target metal
 
 struct T
 {

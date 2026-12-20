@@ -3,8 +3,8 @@
 // A test to try out the basics of module
 // serialization, obfuscation and source maps.
 
-//TEST:COMPILE: tests/serialization/obfuscated-serialized-module.slang -o tests/serialization/obfuscated-serialized-module.slang-module -g -obfuscate
-//TEST:COMPARE_COMPUTE(targets=all):-Xslang... -r tests/serialization/obfuscated-serialized-module.slang-module -obfuscate -X.
+//TEST:COMPILE(id=compile): tests/serialization/obfuscated-serialized-module.slang -o tests/serialization/obfuscated-serialized-module.slang-module -g -obfuscate
+//TEST:COMPARE_COMPUTE(targets=all, wait=compile):-Xslang... -r tests/serialization/obfuscated-serialized-module.slang-module -obfuscate -X.
 
 import obfuscated_serialized_module_shared;
 

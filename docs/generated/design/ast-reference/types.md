@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: fbf01df9017d66463a64e01622276ae0c4dd5286d0596b4b1a494ffe03ab0b91
+generated_at: 2026-12-14T23:55:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 81ee1cf1e0924e0243a69e80934634c92f58f465b7a8796cf5df9d4e6cccaec2
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -102,12 +102,24 @@ flowchart TD
   BuiltinType --> UntypedResourceHandleType
   BuiltinType --> UntypedSamplerHandleType
   BuiltinType --> BuiltinGenericType
+  BuiltinType --> RayTracingStageInterfaceType
+  BuiltinType --> TraceProgramDescriptorType
+  BuiltinType --> UntypedBufferResourceType
+  RayTracingStageInterfaceType --> RayTracingStageLeaves["ClosestHitShaderType, AnyHitShaderType, IntersectionShaderType, MissShaderType, CallableShaderType"]
   BuiltinType --> OtherBuiltins["IBufferDataLayoutType, FeedbackType, TensorViewType, DynamicType, ..."]
   ResourceType --> TextureTypeBase
   TextureTypeBase --> TextureType
   TextureTypeBase --> GLSLImageType
   BuiltinGenericType --> PointerLikeType
   BuiltinGenericType --> HLSLStructuredBufferTypeBase
+  HLSLStructuredBufferTypeBase --> HLSLStructuredBufferType
+  HLSLStructuredBufferTypeBase --> HLSLRWStructuredBufferType
+  HLSLStructuredBufferType --> SizedStructured["HLSLSizedStructuredBufferType, HLSLUnsizedStructuredBufferType"]
+  HLSLRWStructuredBufferType --> SizedRWStructured["HLSLSizedRWStructuredBufferType, HLSLUnsizedRWStructuredBufferType"]
+  UntypedBufferResourceType --> HLSLByteAddressBufferType
+  UntypedBufferResourceType --> HLSLRWByteAddressBufferType
+  HLSLByteAddressBufferType --> SizedByteAddress["HLSLSizedByteAddressBufferType, HLSLUnsizedByteAddressBufferType"]
+  HLSLRWByteAddressBufferType --> SizedRWByteAddress["HLSLSizedRWByteAddressBufferType, HLSLUnsizedRWByteAddressBufferType"]
   BuiltinGenericType --> HLSLStreamOutputType
   BuiltinGenericType --> MeshOutputType
   PointerLikeType --> DescriptorHandleType
@@ -135,7 +147,10 @@ Abstract intermediates: `ArithmeticExpressionType`, `Fp8Type`,
 `BuiltinType`, `DataLayoutType`, `TextureShapeType`, `ResourceType`,
 `TextureTypeBase`, `PointerLikeType`,
 `HLSLStructuredBufferTypeBase`, `ParameterGroupType`,
-`StringTypeBase`, `OutParamTypeBase`, `RefParamTypeBase`.
+`StringTypeBase`, `OutParamTypeBase`, `RefParamTypeBase`,
+`RayTracingStageInterfaceType`, `HLSLStructuredBufferType`,
+`HLSLRWStructuredBufferType`, `HLSLByteAddressBufferType`,
+`HLSLRWByteAddressBufferType`.
 
 ## Nodes
 
@@ -153,7 +168,7 @@ Abstract intermediates: `ArithmeticExpressionType`, `Fp8Type`,
 | `FuncType` | `Type` | leading param `Type*` operands, then `result: Type*`, then `error: Type*` | [function type](../syntax-reference/grammar.md#types) | Function type with parameter types, result type, and error type. |
 | `BasicExpressionType` | `ArithmeticExpressionType` | `baseType: BaseType` (`getBaseType()`) | [basic type](../syntax-reference/grammar.md#types) | Scalar built-in type: `int`, `uint`, `float`, `bool`, `void`, etc. |
 | `VectorExpressionType` | `ArithmeticExpressionType` | `elementType: Type*, elementCount: IntVal*` | [vector type](../syntax-reference/grammar.md#types) | `vector<T,N>` / shorthand `float3`, `int4`, ... |
-| `MatrixExpressionType` | `ArithmeticExpressionType` | `elementType: Type*, rowCount: IntVal*, columnCount: IntVal*, layout: IntVal*` | [matrix type](../syntax-reference/grammar.md#types) | `matrix<T,R,C,L>` / `floatRxC`; also caches a private `rowType`. |
+| `MatrixExpressionType` | `ArithmeticExpressionType` | `elementType: Type*, rowCount: IntVal*, columnCount: IntVal*, layout: IntVal*` | [matrix type](../syntax-reference/grammar.md#types) | `matrix<T,R,C,L>` / `floatRxC`; also caches a private `rowType`; `hasSpecifiedLayout()` is false only for the constant `MatrixLayoutMode.Unknown`. |
 | `CoopVectorExpressionType` | `ArithmeticExpressionType` | `elementType: Type*, elementCount: IntVal*` | (none) | Cooperative-vector type (subgroup-cooperative math). |
 | `DifferentialPairType` | `ArithmeticExpressionType` | `primalType: Type*` (`getPrimalType()`) | (none) | Differential pair `__DifferentialPair<T>` used by autodiff. |
 | `DifferentialPtrPairType` | `ArithmeticExpressionType` | `primalRefType: Type*` (`getPrimalRefType()`) | (none) | Differential pair of pointers (for in-place gradients). |
@@ -196,15 +211,25 @@ Abstract intermediates: `ArithmeticExpressionType`, `Fp8Type`,
 | `UntypedResourceHandleType` | `BuiltinType` | (operand-encoded) | (none) | Opaque handle produced by `ResourceDescriptorHeap[i]`; wraps a `uint` heap index. |
 | `UntypedSamplerHandleType` | `BuiltinType` | (operand-encoded) | (none) | Opaque handle produced by `SamplerDescriptorHeap[j]`; the sampler-side counterpart. |
 | `TensorViewType` | `BuiltinType` | `elementType: Type*` (`getElementType()`) | (none) | `TensorView` builtin over an element type. |
-| `HLSLStructuredBufferType` | `HLSLStructuredBufferTypeBase` | (operand-encoded) | (none) | `StructuredBuffer<T>`. |
-| `HLSLRWStructuredBufferType` | `HLSLStructuredBufferTypeBase` | (operand-encoded) | (none) | `RWStructuredBuffer<T>`. |
+| `HLSLSizedStructuredBufferType` | `HLSLStructuredBufferType` | (operand-encoded) | (none) | `StructuredBuffer<T>`, the buffer that carries a length. |
+| `HLSLUnsizedStructuredBufferType` | `HLSLStructuredBufferType` | (operand-encoded) | (none) | The internal `__UnsizedStructuredBuffer<T>` that carries no length; keeps the resource category. |
+| `HLSLSizedRWStructuredBufferType` | `HLSLRWStructuredBufferType` | (operand-encoded) | (none) | `RWStructuredBuffer<T>`, the buffer that carries a length. |
+| `HLSLUnsizedRWStructuredBufferType` | `HLSLRWStructuredBufferType` | (operand-encoded) | (none) | The unsized counterpart of `RWStructuredBuffer<T>`. |
 | `HLSLRasterizerOrderedStructuredBufferType` | `HLSLStructuredBufferTypeBase` | (operand-encoded) | (none) | `RasterizerOrderedStructuredBuffer<T>`. |
 | `HLSLAppendStructuredBufferType` | `HLSLStructuredBufferTypeBase` | (operand-encoded) | (none) | `AppendStructuredBuffer<T>`. |
 | `HLSLConsumeStructuredBufferType` | `HLSLStructuredBufferTypeBase` | (operand-encoded) | (none) | `ConsumeStructuredBuffer<T>`. |
 | `UntypedBufferResourceType` | `BuiltinType` | (operand-encoded) | (none) | Base for byte-address buffers and acceleration structures. |
-| `HLSLByteAddressBufferType` | `UntypedBufferResourceType` | (operand-encoded) | (none) | `ByteAddressBuffer`. |
-| `HLSLRWByteAddressBufferType` | `UntypedBufferResourceType` | (operand-encoded) | (none) | `RWByteAddressBuffer`. |
+| `HLSLSizedByteAddressBufferType` | `HLSLByteAddressBufferType` | (operand-encoded) | (none) | `ByteAddressBuffer`, the buffer that carries a length. |
+| `HLSLUnsizedByteAddressBufferType` | `HLSLByteAddressBufferType` | (operand-encoded) | (none) | The internal `__UnsizedByteAddressBuffer` that carries no length. |
+| `HLSLSizedRWByteAddressBufferType` | `HLSLRWByteAddressBufferType` | (operand-encoded) | (none) | `RWByteAddressBuffer`, the buffer that carries a length. |
+| `HLSLUnsizedRWByteAddressBufferType` | `HLSLRWByteAddressBufferType` | (operand-encoded) | (none) | The unsized counterpart of `RWByteAddressBuffer`. |
 | `HLSLRasterizerOrderedByteAddressBufferType` | `UntypedBufferResourceType` | (operand-encoded) | (none) | `RasterizerOrderedByteAddressBuffer`. |
+| `ClosestHitShaderType` | `RayTracingStageInterfaceType` | (operand-encoded) | (none) | Marks the portable ray-tracing closest-hit stage interface. |
+| `AnyHitShaderType` | `RayTracingStageInterfaceType` | (operand-encoded) | (none) | Marks the any-hit stage interface. |
+| `IntersectionShaderType` | `RayTracingStageInterfaceType` | (operand-encoded) | (none) | Marks the intersection stage interface. |
+| `MissShaderType` | `RayTracingStageInterfaceType` | (operand-encoded) | (none) | Marks the miss stage interface. |
+| `CallableShaderType` | `RayTracingStageInterfaceType` | (operand-encoded) | (none) | Marks the callable stage interface. |
+| `TraceProgramDescriptorType` | `BuiltinType` | (operand-encoded) | (none) | Identifies the host-bound `TraceProgramDescriptor<Schema>` as an opaque resource. |
 | `GLSLAtomicUintType` | `BuiltinType` | (operand-encoded) | (none) | GLSL atomic counter. |
 | `GLSLShaderStorageBufferType` | `PointerLikeType` | (operand-encoded) | (none) | GLSL SSBO. |
 | `UniformParameterGroupType` | `ParameterGroupType` | `elementType: Type*`, `layoutType: Type*` (`getLayoutType()`) | (none) | Common base for `ConstantBuffer<T>` and friends; carries the data-layout argument. |
@@ -288,7 +313,7 @@ for that class (see
 
 ### NamedExpressionType
 
-Its `_toTextOverride` ([slang-ast-type.cpp](../../../../source/slang/ast/slang-ast-type.cpp) line 1392) prints the alias's `declRef`, so formatting *this* node shows the alias name. `_createCanonicalTypeOverride` (line 1400) resolves it to the aliased type, so a consumer that canonicalizes first shows the resolved type. Type-mismatch diagnostics and emitted target code are in the second category: given `typealias Celsius = float`, they say `float`.
+Its `_toTextOverride` ([slang-ast-type.cpp](../../../../source/slang/ast/slang-ast-type.cpp)) prints the alias's `declRef`, so formatting *this* node shows the alias name. `_createCanonicalTypeOverride` resolves it to the aliased type, so a consumer that canonicalizes first shows the resolved type. Type-mismatch diagnostics and emitted target code are in the second category: given `typealias Celsius = float`, they say `float`.
 
 ### DeclRefType
 
@@ -336,7 +361,7 @@ wraps rather than saturating or being diagnosed, so a `uint` holding
 *literals*: `_determineIntegerLiteralType` in
 [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp) picks
 the narrowest type that holds the value — `int`, then `int64`, for an
-unsuffixed decimal — and diagnoses `IntegerLiteralTooLarge` for an
+unsuffixed decimal (for GLSL source an unsuffixed literal that fits in 32 bits is an `int` carrying the raw bit pattern) — and diagnoses `IntegerLiteralTooLarge` for an
 signed decimal literal of `INT64_MAX + 2` or more instead of truncating
 it; a literal of exactly `INT64_MAX + 1` is left to the checker, which
 diagnoses it unless it is negated.
@@ -392,11 +417,9 @@ has exactly one representation. An `in` parameter has no wrapper type.
 The
 error-type slot is always present rather than optional: a callable that
 cannot fail records the bottom type there — spelled `never` when
-printed (`BottomType::_toTextOverride`,
-[slang-ast-type.cpp](../../../../source/slang/ast/slang-ast-type.cpp) line
-124) and represented by the C++ class `BottomType`
-([slang-ast-type.h](../../../../source/slang/ast/slang-ast-type.h) line
-50). Neither spelling is surface syntax: no declaration of the name
+printed (`BottomType::_toTextOverride` in
+[slang-ast-type.cpp](../../../../source/slang/ast/slang-ast-type.cpp)) and represented by the C++ class `BottomType`
+([slang-ast-type.h](../../../../source/slang/ast/slang-ast-type.h)). Neither spelling is surface syntax: no declaration of the name
 exists in
 [core.meta.slang](../../../../source/slang/core.meta.slang), so writing
 it in a `.slang` program is just an undefined identifier. It is a type
@@ -425,12 +448,44 @@ IR lowering and binding semantics on every backend. Most of them are
 introduced through the core module and inherit from
 `BuiltinGenericType` so that the generic-argument carrying machinery
 is shared. The declarations that bind a user-nameable type to each of
-these classes are the `__magic_type(TextureType)` and
-`__magic_type(HLSLByteAddressBufferType)` intrinsics in
+these classes are the `__magic_type(TextureType)` intrinsic and the
+`__magic_type(HLSL...BufferType)` intrinsics in
 [hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang), and the
 `__magic_type(ConstantBufferType)`, `__magic_type(ParameterBlockType)`,
 and `__magic_type(SamplerStateType, ...)` intrinsics in
 [core.meta.slang](../../../../source/slang/core.meta.slang).
+
+The structured-buffer and byte-address families split by whether the
+buffer carries a length. `HLSLStructuredBufferType`,
+`HLSLRWStructuredBufferType`, `HLSLByteAddressBufferType`, and
+`HLSLRWByteAddressBufferType` are abstract; each has a `Sized` and an
+`Unsized` leaf. A loop in
+[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) declares both
+variants, binding `StructuredBuffer<T>` to
+`HLSLSizedStructuredBufferType` and the internal
+`__UnsizedStructuredBuffer<T>` to `HLSLUnsizedStructuredBufferType`, and
+likewise for the other three. The split keeps the resource category while
+telling the two apart; `isUnsizedBufferType` in
+[slang-ast-type.h](../../../../source/slang/ast/slang-ast-type.h) looks through
+`ModifiedType` wrappers and returns true for the four unsized leaves.
+
+### Ray-tracing stage interface types
+
+`RayTracingStageInterfaceType` and its five leaves (`ClosestHitShaderType`,
+`AnyHitShaderType`, `IntersectionShaderType`, `MissShaderType`,
+`CallableShaderType`) identify the portable ray-tracing stage interfaces, so
+that `struct Sky : IMissShader` can be selected as a miss entry point through
+the ordinary conformance machinery. The only representation of such a type is
+its inherited declaration reference, so ordinary imported modules can declare
+these interfaces with `__magic_type(...)` (see
+[stage-contracts.slang](../../../../source/standard-modules/raytracing/portable/stage-contracts.slang))
+without registering anything in a global table. `TraceProgramDescriptorType`
+is the matching marker for `TraceProgramDescriptor<Schema>`, declared in
+[descriptor.slang](../../../../source/standard-modules/raytracing/portable/descriptor.slang);
+it makes the checker reject the descriptor in a position such as
+`Optional<...>` as it rejects other opaque resources. Modifier checking allows
+`__magic_type` outside the core module only for these two shapes; see
+[modifiers.md](modifiers.md).
 
 ### UntypedResourceHandleType and UntypedSamplerHandleType
 

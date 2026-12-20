@@ -12,7 +12,7 @@
 // Verifies that `const T*` C-style const pointer syntax is rejected.
 // Declares a `const int*` and checks that E20017 fires; proves the
 // compiler enforces the language restriction rather than silently accepting it.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cpp
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cpp
 
 void main()
 {

@@ -10,8 +10,9 @@ struct IRModule;
 class DiagnosticSink;
 
 /// Lower com interface types.
-/// A use of `IRInterfaceType` with `IRComInterfaceDecoration` will be translated into a `IRComPtr`
-/// type. A use of `IRThisType` with a COM interface will also be translated into a `IRComPtr` type.
+/// A use of `IRInterfaceType` with `IRComInterfaceDecoration`, or of the `IRThisType` of such an
+/// interface, is translated into `IRComPtrType`, a counted reference, on a host target, and into
+/// `IRNativePtrType`, a pointer that is not counted, on a kernel target.
 void lowerComInterfaces(IRModule* module, ArtifactStyle artifactStyle, DiagnosticSink* sink);
 
 } // namespace Slang

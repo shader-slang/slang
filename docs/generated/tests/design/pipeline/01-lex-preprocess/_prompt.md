@@ -101,7 +101,7 @@ backend later consumes it. So:
   and FileCheck the emitted C++ source — `slangi` `printf` does
   not support `%s`.
 - For "is rejected" claims use
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`.
+  `//TEST:SIMPLE(diag=CHECK):`.
 - For `#include`-of-a-real-file claims, the test file must declare
   `-I` to the bundle directory so the helper header resolves. The
   helper header lives next to the `.slang` file and is named

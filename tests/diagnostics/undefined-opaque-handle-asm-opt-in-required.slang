@@ -1,15 +1,15 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=NAME):-target spirv -entry nameOnly -stage compute -Wno-using-uninitialized-variable
-//DIAGNOSTIC_TEST:SIMPLE(diag=NAME):-target spirv -entry nameOnly -stage compute -Wno-using-uninitialized-variable -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=TYPE):-target spirv -entry typeOnly -stage compute -Wno-using-uninitialized-variable
-//DIAGNOSTIC_TEST:SIMPLE(diag=TYPE):-target spirv -entry typeOnly -stage compute -Wno-using-uninitialized-variable -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=FETCH):-target spirv -entry unannotatedFetch -stage compute -Wno-using-uninitialized-variable
-//DIAGNOSTIC_TEST:SIMPLE(diag=FETCH):-target spirv -entry unannotatedFetch -stage compute -Wno-using-uninitialized-variable -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=COPY):-target spirv -entry unannotatedCopy -stage compute -Wno-using-uninitialized-variable
-//DIAGNOSTIC_TEST:SIMPLE(diag=COPY):-target spirv -entry unannotatedCopy -stage compute -Wno-using-uninitialized-variable -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=SIBLING):-target spirv -entry unannotatedSibling -stage compute -Wno-using-uninitialized-variable
-//DIAGNOSTIC_TEST:SIMPLE(diag=SIBLING):-target spirv -entry unannotatedSibling -stage compute -Wno-using-uninitialized-variable -O0
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONTROL,exit-code=0):-target spirv -entry definedSibling -stage compute -Wno-using-uninitialized-variable
-//DIAGNOSTIC_TEST:SIMPLE(diag=CONTROL,exit-code=0):-target spirv -entry definedSibling -stage compute -Wno-using-uninitialized-variable -O0
+//TEST:SIMPLE(diag=NAME):-target spirv -entry nameOnly -stage compute -Wno-using-uninitialized-variable
+//TEST:SIMPLE(diag=NAME):-target spirv -entry nameOnly -stage compute -Wno-using-uninitialized-variable -O0
+//TEST:SIMPLE(diag=TYPE):-target spirv -entry typeOnly -stage compute -Wno-using-uninitialized-variable
+//TEST:SIMPLE(diag=TYPE):-target spirv -entry typeOnly -stage compute -Wno-using-uninitialized-variable -O0
+//TEST:SIMPLE(diag=FETCH):-target spirv -entry unannotatedFetch -stage compute -Wno-using-uninitialized-variable
+//TEST:SIMPLE(diag=FETCH):-target spirv -entry unannotatedFetch -stage compute -Wno-using-uninitialized-variable -O0
+//TEST:SIMPLE(diag=COPY):-target spirv -entry unannotatedCopy -stage compute -Wno-using-uninitialized-variable
+//TEST:SIMPLE(diag=COPY):-target spirv -entry unannotatedCopy -stage compute -Wno-using-uninitialized-variable -O0
+//TEST:SIMPLE(diag=SIBLING):-target spirv -entry unannotatedSibling -stage compute -Wno-using-uninitialized-variable
+//TEST:SIMPLE(diag=SIBLING):-target spirv -entry unannotatedSibling -stage compute -Wno-using-uninitialized-variable -O0
+//TEST:SIMPLE(diag=CONTROL,exit-code=0):-target spirv -entry definedSibling -stage compute -Wno-using-uninitialized-variable
+//TEST:SIMPLE(diag=CONTROL,exit-code=0):-target spirv -entry definedSibling -stage compute -Wno-using-uninitialized-variable -O0
 
 // Check that an unannotated asm block naming an undefined handle reports E56003,
 // even if it accesses the resource. An annotated block using the handle only in a

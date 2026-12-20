@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 1b502949c96c75dab4349b13cd31e60f4dda8f636185cafb9180bfb42c5b401a
+generated_at: 2026-12-14T23:11:52Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: f7afe22959d768757dd224fedeb5c73e43536a09f2d75a9ff35a560a155d84e1
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -150,7 +150,7 @@ explicitly.
   been applied to one declaration, declared as an `enum class ... :
   uint8_t` at
   [slang-ast-support-types.h](../../../source/slang/ast/slang-ast-support-types.h)
-  line 478. In order the rungs are `Unchecked`,
+  line 486. In order the rungs are `Unchecked`,
   `ReadyForParserLookup`, `ModifiersChecked`, `ScopesWired`,
   `SignatureChecked`, `ReadyForReference`, `ReadyForLookup`,
   `ReadyForConformances`, `TypesFullyResolved`, `AttributesChecked`,
@@ -381,7 +381,7 @@ explicitly.
   which that header includes. The opcode is stored in `IRInst::m_op`
   and read via `IRInst::getOp()`; downstream casts (`as<IRFoo>()`,
   `cast<IRFoo>()`) test the opcode against a contiguous range
-  determined by the Lua nesting. At `source_commit` the enum holds 865
+  determined by the Lua nesting. At `source_commit` the enum holds 897
   concrete opcodes.
 
   See: [cross-cutting/ir-instructions.md](cross-cutting/ir-instructions.md),
@@ -410,9 +410,19 @@ explicitly.
 **lexer** `[General]`
 : The compiler stage that converts a source character stream into a
   sequence of tokens. Slang's lexer is in
-  [slang-lexer.cpp](../../../source/compiler-core/slang-lexer.cpp); the
-  token kinds are listed in
-  [slang-token-defs.h](../../../source/compiler-core/slang-token-defs.h).
+  [slang-lexer.cpp](../../../source/compiler-core/slang-lexer.cpp), with
+  the `Lexer` interface in
+  [slang-lexer.h](../../../source/compiler-core/slang-lexer.h). It reads
+  raw tokens and trivia (whitespace and comments), and `readToken`
+  attaches the trivia to each token. The lexeme kinds are not a
+  hand-written list: the schema
+  [lexeme-defs.lua](../../../source/compiler-core/lexeme-defs.lua)
+  declares every lexeme class, and the build expands it through
+  [slang-lexeme-defs.h](../../../source/compiler-core/slang-lexeme-defs.h)
+  (the `LexemeTypeTag` enum, which `TokenType` aliases in
+  [slang-token.h](../../../source/compiler-core/slang-token.h)) and
+  [slang-token-types.h](../../../source/compiler-core/slang-token-types.h)
+  (the typed `Token` wrappers).
 
   See: [pipeline/01-lex-preprocess.md](pipeline/01-lex-preprocess.md)
   External: https://en.wikipedia.org/wiki/Lexical_analysis
@@ -508,7 +518,7 @@ explicitly.
   subclass behind it.
   Both modifiers are declared in
   [slang-ast-modifier.h](../../../source/slang/ast/slang-ast-modifier.h)
-  (lines 647 and 671); a declaration may carry both.
+  (lines 673 and 697); a declaration may carry both.
 
   See: [cross-cutting/core-module.md](cross-cutting/core-module.md),
   [syntax-reference/keywords-and-builtins.md](syntax-reference/keywords-and-builtins.md)
@@ -692,7 +702,7 @@ explicitly.
   [slang-code-gen.h](../../../source/slang/slang-code-gen.h) — that
   records which kinds of IR a module actually contains. It is filled by
   `calcRequiredLoweringPassSet`
-  ([slang-emit.cpp](../../../source/slang/slang-emit.cpp) line 409), and
+  ([slang-emit.cpp](../../../source/slang/slang-emit.cpp) line 435), and
   then gates most of the backend pipeline: a pass is skipped outright
   when its flag is clear. The scan runs more than once — post-link and
   again post-specialization — and the flags accumulate rather than
@@ -859,7 +869,7 @@ explicitly.
   `legalizeIRForMetal`, `legalizeIRForWGSL`, and `legalizeIRForSPIRV`.
   The Metal and WGSL drivers are `SLANG_PASS` calls inside
   `linkAndOptimizeIR` ([slang-emit.cpp](../../../source/slang/slang-emit.cpp)
-  lines 2422 and 2452), whereas the SPIR-V driver is called from
+  lines 2596 and 2626), whereas the SPIR-V driver is called from
   `emitSPIRVFromIR`, so it belongs to the emit step that follows
   link-and-optimize. HLSL and CUDA have no driver at all.
 

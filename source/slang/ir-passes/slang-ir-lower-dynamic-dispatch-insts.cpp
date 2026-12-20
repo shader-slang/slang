@@ -673,7 +673,7 @@ struct UntaggedUnionLoweringContext : public InstPassBase
             // For example, resource types that are not bindless on the target cannot be marshalled
             // and we need to diagnose that.
             //
-            if (sink && !canTypeBeStored(type))
+            if (sink && !canTypeBePackedIntoAnyValue(type, targetProgram->getTargetReq()))
             {
                 sink->diagnose(Diagnostics::TypeCannotBePackedIntoAnyValue{
                     .type = type,
@@ -690,80 +690,6 @@ struct UntaggedUnionLoweringContext : public InstPassBase
     {
         auto size = tryCalculateAnyValueSize(types);
         return builder->getAnyValueType(size);
-    }
-
-    // Check whether a type (or any of its nested fields) contains types that
-    // cannot be marshalled to/from an AnyValue. Rejects types that would crash
-    // in emitMarshallingCode or produce invalid output for the current target.
-    bool containsUnmarshalableType(IRType* type)
-    {
-        if (getResolvedInstForDecorations(type)->findDecoration<IRNonCopyableTypeDecoration>())
-            return true;
-
-        switch (type->getOp())
-        {
-        case kIROp_AtomicType:
-        case kIROp_UnsizedArrayType:
-            return true;
-
-        case kIROp_StructType:
-            {
-                auto structType = cast<IRStructType>(type);
-                for (auto field : structType->getFields())
-                {
-                    if (containsUnmarshalableType(field->getFieldType()))
-                        return true;
-                }
-                return false;
-            }
-
-        case kIROp_ArrayType:
-            {
-                auto arrayType = cast<IRArrayType>(type);
-                return containsUnmarshalableType((IRType*)arrayType->getElementType());
-            }
-
-        case kIROp_VectorType:
-            {
-                auto vectorType = cast<IRVectorType>(type);
-                return containsUnmarshalableType((IRType*)vectorType->getElementType());
-            }
-
-        case kIROp_MatrixType:
-            {
-                auto matrixType = cast<IRMatrixType>(type);
-                return containsUnmarshalableType((IRType*)matrixType->getElementType());
-            }
-
-        default:
-            return false;
-        }
-    }
-
-    bool canTypeBeStored(IRType* concreteType)
-    {
-        if (!areResourceTypesBindlessOnTarget(targetProgram->getTargetReq()))
-        {
-            IRType* opaqueType = nullptr;
-            if (isOpaqueType(concreteType, &opaqueType))
-            {
-                return false;
-            }
-        }
-
-        IRSizeAndAlignment sizeAndAlignment;
-        Result result = getNaturalSizeAndAlignment(
-            targetProgram->getTargetReq(),
-            concreteType,
-            &sizeAndAlignment);
-
-        if (SLANG_FAILED(result))
-            return false;
-
-        if (containsUnmarshalableType(concreteType))
-            return false;
-
-        return true;
     }
 
     void lowerUntaggedUnionType(IRUntaggedUnionType* untaggedUnionType)
@@ -852,15 +778,65 @@ struct UntaggedUnionLoweringContext : public InstPassBase
         noneTypeElement->removeAndDeallocate();
     }
 
+    // Return whether `untaggedUnionType` can be lowered now. A union with only one payload type is
+    // replaced by that type, so it always can. Any other union is replaced by an `AnyValueType`
+    // sized from its payload types, and a payload type that holds another union cannot be sized
+    // until that union is lowered.
+    bool isReadyToLower(IRUntaggedUnionType* untaggedUnionType)
+    {
+        auto typeSet = cast<IRTypeSet>(untaggedUnionType->getSet());
+        if (tryGetSinglePayloadType(typeSet))
+            return true;
+
+        for (UInt i = 0; i < typeSet->getCount(); i++)
+        {
+            auto payloadType = as<IRType>(typeSet->getElement(i));
+            if (payloadType && getAnyValueSize(payloadType, targetProgram->getTargetReq()) < 0)
+                return false;
+        }
+        return true;
+    }
+
     void processModule()
     {
+        List<IRUntaggedUnionType*> pendingUnions;
         processInstsOfType<IRUntaggedUnionType>(
             kIROp_UntaggedUnionType,
-            [&](IRUntaggedUnionType* inst)
+            [&](IRUntaggedUnionType* inst) { pendingUnions.add(inst); });
+
+        // We lower the unions that are ready and repeat until no more become ready, because the
+        // module does not always place a union after the unions that its payload types hold.
+        bool madeProgress = true;
+        while (madeProgress)
+        {
+            madeProgress = false;
+
+            List<IRUntaggedUnionType*> blockedUnions;
+            for (auto untaggedUnionType : pendingUnions)
             {
-                if (inst->hasUses())
-                    return lowerUntaggedUnionType(inst);
-            });
+                // A union loses its uses when lowering another union makes the two identical.
+                if (!untaggedUnionType->hasUses())
+                    continue;
+
+                if (isReadyToLower(untaggedUnionType))
+                {
+                    lowerUntaggedUnionType(untaggedUnionType);
+                    madeProgress = true;
+                }
+                else
+                {
+                    blockedUnions.add(untaggedUnionType);
+                }
+            }
+            pendingUnions = _Move(blockedUnions);
+        }
+
+        // Each remaining union has a payload type that cannot be sized, which lowering diagnoses.
+        for (auto untaggedUnionType : pendingUnions)
+        {
+            if (untaggedUnionType->hasUses())
+                lowerUntaggedUnionType(untaggedUnionType);
+        }
 
         replaceNoneTypeElementWithVoidType();
     }
@@ -886,10 +862,33 @@ void lowerUntaggedUnionTypes(IRModule* module, TargetProgram* targetProgram, Dia
 //
 struct SequentialIDTagLoweringContext : public InstPassBase
 {
-    SequentialIDTagLoweringContext(Linkage* linkage, IRModule* module)
-        : InstPassBase(module), m_linkage(linkage)
+    SequentialIDTagLoweringContext(Linkage* linkage, IRModule* module, DiagnosticSink* sink)
+        : InstPassBase(module), m_linkage(linkage), m_sink(sink)
     {
+        SLANG_ASSERT(sink);
     }
+
+    // Reports that `firstTable` and `secondTable`, two different conformances to the interface
+    // that `inst` dispatches over, carry the same sequential ID. The ID-to-tag mapping can route
+    // that ID to only one of them, so the other would be unreachable.
+    void diagnoseDuplicateSequentialID(
+        IRGetTagFromSequentialID* inst,
+        IRInst* firstTable,
+        IRInst* secondTable,
+        UInt sequentialID)
+    {
+        StringBuilder firstTypeStr, secondTypeStr, interfaceTypeStr;
+        printDiagnosticArg(firstTypeStr, cast<IRWitnessTable>(firstTable)->getConcreteType());
+        printDiagnosticArg(secondTypeStr, cast<IRWitnessTable>(secondTable)->getConcreteType());
+        printDiagnosticArg(interfaceTypeStr, inst->getOperand(0));
+        m_sink->diagnose(Diagnostics::DuplicateTypeConformanceSequentialId{
+            .id = (int64_t)sequentialID,
+            .firstType = firstTypeStr.produceString(),
+            .secondType = secondTypeStr.produceString(),
+            .interfaceType = interfaceTypeStr.produceString(),
+            .location = inst->sourceLoc});
+    }
+
     void lowerGetTagFromSequentialID(IRGetTagFromSequentialID* inst)
     {
         // We use the result type to figure out the destination collection
@@ -908,6 +907,10 @@ struct SequentialIDTagLoweringContext : public InstPassBase
 
         Dictionary<UInt, UInt> mapping;
 
+        // The witness table that each sequential ID maps to, used to report two different
+        // tables that share one ID instead of silently keeping only one of them.
+        Dictionary<UInt, IRInst*> tableForSequentialID;
+
         // Map from sequential ID to unique ID
         auto destSet = cast<IRSetTagType>(inst->getDataType())->getSet();
 
@@ -924,8 +927,14 @@ struct SequentialIDTagLoweringContext : public InstPassBase
                 auto seqDecoration = table->findDecoration<IRSequentialIDDecoration>();
                 if (seqDecoration)
                 {
-                    auto inputId = seqDecoration->getSequentialID();
-                    mapping[inputId] = outputId; // Map ID to itself for now
+                    UInt inputId = (UInt)seqDecoration->getSequentialID();
+                    if (auto firstTable = tableForSequentialID.tryGetValue(inputId))
+                    {
+                        diagnoseDuplicateSequentialID(inst, *firstTable, table, inputId);
+                        return;
+                    }
+                    tableForSequentialID.add(inputId, table);
+                    mapping[inputId] = outputId;
                 }
             });
 
@@ -990,19 +999,49 @@ struct SequentialIDTagLoweringContext : public InstPassBase
     }
 
 
+    // Returns, for each interface, the sequential IDs that witness tables in this module already
+    // carry. Those IDs come from explicit overrides, such as
+    // `createTypeConformanceComponentType(..., conformanceIdOverride)` or the
+    // `-conformance Type:Interface=ID` option, which put an `IRSequentialIDDecoration` on the
+    // conformance's witness table before this pass runs.
+    //
+    // Consider `-conformance TriHit:IHit=0 -conformance CurveHit:IHit=1` in a program that also
+    // constructs `InvalidHit : IHit` statically. The result maps `IHit` to {0, 1}, so
+    // `InvalidHit` is numbered 2 rather than taking `TriHit`'s 0.
+    Dictionary<IRInst*, HashSet<UInt>> collectExplicitSequentialIDsByInterface()
+    {
+        Dictionary<IRInst*, HashSet<UInt>> result;
+        for (auto inst : module->getGlobalInsts())
+        {
+            auto witnessTable = as<IRWitnessTable>(inst);
+            if (!witnessTable)
+                continue;
+            auto seqDecoration = witnessTable->findDecoration<IRSequentialIDDecoration>();
+            if (!seqDecoration)
+                continue;
+            result[witnessTable->getConformanceType()].add((UInt)seqDecoration->getSequentialID());
+        }
+        return result;
+    }
+
     // Ensures every witness table object has been assigned a sequential ID.
     //
     // All witness tables will have a SequentialID decoration after this function is run.
     //
-    // The sequential ID in the decoration will be the same as the one specified in the Linkage.
+    // A table that already has a decoration keeps it. Otherwise, if the Linkage already holds
+    // an ID for the table, that ID is used. Otherwise, a new ID is taken from the interface's
+    // counter in the Linkage, skipping IDs that explicitly decorated tables of the same
+    // interface in this module already use, and the Linkage's sequential ID map is updated so
+    // the ID can be looked up through later Slang API calls.
     //
-    // Otherwise, a new ID will be generated and assigned to the witness table object, and
-    // the sequential ID map in the Linkage will be updated to include the new ID, so they
-    // can be looked up by the user via future Slang API calls.
+    // An ID the Linkage recorded earlier (from a query, or from compiling another program) can
+    // still equal an explicit ID in this module; `lowerGetTagFromSequentialID` reports that
+    // collision when both tables meet in one dispatch.
     //
     void ensureWitnessTableSequentialIDs()
     {
         auto linkage = getLinkage();
+        auto explicitIDsByInterface = collectExplicitSequentialIDsByInterface();
         for (auto inst : module->getGlobalInsts())
         {
             if (inst->getOp() == kIROp_WitnessTable)
@@ -1087,6 +1126,12 @@ struct SequentialIDTagLoweringContext : public InstPassBase
                                 idAllocator = linkage->mapInterfaceMangledNameToSequentialIDCounters
                                                   .tryGetValue(interfaceName);
                             }
+                            if (auto explicitIDs =
+                                    explicitIDsByInterface.tryGetValue(interfaceType))
+                            {
+                                while (explicitIDs->contains(UInt(*idAllocator)))
+                                    ++(*idAllocator);
+                            }
                             seqID = *idAllocator;
                             ++(*idAllocator);
                         }
@@ -1124,12 +1169,12 @@ struct SequentialIDTagLoweringContext : public InstPassBase
 
 private:
     Linkage* m_linkage;
+    DiagnosticSink* m_sink;
 };
 
 void lowerSequentialIDTagCasts(IRModule* module, Linkage* linkage, DiagnosticSink* sink)
 {
-    SLANG_UNUSED(sink);
-    SequentialIDTagLoweringContext context(linkage, module);
+    SequentialIDTagLoweringContext context(linkage, module, sink);
     context.processModule();
 }
 
@@ -1446,6 +1491,29 @@ struct TaggedUnionLoweringContext : public InstPassBase
         inst->removeAndDeallocate();
     }
 
+    // Replaces `CastTaggedUnionToInterface(val, tableSet)` with the interface-typed value that
+    // `convertToInterface` builds from `val`. A store of a tagged union to an interface-typed
+    // location gets the same conversion through `CastInterfaceToTaggedUnionPtr`; this instruction
+    // covers the value that has no address to cast, such as the one that the initializer of a
+    // global variable returns.
+    //
+    void lowerCastTaggedUnionToInterface(IRCastTaggedUnionToInterface* inst)
+    {
+        IRBuilder builder(module);
+        builder.setInsertBefore(inst);
+
+        auto val = inst->getVal();
+        auto interfaceVal = convertToInterface(
+            &builder,
+            val,
+            inst->getDataType(),
+            val->getDataType(),
+            as<IRWitnessTableSet>(inst->getWitnessTableSet()));
+
+        inst->replaceUsesWith(interfaceVal);
+        inst->removeAndDeallocate();
+    }
+
     IRType* lowerTaggedUnionType(IRTaggedUnionType* taggedUnion)
     {
         // Replace `TaggedUnionType(typeSet, tableSet)` with
@@ -1633,6 +1701,12 @@ struct TaggedUnionLoweringContext : public InstPassBase
                         hasChanges = true;
                         lowerCastInterfaceToTaggedUnionPtr(
                             as<IRCastInterfaceToTaggedUnionPtr>(inst));
+                    }
+                    break;
+                case kIROp_CastTaggedUnionToInterface:
+                    {
+                        hasChanges = true;
+                        lowerCastTaggedUnionToInterface(as<IRCastTaggedUnionToInterface>(inst));
                     }
                     break;
                 default:

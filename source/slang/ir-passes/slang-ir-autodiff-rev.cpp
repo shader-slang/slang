@@ -529,12 +529,8 @@ IRInst* maybeTranslateLegacyToNewBackwardDerivative(
     // Pull up a list of primal params, so we can use them for naming &
     // location tagging.
     //
-    ShortList<IRParam*, 8> primalFuncParams;
     auto funcForNames = as<IRFunc>(getResolvedInstForDecorations(primalFunc));
-    for (auto param : funcForNames->getParams())
-    {
-        primalFuncParams.add(param);
-    }
+    auto primalFuncParams = collectParams(funcForNames);
 
     // Jointly emit parameters for the apply and bwd prop functions, while
     // also building the context type.
@@ -635,11 +631,7 @@ IRInst* maybeTranslateLegacyToNewBackwardDerivative(
     // Now we need to emit the call to the primal function in the apply function
     List<IRInst*> primalFuncArgs;
 
-    List<IRParam*> applyFuncParams;
-    for (auto param : applyFunc->getParams())
-    {
-        applyFuncParams.add(param);
-    }
+    auto applyFuncParams = collectParams(applyFunc);
 
     for (UIndex ii = 0; ii < applyForBwdFuncType->getParamCount(); ii++)
     {

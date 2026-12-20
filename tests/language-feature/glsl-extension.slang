@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK): -target glsl -entry main -stage compute
+// The test uses the extension `GL_BAR_bar`, which does not exist, so glslang rejects the GLSL on purpose.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target glsl -entry main -stage compute
 
 RWStructuredBuffer<float> outputBuffer;
 

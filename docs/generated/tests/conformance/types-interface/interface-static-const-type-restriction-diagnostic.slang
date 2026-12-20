@@ -13,7 +13,7 @@
 // `bool` is rejected with E30306. IHasBadStatic uses `float`; CHECK pins the
 // caret-aligned "invalid static const requirement type" message and E30306.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 interface IHasBadStatic
 {

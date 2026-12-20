@@ -14,7 +14,7 @@
 // `int` instead of itself, so the `DataType == This` requirement fails; the
 // CHECKs pin the conformance error at the inheritance clause.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 interface IBase { associatedtype DataType; int val(); }
 

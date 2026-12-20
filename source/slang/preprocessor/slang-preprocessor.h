@@ -2,6 +2,11 @@
 #ifndef SLANG_PREPROCESSOR_H_INCLUDED
 #define SLANG_PREPROCESSOR_H_INCLUDED
 
+// `preprocessSource` uses the caller's services to expand directives and macros.
+// It returns a token list and reports any language selection through its output
+// parameters. Callbacks can collect file dependencies and other information
+// during preprocessing.
+
 #include "compiler-core/slang-include-system.h"
 #include "compiler-core/slang-lexer.h"
 #include "core/slang-basic.h"
@@ -46,6 +51,12 @@ struct PreprocessorDesc
 
     /// Required: source manager to use when loading source files
     SourceManager* sourceManager = nullptr;
+
+    /// Required: the pool for the tokens produced by preprocessing.
+    ///
+    /// The pool must outlive the returned tokens and any macro definition tokens
+    /// recorded in `contentAssistInfo`.
+    TokenPool* tokenPool = nullptr;
 
     /// Optional: include system to use when resolving `#include` directives
     IncludeSystem* includeSystem = nullptr;
@@ -93,12 +104,15 @@ TokenList preprocessSource(
 /// Preprocess `file` using services and language-server state supplied by `linkage`.
 ///
 /// The output and conflict behavior match the `PreprocessorDesc` overload.
+/// The returned tokens and any macro definitions recorded for code assist borrow their
+/// lexical data from `tokenPool`.
 TokenList preprocessSource(
     SourceFile* file,
     DiagnosticSink* sink,
     IncludeSystem* includeSystem,
     Dictionary<String, String> const& defines,
     Linkage* linkage,
+    TokenPool* tokenPool,
     SourceLanguageDirective& outSourceLanguageDirective,
     SlangLanguageVersion& outLanguageVersion,
     PreprocessorHandler* handler = nullptr);

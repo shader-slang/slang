@@ -52,6 +52,9 @@ bool isEffectivelyStatic(Decl* decl);
 
 bool isGlobalDecl(Decl* decl);
 
+/// Return whether `decl`, or the declaration inside it when it is generic, is the builtin `name`.
+bool isKnownBuiltinDecl(Decl* decl, KnownBuiltinDeclName name);
+
 bool isUnsafeForceInlineFunc(FunctionDeclBase* funcDecl);
 
 bool isUniformParameterType(Type* type);
@@ -1665,7 +1668,19 @@ public:
     public:
         void addBinding(LetExpr* binding);
 
-        LetExpr* getOuterMostBinding() const { return m_outerMostBinding; }
+        /// Return `expr`, an expression checked in this scope, wrapped in the bindings of the
+        /// scope, or `expr` itself if the scope has none. A scope wraps only one expression, and
+        /// takes no binding after that.
+        Expr* wrapWithBindings(Expr* expr);
+
+        /// Return the expression inside the bindings that wrap `expr`, an expression checked in
+        /// its own scope, or `expr` itself if it has none.
+        static Expr* skipBindings(Expr* expr);
+
+        /// Hoist the bindings that wrap `expr`, an expression checked in its own scope, into this
+        /// scope and return the expression inside them. The bindings are copied rather than moved,
+        /// because a checked expression can be shared.
+        Expr* hoistBindings(ASTBuilder* astBuilder, Expr* expr);
 
     private:
         LetExpr* m_outerMostBinding = nullptr;
@@ -1734,6 +1749,11 @@ public:
     bool getExcludeTransparentMembersFromLookup() { return m_excludeTransparentMembersFromLookup; }
 
     bool getAllowDroppingDerivatives() { return m_allowDroppingDerivatives; }
+
+    bool getAllowStaticReferenceToNonStaticMember()
+    {
+        return m_allowStaticReferenceToNonStaticMember;
+    }
 
     OrderedHashSet<Val*>* getCapturedPacks() { return m_capturedPacks; }
 
@@ -1945,6 +1965,13 @@ public:
 
     /// Is `item` usable as a static member?
     bool isUsableAsStaticMember(LookupResultItem const& item);
+
+    /// Create a local temporary variable that is initialized with `expr`, and return it.
+    ///
+    /// The variable is not bound to an expression yet: the caller adds a `LetExpr` for it to the
+    /// expression-local scope.
+    ///
+    VarDecl* createLocalTempVar(Expr* expr);
 
     /// Move `expr` into a temporary variable and execute `func` on that variable.
     ///
@@ -2881,6 +2908,23 @@ public:
         RefPtr<WitnessTable> witnessTable,
         SynthesisPattern pattern);
 
+    /// Install the synthesized method `witnessDecl` as the witness of `requirementDeclRef`, and
+    /// add it to the declaration that states the conformance. Returns `false` when no reference
+    /// to the method can be formed.
+    bool installSynthesizedMethodWitness(
+        ConformanceCheckingContext* context,
+        DeclRef<Decl> requirementDeclRef,
+        RefPtr<WitnessTable> witnessTable,
+        Decl* witnessDecl);
+
+    /// Attempt to synthesize `isIdenticalTo` or `getHashCode` for a struct type that conforms to
+    /// `IHashable`, from the conformances of the types of its fields.
+    bool trySynthesizeHashableMethodRequirementWitness(
+        ConformanceCheckingContext* context,
+        DeclRef<FuncDecl> requirementDeclRef,
+        RefPtr<WitnessTable> witnessTable,
+        BuiltinRequirementKind requirementKind);
+
     /// Attempt to synthesize `fwd_diff`, `bwd_diff`, `apply`, `get_val` and
     /// other auto-diff related requirements.
     bool trySynthesizeDiffFuncRequirementWitness(
@@ -3786,6 +3830,13 @@ public:
 
     // Try to compute the "join" between two types.
     //
+    // Two basic types join when one is strictly better, i.e. converting the
+    // other into it costs strictly less than the reverse; an equal-cost pair
+    // of distinct basic types has no better side and does not join — except
+    // that a `bool` operand loses to the other side, keeping mixed
+    // bool/number inference (e.g. `?:`/`select` arms) compiling the way
+    // built-in operators already promote `bool`.
+    //
     // `allowEnumScalarJoin` opts in to decaying an enum to its tag type so it can
     // join with a scalar; it is enabled only for common-type/convertibility
     // inference of ordinary call arguments (e.g. the arms of `?:`/`select`), and
@@ -3842,6 +3893,11 @@ public:
         Index argCount = 0;
         List<Expr*>* args = nullptr;
         Type** argTypes = nullptr;
+
+        // Opened reflection arguments saved when `ResolveInvoke` restores their original
+        // expressions. A nonempty view has one slot per argument before packing, with null
+        // entries for arguments that were not saved.
+        ConstArrayView<ExtractExistentialValueExpr*> openedReflectionArgs;
 
         Index getArgCount() { return argCount; }
         Expr*& getArg(Index index) { return (*args)[index]; }
@@ -4255,6 +4311,7 @@ public:
 
     void compareMemoryQualifierOfParamToArgument(ParamDecl* paramIn, Expr* argIn);
 
+    static bool isSpecializeWithArgTypesPlaceholder(Expr* arg);
     bool argumentNamesGroupSharedStorage(Expr* arg);
     void checkArgumentOfGroupSharedParam(ParamDecl* paramIn, Expr* argIn);
     Decl* findGroupSharedVariablePartlyWrittenInDifferentiatedBody(Expr* target, Expr* storage);
@@ -4334,6 +4391,8 @@ public:
     {
         Member,
         Subscript,
+        /// The sequence of a `for`-`in` loop, which is never dereferenced.
+        ForInSequence,
     };
     Expr* checkBaseForMemberExpr(
         Expr* baseExpr,
@@ -4403,9 +4462,9 @@ public:
         Expr** outExpr);
 
     Expr* _createCtorInvokeExpr(Type* toType, const SourceLoc& loc, const List<Expr*>& coercedArgs);
-    bool _hasExplicitConstructor(StructDecl* structDecl, bool checkBaseType);
+    bool _hasExplicitConstructor(AggTypeDecl* aggTypeDecl, bool checkBaseType);
     ConstructorDecl* _getSynthesizedConstructor(
-        StructDecl* structDecl,
+        AggTypeDecl* aggTypeDecl,
         ConstructorDecl::ConstructorFlavor flavor);
     bool isCStyleType(Type* type, HashSet<Type*>& isVisit);
 
@@ -4669,7 +4728,10 @@ private:
     bool isGLSLOperatorScope();
 };
 
-struct SemanticsStmtVisitor : public SemanticsVisitor, StmtVisitor<SemanticsStmtVisitor>
+/// Check statements and their condition clauses in the current semantic context.
+struct SemanticsStmtVisitor : public SemanticsVisitor,
+                              StmtVisitor<SemanticsStmtVisitor>,
+                              ConditionClauseVisitor<SemanticsStmtVisitor>
 {
     SemanticsStmtVisitor(SemanticsContext const& outer)
         : SemanticsVisitor(outer)
@@ -4678,7 +4740,14 @@ struct SemanticsStmtVisitor : public SemanticsVisitor, StmtVisitor<SemanticsStmt
 
     FunctionDeclBase* getParentFunc() { return m_parentFunc; }
 
+    using StmtVisitor<SemanticsStmtVisitor>::dispatch;
+
     void checkStmt(Stmt* stmt);
+
+    /// Check a condition clause in place.
+    void checkConditionClause(ConditionClause* conditionClause);
+    void visitExprConditionClause(ExprConditionClause* conditionClause);
+    void visitDeclConditionClause(DeclConditionClause* conditionClause);
 
     Stmt* findOuterStmtWithLabel(Name* label);
 
@@ -4730,6 +4799,10 @@ struct SemanticsStmtVisitor : public SemanticsVisitor, StmtVisitor<SemanticsStmt
 
     void visitReturnStmt(ReturnStmt* stmt);
 
+    /// Diagnose `expr`, which a `ref` accessor returns, when it names the location of a local
+    /// variable or of a parameter of the accessor, or when it is a value and not a location.
+    void checkLocationReturnedFromRefAccessor(Expr* expr);
+
     void visitDeferStmt(DeferStmt* stmt);
 
     void visitThrowStmt(ThrowStmt* stmt);
@@ -4751,6 +4824,14 @@ struct SemanticsStmtVisitor : public SemanticsVisitor, StmtVisitor<SemanticsStmt
 
     // Try to infer the max number of iterations the loop will run.
     void tryInferLoopMaxIterations(ForStmt* stmt);
+
+    /// Make the calls of `makeCursor` and `readAndMoveNext` of `stmt` refer to the requirements
+    /// of `IEnumerable<T>`, through the conformance of the sequence type to that interface.
+    void resolveForInSequenceCalls(ForInStmt* stmt);
+
+    /// Return the requirements named `name` of `IEnumerable<T>` that member lookup finds in
+    /// `type`: one for each `T` for which `type` conforms to the interface.
+    LookupResult lookUpEnumerableRequirement(Name* name, Type* type);
 
     void checkLoopInDifferentiableFunc(Stmt* stmt);
 
@@ -4775,11 +4856,19 @@ struct SemanticsDeclVisitorBase : public SemanticsVisitor
     void checkModule(ModuleDecl* programNode);
 
     ConstructorDecl* createCtor(AggTypeDecl* decl, DeclVisibility ctorVisibility);
+
+    /// Add the destroy function of the class `decl` to its members, and return it; see
+    /// `findClassDestroyFunc`.
+    FuncDecl* createClassDestroyFunc(ClassDecl* decl);
 };
 
 bool isUnsizedArrayType(Type* type);
 
 bool isInterfaceType(Type* type);
+
+/// Return an `ExtractExistentialType` that `type` refers to, or null if `type` refers to none.
+/// Such a type stands for the concrete type inside a value of an interface type.
+ExtractExistentialType* findOpenedExistentialType(Type* type);
 
 bool isImmutableBufferType(Type* type);
 

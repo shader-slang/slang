@@ -14,7 +14,7 @@
 // parse time; the CHECK pins the E20004 diagnostic, whose message names
 // the expected `Range` token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outputBuffer;
 

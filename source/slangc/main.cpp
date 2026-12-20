@@ -126,9 +126,6 @@ int wmain(int argc, wchar_t** argv)
 {
     int result = 0;
 
-    // Suppress modal dialogs in unattended/LLM-driven builds.
-    Slang::TestToolUtil::suppressDebugDialogs();
-
     {
         // Convert the wide-character Unicode arguments to UTF-8,
         // since that is what Slang expects on the API side.

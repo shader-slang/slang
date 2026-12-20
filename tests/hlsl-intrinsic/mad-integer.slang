@@ -1,11 +1,11 @@
 // Integer `mad` computes `mvalue * avalue + bvalue` in the operand type for scalar, vector, and
 // matrix operands, so unsigned results wrap modulo the type's width.
 
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cuda -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -render-feature int64,int16 -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -emit-spirv-via-glsl -render-feature int64,int16 -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-llvm -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature int64,int16 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):-render-feature int64,int16 -output-using-type
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK):-output-using-type
 
 // `GLSL.std.450 Fma` is only defined for floating-point result types, so integer `mad` lowers to
 // `OpIMul` and `OpIAdd` while float `mad` keeps `Fma`. The `OpEntryPoint` anchor fails the `SPV`
@@ -46,7 +46,8 @@
 // SPV_OPS-DAG: OpExtInst %float %{{[A-Za-z0-9_]+}} Fma
 
 // HLSL keeps the native `mad` for all 12 calls: 11 integer calls and the float control.
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 // HLSL-COUNT-12: mad(
 
 // Every `mad` call has an operand loaded from a buffer, so none of them is constant-folded.

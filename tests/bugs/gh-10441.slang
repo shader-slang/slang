@@ -1,4 +1,6 @@
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry vs_main -stage vertex -fvk-t-shift 10 0 -fvk-s-shift 20 0 -fvk-u-shift 30 0
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The vertex shader has no `position` output, and Tint requires the `position` builtin.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target wgsl -entry vs_main -stage vertex -fvk-t-shift 10 0 -fvk-s-shift 20 0 -fvk-u-shift 30 0
 
 // Regression test for https://github.com/shader-slang/slang/issues/10441
 // Verify that -fvk-*-shift with WGSL target emits @binding/@group on

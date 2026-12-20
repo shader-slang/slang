@@ -3,18 +3,18 @@
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-// Every test of these commands defines the macro SLANG_TEST_<TARGET> of its target. The line above
+// Every test of these commands defines the macro TARGETS_<TARGET> of its target. The line above
 // runs for the targets vk, glsl, cuda and cpu, and each run defines the macro of its own target.
-#if !defined(SLANG_TEST_VK) && !defined(SLANG_TEST_GLSL) && !defined(SLANG_TEST_CPU) && \
-    !defined(SLANG_TEST_CUDA)
+#if !defined(TARGETS_VK) && !defined(TARGETS_GLSL) && !defined(TARGETS_CPU) && \
+    !defined(TARGETS_CUDA)
 #error "The test does not define the macro of its target."
 #endif
 
-// Returns 1 if the macro SLANG_TEST_<TARGET> of the test fits the target of the compiler.
+// Returns 1 if the macro TARGETS_<TARGET> of the test fits the target of the compiler.
 int macroFitsTarget()
 {
     int result = 1;
-#if defined(SLANG_TEST_VK)
+#if defined(TARGETS_VK)
     __target_switch
     {
     case spirv:
@@ -23,7 +23,7 @@ int macroFitsTarget()
         result = 0;
         break;
     }
-#elif defined(SLANG_TEST_GLSL)
+#elif defined(TARGETS_GLSL)
     // The target glsl emits GLSL, and glslang then compiles it to SPIR-V.
     __target_switch
     {
@@ -33,7 +33,7 @@ int macroFitsTarget()
         result = 0;
         break;
     }
-#elif defined(SLANG_TEST_CPU)
+#elif defined(TARGETS_CPU)
     __target_switch
     {
     case cpp:
@@ -42,7 +42,7 @@ int macroFitsTarget()
         result = 0;
         break;
     }
-#elif defined(SLANG_TEST_CUDA)
+#elif defined(TARGETS_CUDA)
     __target_switch
     {
     case cuda:

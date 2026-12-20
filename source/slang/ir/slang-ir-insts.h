@@ -2003,18 +2003,6 @@ struct IRDiffParamRef : IRInst
     FIDDLE(leafInst())
 };
 
-FIDDLE()
-struct IRGetNativePtr : IRInst
-{
-    FIDDLE(leafInst())
-};
-
-FIDDLE()
-struct IRGetManagedPtrWriteRef : IRInst
-{
-    FIDDLE(leafInst())
-};
-
 
 FIDDLE()
 struct IRImageSubscript : IRInst
@@ -2450,6 +2438,32 @@ struct IRCoopMatMapElementIFunc : IRInst
     void setIFuncCall(IRFunc* func) { setOperand(1, func); }
 };
 
+/// Produces the composite value whose element at index `i` is the result of calling a function
+/// with `i`. The function object that the call is made on is an optional last operand.
+FIDDLE()
+struct IRGenerateComposite : IRInst
+{
+    FIDDLE(leafInst())
+    IRInst* getElementFunc() { return getOperand(0); }
+    IRInst* getFuncThis() { return getOperand(1); }
+
+    bool hasFuncThis() { return getOperandCount() > 1; }
+};
+
+/// Produces the composite value whose element at index `i` is the result of calling a function
+/// with element `i` of another composite value. The function object that the call is made on is
+/// an optional last operand.
+FIDDLE()
+struct IRMapComposite : IRInst
+{
+    FIDDLE(leafInst())
+    IRInst* getComposite() { return getOperand(0); }
+    IRInst* getElementFunc() { return getOperand(1); }
+    IRInst* getFuncThis() { return getOperand(2); }
+
+    bool hasFuncThis() { return getOperandCount() > 2; }
+};
+
 // An Instruction that creates a differential pair value from a
 // primal and differential.
 
@@ -2777,13 +2791,25 @@ struct IRDebugVar : IRInst
     IRInst* getLine() { return getOperand(1); }
     IRInst* getCol() { return getOperand(2); }
     IRInst* getScope() { return getOperand(3); }
-    IRInst* getArgIndex() { return getOperandCount() > 4 ? getOperand(4) : nullptr; }
+
+    // The argument index is an optional trailing operand that only a parameter's variable has.
+    static constexpr UInt kArgIndexOperand = 4;
+
+    bool hasArgIndex() { return getOperandCount() > kArgIndexOperand; }
+    IRInst* getArgIndex() { return hasArgIndex() ? getOperand(kArgIndexOperand) : nullptr; }
 
     // Update an existing optional argument index; this does not append one to a local variable.
     void setArgIndex(IRInst* argIndex)
     {
-        if (getOperandCount() > 4)
-            setOperand(4, argIndex);
+        if (hasArgIndex())
+            setOperand(kArgIndexOperand, argIndex);
+    }
+
+    // Remove the argument index, which turns a parameter's variable into a local variable.
+    void clearArgIndexOperand()
+    {
+        SLANG_RELEASE_ASSERT(getOperandCount() == kArgIndexOperand + 1);
+        removeOperand(kArgIndexOperand);
     }
 };
 
@@ -2793,6 +2819,19 @@ struct IRDebugValue : IRInst
     FIDDLE(leafInst())
     IRInst* getDebugVar() { return getOperand(0); }
     IRInst* getValue() { return getOperand(1); }
+};
+
+/// Declares that the source variable described by a `DebugVar` lives at an address for the rest
+/// of its scope, so a debugger reads its current value from that storage. For example, the
+/// debug variable of `inout float x` is declared at the parameter's address. Unlike a
+/// `DebugValue`, which records a value at one point, a declaration stays valid across later
+/// writes to the storage.
+FIDDLE()
+struct IRDebugDeclare : IRInst
+{
+    FIDDLE(leafInst())
+    IRInst* getDebugVar() { return getOperand(0); }
+    IRInst* getAddress() { return getOperand(1); }
 };
 
 FIDDLE()
@@ -3197,6 +3236,15 @@ struct IR$(inst.struct_name) : IR$(inst.parent_struct)
 #endif // FIDDLE END
 
 struct IRBuilderSourceLocRAII;
+struct IRBuilder;
+
+/// Gives `IRBuilder::emitDefaultConstruct` the value of a leaf type that has no default value,
+/// such as a class reference.
+struct DefaultConstructLeafPolicy
+{
+    /// Return the value to use for `type`, or null if the policy has no value for it either.
+    virtual IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const = 0;
+};
 
 struct IRBuilder
 {
@@ -3340,9 +3388,21 @@ public:
 
     IRInst* getBoolValue(bool value);
     IRInst* getIntValue(IRIntegerValue value);
+
+    // Note: Truncates the input to fit into type
     IRInst* getIntValue(IRType* type, IRIntegerValue value);
+
     IRInst* getFloatValue(IRType* type, IRFloatingPointValue value);
+    /// Return the string literal with the text `slice` whose type is `String`.
     IRStringLit* getStringValue(const UnownedStringSlice& slice);
+
+    /// Return the string literal with the text `slice` whose type is `NativeString`: a pointer
+    /// to constant bytes that end with a zero byte.
+    IRStringLit* getNativeStringValue(const UnownedStringSlice& slice);
+
+    /// Return the string literal with the text `slice` whose type is `type`, which is `String`
+    /// or `NativeString`.
+    IRStringLit* getStringValue(IRType* type, const UnownedStringSlice& slice);
     IRBlobLit* getBlobValue(ISlangBlob* blob);
     IRPtrLit* getPtrValue(IRType* type, void* ptr);
     IRPtrLit* getNullPtrValue(IRType* type);
@@ -3705,6 +3765,12 @@ $(type_info.return_type) $(type_info.method_name)(
         IRInst* scope,
         IRInst* argIndex = nullptr);
     IRInst* emitDebugValue(IRInst* debugVar, IRInst* debugValue);
+
+    /// Emits a `DebugDeclare`, which states that the source variable described by `debugVar`
+    /// lives at `address` for the rest of its scope. `debugVar` is the variable's `DebugVar`,
+    /// and `address` is a pointer to storage of the variable's type. `IRDebugDeclare` explains
+    /// how a declaration differs from a `DebugValue`.
+    IRInst* emitDebugDeclare(IRInst* debugVar, IRInst* address);
     // Emit coverage marker ops. The coverage instrumentation IR pass
     // later rewrites each occurrence into an atomic add on a synthesized
     // counter buffer and records the marker-specific source-entry
@@ -3893,7 +3959,11 @@ $(type_info.return_type) $(type_info.method_name)(
     /// Emits appropriate inst for constructing a default value of `type`.
     /// If `fallback` is true, will emit `DefaultConstruct` inst on unknown types.
     /// Otherwise, returns nullptr if we can't materialize the inst.
-    IRInst* emitDefaultConstruct(IRType* type, bool fallback = true);
+    /// A caller that needs a value for every leaf of `type` passes a `leafPolicy`.
+    IRInst* emitDefaultConstruct(
+        IRType* type,
+        bool fallback = true,
+        const DefaultConstructLeafPolicy* leafPolicy = nullptr);
 
     /// Emits a raw `DefaultConstruct` opcode without attempting to fold/materialize
     /// the inst.
@@ -4062,14 +4132,6 @@ $(type_info.return_type) $(type_info.method_name)(
         return emitWrapExistential(type, value, slotArgCount, slotArgVals.getBuffer());
     }
 
-    IRInst* emitManagedPtrAttach(IRInst* managedPtrVar, IRInst* value);
-
-    IRInst* emitManagedPtrDetach(IRType* type, IRInst* managedPtrVal);
-
-    IRInst* emitGetNativePtr(IRInst* value);
-
-    IRInst* emitGetManagedPtrWriteRef(IRInst* ptrToManagedPtr);
-
     IRInst* emitGpuForeach(List<IRInst*> args);
 
     IRLoadFromUninitializedMemory* emitLoadFromUninitializedMemory(IRType* type);
@@ -4127,7 +4189,7 @@ $(type_info.return_type) $(type_info.method_name)(
     IRStructType* createStructType();
 
     // Create an initially empty `class` type.
-    IRClassType* createClassType();
+    IRClassDataType* createClassDataType();
 
     // Create an an `enum` type with the given tag type.
     IREnumType* createEnumType(IRType* tagType);
@@ -4189,6 +4251,63 @@ $(type_info.return_type) $(type_info.method_name)(
     IRParam* emitParamAtHead(IRType* type);
 
     IRInst* emitAllocObj(IRType* type);
+
+    /// Emit `allocRuntimeArrayObject(count, destroyFunc)`, which allocates an array object with
+    /// `count` zeroed elements. `type` is the `RuntimeArrayObject` type of the result. A null
+    /// `destroyFunc` gives the form without that operand, which the ownership pass completes.
+    IRInst* emitAllocRuntimeArrayObject(IRType* type, IRInst* count, IRInst* destroyFunc);
+
+    /// Emit `getRuntimeArrayObjectCount(array)`, the element count of an array object, as a
+    /// value of the integer type `type`.
+    IRInst* emitGetRuntimeArrayObjectCount(IRType* type, IRInst* array);
+
+    /// Emit `getRuntimeArrayObjectElementPtr(array, index)`, the address of an element of an
+    /// array object.
+    IRInst* emitGetRuntimeArrayObjectElementPtr(IRInst* array, IRInst* index);
+
+    /// Emit `retain(value)`, which adds one reference to every object that `value` refers to.
+    /// `value` is a class reference or an aggregate that holds class references.
+    IRInst* emitRetain(IRInst* value);
+
+    /// Emit `release(value)`, which drops one reference to every object that `value` refers to,
+    /// and destroys each object whose last reference that was. `value` is a class reference or
+    /// an aggregate that holds class references.
+    IRInst* emitRelease(IRInst* value);
+
+    /// Emit `freeObject(value)`, which returns the storage of an object whose last reference was
+    /// released to the allocator.
+    IRInst* emitFreeObject(IRInst* value);
+
+    /// Emit `beginDeinit(object)`, which sets the count of an object whose last reference was
+    /// released to one before the deinitializer of its class runs.
+    IRInst* emitBeginDeinit(IRInst* object);
+
+    /// Emit `endDeinit(object)`, which reports a run-time error unless the count of `object` is
+    /// one again after the deinitializer of its class has run.
+    IRInst* emitEndDeinit(IRInst* object);
+
+    /// Emit `keepAliveUntilHere(value)`, which keeps the references that `value` holds from
+    /// being released before this point.
+    IRInst* emitKeepAliveUntilHere(IRInst* value);
+
+    /// Emit `keepPinnedUntilHere(value)`, which keeps the references that `value` holds from
+    /// being released before this point, because a raw pointer uses their objects until here.
+    IRInst* emitKeepPinnedUntilHere(IRInst* value);
+
+    /// Emit `beginTempScope()`, which begins the temp scope of a full expression, and return
+    /// the instruction, which stands for the scope.
+    IRInst* emitBeginTempScope();
+
+    /// Emit `holdLifetimeInTempScope(scope, value)`, which keeps the references that `value`
+    /// holds alive until `scope` ends. `value` may have any type.
+    IRInst* emitHoldLifetimeInTempScope(IRInst* scope, IRInst* value);
+
+    /// Emit `pinInTempScope(scope, value)`, which keeps every reference that `value` holds
+    /// alive until `scope` ends, for a raw pointer into their objects.
+    IRInst* emitPinInTempScope(IRInst* scope, IRInst* value);
+
+    /// Emit `endTempScope(scope)`, which releases what `scope` holds.
+    IRInst* emitEndTempScope(IRInst* scope);
 
     IRVar* emitVar(IRType* type);
     IRVar* emitVar(IRType* type, AddressSpace addressSpace);
@@ -4916,6 +5035,11 @@ $(type_info.return_type) $(type_info.method_name)(
         addDecoration(value, kIROp_ForceUnrollDecoration, getIntValue(getIntType(), iters));
     }
 
+    void addAlignmentDecoration(IRInst* value, IntegerLiteralValue alignment)
+    {
+        addDecoration(value, kIROp_AlignmentDecoration, getIntValue(getIntType(), alignment));
+    }
+
     IRSemanticDecoration* addSemanticDecoration(
         IRInst* value,
         UnownedStringSlice const& text,
@@ -5193,6 +5317,11 @@ $(type_info.return_type) $(type_info.method_name)(
     {
         IRInst* args[] = {primalType, primalInst, witnessTable};
         addDecoration(value, kIROp_DifferentialInstDecoration, args, 3);
+    }
+
+    void addObjectDestroyFunctionDecoration(IRInst* classType, IRInst* destroyFunc)
+    {
+        addDecoration(classType, kIROp_ObjectDestroyFunctionDecoration, &destroyFunc, 1);
     }
 
     void addCOMWitnessDecoration(IRInst* value, IRInst* witnessTable)

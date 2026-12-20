@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -stage compute -entry computeMain -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -stage compute -entry computeMain -target hlsl
 //TEST:SIMPLE(filecheck=CHECK_GLSL): -stage compute -entry computeMain -target glsl
 
 RWByteAddressBuffer outputBuffer;
