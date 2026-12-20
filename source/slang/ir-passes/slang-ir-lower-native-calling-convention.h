@@ -35,6 +35,12 @@ bool isNativeBoundaryFunc(IRInst* inst);
 /// such a value where the call is, and replaces the type by the one that follows the C
 /// convention.
 ///
+/// A function of the virtual table of a COM interface is a value whose type has an
+/// `IRNativeMemberFuncAttr`. Such a function follows the convention of a C++ member function,
+/// which on Windows returns every aggregate through memory whose address follows `this`. The
+/// pass converts the calls through such a value, and gives each function that the module stores
+/// in a virtual table a function with that convention in its place.
+///
 /// The pass runs on the targets that emit LLVM IR, after every pass that creates or changes a
 /// function, and reports an error for a signature that it cannot pass on the target.
 void lowerNativeCallingConvention(

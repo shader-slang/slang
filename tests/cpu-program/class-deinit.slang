@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // Checks when an object of a class that declares `__deinit` is destroyed, and what destroying
 // it does. `Guard` prints when it is created and when its deinitializer runs, and every case
@@ -10,9 +10,17 @@
 // `class-deinit-import.slang` a class that another module defines, and `class-deinit-ir.slang`
 // the instructions that the compiler generates.
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 static int gDeinitCount = 0;

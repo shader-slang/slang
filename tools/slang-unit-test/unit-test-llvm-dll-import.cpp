@@ -1,5 +1,7 @@
 // unit-test-llvm-dll-import.cpp
 
+#include "unit-test-llvm-dll-import.h"
+
 #include "core/slang-io.h"
 #include "core/slang-platform.h"
 #include "core/slang-process-util.h"
@@ -755,13 +757,6 @@ static SlangResult runProgram(const String& path, ExecuteResult& outResult)
     return result;
 }
 
-// The image of a test that the LLVM back end builds. The C++ back end builds the other one.
-enum class ImageFromLLVM
-{
-    Library,
-    Program,
-};
-
 // Runs `slangc` to build the image at `outputPath` from the Slang code at `sourcePath`, and
 // returns whether it succeeded. `target` is `exe` or `sharedlib`. The LLVM back end builds the
 // image at `llvmOptimizationLevel`, and the C++ back end builds it when that level is null.
@@ -786,13 +781,13 @@ static bool buildImage(
     return runSlangc(context, args);
 }
 
-// Builds the library and the program, runs the program, and checks that every call between
-// the two passed its values. The LLVM back end builds `imageFromLLVM` once without and once
-// with optimization, and the program runs with each. `name` starts the names of the files.
-static void testProgramAndLibrary(
+void testProgramAndLibrary(
     UnitTestContext* unitTestContext,
     const char* name,
-    ImageFromLLVM imageFromLLVM)
+    ImageFromLLVM imageFromLLVM,
+    const String& librarySource,
+    const String& programSource,
+    const char* expectedOutput)
 {
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
     if (SLANG_FAILED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM)) ||
@@ -826,20 +821,17 @@ static void testProgramAndLibrary(
     temporaryFiles.paths.add(programSourcePath);
     temporaryFiles.paths.add(programPath);
 
-    StringBuilder librarySource;
-    librarySource << kSharedSource << kLibraryFuncs << kLibraryTypeFuncs;
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(librarySourcePath, librarySource)));
 
-    StringBuilder programSource;
-    programSource << "#define LIBRARY ";
+    StringBuilder programText;
+    programText << "#define LIBRARY ";
     StringEscapeUtil::appendQuoted(
         StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp),
         libraryImportPath.getUnownedSlice(),
-        programSource);
-    programSource << "\n#define C_LIBRARY \"" << kCLibraryName << "\"\n";
-    programSource << kSharedSource << kProgramFuncs << kProgramTypeFuncs << kProgramMainStart
-                  << kProgramTypeChecks << kProgramMainEnd;
-    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(programSourcePath, programSource)));
+        programText);
+    programText << "\n#define C_LIBRARY \"" << kCLibraryName << "\"\n";
+    programText << programSource;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(programSourcePath, programText)));
 
     // The C++ back end builds its image once.
     if (imageFromLLVM == ImageFromLLVM::Program)
@@ -887,7 +879,7 @@ static void testProgramAndLibrary(
         const bool passed = SLANG_SUCCEEDED(runResult) && result.resultCode == 0 &&
                             StringUtil::areLinesEqual(
                                 result.standardOutput.getUnownedSlice(),
-                                UnownedStringSlice(kExpectedOutput));
+                                UnownedStringSlice(expectedOutput));
         if (!passed)
         {
             StringBuilder text;
@@ -907,6 +899,29 @@ static void testProgramAndLibrary(
     }
 }
 
+// Builds the library and the program of these tests, and checks that every call between the
+// two passed its values.
+static void testImports(
+    UnitTestContext* unitTestContext,
+    const char* name,
+    ImageFromLLVM imageFromLLVM)
+{
+    StringBuilder librarySource;
+    librarySource << kSharedSource << kLibraryFuncs << kLibraryTypeFuncs;
+
+    StringBuilder programSource;
+    programSource << kSharedSource << kProgramFuncs << kProgramTypeFuncs << kProgramMainStart
+                  << kProgramTypeChecks << kProgramMainEnd;
+
+    testProgramAndLibrary(
+        unitTestContext,
+        name,
+        imageFromLLVM,
+        librarySource.produceString(),
+        programSource.produceString(),
+        kExpectedOutput);
+}
+
 } // namespace LLVMDllImportTest
 
 // The LLVM back end builds the program, which calls each import through the address that
@@ -914,7 +929,7 @@ static void testProgramAndLibrary(
 SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
 {
     using namespace LLVMDllImportTest;
-    testProgramAndLibrary(unitTestContext, "llvm-dll-import", ImageFromLLVM::Program);
+    testImports(unitTestContext, "llvm-dll-import", ImageFromLLVM::Program);
 }
 
 // The LLVM back end builds the library, which exports each `[DllExport]` function with the
@@ -922,5 +937,5 @@ SLANG_UNIT_TEST(llvmDllImport, NoRenderApi)
 SLANG_UNIT_TEST(llvmDllExport, NoRenderApi)
 {
     using namespace LLVMDllImportTest;
-    testProgramAndLibrary(unitTestContext, "llvm-dll-export", ImageFromLLVM::Library);
+    testImports(unitTestContext, "llvm-dll-export", ImageFromLLVM::Library);
 }

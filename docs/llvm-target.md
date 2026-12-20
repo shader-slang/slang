@@ -1,5 +1,4 @@
-Slang LLVM Targets
-==================
+# Slang LLVM Targets
 
 The LLVM targets are capable of creating LLVM IR and object code for arbitrary
 target triples (`<machine>-<vendor>-<os>`, e.g. `x86_64-unknown-linux`). This
@@ -14,33 +13,35 @@ The feature also focuses heavily on CPUs for now.
 The HOST / SHADER split from the [CPU target](cpu-target.md) applies here as well.
 
 The following targets always use LLVM:
-* `llvm-ir` / `SLANG_HOST_LLVM_IR` generates LLVM IR in the text representation, suitable for free-standing functions.
-* `llvm-shader-ir` / `SLANG_SHADER_LLVM_IR` generates LLVM IR for compute shader entry points.
+
+- `llvm-ir` / `SLANG_HOST_LLVM_IR` generates LLVM IR in the text representation, suitable for free-standing functions.
+- `llvm-shader-ir` / `SLANG_SHADER_LLVM_IR` generates LLVM IR for compute shader entry points.
 
 The following targets use LLVM when `-emit-cpu-via-llvm` or `EmitCPUMethod=SLANG_EMIT_CPU_VIA_LLVM` is specified:
-* `host-object-code` / `SLANG_HOST_OBJECT_CODE` generates position-independent object code, which can be
-linked into an executable or a static or dynamic library.
-* `shader-object-code` / `SLANG_OBJECT_CODE` generates object code for compute shader entry points.
-* `SLANG_HOST_HOST_CALLABLE` and `SLANG_SHADER_HOST_CALLABLE` JIT compile the module.
-* `exe` / `SLANG_HOST_EXECUTABLE` and `sharedlib` / `SLANG_HOST_SHARED_LIBRARY` generate object code and
-link it into an executable or a shared library for the machine that runs the Slang compiler. See
-[Executables and shared libraries](#executables-and-shared-libraries).
+
+- `host-object-code` / `SLANG_HOST_OBJECT_CODE` generates position-independent object code, which can be
+  linked into an executable or a static or dynamic library.
+- `shader-object-code` / `SLANG_OBJECT_CODE` generates object code for compute shader entry points.
+- `SLANG_HOST_HOST_CALLABLE` and `SLANG_SHADER_HOST_CALLABLE` JIT compile the module.
+- `exe` / `SLANG_HOST_EXECUTABLE` and `sharedlib` / `SLANG_HOST_SHARED_LIBRARY` generate object code and
+  link it into an executable or a shared library for the machine that runs the Slang compiler. See
+  [Executables and shared libraries](#executables-and-shared-libraries).
 
 For compiling to platforms other than the current CPU running the
 Slang compiler, the following options are provided:
 
-* `-llvm-target-triple <target-triple>`. The default is the host machine's triple.
-* `-llvm-cpu <cpu-name>` sets the target CPU, similar to Clang's `-mcpu=<cpu-name>`.
-* `-llvm-features <features>` sets the available features, similar to LLC's `-mattr=<features>`.
+- `-llvm-target-triple <target-triple>`. The default is the host machine's triple.
+- `-llvm-cpu <cpu-name>` sets the target CPU, similar to Clang's `-mcpu=<cpu-name>`.
+- `-llvm-features <features>` sets the available features, similar to LLC's `-mattr=<features>`.
 
 ## Capabilities
 
 The [capability](user-guide/a4-02-reference-capability-atoms.md) of a target that uses LLVM tells a HOST target from a SHADER target:
 
-* `cpu_host_llvm` is the capability of the HOST targets: `llvm-ir`, `host-object-code`,
-`SLANG_HOST_HOST_CALLABLE`, `exe` and `sharedlib`.
-* `cpu_kernel_llvm` is the capability of the SHADER targets: `llvm-shader-ir`,
-`shader-object-code` and `SLANG_SHADER_HOST_CALLABLE`.
+- `cpu_host_llvm` is the capability of the HOST targets: `llvm-ir`, `host-object-code`,
+  `SLANG_HOST_HOST_CALLABLE`, `exe` and `sharedlib`.
+- `cpu_kernel_llvm` is the capability of the SHADER targets: `llvm-shader-ir`,
+  `shader-object-code` and `SLANG_SHADER_HOST_CALLABLE`.
 
 A target in these lists that does not use LLVM, such as `exe` without `-emit-cpu-via-llvm`, is
 compiled as C++ and has the capability `cpu_host_cpp` or `cpu_kernel_cpp` instead.
@@ -51,10 +52,10 @@ declaration with `[require(cpu_host)]` is for host code of either backend.
 
 ## Features
 
-* Compile stand-alone programs in Slang for platforms supported by LLVM
-* Focus on memory layout correctness: type layouts such as the scalar layout are handled correctly
-* Does not depend on external compilers. Only the `exe` and `sharedlib` targets use an external tool: the C++ compiler of the host links the image.
-* Works well with debuggers!
+- Compile stand-alone programs in Slang for platforms supported by LLVM
+- Focus on memory layout correctness: type layouts such as the scalar layout are handled correctly
+- Does not depend on external compilers. Only the `exe` and `sharedlib` targets use an external tool: the C++ compiler of the host links the image.
+- Works well with debuggers!
 
 ## Standalone programs
 
@@ -88,16 +89,16 @@ uses the C++ compiler that it finds on that machine as the linker driver. It is
 the same compiler that builds these targets from the C++ code that Slang emits
 without `-emit-cpu-via-llvm`.
 
-* On Windows, the image does not link the C runtime library. It depends only on
-`slang-rt`, which provides the functions of the C library that the generated
-code refers to, such as `printf` and `sin`. The image has its own entry point.
-In an executable, the entry point runs the initializers of the global variables,
-calls `main`, and ends the process with the value that `main` returns. In a
-shared library, the entry point runs the initializers when the library is
-loaded. The link requires the Visual Studio toolchain.
-* On Linux and macOS, the image links the C library of the system, whose startup
-code runs the initializers of the global variables and calls `main`. The image
-depends on `slang-rt` only when it uses one of its functions.
+- On Windows, the image does not link the C runtime library. It depends only on
+  `slang-rt`, which provides the functions of the C library that the generated
+  code refers to, such as `printf` and `sin`. The image has its own entry point.
+  In an executable, the entry point runs the initializers of the global variables,
+  calls `main`, and ends the process with the value that `main` returns. In a
+  shared library, the entry point runs the initializers when the library is
+  loaded. The link requires the Visual Studio toolchain.
+- On Linux and macOS, the image links the C library of the system, whose startup
+  code runs the initializers of the global variables and calls `main`. The image
+  depends on `slang-rt` only when it uses one of its functions.
 
 A shared library exports the functions that it defines and that are visible
 outside the module, such as the ones marked `export`. An executable exports its
@@ -143,6 +144,57 @@ string and a zero byte behind them, and the empty string is the null reference.
 The SHADER targets have no objects, so a `String` is a `NativeString` there:
 the pointer to the bytes of a string literal.
 
+### COM interfaces
+
+The HOST targets support interfaces that are marked `[COM]`, and classes that
+implement them:
+
+```slang
+[COM("3F6A1C52-8B0D-4E97-A1C4-5D2E7F908B16")]
+interface IShape
+{
+    float getArea();
+}
+
+class Square : IShape
+{
+    float side;
+    float getArea() { return side * side; }
+}
+```
+
+A reference to a COM interface is a pointer to a pointer to a virtual table,
+which is what a pointer to a C++ class with virtual functions is. The table
+begins with `queryInterface`, `addRef` and `release`, followed by the methods of
+the base interface and then the methods of the interface, in the order of their
+declarations. Native code and Slang code can therefore implement an interface
+for each other, and a reference can be a parameter or the result of a
+`[DllImport]` or `[DllExport]` function.
+
+A method follows the calling convention of a C++ member function. On Linux and
+macOS, that is the [C calling convention](#c-calling-convention) with the
+reference as the first parameter. On Windows, a method differs from a C
+function in how it returns a struct, a vector, a matrix or a tuple: whatever
+the size of the value is, the caller passes the address of memory for it after
+the reference, and the method returns that address.
+
+An instance of a class that implements COM interfaces holds one pointer to a
+virtual table for each interface, between its object header and its fields, as
+it does on the C++ based target. A reference to an interface of the instance is
+the address of that pointer, and the references through every interface are
+counted in the object header. `queryInterface` finds each interface of the
+class and `ISlangUnknown`; `slang-rt` implements the search.
+
+- A COM interface has at most one base interface, which is a COM interface. The
+  compiler reports an error for other COM interfaces, whose virtual table cannot
+  begin with the virtual table of the one base interface.
+- The methods are in the virtual table in the order of their declarations. The
+  Microsoft C++ compiler places overloaded virtual functions of a C++ class in
+  another order, so an interface that native code declares with overloaded
+  methods does not match.
+- The SHADER targets do not support COM interfaces, as they do not support
+  classes.
+
 ## Application Binary Interface
 
 This section defines the ABI rules which code generated by the LLVM target
@@ -169,13 +221,13 @@ layout, such as `LayoutPtr<T, CDataLayout>`, keeps that layout.
 
 ### Types and resources
 
-* `StructuredBuffer` and `ByteAddressBuffer` are stored as `{ Type* data; intptr_t size; }`,
-where `size` is the number of elements in `data`.
+- `StructuredBuffer` and `ByteAddressBuffer` are stored as `{ Type* data; intptr_t size; }`,
+  where `size` is the number of elements in `data`.
 
-* Between Slang functions, vectors are passed as LLVM vector types. Native code sees a vector
-as a struct of its elements; see [C calling convention](#c-calling-convention).
+- Between Slang functions, vectors are passed as LLVM vector types. Native code sees a vector
+  as a struct of its elements; see [C calling convention](#c-calling-convention).
 
-* Matrix types are lowered into arrays of vectors. Column and row major matrices are supported as normal.
+- Matrix types are lowered into arrays of vectors. Column and row major matrices are supported as normal.
 
 ### C calling convention
 
@@ -232,11 +284,11 @@ does on the C++ based target: it takes a struct or an array parameter by value
 The compiler implements the convention of these platforms. How a struct, a
 vector, a matrix or an array is passed depends on its size and its fields:
 
-| Platform                                | An aggregate that is passed by value                                                                                                                                                          |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| x86-64 Linux and macOS (System V)       | At most 16 bytes: in up to two registers, a general-purpose one for each 8 bytes that hold an integer and a vector one for 8 bytes of floating-point values. Larger, or when the registers that are left do not hold all of it: copied to the stack. A larger result is written through a hidden pointer. |
-| x86-64 Windows                          | 1, 2, 4 or 8 bytes: as an integer of that size. Otherwise the caller passes the address of a copy, and a result is written through a hidden pointer.                                          |
-| AArch64 Linux, macOS and Windows        | One to four floating-point values of one type: in as many vector registers. Otherwise at most 16 bytes: in up to two general-purpose registers. Larger: the caller passes the address of a copy, and a result is written through a hidden pointer. |
+| Platform                          | An aggregate that is passed by value                                                                                                                                                                                                                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| x86-64 Linux and macOS (System V) | At most 16 bytes: in up to two registers, a general-purpose one for each 8 bytes that hold an integer and a vector one for 8 bytes of floating-point values. Larger, or when the registers that are left do not hold all of it: copied to the stack. A larger result is written through a hidden pointer. |
+| x86-64 Windows                    | 1, 2, 4 or 8 bytes: as an integer of that size. Otherwise the caller passes the address of a copy, and a result is written through a hidden pointer.                                                                                                                                                      |
+| AArch64 Linux, macOS and Windows  | One to four floating-point values of one type: in as many vector registers. Otherwise at most 16 bytes: in up to two general-purpose registers. Larger: the caller passes the address of a copy, and a result is written through a hidden pointer.                                                        |
 
 A `bool` and an integer narrower than `int` are extended to 32 bits where the
 convention requires it: by the caller on x86-64 Linux and macOS and on AArch64
@@ -259,9 +311,9 @@ that target.
 The following values have no C representation that the compiler can pass, and
 it reports an error for a function at this boundary that passes one by value:
 
-* a vector of `bool`,
-* a struct, a vector, a matrix or an array that holds a `half`,
-* a type without a fixed size.
+- a vector of `bool`,
+- a struct, a vector, a matrix or an array that holds a `half`,
+- a type without a fixed size.
 
 A vector of `bool` cannot cross the boundary in memory either: LLVM generated
 code does not keep one in memory as C does, with one byte for each element, and
@@ -334,11 +386,11 @@ affected.
 The signature of an import accepts the same types as on the C++ based target.
 Besides the types in the table of the C calling convention:
 
-* A `String` parameter is passed as a `const char*` that points to the bytes of
-the string, which end with a zero byte. The pointer is valid until the function
-returns. An import cannot return a `String`, or take one through an `out` or
-`inout` parameter.
-* A `Tuple` is passed as a struct of its elements.
+- A `String` parameter is passed as a `const char*` that points to the bytes of
+  the string, which end with a zero byte. The pointer is valid until the function
+  returns. An import cannot return a `String`, or take one through an `out` or
+  `inout` parameter.
+- A `Tuple` is passed as a struct of its elements.
 
 ### Exported functions
 
@@ -360,11 +412,11 @@ under its name. The image can be a shared library, and it can be an executable:
 a library that the executable loads finds the function there, and so does an
 import of the executable itself whose library name is empty.
 
-* On Windows, the function is in the export table of the image. An executable
-exports only its `[DllExport]` functions.
-* On Linux and macOS, the function is among the dynamic symbols of the image.
-An executable has them because Slang links it with `-rdynamic`, with which it
-exports every function that is visible outside the module.
+- On Windows, the function is in the export table of the image. An executable
+  exports only its `[DllExport]` functions.
+- On Linux and macOS, the function is among the dynamic symbols of the image.
+  An executable has them because Slang links it with `-rdynamic`, with which it
+  exports every function that is visible outside the module.
 
 The exported function follows the [C calling convention](#c-calling-convention),
 and it takes each parameter as its declaration says: a struct or an array by
@@ -381,15 +433,15 @@ bool shapes_find(const char* name, Size* size);
 The signature of an export accepts the same types as the signature of an
 import. Besides the types in the table of the C calling convention:
 
-* A `String` parameter is a `const char*` that points to bytes that end with a
-zero byte. The generated code makes a string with a copy of these bytes before
-it calls the function, and releases its reference to the string when the
-function has returned. The bytes stay with the caller. An export cannot return
-a `String`, or take one through an `out` or `inout` parameter; it returns a
-`NativeString`, a pointer to bytes that have to outlive the call.
-* A `Tuple` is passed as a struct of its elements.
-* An array result is written through an additional pointer parameter at the end
-of the parameter list, as for a function that is marked `export`.
+- A `String` parameter is a `const char*` that points to bytes that end with a
+  zero byte. The generated code makes a string with a copy of these bytes before
+  it calls the function, and releases its reference to the string when the
+  function has returned. The bytes stay with the caller. An export cannot return
+  a `String`, or take one through an `out` or `inout` parameter; it returns a
+  `NativeString`, a pointer to bytes that have to outlive the call.
+- A `Tuple` is passed as a struct of its elements.
+- An array result is written through an additional pointer parameter at the end
+  of the parameter list, as for a function that is marked `export`.
 
 A program that the C++ based target of Slang builds declares a vector or a
 matrix that an import returns as the `Vector` or `Matrix` class of the C++
@@ -413,10 +465,10 @@ you can use those instead of going through LLVM.
 
 ### Missing compute shader features
 
-* No `groupshared`
-* No barriers.
-* No atomics.
-* No wave operations.
+- No `groupshared`
+- No barriers.
+- No atomics.
+- No wave operations.
 
 These limitations stem from the fact that work items / threads of a work group
 are currently run serially instead of actually being in parallel. This may be
@@ -429,20 +481,10 @@ Vector instructions are vectorized in the way typical CPU math libraries
 This is worse than how GPUs do it, where each work item / thread gets a SIMD
 lane. This aspect may be improved upon later.
 
-### Compatibility with prior CPU Slang features
-
-There are limitations regarding features of the existing C++ based [CPU target](./cpu-target.md).
-The following features are not yet supported:
-
-* COM interfaces.
-
-The implementation of COM interfaces relies on C++ features, and is not trivial
-to implement in LLVM. Support for them may be added later.
-
 ### Missing types
 
-* No texture or sampler types.
-* No acceleration structures.
+- No texture or sampler types.
+- No acceleration structures.
 
 These are missing due to limitation of scope for the initial implementation,
 and may be added later.

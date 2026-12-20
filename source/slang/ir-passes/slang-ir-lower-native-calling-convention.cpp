@@ -47,6 +47,20 @@
 //     ... store %p in a buffer ...
 //     %r = call %f(the 8 bytes of the buffer)
 //
+// A function of the virtual table of a COM interface is a C++ member function, and the type of
+// its address carries an `IRNativeMemberFuncAttr`. Consider this example:
+//
+//     [COM("...")] interface IShape { Pair getPair(); }
+//
+// On most targets, a member function has the convention of a C function whose first parameter
+// is `this`. The Microsoft convention differs for a result of an aggregate type: a member
+// function returns it through memory whatever its size is, takes the address of that memory
+// after `this`, and returns the address. For 64-bit Windows, the type of `getPair` in the
+// virtual table becomes `Func(Ptr(Pair), Ptr(Void), Ptr(Pair))`, where a C function would
+// return the 8 bytes of a `Pair` in a register. The pass converts each call through such an
+// address as it does for an `IRNativeFuncAttr`, and gives a function that the module stores
+// in a virtual table a function with the convention of a member function in its place.
+//
 // A load or a store through a pointer with the C layout converts between the layout that the
 // target gives to memory and the layout of C. The two are the same on a target that generates
 // host code, and they differ for a vector on a target that generates a kernel.
