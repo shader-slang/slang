@@ -3,7 +3,7 @@
 // check that no copy of the whole `Push_std140` value is made.
 
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage compute -entry computeMain
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=BUF):-wgpu -compute -output-using-type
+//TEST:COMPARE_COMPUTE_EX(targets=wgpu, filecheck-buffer=BUF):-compute -output-using-type
 
 //TEST_INPUT:set gPool = ubuffer(data=[10 11 12 13 20 21 22 23], stride=4)
 ByteAddressBuffer gPool;
