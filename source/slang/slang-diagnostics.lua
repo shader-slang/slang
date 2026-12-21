@@ -6731,7 +6731,7 @@ warning(
 -- Load semantic checking diagnostics (part 15) - Target code generation and platform-specific diagnostics
 -- (inlined from slang-diagnostics-semantic-checking-15.lua)
 
--- Metal, WGSL or CUDA (56101-56115)
+-- Metal, WGSL, CUDA or CPU (56101-56117)
 
 err(
     "resource-types-in-constant-buffer-in-parameter-block-not-allowed-on-metal",
@@ -6835,7 +6835,7 @@ warning(
     "wave-size-expression-mismatch-on-target",
     56117,
     "'WaveSize' cannot be honored on target '~target', whose wave size is always ~targetWaveSize:int; the attribute will be ignored",
-    span { loc = "location", message = "the wave size is a link-time expression, and every size 'WaveSize' accepts (4 to 128) is wider than the ~targetWaveSize:int-lane waves the entry point runs with, so code that assumes the requested width computes wrong results" }
+    span { loc = "location", message = "the wave size is a link-time expression, which is not range-checked; every size a 'WaveSize' literal may have (4 to 128) is wider than the ~targetWaveSize:int-lane waves the entry point runs with, so code that assumes the requested width computes wrong results" }
 )
 
 -- SPIRV (57001-57008)
