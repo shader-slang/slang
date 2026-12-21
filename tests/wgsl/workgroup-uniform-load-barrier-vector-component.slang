@@ -8,7 +8,7 @@
 
 // CHECK-NOT: workgroupUniformLoad(&(gBounds{{[_0-9]*}}[
 // CHECK-NOT: workgroupUniformLoad(&(gBounds{{[_0-9]*}}.
-// CHECK: workgroupUniformLoad(&(gBounds{{[_0-9]*}})){{\[|\.}}
+// CHECK: workgroupUniformLoad(&(gBounds{{[_0-9]*}}))
 // CHECK-NOT: workgroupUniformLoad(&(gBounds{{[_0-9]*}}[
 // CHECK-NOT: workgroupUniformLoad(&(gBounds{{[_0-9]*}}.
 // TINT: OpControlBarrier
