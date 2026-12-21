@@ -113,7 +113,9 @@ SLANG_C_ABI_SHARED_CODE(
     // One 8-byte part of each kind.
     struct LongDouble { int64_t a; double b; };
     // A field at an explicit offset, which leaves 4 bytes of padding behind the first field:
-    // each 8-byte part holds one 4-byte value, one of each kind, in both orders.
+    // each 8-byte part holds one 4-byte value, one of each kind, in both orders. A struct of
+    // two floats is not here, because the padding field would make its C++ counterpart a
+    // homogeneous aggregate of three floats on AArch64, which the Slang struct is not.
     struct SpacedFloatInt { float a; AT_OFFSET_8(float) int b; };
     struct SpacedIntFloat { int a; AT_OFFSET_8(int) float b; };
 
