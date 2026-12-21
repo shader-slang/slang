@@ -1,7 +1,9 @@
 // An unused call of a GLSL subgroup shuffle function (which forwards to the wave intrinsics or
 // lowers directly) is removed as dead code (#13910).
-//TEST:SIMPLE(filecheck=SHUFFLE_WGSL): -target wgsl -entry shuffleMain -stage compute -allow-glsl
-//TEST:SIMPLE(filecheck=SHUFFLE_SPIRV): -target spirv-asm -entry shuffleMain -stage compute -allow-glsl
+//TEST:SIMPLE(filecheck=SHUFFLE_WGSL): -target wgsl -entry shuffleMain -stage compute
+//TEST:SIMPLE(filecheck=SHUFFLE_SPIRV): -target spirv-asm -entry shuffleMain -stage compute
+
+import glsl;
 
 RWStructuredBuffer<float> outputBuffer;
 
