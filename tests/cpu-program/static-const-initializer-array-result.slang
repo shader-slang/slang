@@ -80,9 +80,11 @@ int[3] reverse(int values[3])
     return { values[2], values[1], values[0] };
 }
 
-// `callInFunction` returns `sum` of the reversed, incremented ramp that starts at `base`, plus the
-// element `[1][0]` of the grid that starts at `base`. It calls the functions that the constants
-// call, with an argument that is known only when the program runs, so the calls stay calls.
+// `callInFunction` computes the reversed, incremented ramp that starts at `base` and returns its
+// `sum`, plus 100 times its element `[0]`, plus the element `[1][0]` of the grid that starts at
+// `base`. The weight makes the result depend on the order of the elements. It calls the functions
+// that the constants call, with an argument that is known only when the program runs, so the calls
+// stay calls.
 int callInFunction(int base)
 {
     int ramp[3] = makeRamp(base);
