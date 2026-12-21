@@ -3,9 +3,9 @@
 
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry solve -stage compute
 //TEST:SIMPLE(filecheck=CUDA1): -target cuda -entry solveMaxThreadsOnly -stage compute
-//TEST:SIMPLE(filecheck=CUDAREG): -target cuda -entry solveMaxRegisters -stage compute
-// Compile the CUDA through NVRTC (ignored where it is absent). __maxnreg__ needs NVRTC 12.4 or
-// later, and slang-test cannot require a version, so it only gets a source check.
+// slang-test compiles CUDA output through NVRTC where it is present. __maxnreg__ needs NVRTC 12.4
+// or later, and slang-test cannot require a version, so this check skips NVRTC.
+//TEST:SIMPLE(filecheck=CUDAREG,no-downstream-validation): -target cuda -entry solveMaxRegisters -stage compute
 //TEST:SIMPLE(filecheck=PTX): -target ptx -entry solve -stage compute
 // The kernels take `float*` parameters, which DXC rejects in HLSL; the HLSL check only shows that the
 // attribute is dropped.
