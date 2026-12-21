@@ -2453,7 +2453,7 @@ local insts = {
 			{
 				removableIfUnused = {
 					-- A `[__removableIfUnused]` decoration marks a callee whose call can be removed
-					-- when its result is unused. Unlike `[NoSideEffect]`, it does not make the call
+					-- when its result is unused. Unlike `[__NoSideEffect]`, it does not make the call
 					-- side-effect free, so it is honored only by dead-code elimination and a call
 					-- is never moved. See `RemovableIfUnusedAttribute`.
 					struct_name = "RemovableIfUnusedDecoration",

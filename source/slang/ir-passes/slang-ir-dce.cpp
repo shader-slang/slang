@@ -511,7 +511,7 @@ bool shouldInstBeLiveIfParentIsLive(IRInst* inst, IRDeadCodeEliminationOptions o
 
     // A call to a `[__removableIfUnused]` callee, such as a wave operation, is the exception: it
     // counts as having side effects everywhere else, so that no pass moves it, but it is only live
-    // if its result is used.
+    // if its result is used or an argument has side effects (see `isRemovableIfUnusedCall`).
     //
     if (inst->mightHaveSideEffects(sideEffectOptions, options.calleeSideEffectCache) &&
         !isRemovableIfUnusedCall(inst, sideEffectOptions))
