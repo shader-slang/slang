@@ -2656,7 +2656,8 @@ struct LLVMEmitter
         if (!nativeAttr)
             return;
         // `lowerNativeCallingConvention` attaches the attribute only for a convention that the
-        // `slang-llvm` library has named, and a library that names one has version 4.
+        // `slang-llvm` library has named. The library got the function that names a convention
+        // after `createLLVMBuilder_V4`, so a library that names one has version 4.
         SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         for (UInt i = 0; i < funcType->getParamCount(); ++i)

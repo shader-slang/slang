@@ -71,11 +71,13 @@ struct float4x4
 
 // The row of a matrix is the one expression that the two languages spell differently, and a
 // field at the offset of 8 bytes behind a 4-byte field is the one declaration: Slang names the
-// offset, and C++ aligns the field to 8 bytes, which gives it the same offset.
+// offset, and C++ declares the 4 bytes in between as a field of `paddingType`, the type of the
+// first field. The C++ struct then has the size and the alignment of the Slang struct, and its
+// first 8 bytes hold floating-point values or integers as the first field alone decides.
 #define ROW(matrix, index) matrix.rows[index]
-#define AT_OFFSET_8 alignas(8)
+#define AT_OFFSET_8(paddingType) paddingType padding;
 static const char kSlangMacros[] = "#define ROW(matrix, index) matrix[index]\n"
-                                   "#define AT_OFFSET_8 [[vk::offset(8)]]\n";
+                                   "#define AT_OFFSET_8(paddingType) [[vk::offset(8)]]\n";
 
 // Compiles its argument as C++ and also keeps it as the text `kSharedSource` for Slang. The `#`
 // operator does not expand the macros of its operand, so `ROW` and `AT_OFFSET_8` stay in the
@@ -112,8 +114,8 @@ SLANG_C_ABI_SHARED_CODE(
     struct LongDouble { int64_t a; double b; };
     // A field at an explicit offset, which leaves 4 bytes of padding behind the first field:
     // each 8-byte part holds one 4-byte value, one of each kind, in both orders.
-    struct SpacedFloatInt { float a; AT_OFFSET_8 int b; };
-    struct SpacedIntFloat { int a; AT_OFFSET_8 float b; };
+    struct SpacedFloatInt { float a; AT_OFFSET_8(float) int b; };
+    struct SpacedIntFloat { int a; AT_OFFSET_8(int) float b; };
 
     // The last three types have more than 16 bytes.
     // Integers only.
@@ -294,9 +296,12 @@ SLANG_C_ABI_SHARED_CODE(
     }
     double checksum_LongDouble(LongDouble v) { return double(v.a) * 3.0 + v.b * 5.0; }
 
+    // The C++ struct has a padding field between `a` and `b`, so each field is set by name.
     SpacedFloatInt make_SpacedFloatInt(int seed)
     {
-        SpacedFloatInt v = { float(seed) + 0.75f, seed * 6 };
+        SpacedFloatInt v = {};
+        v.a = float(seed) + 0.75f;
+        v.b = seed * 6;
         return v;
     }
     double checksum_SpacedFloatInt(SpacedFloatInt v)
@@ -306,7 +311,9 @@ SLANG_C_ABI_SHARED_CODE(
 
     SpacedIntFloat make_SpacedIntFloat(int seed)
     {
-        SpacedIntFloat v = { seed - 12, float(seed) * 1.5f };
+        SpacedIntFloat v = {};
+        v.a = seed - 12;
+        v.b = float(seed) * 1.5f;
         return v;
     }
     double checksum_SpacedIntFloat(SpacedIntFloat v)
@@ -399,6 +406,17 @@ SLANG_C_ABI_SHARED_CODE(
     }
 )
 // clang-format on
+
+// The C++ structs with a padding field have the layout that the LLVM target gives to the Slang
+// structs with a field at an explicit offset.
+static_assert(
+    sizeof(SpacedFloatInt) == 12 && alignof(SpacedFloatInt) == 4 &&
+        offsetof(SpacedFloatInt, b) == 8,
+    "SpacedFloatInt has 12 bytes, the alignment of 4, and `b` at the offset of 8");
+static_assert(
+    sizeof(SpacedIntFloat) == 12 && alignof(SpacedIntFloat) == 4 &&
+        offsetof(SpacedIntFloat, b) == 8,
+    "SpacedIntFloat has 12 bytes, the alignment of 4, and `b` at the offset of 8");
 
 // A struct type that is passed by value in both directions, except to a function that the
 // Slang module defines: such a function takes a struct or an array parameter by address, as

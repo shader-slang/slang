@@ -124,8 +124,9 @@ struct NativeValuePlan
 
     ShortList<NativePiece, 2> pieces;
 
-    /// The struct type whose two fields hold the two `pieces` of a result, or null for a
-    /// result of one piece. A function returns one value, so the two pieces travel as a struct.
+    /// The struct type whose two fields hold, in order, the two `pieces` of a `Registers`
+    /// result: a function returns one value, so the two pieces travel as a struct. It is null
+    /// for every other plan, which is a result of one piece, a result in memory or a parameter.
     IRStructType* resultPairType = nullptr;
 };
 
@@ -1081,6 +1082,7 @@ struct NativeCallingConventionContext
             pieceValues.add(builder.emitLoad(emitPieceAddress(builder, buffer, piece)));
         if (!plan.resultPairType)
             return pieceValues[0];
+        SLANG_ASSERT(plan.pieces.getCount() == 2);
 
         // Each field of the pair gets the bytes at the offset of its piece, which is not always
         // the offset of the field in the pair. For
@@ -1102,6 +1104,7 @@ struct NativeCallingConventionContext
             builder.emitStore(emitPieceAddress(builder, buffer, plan.pieces[0]), value);
             return;
         }
+        SLANG_ASSERT(plan.pieces.getCount() == 2);
 
         Index pieceIndex = 0;
         for (auto field : plan.resultPairType->getFields())
