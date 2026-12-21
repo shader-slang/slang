@@ -18167,6 +18167,16 @@ vector<T,N> QuadReadAcrossDiagonal(vector<T,N> localValue)
 }
 __generic<T : __BuiltinType, let N : int, let M : int> matrix<T,N,M> QuadReadAcrossDiagonal(matrix<T,N,M> localValue);
 
+// On the C++ CPU targets, the threads of a group run one after another, so each thread is a wave
+// of one lane, and the `case cpp:` arms of the wave intrinsics below follow from that:
+// WaveGetLaneCount() is 1, WaveGetLaneIndex() is 0 and WaveIsFirstLane() is true. The arithmetic and
+// bitwise WaveActive* reductions, WaveReadLaneFirst and WaveReadLaneAt return the thread's own
+// value, WaveActiveAllTrue/AnyTrue return their condition, WaveActiveAllEqual returns true, and
+// WaveActiveCountBits and WaveActiveBallot count or set the one lane. Of the exclusive scans,
+// WavePrefixSum, WavePrefixProduct and WavePrefixCountBits return their identity (0, 1 and 0); the
+// other WavePrefix* forms stay unavailable. So do the intrinsics that need more than one lane to
+// mean anything: the quad operations, WaveShuffle, WaveBroadcastLaneAt, WaveMatch, and the WaveMask*
+// and WaveMulti* forms.
 // WaveActiveBitAnd, WaveActiveBitOr, WaveActiveBitXor
 ${
 struct WaveActiveBitOpEntry { const char* hlslName; const char* glslName; const char* spirvName; const char* metalName; };
@@ -18628,12 +18638,8 @@ uint WaveActiveCountBits(bool value)
     }
 }
 
-// On the C++ CPU targets, the threads of a group run one after another, so each thread is a wave
-// of one lane: WaveGetLaneCount() is 1, WaveGetLaneIndex() is 0, WaveIsFirstLane() is true, the
-// WaveActive* reductions and WaveReadLane* return the thread's own value, and the exclusive
-// WavePrefix* scans return their identity (0 for sums and counts, 1 for products). The intrinsics
-// that need more than one lane to mean anything (quad operations, shuffles, WaveMatch, the
-// WaveMask* and WaveMulti* forms) stay unavailable there.
+// The `case cpp:` arms of the wave intrinsics follow the one-lane-wave model described above
+// `WaveActiveBitAnd`.
 /// @category wave
 __glsl_extension(GL_KHR_shader_subgroup_basic)
 __spirv_version(1.3)
@@ -19618,7 +19624,6 @@ matrix<T,N,M> WaveReadLaneFirst(matrix<T,N,M> expr)
 {
     __target_switch
     {
-    case cpp: return expr;
     case cuda:
         return WaveMaskReadLaneFirst(WaveGetActiveMask(), expr);
     case hlsl: __intrinsic_asm "WaveReadLaneFirst";
@@ -19713,7 +19718,7 @@ T WaveReadLaneAt(T value, int lane)
 {
     __target_switch
     {
-    case cpp: return value;
+    case cpp: return value; // one lane: `lane` can only be 0
     case glsl:
         if (__isHalf<T>()) __requireTargetExtension("GL_EXT_shader_subgroup_extended_types_float16");
         __intrinsic_asm "subgroupShuffle($0, $1)";
@@ -19738,7 +19743,7 @@ vector<T,N> WaveReadLaneAt(vector<T,N> value, int lane)
 {
     __target_switch
     {
-    case cpp: return value;
+    case cpp: return value; // one lane: `lane` can only be 0
     case glsl:
         if (__isHalf<T>()) __requireTargetExtension("GL_EXT_shader_subgroup_extended_types_float16");
         __intrinsic_asm "subgroupShuffle($0, $1)";
@@ -19760,7 +19765,6 @@ matrix<T, N, M> WaveReadLaneAt(matrix<T, N, M> value, int lane)
 {
     __target_switch
     {
-    case cpp: return value;
     case cuda: __intrinsic_asm "_waveShuffleMultiple(_getActiveMask(), $0, $1)";
     case hlsl: __intrinsic_asm "WaveReadLaneAt";
     default:

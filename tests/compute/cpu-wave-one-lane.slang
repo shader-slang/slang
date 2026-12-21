@@ -1,23 +1,15 @@
-// On the CPU targets every thread is a wave of one lane. With one thread per group, every target
-// sees a single active lane, so the expected values hold for the GPU lanes slang-test synthesizes
-// from this test too.
+// On the C++ CPU targets every thread is a wave of one lane. This test runs on the CPU only.
 
 //TEST:COMPARE_COMPUTE_EX(targets=cpu, filecheck-buffer=BUF):-compute -shaderobj -output-using-type
 //TEST:SIMPLE(filecheck=CPP):-target cpp -stage compute -entry computeMain
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
-// The C++ targets define a wave as exactly one lane; a GPU wave has at least one.
+// The C++ targets define a wave as exactly one lane.
 bool hasExpectedLaneCount()
 {
-    __target_switch
-    {
-    case cpp:
-        return WaveGetLaneCount() == 1;
-    default:
-        return WaveGetLaneCount() >= 1;
-    }
+    return WaveGetLaneCount() == 1;
 }
 
 [numthreads(1, 1, 1)]
@@ -50,6 +42,19 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
     outputBuffer[20] = WavePrefixSum(v).x;
     outputBuffer[21] = WaveActiveBitAnd(x) + WaveActiveBitXor(x);
     outputBuffer[22] = WaveActiveMin(v).y + WaveActiveMax(v).z;
+
+    // The matrix overloads: most map over their rows, WaveActiveAllEqual has its own arm.
+    int2x2 m = int2x2(x, x + 1, x + 2, x + 3);
+    outputBuffer[23] = WaveActiveSum(m)[1][1];
+    outputBuffer[24] = WaveActiveProduct(m)[0][1];
+    outputBuffer[25] = WaveActiveMin(m)[1][0];
+    outputBuffer[26] = WaveActiveMax(m)[1][1];
+    outputBuffer[27] = WaveActiveBitAnd(m)[0][0] + WaveActiveBitOr(m)[0][1] + WaveActiveBitXor(m)[1][0];
+    outputBuffer[28] = WaveActiveAllEqual(m) ? 1 : 0;
+    outputBuffer[29] = WaveReadLaneFirst(m)[1][0];
+    outputBuffer[30] = WaveReadLaneAt(m, 0)[1][1];
+    outputBuffer[31] = WavePrefixSum(m)[1][1];
+    outputBuffer[32] = WavePrefixProduct(m)[0][0];
 }
 
 // BUF: {{^}}1{{$}}
@@ -75,5 +80,15 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
 // BUF-NEXT: {{^}}0{{$}}
 // BUF-NEXT: {{^}}10{{$}}
 // BUF-NEXT: {{^}}13{{$}}
+// BUF-NEXT: {{^}}8{{$}}
+// BUF-NEXT: {{^}}6{{$}}
+// BUF-NEXT: {{^}}7{{$}}
+// BUF-NEXT: {{^}}8{{$}}
+// BUF-NEXT: {{^}}18{{$}}
+// BUF-NEXT: {{^}}1{{$}}
+// BUF-NEXT: {{^}}7{{$}}
+// BUF-NEXT: {{^}}8{{$}}
+// BUF-NEXT: {{^}}0{{$}}
+// BUF-NEXT: {{^}}1{{$}}
 
 // CPP: computeMain
