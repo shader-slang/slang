@@ -26,8 +26,19 @@
 
 //TEST:SIMPLE(filecheck=GENERIC,exit-code=2):-target spirv -entry genericMain<MissingType>
 
+// GENERIC-NOT: E38000
 // GENERIC: error[E30015]: undefined identifier
+// GENERIC-NOT: E30015
 // GENERIC: error[E38000]: no function found matching entry point name 'genericMain<MissingType>'
+// GENERIC-NOT: E30015
+// GENERIC-NOT: E38000
+
+// `$` is not an identifier character, so the lookup's error is kept for a name with one.
+
+//TEST:SIMPLE(filecheck=DOLLAR,exit-code=2):-target spirv -entry ma$in
+
+// DOLLAR: error[E30015]: undefined identifier
+// DOLLAR: error[E38000]: no function found matching entry point name 'ma$in'
 
 // A plain identifier that resolves keeps the lookup's diagnostics: a deprecated
 // entry point is a warning, and a removed one is an error.

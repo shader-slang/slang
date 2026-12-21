@@ -926,33 +926,44 @@ bool isPrimaryDecl(CallableDecl* decl)
     return (!decl->primaryDecl) || (decl == decl->primaryDecl);
 }
 
+// Returns true if `text` has no expression syntax, so that a failed lookup of it can only be about
+// the name as a whole. Unlike `_isSimpleName` in slang-linkable.cpp, this accepts the UTF-8 bytes
+// of non-ASCII code points, which the lexer accepts in an identifier, and rejects `$`, which the
+// lexer does not.
 static bool _isPlainIdentifier(UnownedStringSlice text)
 {
     if (text.getLength() == 0)
         return false;
     for (char c : text)
     {
-        // The lexer accepts any non-ASCII code point in an identifier, so accept its UTF-8 bytes.
-        if (!CharUtil::isAlphaOrDigit(c) && c != '_' && c != '$' && (unsigned char)c < 0x80)
+        if (!CharUtil::isAlphaOrDigit(c) && c != '_' && (unsigned char)c < 0x80)
             return false;
     }
     return true;
 }
 
+// Looks up the function named by `name` (an entry point or a `[patchconstantfunc]` name, which
+// can be an expression such as `main<float>`). Returns a null decl-ref if nothing resolves; the
+// caller reports that. Diagnostics of the lookup itself reach `sink`, except an undefined
+// identifier for a plain name, which only repeats what the caller reports.
 DeclRef<FuncDecl> findFunctionDeclByName(Module* translationUnit, Name* name, DiagnosticSink* sink)
 {
     DeclRef<FuncDecl> entryPointFuncDeclRef;
 
     // A name that does not resolve is reported by the caller, which knows what the
     // name was for (an entry point or a `[patchconstantfunc]`). The lookup would also
-    // report it as an undefined identifier, with neither the name nor a location, so
-    // it runs with a temporary sink.
+    // report it as an undefined identifier with no usable location (the name is parsed with a
+    // source manager that `parseTermString` discards), so it runs with a temporary sink. This
+    // constructor copies the output settings of `sink` (severity overrides, warnings as errors)
+    // but does not forward to it: the diagnostics stay in `lookupSink` until we pass them on.
+    // No diagnostic in it has a location to show, so it needs no source-location lexer.
     //
     DiagnosticSink lookupSink(sink->getSourceManager(), nullptr, sink);
     auto expr = translationUnit->findDeclFromString(getText(name), &lookupSink);
 
-    // When a plain identifier does not resolve, the lookup can only report that the name
-    // is undefined, which the caller reports better. Otherwise the diagnostics are kept:
+    // When a plain identifier does not resolve, the lookup reports that the name is undefined
+    // (with a "did you mean" note for a near miss), which the caller reports better. A parse
+    // error cannot reach `lookupSink`: `parseTermString` uses its own sink. Otherwise the diagnostics are kept:
     // a resolved name can still be reported as removed or deprecated, and a longer
     // expression, such as `main<MissingType>`, can fail in a part the caller does not
     // mention.
@@ -962,6 +973,8 @@ DeclRef<FuncDecl> findFunctionDeclByName(Module* translationUnit, Name* name, Di
     if (lookupSink.outputBuffer.getLength() != 0 &&
         (resolved || !_isPlainIdentifier(getText(name).getUnownedSlice())))
     {
+        // The buffer is already rendered with the options of `sink`, so we pass it on as one
+        // block; callers only check whether the error count is zero.
         sink->diagnoseRaw(
             lookupSink.getErrorCount() ? Severity::Error : Severity::Warning,
             lookupSink.outputBuffer.getUnownedSlice());
@@ -3026,8 +3039,8 @@ RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPoi
     // lookup has had a chance to recognize the struct. A name such as `SkyMiss.invoke` can
     // already resolve to a function, but still selects that same structural conformance.
     // Other lookup diagnostics reach the real sink: `SkyMiss<1.5>` can warn when converting
-    // a generic argument to int, and structural lookup reuses the cached result without emitting
-    // that warning again.
+    // a generic argument to int, and structural lookup reuses the result that
+    // `findDeclFromString` cached in `ComponentType::m_decls` without emitting that warning again.
     DeclRef<FuncDecl> entryPointFuncDeclRef =
         findFunctionDeclByName(translationUnit->getModule(), entryPointName, sink);
     bool foundStructuralStage = false;
@@ -3049,8 +3062,8 @@ RefPtr<EntryPoint> findAndValidateEntryPoint(FrontEndEntryPointRequest* entryPoi
     // Did we find a function declaration in our search?
     if (!entryPointFuncDeclRef)
     {
-        // A recognized structural type already supplies either the entry point or its own
-        // diagnostic.
+        // A recognized structural type that does not supply the entry point has reported its
+        // own diagnostic.
         if (!foundStructuralStage)
         {
             sink->diagnose(Diagnostics::EntryPointFunctionNotFound{

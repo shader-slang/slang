@@ -14,6 +14,16 @@
 // CHECK-NOT: E30015
 // CHECK-NOT: E38000
 
+// A name that is more than an identifier keeps the lookup's errors, followed by E31006.
+
+//TEST:SIMPLE(filecheck=EXPR,exit-code=2):-target hlsl -entry hullExprMain -stage hull
+
+// EXPR-NOT: E38000
+// EXPR: error[E30015]: undefined identifier
+// EXPR: error[E31006]: function not found for attribute
+// EXPR-NOT: E31006
+// EXPR-NOT: E38000
+
 struct HullOutput
 {
     float2 position;
@@ -40,5 +50,17 @@ HullOutput hullMain()
 PatchOutput constants()
 {
     PatchOutput result = {};
+    return result;
+}
+
+[domain("quad")]
+[partitioning("integer")]
+[outputtopology("triangle_ccw")]
+[outputcontrolpoints(4)]
+[patchconstantfunc("constants<MissingType>")]
+HullOutput hullExprMain()
+{
+    HullOutput result;
+    result.position = 1;
     return result;
 }
