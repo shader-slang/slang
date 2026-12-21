@@ -297,6 +297,8 @@ The global can now be set from host code via
 
 In terms of reflection `__global` variables are not visible.
 
+In the [host style](#compile-style), a global variable can hold a reference to an instance of a `class`, to an array object or to a `String`. The variable keeps the reference until it is assigned, and the generated code never releases it by itself, neither when the process ends nor when a shared library or [host-callable](#host-callable) code is unloaded. The `__deinit` of an object that a global variable still refers to then does not run. Code that needs the object destroyed assigns the variable before it ends: a program before `main` returns, and a library in a function that it exports for its host to call before the unload. The rule is the same on the LLVM targets, and [Global variables that hold references](llvm-target.md#global-variables-that-hold-references) shows both with examples.
+
 ## NativeString
 
 Slang supports a `String` type when using the [host style](#compile-style). For C++ targets a `String` is a reference to a reference-counted array that holds the bytes of the string and a zero byte behind them, and the empty string is the null reference. The generated code counts the references to a string the way it counts the references to an instance of a `class`.

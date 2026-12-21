@@ -130,7 +130,8 @@ SLANG_UNIT_TEST(llvmHostCallableLibraryLoader, NoRenderApi)
     }
 
     // The initializer of `gCounter` allocates an object while the JIT loads the code, so the
-    // code links against `slang-rt`.
+    // code links against `slang-rt`. The generated code does not release a global variable
+    // when the code is unloaded, so the code has `shutdown` for its host to call.
     const char* classSource = R"(
         // An object with a value that the function below adds to.
         class Counter
@@ -139,16 +140,23 @@ SLANG_UNIT_TEST(llvmHostCallableLibraryLoader, NoRenderApi)
             __init(int v) { value = v; }
         }
 
-        static Counter gCounter = new Counter(40);
+        static Optional<Counter> gCounter = new Counter(40);
 
         export __extern_cpp int addToCounter(int x)
         {
-            gCounter.value += x;
-            return gCounter.value;
+            Counter counter = gCounter.value;
+            counter.value += x;
+            return counter.value;
+        }
+
+        export __extern_cpp void shutdown()
+        {
+            gCounter = none;
         }
         )";
 
     typedef int (*AddToCounterFunc)(int);
+    typedef void (*ShutdownFunc)();
 
     // The compiler asks the loader of the session for `slang-rt`, and the code runs with the
     // library that the loader returns.
@@ -163,8 +171,11 @@ SLANG_UNIT_TEST(llvmHostCallableLibraryLoader, NoRenderApi)
         SLANG_CHECK(loader->slangRuntimeRequestCount == 1);
 
         auto addToCounter = (AddToCounterFunc)sharedLibrary->findFuncByName("addToCounter");
+        auto shutdown = (ShutdownFunc)sharedLibrary->findFuncByName("shutdown");
         SLANG_CHECK_ABORT(addToCounter != nullptr);
+        SLANG_CHECK_ABORT(shutdown != nullptr);
         SLANG_CHECK(addToCounter(2) == 42);
+        shutdown();
     }
 
     // The session keeps the library, so a second compilation does not ask the loader again.
@@ -175,8 +186,12 @@ SLANG_UNIT_TEST(llvmHostCallableLibraryLoader, NoRenderApi)
             loadHostCallableViaLLVM(globalSession, classSource, sharedLibrary, diagnostics);
         if (SLANG_FAILED(loadResult))
             reportDiagnostics(diagnostics);
-        SLANG_CHECK(loadResult == SLANG_OK);
+        SLANG_CHECK_ABORT(loadResult == SLANG_OK);
         SLANG_CHECK(loader->slangRuntimeRequestCount == 1);
+
+        auto shutdown = (ShutdownFunc)sharedLibrary->findFuncByName("shutdown");
+        SLANG_CHECK_ABORT(shutdown != nullptr);
+        shutdown();
     }
 
     // A new loader decides anew: the session does not keep the library of the loader before.

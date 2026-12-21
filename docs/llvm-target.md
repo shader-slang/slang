@@ -145,6 +145,59 @@ string and a zero byte behind them, and the empty string is the null reference.
 The SHADER targets have no objects, so a `String` is a `NativeString` there:
 the pointer to the bytes of a string literal.
 
+### Global variables that hold references
+
+A global variable whose type is a class, an array object or a `String`, or a
+struct, array or `Optional` that holds one, keeps its reference until the
+variable is assigned. The variable can be a `static` variable of a module, of a
+type or of a function. The generated code never releases these references by
+itself, neither when the process ends nor when a shared library or host-callable
+code is unloaded while the process keeps running. An object that a global
+variable still refers to then is not destroyed: its `__deinit` does not run, and
+its memory is not returned. The rule is the same on the C++ based
+[CPU target](./cpu-target.md).
+
+Code that needs such an object destroyed assigns the variable before it ends.
+A program does so before `main` returns:
+
+```slang
+class Log
+{
+    __deinit { printf("closed\n"); }
+}
+
+static Optional<Log> gLog = new Log();
+
+export __extern_cpp int main()
+{
+    gLog = none; // Prints "closed". Without this line, the program prints nothing.
+    return 0;
+}
+```
+
+A library exports a function that does so, as C libraries do, and its host
+calls the function before it unloads the library:
+
+```slang
+static Optional<Log> gLog = none;
+
+[DllExport]
+export void log_open() { gLog = new Log(); }
+
+// Destroys the objects that the global variables of the library refer to.
+[DllExport]
+export void log_shutdown() { gLog = none; }
+```
+
+The host calls `log_shutdown` before `FreeLibrary` or `dlclose`. The host of
+host-callable code calls such a function before it releases the last reference
+to the `ISlangSharedLibrary` of the code.
+
+A variable of an `Optional` type gives up its reference when it is assigned
+`none`, and a `String` variable when it is assigned the empty string. The
+assignment takes away only the reference of the variable: an object that the
+host or another object still refers to lives on.
+
 ### COM interfaces
 
 The HOST targets support interfaces that are marked `[COM]`, and classes that

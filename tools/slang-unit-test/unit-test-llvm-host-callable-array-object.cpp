@@ -43,13 +43,15 @@ SLANG_UNIT_TEST(llvmHostCallableArrayObject, NoRenderApi)
     // `addToTable` fills a list with strings: the list allocates an array object for its
     // elements, and each string is an array object of its own. `lengthOfCopy` makes a string
     // from the bytes that the host passes. `liveObjectCount` shows that the objects are the
-    // ones that `slang-rt` counts, and that the functions release what they allocate.
+    // ones that `slang-rt` counts, and that the functions release what they allocate. The
+    // generated code does not release a global variable when the code is unloaded, so the code
+    // has `shutdown` for its host to call.
     const char* source = R"(
         import slang.collections;
 
         __extern_cpp int64_t _slang_rt_get_live_object_count();
 
-        static RuntimeArrayObject<int> gTable = new RuntimeArrayObject<int>(4);
+        static Optional<RuntimeArrayObject<int>> gTable = new RuntimeArrayObject<int>(4);
 
         [noinline]
         String makeText(int index)
@@ -61,7 +63,8 @@ SLANG_UNIT_TEST(llvmHostCallableArrayObject, NoRenderApi)
 
         export __extern_cpp int addToTable(int index, int value)
         {
-            gTable[index] += value;
+            RuntimeArrayObject<int> table = gTable.value;
+            table[index] += value;
 
             ArrayList<String> texts;
             for (int i = 0; i < value; i++)
@@ -69,7 +72,12 @@ SLANG_UNIT_TEST(llvmHostCallableArrayObject, NoRenderApi)
             int length = 0;
             for (int i = 0; i < texts.count; i++)
                 length += texts[i].length;
-            return gTable[index] * 100 + length;
+            return table[index] * 100 + length;
+        }
+
+        export __extern_cpp void shutdown()
+        {
+            gTable = none;
         }
 
         export __extern_cpp int lengthOfCopy(NativeString text)
@@ -118,13 +126,16 @@ SLANG_UNIT_TEST(llvmHostCallableArrayObject, NoRenderApi)
     typedef int (*AddToTableFunc)(int, int);
     typedef int (*LengthOfCopyFunc)(const char*);
     typedef int (*LiveObjectCountFunc)();
+    typedef void (*ShutdownFunc)();
 
     auto addToTable = (AddToTableFunc)sharedLibrary->findFuncByName("addToTable");
     auto lengthOfCopy = (LengthOfCopyFunc)sharedLibrary->findFuncByName("lengthOfCopy");
     auto liveObjectCount = (LiveObjectCountFunc)sharedLibrary->findFuncByName("liveObjectCount");
+    auto shutdown = (ShutdownFunc)sharedLibrary->findFuncByName("shutdown");
     SLANG_CHECK_ABORT(addToTable != nullptr);
     SLANG_CHECK_ABORT(lengthOfCopy != nullptr);
     SLANG_CHECK_ABORT(liveObjectCount != nullptr);
+    SLANG_CHECK_ABORT(shutdown != nullptr);
 
     // The array of `gTable` is alive from the load on. The lengths of "even", "odd" and "even"
     // add up to 11, and the element of the table keeps what the calls have added to it.
@@ -136,4 +147,8 @@ SLANG_UNIT_TEST(llvmHostCallableArrayObject, NoRenderApi)
     SLANG_CHECK(lengthOfCopy("copied") == 6);
     SLANG_CHECK(lengthOfCopy("") == 0);
     SLANG_CHECK(liveObjectCount() == countAfterLoad);
+
+    // The code destroys the array of `gTable` before the test releases the code.
+    shutdown();
+    SLANG_CHECK(liveObjectCount() == countAfterLoad - 1);
 }

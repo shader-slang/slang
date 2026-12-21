@@ -37,7 +37,8 @@ SLANG_UNIT_TEST(llvmHostCallableClass, NoRenderApi)
 
     // The initializer of `gCounter` allocates an object while the JIT loads the code, and
     // `addToCounter` allocates one and destroys it again. `liveObjectCount` shows that the
-    // objects are the ones that `slang-rt` counts.
+    // objects are the ones that `slang-rt` counts. The generated code does not release a global
+    // variable when the code is unloaded, so the code has `shutdown` for its host to call.
     const char* source = R"(
         __extern_cpp int64_t _slang_rt_get_live_object_count();
 
@@ -48,18 +49,24 @@ SLANG_UNIT_TEST(llvmHostCallableClass, NoRenderApi)
             __init(int v) { value = v; }
         }
 
-        static Counter gCounter = new Counter(40);
+        static Optional<Counter> gCounter = new Counter(40);
 
         export __extern_cpp int addToCounter(int x)
         {
             Counter local = new Counter(x);
-            gCounter.value += local.value;
-            return gCounter.value;
+            Counter counter = gCounter.value;
+            counter.value += local.value;
+            return counter.value;
         }
 
         export __extern_cpp int liveObjectCount()
         {
             return int(_slang_rt_get_live_object_count());
+        }
+
+        export __extern_cpp void shutdown()
+        {
+            gCounter = none;
         }
         )";
 
@@ -96,11 +103,14 @@ SLANG_UNIT_TEST(llvmHostCallableClass, NoRenderApi)
 
     typedef int (*AddToCounterFunc)(int);
     typedef int (*LiveObjectCountFunc)();
+    typedef void (*ShutdownFunc)();
 
     auto addToCounter = (AddToCounterFunc)sharedLibrary->findFuncByName("addToCounter");
     auto liveObjectCount = (LiveObjectCountFunc)sharedLibrary->findFuncByName("liveObjectCount");
+    auto shutdown = (ShutdownFunc)sharedLibrary->findFuncByName("shutdown");
     SLANG_CHECK_ABORT(addToCounter != nullptr);
     SLANG_CHECK_ABORT(liveObjectCount != nullptr);
+    SLANG_CHECK_ABORT(shutdown != nullptr);
 
     // The object of `gCounter` is alive from the load on, and the object that `addToCounter`
     // allocates is gone when the function returns.
@@ -109,4 +119,8 @@ SLANG_UNIT_TEST(llvmHostCallableClass, NoRenderApi)
     SLANG_CHECK(addToCounter(2) == 42);
     SLANG_CHECK(addToCounter(3) == 45);
     SLANG_CHECK(liveObjectCount() == countAfterLoad);
+
+    // The code destroys the object of `gCounter` before the test releases the code.
+    shutdown();
+    SLANG_CHECK(liveObjectCount() == countAfterLoad - 1);
 }
