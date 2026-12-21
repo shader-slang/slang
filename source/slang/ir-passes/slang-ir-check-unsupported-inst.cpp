@@ -596,17 +596,17 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
 
 // Return why MSL cannot express the floating-point atomic `atomic`, or nullptr if it can. Atomics
 // whose value is not floating-point return nullptr. MSL texture atomics are integer-only (MSL 4.1
-// spec, section 6.13), so every floating-point atomic on a texture element gets a reason. Off a
-// texture, MSL has `atomic_float` load, exchange and compare-exchange on device memory only
-// (section 6.16.4) and no floating-point atomic min or max; the other floating-point operations,
-// such as add, return nullptr there. For example, `Atomic<float>.load` through a device pointer
+// spec, section 6.13), so a floating-point atomic on a texture element (detected by its result
+// type) gets a reason. Off a texture, MSL has `atomic_float` load, exchange and compare-exchange
+// on device memory only (section 6.16.4) and no floating-point atomic min or max; this function
+// does not check the other floating-point operations there (such as add), and returns nullptr
+// for them even where MSL has no such atomic. For example, `Atomic<float>.load` through a device pointer
 // fits, but the same load on a `groupshared Atomic<float>` does not. Device memory means the
 // `Global` and `UserPointer` address spaces, which the Metal emitter prints as `device`.
 static const char* getUnsupportedMetalFloatAtomicReason(IRAtomicOperation* atomic)
 {
-    // MSL texture atomics exist for `int` and `uint` texels only (and `ulong` min/max), so a
-    // `texture2d<float>` has no `atomic_fetch_add` or any other atomic member. Min and max get
-    // their own reason below.
+    // For example, `texture2d<float>` has no `atomic_fetch_add` member. Min and max get their own
+    // reason below.
     const auto op = atomic->getOp();
     if (isFloatingType(atomic->getDataType()) && op != kIROp_AtomicMin &&
         op != kIROp_AtomicMax && getAtomicImageSubscript(atomic))
