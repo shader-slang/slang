@@ -1838,11 +1838,12 @@ struct ClassTypeLoweringContext
         for (auto globalInst : m_module->getGlobalInsts())
         {
             // `as` looks through an attributed type, such as the `unorm String` of a field, to
-            // the type inside it, so we skip an attributed type here. The type inside it is a
-            // global instruction that this loop lists on its own, and the replacement of that
-            // type also replaces the operand of the attributed type, which keeps its
-            // attributes. Because of the skip, `replaceComReferenceType` is only given a
-            // `ComPtr` or a `NativePtr`.
+            // the type inside it. Without this skip, the loop would list a class type or an
+            // array object type a second time, and it would list an attributed `ComPtr`, which
+            // `replaceComReferenceType` does not accept. The type inside it is global like
+            // every operand of a global instruction, so the loop lists it on its own, and its
+            // replacement becomes the operand of the attributed type, which keeps its
+            // attributes.
             if (globalInst->getOp() == kIROp_AttributedType)
                 continue;
             if (auto classType = as<IRClassDataType>(globalInst))
