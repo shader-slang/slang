@@ -5047,6 +5047,33 @@ bool _isFoldableValue(IRInst* val)
     }
 }
 
+void CLikeSourceEmitter::emitGlobalVarInitVal(IRInst* initVal)
+{
+    // We write the expression of the value, unless that would evaluate a module-scope value a
+    // second time in a way that the program can observe. Consider this example:
+    //
+    //     struct Holder { static const int kOnce = countedCall(); }
+    //     static int gCopy = Holder.kOnce;
+    //
+    // `countedCall` has an effect, so the fold policy keeps the call out of its uses, and the
+    // constant is declared once, as `static const int32_t kOnce_0 = countedCall_0();`. The
+    // initializer of `gCopy` returns that same call. Writing the expression of the call again
+    // would run `countedCall` a second time, and `gCopy` could get a value that differs from
+    // `kOnce`. We emit such a value as an operand, and get `int32_t gCopy_0 = kOnce_0;`.
+    if (as<IRModuleInst>(initVal->getParent()) &&
+        initVal->mightHaveSideEffects(SideEffectAnalysisOptions::None, &m_calleeSideEffectCache))
+    {
+        emitOperand(initVal, getInfo(EmitOp::General));
+        return;
+    }
+
+    // A value without side effects keeps its expression here, also when it has a declaration of
+    // its own, as a struct or array constant can. Its brace list is valid as the initializer of a
+    // declaration, and NVRTC rejects a `__device__` variable whose initializer refers to another
+    // variable.
+    emitInstExpr(initVal, EmitOpInfo());
+}
+
 void CLikeSourceEmitter::emitGlobalVar(IRGlobalVar* varDecl)
 {
     auto allocatedType = varDecl->getDataType();
@@ -5135,7 +5162,7 @@ void CLikeSourceEmitter::emitGlobalVar(IRGlobalVar* varDecl)
         m_writer->emit(" = ");
         if (initVal)
         {
-            emitInstExpr(initVal, EmitOpInfo());
+            emitGlobalVarInitVal(initVal);
         }
         else
         {
