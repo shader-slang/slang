@@ -128,10 +128,6 @@ class LLVMBuilder : public ComBaseObject, public ILLVMBuilder
     List<llvm::Constant*> globalCtors;
     llvm::StructType* llvmCtorType;
 
-    // "Global destructors" are the functions that an image runs when it is unloaded
-    // (`registerGlobalDestructor`). An entry has the type of a global constructor's.
-    List<llvm::Constant*> globalDtors;
-
     // This one is cached here, because we spam it constantly with every GEP.
     llvm::Type* byteType;
 
@@ -460,16 +456,6 @@ public:
 
     SLANG_NO_THROW LLVMInst* SLANG_MCALL
     emitIndirectCall(LLVMType* funcType, LLVMInst* funcPtr, Slice<LLVMInst*> params) override;
-
-    SLANG_NO_THROW void SLANG_MCALL registerGlobalDestructor(LLVMInst* func) override;
-
-private:
-    // Defines the array `name`, which is `llvm.global_ctors` or `llvm.global_dtors`, with
-    // `entries`, unless there are none.
-    void defineGlobalCtorDtorArray(const char* name, const List<llvm::Constant*>& entries);
-
-    // Returns the entry of `llvm.global_ctors` or `llvm.global_dtors` for `func`.
-    llvm::Constant* getGlobalCtorDtorEntry(llvm::Function* func);
 };
 
 LLVMBuilder::LLVMBuilder(LLVMBuilderOptions options, IArtifact** outErrorArtifact)
@@ -787,28 +773,23 @@ void LLVMBuilder::optimize()
     modulePassManager.run(*llvmModule, moduleAnalysisManager);
 }
 
-void LLVMBuilder::defineGlobalCtorDtorArray(const char* name, const List<llvm::Constant*>& entries)
-{
-    if (entries.getCount() == 0)
-        return;
-
-    auto arrayType = llvm::ArrayType::get(llvmCtorType, entries.getCount());
-    auto array =
-        llvm::ConstantArray::get(arrayType, llvm::ArrayRef(entries.begin(), entries.end()));
-    new llvm::GlobalVariable(
-        *llvmModule,
-        arrayType,
-        false,
-        llvm::GlobalValue::AppendingLinkage,
-        array,
-        name);
-}
-
 SlangResult LLVMBuilder::finalize(IArtifact** outErrorArtifact)
 {
-    // Dump the arrays of the global constructors and destructors.
-    defineGlobalCtorDtorArray("llvm.global_ctors", globalCtors);
-    defineGlobalCtorDtorArray("llvm.global_dtors", globalDtors);
+    // Dump the global constructors array
+    if (globalCtors.getCount() != 0)
+    {
+        auto ctorArrayType = llvm::ArrayType::get(llvmCtorType, globalCtors.getCount());
+        auto ctorArray = llvm::ConstantArray::get(
+            ctorArrayType,
+            llvm::ArrayRef(globalCtors.begin(), globalCtors.end()));
+        new llvm::GlobalVariable(
+            *llvmModule,
+            ctorArrayType,
+            false,
+            llvm::GlobalValue::AppendingLinkage,
+            ctorArray,
+            "llvm.global_ctors");
+    }
 
     addFPModeFlags();
 
@@ -1134,28 +1115,18 @@ LLVMInst* LLVMBuilder::declareGlobalConstructor()
     llvm::Function* llvmCtor =
         llvm::Function::Create(ctorType, llvm::GlobalValue::InternalLinkage, ctorName, *llvmModule);
 
-    globalCtors.add(getGlobalCtorDtorEntry(llvmCtor));
-
-    return llvmCtor;
-}
-
-llvm::Constant* LLVMBuilder::getGlobalCtorDtorEntry(llvm::Function* func)
-{
-    // An entry holds the priority of the function, the function, and the data that the function
-    // belongs to, which is null for a function that always runs.
-    llvm::Constant* entryData[3] = {
+    llvm::Constant* ctorData[3] = {
         llvmBuilder->getInt32(0),
-        func,
+        llvmCtor,
         llvm::ConstantPointerNull::get(llvm::PointerType::get(*llvmContext, 0))};
 
-    return llvm::ConstantStruct::get(
+    llvm::Constant* ctorEntry = llvm::ConstantStruct::get(
         llvmCtorType,
-        llvm::ArrayRef(entryData, llvmCtorType->getNumElements()));
-}
+        llvm::ArrayRef(ctorData, llvmCtorType->getNumElements()));
 
-void LLVMBuilder::registerGlobalDestructor(LLVMInst* func)
-{
-    globalDtors.add(getGlobalCtorDtorEntry(llvm::cast<llvm::Function>(func)));
+    globalCtors.add(ctorEntry);
+
+    return llvmCtor;
 }
 
 void LLVMBuilder::beginFunction(LLVMInst* func, LLVMDebugNode* debugFunc)

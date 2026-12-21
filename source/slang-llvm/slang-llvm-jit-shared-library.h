@@ -64,10 +64,6 @@ public:
     {
     }
 
-    /// Runs the functions that the code registered for its unload, which are its global
-    /// destructors and its `atexit` functions, and then unloads the code.
-    ~LLVMJITSharedLibrary();
-
 protected:
     ISlangUnknown* getInterface(const SlangUUID& uuid);
     void* getObject(const SlangUUID& uuid);

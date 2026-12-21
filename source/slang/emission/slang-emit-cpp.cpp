@@ -6,7 +6,6 @@
 #include "core/slang-type-text-util.h"
 #include "core/slang-writer.h"
 #include "slang-emit-source-writer.h"
-#include "slang/ir-passes/slang-ir-explicit-ownership.h"
 #include "slang/ir/slang-ir-clone.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -2764,16 +2763,6 @@ void CPPSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sink)
                 }
             }
         }
-    }
-
-    // A shared library that is told when it is unloaded has a function that releases the
-    // references of its global variables then (`findGlobalVarReleaseFunc`). The host C++
-    // prelude defines the function that the loader calls, which calls ours.
-    if (auto releaseFunc = findGlobalVarReleaseFunc(module))
-    {
-        m_writer->emit("SLANG_PRELUDE_RELEASE_GLOBAL_VARIABLES_ON_UNLOAD(");
-        m_writer->emit(getName(releaseFunc));
-        m_writer->emit(")\n");
     }
 }
 

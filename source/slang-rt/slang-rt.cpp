@@ -10,15 +10,6 @@
 using namespace Slang;
 Dictionary<String, ComPtr<ISlangSharedLibrary>> slangRT_loadedLibraries;
 
-// Makes the runtime forget the libraries that `_slang_rt_load_dll` loaded without unloading
-// them, so that they stay loaded until the process is gone.
-void slangRT_keepLibrariesLoaded()
-{
-    for (auto& entry : slangRT_loadedLibraries)
-        entry.second.detach();
-    slangRT_loadedLibraries.clear();
-}
-
 extern "C"
 {
     SLANG_RT_API void SLANG_MCALL _slang_rt_abort(const char* errorMessage)

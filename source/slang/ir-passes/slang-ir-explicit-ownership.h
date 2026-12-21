@@ -143,21 +143,6 @@
 // marker as a use of its operand whatever the type of the operand is, and removes the markers
 // when it is done.
 //
-// ## Global variables of an image that is unloaded
-//
-// A global variable holds its references until it is assigned, and a program does not release
-// them when it ends. A shared library, or the code that the JIT loaded, can be unloaded while
-// its process keeps running, and the objects that its global variables refer to would then
-// stay behind for the rest of the process, with deinitializers whose code is gone. For a target
-// whose image is told when it is unloaded this way, the pass generates one function, marked
-// with `GlobalVarReleaseFunctionDecoration`, that stores a value whose references are null
-// into each global variable that holds references, in the reverse of the order of the
-// variables in the module, which is the order in which the image initializes them. A store
-// releases the value it overwrites, so each variable is null before the objects it referred to
-// are destroyed: a deinitializer that runs then finds null in that variable and in the
-// variables that follow it in the module. The back end makes the image call the function when
-// it is unloaded, and never when the process ends.
-//
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
 // and before `eliminatePhis`. Every later pass has to keep three properties of the result: a
 // reference-holding value is not used after the `release` that ends its lifetime, a copy of a
@@ -172,7 +157,6 @@
 
 namespace Slang
 {
-struct IRFunc;
 struct IRInst;
 struct IRModule;
 struct IRType;
@@ -195,27 +179,8 @@ struct ExplicitOwnershipContext
     Dictionary<IRType*, bool> canReleaseRunUserCodeCache;
 };
 
-/// Says whether the image that a module is compiled into releases the references of its global
-/// variables when it is unloaded while its process keeps running.
-enum class GlobalVarRelease
-{
-    /// The image never releases them, as an executable, or it is not told when it is unloaded.
-    Never,
-    /// The image releases them when it is unloaded, so the module needs the function that does.
-    WhenImageIsUnloaded,
-};
-
 /// Add explicit `retain` and `release` instructions for every counted reference in `module`.
-/// With `GlobalVarRelease::WhenImageIsUnloaded`, the pass also adds the function that releases
-/// the references of the global variables, if a global variable holds one.
-void insertExplicitOwnership(
-    IRModule* module,
-    ExplicitOwnershipContext& context,
-    GlobalVarRelease globalVarRelease);
-
-/// Return the function of `module` that releases the references of its global variables, which
-/// `insertExplicitOwnership` adds, or null if the module has none.
-IRFunc* findGlobalVarReleaseFunc(IRModule* module);
+void insertExplicitOwnership(IRModule* module, ExplicitOwnershipContext& context);
 
 /// Remove every `keepAliveUntilHere` and `keepPinnedUntilHere` marker and every temp scope from
 /// `module`. A target that cannot represent class instances has no reference whose release they
