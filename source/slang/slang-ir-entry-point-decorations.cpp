@@ -6,6 +6,7 @@
 #include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
 #include "slang-ir-insts.h"
+#include "slang-ir-util.h"
 #include "slang-ir.h"
 #include "slang-options.h"
 #include "slang-profile.h"
@@ -51,6 +52,24 @@ private:
                 checkPostDepthCoverageDecoration(postDepthCoverage);
             }
         }
+        checkMetalThreadGroupSizeSpecConst(entryPoint);
+    }
+
+    // Metal cannot take the threadgroup size from a function constant, and reflection reports it as
+    // 0, so we warn unless [metal_runtime_threads_per_threadgroup] states that the host dispatches
+    // it.
+    void checkMetalThreadGroupSizeSpecConst(IRFunc* entryPoint)
+    {
+        if (!isMetalTarget(m_target))
+            return;
+        if (entryPoint->findDecoration<IRMetalRuntimeThreadsPerThreadgroupDecoration>() ||
+            !isMetalThreadGroupSizeSetByDispatch(entryPoint))
+            return;
+
+        auto numThreads = entryPoint->findDecoration<IRNumThreadsDecoration>();
+        SLANG_ASSERT(numThreads);
+        m_sink->diagnose(Diagnostics::MetalThreadGroupSizeFromSpecializationConstant{
+            .location = numThreads->sourceLoc});
     }
 
     // `[postdepthcoverage]` only lowers to an execution mode on the Khronos targets (SPIR-V and

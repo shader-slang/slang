@@ -5793,6 +5793,13 @@ warning(
     span { loc = "location", message = "the `[postdepthcoverage]` attribute has no effect on target '~target'; `SV_Coverage` will report all covered samples (pre-depth), not only those that survived the early depth/stencil test. Post-depth coverage is currently emitted only for SPIR-V and GLSL." }
 )
 
+warning(
+    "metal-thread-group-size-from-specialization-constant",
+    50063,
+    "the Metal dispatch must set the threadgroup size for a specialization-constant 'numthreads'",
+    span { loc = "location", message = "Metal cannot take the threadgroup size from a function constant, and reflection reports this axis as 0, so the host must dispatch the size that it sets for the function constant. Add '[metal_runtime_threads_per_threadgroup]' to state that intent and silence this warning." }
+)
+
 err(
     "no-type-conformances-found-for-interface",
     50100,

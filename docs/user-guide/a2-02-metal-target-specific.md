@@ -348,6 +348,8 @@ constant int a_0 = is_function_constant_defined(fc_a_0) ? fc_a_0 : 2;
 
 When the target includes `metallib_4_0`, Slang emits `[[required_threads_per_threadgroup(x, y, z)]]` from `[numthreads]` on compute, mesh and amplification entry points.
 Metal accepts only integer constants in that attribute, so when an axis of `[numthreads]` is a specialization constant, Slang omits the attribute and the dispatch call sets the threadgroup size.
+On every Metal target, the host must dispatch the size that it sets for the function constant, because reflection (`getComputeThreadGroupSize`) reports that axis as 0.
+Slang gives warning E50063 for this case. Add `[metal_runtime_threads_per_threadgroup]` to state that the host sets the size and to silence the warning.
 
 To let the dispatch call set the size for a literal `[numthreads]`, add `[metal_runtime_threads_per_threadgroup]` to the entry point:
 
