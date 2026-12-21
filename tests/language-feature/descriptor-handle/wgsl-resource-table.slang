@@ -4,11 +4,9 @@
 // texture that is used more than once is looked up again at each use, and `shade` is inlined.
 // Without the capability, the output keeps the global descriptor array. See shader-slang/slang#13641.
 //
-// The resource-table output was checked with Tint from Dawn c943ea32 (`tint file.wgsl`); the Tint
-// bundled with slang-test predates the extension, so `wgsl-spirv-asm` cannot validate it here.
-
-// Tint does not accept Chromium's experimental resource table or a binding_array of textures yet, so
-// the WGSL output is not validated downstream.
+// The Tint bundled with slang-test predates the resource-table extension and rejects the default
+// path's array of textures, so the WGSL is not validated downstream; the resource-table output was
+// checked with Tint from Dawn c943ea32 (`tint file.wgsl`).
 //TEST:SIMPLE(filecheck=TABLE,no-downstream-validation): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table
 //TEST:SIMPLE(filecheck=NOHEAP,no-downstream-validation): -target wgsl -stage compute -entry main -capability wgsl_chromium_experimental_resource_table
 //TEST:SIMPLE(filecheck=HEAP,no-downstream-validation): -target wgsl -stage compute -entry main
@@ -23,6 +21,7 @@
 // TABLE: textureSampleLevel({{.*}}getResource<texture_2d<f32>>({{.*}}.x{{.*}}getResource<sampler>({{.*}}smp_0.x{{.*}}textureLoad({{.*}}getResource<texture_2d<f32>>(
 // TABLE: textureDimensions({{.*}}getResource<texture_2d<f32>>({{.*}}gTex_0.x
 // TABLE: getResource<texture_2d<f32>>({{.*}}heapIndex
+// TABLE-NOT: {{^ +(let|var) [A-Za-z0-9_]+ : (texture|sampler)}}
 
 // No heap declaration anywhere in the resource-table output.
 // NOHEAP-NOT: _slang_resource_heap
@@ -33,6 +32,8 @@
 // HEAP: tex_0 : vec2<u32>
 // HEAP: smp_0 : vec2<u32>
 // HEAP: gTex_0 : vec2<u32>
+// HEAP-NOT: enable chromium_experimental_resource_table;
+// HEAP-NOT: getResource
 
 struct Material
 {
