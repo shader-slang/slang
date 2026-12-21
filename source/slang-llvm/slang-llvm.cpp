@@ -1123,14 +1123,6 @@ extern "C" SLANG_DLL_EXPORT SlangResult getLLVMTargetBuiltinTypeLayoutInfo_V2(
     return SLANG_OK;
 }
 
-// Returns the triple that `targetTripleSlice` names, where an empty slice stands for the host.
-static llvm::Triple getTargetTripleOrHost(Slang::CharSlice targetTripleSlice)
-{
-    if (targetTripleSlice.count != 0)
-        return llvm::Triple(std::string(targetTripleSlice.begin(), targetTripleSlice.count));
-    return llvm::Triple(llvm::sys::getDefaultTargetTriple());
-}
-
 // Tells which C calling convention the target of `targetTripleSlice` has, where an empty triple
 // stands for the host. The compiler asks before it creates a builder, because the pass that
 // gives a function its C signature runs on the IR.
@@ -1138,7 +1130,13 @@ extern "C" SLANG_DLL_EXPORT SlangResult getLLVMTargetCCallingConvention_V1(
     Slang::CharSlice targetTripleSlice,
     Slang::TargetCCallingConvention* out)
 {
-    llvm::Triple targetTriple = getTargetTripleOrHost(targetTripleSlice);
+    std::string targetTripleStr;
+    if (targetTripleSlice.count != 0)
+        targetTripleStr = std::string(targetTripleSlice.begin(), targetTripleSlice.count);
+    else
+        targetTripleStr = llvm::sys::getDefaultTargetTriple();
+
+    llvm::Triple targetTriple(targetTripleStr);
 
     *out = Slang::TargetCCallingConvention::Unknown;
     switch (targetTriple.getArch())
@@ -1155,27 +1153,18 @@ extern "C" SLANG_DLL_EXPORT SlangResult getLLVMTargetCCallingConvention_V1(
         // architectures in LLVM. ARM64EC code follows the x64 convention instead.
         if (targetTriple.isWindowsArm64EC())
             break;
-        *out = targetTriple.isOSDarwin() ? Slang::TargetCCallingConvention::AArch64Darwin
-                                         : Slang::TargetCCallingConvention::AArch64;
+        // A C function follows the same rules on Windows as on the other systems, but a C++
+        // member function, which a method of a COM interface is, returns an aggregate
+        // differently there, so Windows has a value of its own.
+        if (targetTriple.isOSDarwin())
+            *out = Slang::TargetCCallingConvention::AArch64Darwin;
+        else if (targetTriple.isOSWindows())
+            *out = Slang::TargetCCallingConvention::AArch64Windows;
+        else
+            *out = Slang::TargetCCallingConvention::AArch64;
         break;
     default:
         break;
-    }
-    return SLANG_OK;
-}
-
-// Tells what `getLLVMTargetCCallingConvention_V1` tells, and tells Windows apart from the other
-// systems on AArch64. A C function follows the same rules on all of them, but a C++ member
-// function, which a method of a COM interface is, returns an aggregate differently on Windows.
-extern "C" SLANG_DLL_EXPORT SlangResult getLLVMTargetCCallingConvention_V2(
-    Slang::CharSlice targetTripleSlice,
-    Slang::TargetCCallingConvention* out)
-{
-    SLANG_RETURN_ON_FAIL(getLLVMTargetCCallingConvention_V1(targetTripleSlice, out));
-    if (*out == Slang::TargetCCallingConvention::AArch64 &&
-        getTargetTripleOrHost(targetTripleSlice).isOSWindows())
-    {
-        *out = Slang::TargetCCallingConvention::AArch64Windows;
     }
     return SLANG_OK;
 }
