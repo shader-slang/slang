@@ -8,7 +8,7 @@ RWStructuredBuffer<uint> outputBuffer;
 [CudaLaunchBounds(0)]
 /*CHECK:
  ^^^^^^^^^^^^^^^^ invalid CUDA kernel attribute value
- ^^^^^^^^^^^^^^^^ value '0' is out of range for attribute 'CudaLaunchBounds'
+ ^^^^^^^^^^^^^^^^ value '0' is out of range for attribute 'CudaLaunchBounds'; expected a positive 32-bit integer
 */
 [numthreads(64, 1, 1)]
 [shader("compute")]
@@ -20,7 +20,7 @@ void zeroThreads(uint3 tid: SV_DispatchThreadID)
 [CudaLaunchBounds(64, -1)]
 /*CHECK:
  ^^^^^^^^^^^^^^^^ invalid CUDA kernel attribute value
- ^^^^^^^^^^^^^^^^ value '-1' is out of range for attribute 'CudaLaunchBounds'
+ ^^^^^^^^^^^^^^^^ value '-1' is out of range for attribute 'CudaLaunchBounds'; expected a non-negative 32-bit integer
 */
 [numthreads(64, 1, 1)]
 [shader("compute")]
@@ -32,7 +32,7 @@ void negativeBlocks(uint3 tid: SV_DispatchThreadID)
 [CudaMaxRegisters(0)]
 /*CHECK:
  ^^^^^^^^^^^^^^^^ invalid CUDA kernel attribute value
- ^^^^^^^^^^^^^^^^ value '0' is out of range for attribute 'CudaMaxRegisters'
+ ^^^^^^^^^^^^^^^^ value '0' is out of range for attribute 'CudaMaxRegisters'; expected a positive 32-bit integer
 */
 [numthreads(64, 1, 1)]
 [shader("compute")]
@@ -75,6 +75,43 @@ void surplusLaunchBoundsArgs(uint3 tid: SV_DispatchThreadID)
 [numthreads(64, 1, 1)]
 [shader("compute")]
 void surplusMaxRegistersArgs(uint3 tid: SV_DispatchThreadID)
+{
+    outputBuffer[tid.x] = tid.x;
+}
+
+// Values above the 32-bit range are rejected, not truncated.
+[CudaLaunchBounds(5000000000)]
+/*CHECK:
+ ^^^^^^^^^^^^^^^^ invalid CUDA kernel attribute value
+ ^^^^^^^^^^^^^^^^ value '5000000000' is out of range for attribute 'CudaLaunchBounds'; expected a positive 32-bit integer
+*/
+[numthreads(64, 1, 1)]
+[shader("compute")]
+void hugeThreads(uint3 tid: SV_DispatchThreadID)
+{
+    outputBuffer[tid.x] = tid.x;
+}
+
+[CudaLaunchBounds(64, 5000000000)]
+/*CHECK:
+ ^^^^^^^^^^^^^^^^ invalid CUDA kernel attribute value
+ ^^^^^^^^^^^^^^^^ value '5000000000' is out of range for attribute 'CudaLaunchBounds'; expected a non-negative 32-bit integer
+*/
+[numthreads(64, 1, 1)]
+[shader("compute")]
+void hugeBlocks(uint3 tid: SV_DispatchThreadID)
+{
+    outputBuffer[tid.x] = tid.x;
+}
+
+[CudaMaxRegisters(5000000000)]
+/*CHECK:
+ ^^^^^^^^^^^^^^^^ invalid CUDA kernel attribute value
+ ^^^^^^^^^^^^^^^^ value '5000000000' is out of range for attribute 'CudaMaxRegisters'; expected a positive 32-bit integer
+*/
+[numthreads(64, 1, 1)]
+[shader("compute")]
+void hugeRegisters(uint3 tid: SV_DispatchThreadID)
 {
     outputBuffer[tid.x] = tid.x;
 }

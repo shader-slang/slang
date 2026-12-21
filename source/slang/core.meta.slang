@@ -4951,9 +4951,13 @@ attribute_syntax [WaveSize(numLanes: int)]   : WaveSizeAttribute;
 /// CUDA does not enforce `[numthreads]`, so `nvcc`/NVRTC allocate registers for any block size;
 /// with launch bounds the compiler may use fewer registers so that the given number of blocks
 /// of `maxThreadsPerBlock` threads can be resident on one multiprocessor. A launch with more
-/// than `maxThreadsPerBlock` threads per block fails.
+/// than `maxThreadsPerBlock` threads per block fails. It cannot be combined with
+/// `[CudaMaxRegisters]` on the same kernel.
 /// It applies to entry points (other than callable shaders) and `[CudaKernel]` functions; on any
 /// other function it is ignored with a warning. The attribute is ignored on other targets.
+/// The arguments must be integer literals or compile-time constants; unlike `[numthreads]`, link-time
+/// and specialization constants are not accepted. Put the attribute on the definition of a
+/// `[CudaKernel]` function: it is not taken from a forward declaration.
 /// @param maxThreadsPerBlock The largest block size the kernel is launched with. Must be positive.
 /// @param minBlocksPerMultiprocessor The desired minimum number of resident blocks per multiprocessor.
 /// 0 (the default) omits the argument.
@@ -4965,6 +4969,9 @@ attribute_syntax [CudaLaunchBounds(maxThreadsPerBlock: int, minBlocksPerMultipro
 /// kernel. It cannot be combined with `[CudaLaunchBounds]` on the same kernel.
 /// It applies to entry points (other than callable shaders) and `[CudaKernel]` functions; on any
 /// other function it is ignored with a warning. The attribute is ignored on other targets.
+/// The argument must be an integer literal or compile-time constant; unlike `[numthreads]`, link-time
+/// and specialization constants are not accepted. Put the attribute on the definition of a
+/// `[CudaKernel]` function: it is not taken from a forward declaration.
 /// @param maxRegisters The register limit per thread. Must be positive.
 __attributeTarget(FuncDecl)
 attribute_syntax [CudaMaxRegisters(maxRegisters: int)] : CudaMaxRegistersAttribute;

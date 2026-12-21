@@ -479,6 +479,11 @@ static bool _isCudaDeviceFunctionDefinitionExported(IRFunc* func)
 // `[CudaLaunchBounds]` or `[CudaMaxRegisters]` attribute.
 static void _emitCudaKernelResourceLimits(SourceWriter* writer, IRInst* inst)
 {
+    // CUDA rejects both on one kernel; the front end reports the combination as conflicting
+    // modifiers, so at most one decoration is present.
+    SLANG_ASSERT(
+        !(inst->findDecoration<IRCudaLaunchBoundsDecoration>() &&
+          inst->findDecoration<IRCudaMaxRegistersDecoration>()));
     if (auto launchBounds = inst->findDecoration<IRCudaLaunchBoundsDecoration>())
     {
         writer->emit("__launch_bounds__(");

@@ -3042,7 +3042,7 @@ err(
     "invalid-cuda-kernel-attribute-value",
     31169,
     "invalid CUDA kernel attribute value",
-    span { loc = "attr:Modifier", message = "value '~value:Int' is out of range for attribute '~attrName:Name'" }
+    span { loc = "attr:Modifier", message = "value '~value:Int' is out of range for attribute '~attrName:Name'; expected ~expected" }
 )
 
 err(
@@ -6842,7 +6842,7 @@ warning(
     "cuda-kernel-attribute-on-non-kernel",
     56118,
     "'~attrName' only applies to a CUDA kernel and is ignored on '~func'",
-    span { loc = "location", message = "only an entry point other than a callable shader, or a function marked [CudaKernel], is emitted as a '__global__' kernel" }
+    span { loc = "location", message = "only an entry point (except a callable shader) or a function marked [CudaKernel] is emitted as a '__global__' kernel" }
 )
 
 -- SPIRV (57001-57008)

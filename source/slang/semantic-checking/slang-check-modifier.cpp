@@ -469,26 +469,26 @@ Modifier* SemanticsVisitor::validateAttribute(
             getSink()->diagnose(Diagnostics::InvalidCudaKernelAttributeValue{
                 .value = maxThreads->getValue(),
                 .attrName = attr->keywordName,
+                .expected = "a positive 32-bit integer",
                 .attr = attr});
             return nullptr;
         }
 
-        int32_t minBlocks = 0;
-        if (attr->args[1])
+        // With exactly two arguments, both are present: the second is the default when omitted.
+        SLANG_ASSERT(attr->args[1]);
+        auto minBlocksVal = checkConstantIntVal(attr->args[1]);
+        if (!minBlocksVal)
+            return nullptr;
+        if (minBlocksVal->getValue() < 0 || minBlocksVal->getValue() > INT32_MAX)
         {
-            auto minBlocksVal = checkConstantIntVal(attr->args[1]);
-            if (!minBlocksVal)
-                return nullptr;
-            if (minBlocksVal->getValue() < 0 || minBlocksVal->getValue() > INT32_MAX)
-            {
-                getSink()->diagnose(Diagnostics::InvalidCudaKernelAttributeValue{
-                    .value = minBlocksVal->getValue(),
-                    .attrName = attr->keywordName,
-                    .attr = attr});
-                return nullptr;
-            }
-            minBlocks = (int32_t)minBlocksVal->getValue();
+            getSink()->diagnose(Diagnostics::InvalidCudaKernelAttributeValue{
+                .value = minBlocksVal->getValue(),
+                .attrName = attr->keywordName,
+                .expected = "a non-negative 32-bit integer",
+                .attr = attr});
+            return nullptr;
         }
+        int32_t minBlocks = (int32_t)minBlocksVal->getValue();
 
         launchBoundsAttr->maxThreadsPerBlock = (int32_t)maxThreads->getValue();
         launchBoundsAttr->minBlocksPerMultiprocessor = minBlocks;
@@ -514,6 +514,7 @@ Modifier* SemanticsVisitor::validateAttribute(
             getSink()->diagnose(Diagnostics::InvalidCudaKernelAttributeValue{
                 .value = maxRegisters->getValue(),
                 .attrName = attr->keywordName,
+                .expected = "a positive 32-bit integer",
                 .attr = attr});
             return nullptr;
         }
