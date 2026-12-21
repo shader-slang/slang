@@ -285,6 +285,21 @@ void legalizeIRForWGSL(IRModule* module, TargetProgram* targetProgram, Diagnosti
 // runs, and it requires the same of the control flow around each rewritten read, so every
 // rewritten read is in control flow that the program already requires to be uniform. Reads of
 // groupshared memory elsewhere are left alone.
+//
+// The pass has two kinds of requirement. A value must be uniform: its operands must be uniform,
+// and so must the branches that decide which of its definitions (a phi input, a store) take
+// effect, but the function may be called from anywhere. A block must be reached in uniform
+// control flow: the branches that decide whether it runs must be uniform and reached in uniform
+// control flow, and every call of its function must be too. A barrier needs the second, and so
+// does each rewritten read, since `workgroupUniformLoad` is a barrier.
+//
+// The pass only adds requirements; it never takes one back. When a requirement cannot hold (it
+// reaches the thread ID, a non-uniform buffer read, a call it cannot follow, or a recursive
+// call), it is dropped without a diagnostic, and the reads already rewritten stay rewritten.
+// The barrier then depends on a value that WGSL cannot prove uniform, so WGSL rejects the
+// program with or without the rewrite; only the place it reports moves. One case remains rejected by WGSL even
+// though HLSL allows it: a function that reads a groupshared value, called both for a barrier
+// condition and from non-uniform control flow, gets its read rewritten for every call.
 struct WorkgroupUniformLoadContext
 {
     CapabilitySet targetCaps;
@@ -323,9 +338,16 @@ struct WorkgroupUniformLoadContext
         if (auto result = barrierCallees.tryGetValue(callee))
             return *result;
 
-        // Treat a function as barrier-free while it is being visited, so that recursion ends.
+        // Treat a function as barrier-free while it is being visited, so that recursion ends. The
+        // value cached for a function on a cycle can then be wrong, but WGSL has no recursion, and
+        // `checkForRecursiveFunctions` reports a recursive function before this pass runs
+        // (unless non-essential validation is turned off).
         barrierCallees[callee] = false;
 
+        // A target intrinsic is a barrier when its WGSL text calls one of the WGSL barrier
+        // builtins. WGSL's uniformity analysis requires uniform control flow for each of them.
+        // The stdlib barriers spell the builtin inside longer text (several barriers in one
+        // definition), so we search for it rather than compare the whole definition.
         bool hasBarrier = false;
         UnownedStringSlice definition;
         IRInst* definitionInst = nullptr;
@@ -358,6 +380,8 @@ struct WorkgroupUniformLoadContext
 
     // Compute control dependences for `code` from its post-dominator tree: a block depends on
     // a branch when it post-dominates one of the branch's successors but not the branch itself.
+    // `slang-ir-dominators.h` computes forward dominators only, so the post-dominators are
+    // computed here; this can move there if another pass needs them.
     void computeControlDependences(IRGlobalValueWithCode* code)
     {
         if (!codeWithControlDependences.add(code))
@@ -495,6 +519,8 @@ struct WorkgroupUniformLoadContext
         }
     }
 
+    // Require `inst` to be uniform if it is a value, or to be reached in uniform control flow if
+    // it is a block (see the comment above `WorkgroupUniformLoadContext`).
     void require(IRInst* inst)
     {
         if (!inst)
@@ -617,28 +643,19 @@ struct WorkgroupUniformLoadContext
     template<typename F>
     static IRInst* getAddressRoot(IRInst* ptr, const F& onIndex)
     {
-        for (;;)
+        List<IRInst*> accessChain;
+        auto root = getRootAddr(ptr, accessChain);
+        for (auto access : accessChain)
         {
-            if (auto elementPtr = as<IRGetElementPtr>(ptr))
-            {
-                onIndex(elementPtr->getIndex());
-                ptr = elementPtr->getBase();
-            }
-            else if (auto fieldAddress = as<IRFieldAddress>(ptr))
-            {
-                ptr = fieldAddress->getBase();
-            }
-            else
-            {
-                return ptr;
-            }
+            if (!as<IRStructKey>(access))
+                onIndex(access);
         }
+        return root;
     }
 
     // Visit each write to the memory at `root` (a local variable or a pointer parameter) that can
     // reach `reader`, or every write if `reader` is null. A write is a store, or a call that is
-    // passed an address in that memory (an `out` or `inout` argument, or the output temporary of a
-    // call that returns an array). A write through an element or field address also needs the
+    // passed an address in that memory (an `out` or `inout` argument). A write through an element or field address also needs the
     // element indices on its path. Conservatively, a write to any part of the memory counts.
     //
     // Calls `onValue` for each value that a write needs to be uniform, `onBlock` for each block
@@ -679,6 +696,8 @@ struct WorkgroupUniformLoadContext
                 }
                 else if (auto call = as<IRCall>(user))
                 {
+                    // Calling a function pointer held in the memory reads it; passing an address
+                    // in the memory as an argument may write it.
                     if (call->getCallee() != address && (!reader || canReach(call, reader)))
                     {
                         for (UInt arg = 0; arg < call->getArgCount(); arg++)
@@ -781,6 +800,24 @@ struct WorkgroupUniformLoadContext
     // Callees that `traceCallee` is following, so that a recursive call is not followed again.
     HashSet<IRInst*> activeCallees;
 
+    // How many times `traceCallee` has declined to follow a recursive call. A trace that saw one
+    // may be incomplete, so its summary is not kept.
+    Index recursiveCallsSkipped = 0;
+
+    // What following a callee for one `outArgIndex` found that depends on the call: the
+    // parameters whose arguments must be uniform, and the pointer parameters whose pointee on
+    // entry must be uniform. Everything else the trace found (reads of groupshared memory, blocks
+    // that must be reached in uniform control flow) went to `require` once and does not depend on
+    // the call. Each further call of the callee applies the summary instead of following the body
+    // again, so that a chain of functions that each call the next one twice, such as
+    // `f(x) { return g(x) + g(x + 1); }`, costs one trace per function rather than one per path.
+    struct CalleeSummary
+    {
+        List<UInt> argumentParams;
+        List<UInt> pointeeParams;
+    };
+    Dictionary<IRInst*, Dictionary<Int, CalleeSummary>> calleeSummaries;
+
     // Require uniform what `call` gives back: its result if `outArgIndex` is -1, otherwise what
     // the callee writes through the pointer parameter `outArgIndex`. This follows the values
     // inside the callee, through nested calls and local variables, and maps each parameter of the
@@ -797,12 +834,6 @@ struct WorkgroupUniformLoadContext
         IRInst* definitionInst = nullptr;
         if (findTargetIntrinsicDefinition(callee, targetCaps, definition, definitionInst))
             return false;
-        if (activeCallees.contains(callee))
-            return false;
-        activeCallees.add(callee);
-
-        computeControlDependences(callee);
-        auto firstBlock = callee->getFirstBlock();
 
         auto requireArgument = [&](IRInst* arg)
         {
@@ -811,6 +842,33 @@ struct WorkgroupUniformLoadContext
             else
                 require(arg);
         };
+
+        if (auto summaries = calleeSummaries.tryGetValue(callee))
+        {
+            if (auto summary = summaries->tryGetValue(outArgIndex))
+            {
+                for (auto paramIndex : summary->argumentParams)
+                {
+                    if (paramIndex < call->getArgCount())
+                        requireArgument(call->getArg(paramIndex));
+                }
+                for (auto paramIndex : summary->pointeeParams)
+                    requireUniformPointee(call, paramIndex, outer);
+                return true;
+            }
+        }
+
+        if (activeCallees.contains(callee))
+        {
+            recursiveCallsSkipped++;
+            return false;
+        }
+        activeCallees.add(callee);
+        const Index recursiveCallsSkippedBefore = recursiveCallsSkipped;
+
+        computeControlDependences(callee);
+        auto firstBlock = callee->getFirstBlock();
+        CalleeSummary summary;
 
         CallSlice slice;
         auto addValue = [&](IRInst* value) { slice.addValue(value); };
@@ -874,6 +932,8 @@ struct WorkgroupUniformLoadContext
                 auto paramIndex = (UInt)getParamIndexInBlock(param);
                 if (block == firstBlock)
                 {
+                    if (!summary.argumentParams.contains(paramIndex))
+                        summary.argumentParams.add(paramIndex);
                     if (paramIndex < call->getArgCount())
                         requireArgument(call->getArg(paramIndex));
                     continue;
@@ -932,6 +992,11 @@ struct WorkgroupUniformLoadContext
         }
 
         activeCallees.remove(callee);
+        if (recursiveCallsSkipped == recursiveCallsSkippedBefore)
+        {
+            summary.pointeeParams = slice.pointeeParams;
+            calleeSummaries[callee][outArgIndex] = summary;
+        }
         return true;
     }
 
@@ -944,9 +1009,12 @@ struct WorkgroupUniformLoadContext
     // that can reach the call, as for a load of the variable. When it is a pointer parameter of
     // the caller, which forwards its own argument, also follow the caller's writes through it,
     // and then what its callers pass if the value on entry can reach the call. The values go to
-    // `outer` when the call is inside a callee being followed, and to `require` otherwise. A
-    // groupshared variable passed by reference is not followed: rewriting it would need a
-    // `workgroupUniformLoad` of the argument at the call, not of the load in the callee.
+    // `outer` when the call is inside a callee being followed, and to `require` otherwise.
+    //
+    // A groupshared variable passed by reference is not followed, and this is a known
+    // limitation: the read that WGSL sees is the load in the callee, through a pointer parameter,
+    // and `workgroupUniformLoad` of that pointer is not allowed (it must name `var<workgroup>`
+    // memory directly). WGSL still rejects a barrier that such a read controls.
     void requireUniformPointee(IRCall* call, UInt paramIndex, CallSlice* outer)
     {
         if (paramIndex >= call->getArgCount())
@@ -1112,6 +1180,7 @@ struct WorkgroupUniformLoadContext
 
     void processModule(IRModule* module)
     {
+        // Every block that calls a barrier must be reached in uniform control flow.
         for (auto globalInst : module->getGlobalInsts())
         {
             auto func = as<IRFunc>(globalInst);
@@ -1131,6 +1200,8 @@ struct WorkgroupUniformLoadContext
             }
         }
 
+        // Follow the requirements until no new one appears. This ends because `required` and
+        // `choiceRequired` take each instruction and block at most once.
         Index workIndex = 0;
         Index choiceIndex = 0;
         while (workIndex < workList.getCount() || choiceIndex < choiceWorkList.getCount())
@@ -1152,10 +1223,28 @@ struct WorkgroupUniformLoadContext
             IRBuilder builder(load);
             builder.setInsertBefore(load);
             IRInst* ptr = load->getPtr();
-            auto uniformLoad =
-                builder.emitIntrinsicInst(load->getFullType(), kIROp_WorkgroupUniformLoad, 1, &ptr);
-            load->transferDecorationsTo(uniformLoad);
-            load->replaceUsesWith(uniformLoad);
+            IRType* valueType = load->getFullType();
+
+            // WGSL cannot take the address of a vector component, so a component such as
+            // `gVec[i]` is read as `workgroupUniformLoad(&gVec)[i]`.
+            IRInst* componentIndex = nullptr;
+            if (auto elementPtr = as<IRGetElementPtr>(ptr))
+            {
+                auto basePtrType = as<IRPtrTypeBase>(elementPtr->getBase()->getDataType());
+                if (basePtrType && as<IRVectorType>(basePtrType->getValueType()))
+                {
+                    componentIndex = elementPtr->getIndex();
+                    ptr = elementPtr->getBase();
+                    valueType = basePtrType->getValueType();
+                }
+            }
+
+            IRInst* result =
+                builder.emitIntrinsicInst(valueType, kIROp_WorkgroupUniformLoad, 1, &ptr);
+            if (componentIndex)
+                result = builder.emitElementExtract(result, componentIndex);
+            load->transferDecorationsTo(result);
+            load->replaceUsesWith(result);
             load->removeAndDeallocate();
         }
     }

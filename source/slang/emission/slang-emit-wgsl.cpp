@@ -1561,6 +1561,9 @@ bool WGSLSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
 
     case kIROp_WorkgroupUniformLoad:
         {
+            // `insertWorkgroupUniformLoadsForWGSL` makes the operand from a groupshared global
+            // through element and field addresses, never ending at a vector component, so it
+            // prints as a reference into `var<workgroup>` memory that `&` can take.
             m_writer->emit("workgroupUniformLoad(&(");
             emitOperand(inst->getOperand(0), getInfo(EmitOp::General));
             m_writer->emit("))");
