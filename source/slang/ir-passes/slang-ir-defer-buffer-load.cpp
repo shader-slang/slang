@@ -232,7 +232,8 @@ struct DeferBufferLoadContext
 
     void deferBufferLoadInst(IRBuilder& builder, List<IRInst*>& workList, IRInst* loadInst)
     {
-        // Don't defer the load anymore if the type is simple.
+        // Don't defer a load whose attributes describe the whole access (see
+        // `hasWholeAccessAttr`), or a load of a type that is simple enough to load as it is.
         if (hasWholeAccessAttr(loadInst) ||
             !isTypePreferrableToDeferLoad(codeGenContext, loadInst->getDataType()))
         {

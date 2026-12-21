@@ -24,6 +24,8 @@ uniform Record* gRecord;
 RWStructuredBuffer<float> outputBuffer;
 
 // COHERENT: OpLoad %Record_natural %{{[0-9]+}} Aligned|MakePointerVisible|NonPrivatePointer 16
+// The copy's store does not take the load's attributes.
+// COHERENT-NOT: OpStore {{.*}}NonPrivatePointer
 // COHERENT_O1: OpLoad %float %{{[0-9]+}} Aligned|MakePointerVisible|NonPrivatePointer 16
 [shader("compute")]
 [numthreads(1, 1, 1)]
