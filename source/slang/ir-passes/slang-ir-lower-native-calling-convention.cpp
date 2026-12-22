@@ -293,6 +293,31 @@ struct NativeCallingConventionContext
         }
     }
 
+    /// Returns whether `type` is a `half` or holds one.
+    static bool holdsHalf(IRType* type)
+    {
+        type = unwrapType(type);
+        switch (type->getOp())
+        {
+        case kIROp_HalfType:
+            return true;
+        case kIROp_StructType:
+            for (auto field : as<IRStructType>(type)->getFields())
+            {
+                if (holdsHalf(field->getFieldType()))
+                    return true;
+            }
+            return false;
+        case kIROp_ArrayType:
+        case kIROp_UnsizedArrayType:
+            return holdsHalf(as<IRArrayTypeBase>(type)->getElementType());
+        case kIROp_VectorType:
+            return holdsHalf(as<IRVectorType>(type)->getElementType());
+        default:
+            return false;
+        }
+    }
+
     /// Returns the part of `type` that the back end cannot convert to its C layout, or null
     /// when it can convert all of `type`.
     ///
@@ -336,8 +361,7 @@ struct NativeCallingConventionContext
     }
 
     /// Adds the scalars of `type`, which is at `offset` in the C layout of an aggregate, to
-    /// `leaves`. Returns false for a scalar that no convention of this pass places in a
-    /// register of its own kind, such as a `half`.
+    /// `leaves`. Returns false when a part of `type` has no C layout.
     bool collectLeaves(IRType* type, IRIntegerValue offset, List<NativeLeaf>& leaves)
     {
         type = unwrapType(type);
@@ -383,10 +407,12 @@ struct NativeCallingConventionContext
                 }
                 return true;
             }
-        case kIROp_HalfType:
-            return false;
         default:
             {
+                // The conventions below know a register for a `float` and for a `double`.
+                // `classifyAggregate` reports an aggregate that holds a `half` before it
+                // collects the scalars.
+                SLANG_ASSERT(type->getOp() != kIROp_HalfType);
                 IRSizeAndAlignment sizeAndAlignment;
                 if (!getCSizeAndAlignment(type, sizeAndAlignment))
                     return false;
@@ -733,6 +759,15 @@ struct NativeCallingConventionContext
         if (auto typeWithoutCLayout = findTypeWithoutCLayout(type))
         {
             outUnsupportedType = typeWithoutCLayout;
+            return false;
+        }
+        if (holdsHalf(type))
+        {
+            // The conventions below know no register for a `half` inside an aggregate. An
+            // aggregate that travels in memory needs none, but we report every aggregate that
+            // holds a `half`, so that the rule depends on the type alone: it is the same for
+            // every convention, and a field that is added to a struct does not change it.
+            outUnsupportedType = type;
             return false;
         }
         IRSizeAndAlignment sizeAndAlignment;
