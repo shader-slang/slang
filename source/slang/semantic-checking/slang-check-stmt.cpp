@@ -385,16 +385,18 @@ void SemanticsStmtVisitor::resolveForInSequenceCalls(ForInStmt* stmt)
     // The base of each call is the sequence, opened when its type is an interface type. The
     // base of a member reference would also be dereferenced, so that `for (x in pointer)`
     // would visit the sequence that `pointer` points to; the loop takes `*pointer` for that.
-    bool needDeref = false;
+    List<Expr*> derefBases;
     makeCursorExpr->baseExpression = checkBaseForMemberExpr(
         makeCursorExpr->baseExpression,
         CheckBaseContext::ForInSequence,
-        needDeref);
+        derefBases,
+        makeCursorExpr);
     readAndMoveNextExpr->baseExpression = checkBaseForMemberExpr(
         readAndMoveNextExpr->baseExpression,
         CheckBaseContext::ForInSequence,
-        needDeref);
-    SLANG_ASSERT(!needDeref);
+        derefBases,
+        readAndMoveNextExpr);
+    SLANG_ASSERT(derefBases.getCount() == 0);
     Type* baseType = makeCursorExpr->baseExpression->type.type;
 
     Expr* makeCursorRef = nullptr;
