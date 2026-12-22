@@ -1912,6 +1912,13 @@ err(
 )
 
 err(
+    "cannot-access-interface-requirement-through-interface-type",
+    30137,
+    "cannot access interface requirement through interface type",
+    span { loc = "location", message = "type '~type:Type' cannot be used to refer to interface requirement '~member:Name'; access it through a conforming type or a generic type parameter constrained to the interface" }
+)
+
+err(
     "cannot-dereference-type",
     30101,
     "cannot dereference type",

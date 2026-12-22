@@ -9477,6 +9477,30 @@ Expr* SemanticsVisitor::CheckSwizzleExpr(
     }
 }
 
+/// Returns whether `declRef` names a static value requirement of an interface, such as
+/// `static void reset(int)` or `static const int kLevel` in `interface ILog`.
+///
+/// Consider `ILog.reset(2)`. Lookup finds the requirement `reset` and accepts it as a static
+/// member, but an interface type has no witness table to map the requirement to an
+/// implementation. Only a conforming type (`LogImpl.reset`) or a generic type parameter
+/// constrained to the interface (`T.reset`) can supply that witness. Type requirements such as
+/// associated types are excluded because they remain usable in type positions through the
+/// interface type.
+static bool _isStaticInterfaceValueRequirement(DeclRef<Decl> const& declRef)
+{
+    if (!isInterfaceRequirement(declRef.getDecl()))
+        return false;
+
+    Decl* innerDecl = declRef.getDecl();
+    while (auto genericDecl = as<GenericDecl>(innerDecl))
+        innerDecl = genericDecl->inner;
+    if (!innerDecl->hasModifier<HLSLStaticModifier>())
+        return false;
+
+    return as<CallableDecl>(innerDecl) || as<VarDeclBase>(innerDecl) ||
+           as<PropertyDecl>(innerDecl) || as<SubscriptDecl>(innerDecl);
+}
+
 Expr* SemanticsVisitor::_lookupStaticMember(DeclRefExpr* expr, Expr* baseExpression)
 {
     LookupResult globalLookupResult;
@@ -9592,6 +9616,38 @@ Expr* SemanticsVisitor::_lookupStaticMember(DeclRefExpr* expr, Expr* baseExpress
             //
             if (lookupResult.isValid())
             {
+                // A type-qualified access such as `ILog.reset` looks up members on the
+                // interface type itself. Static value requirements cannot be resolved through
+                // the interface type because it has no witness table, so diagnose them here
+                // before constructing a reference to the requirement declaration.
+                //
+                // Attribute arguments and other signature-checking contexts permit static
+                // references to members without a receiver (for example
+                // `[ForwardDerivative(IFoo.dd)]`, which associates a derivative with an
+                // interface requirement). Keep those references intact for their own checks.
+                // Completion requests also skip the diagnostic so all legal interface-type
+                // members can still be reported by `suggestCompletionItems` below.
+                bool isCompletionRequest =
+                    expr->name == getSession()->getCompletionRequestTokenName();
+                if (auto declRefType = as<DeclRefType>(type);
+                    !isCompletionRequest && !getAllowStaticReferenceToNonStaticMember() &&
+                    declRefType && declRefType->getDeclRef().as<InterfaceDecl>())
+                {
+                    for (auto item : lookupResult)
+                    {
+                        if (_isStaticInterfaceValueRequirement(item.declRef))
+                        {
+                            getSink()->diagnose(
+                                Diagnostics::CannotAccessInterfaceRequirementThroughInterfaceType{
+                                    .type = type,
+                                    .member = item.declRef.getDecl()->getName(),
+                                    .location = expr->loc});
+                            hasErrors = true;
+                            return;
+                        }
+                    }
+                }
+
                 // We track both the usable items, and whether or
                 // not there were any non-static items that need
                 // to be ignored.
