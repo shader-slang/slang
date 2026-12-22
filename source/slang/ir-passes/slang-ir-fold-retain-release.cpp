@@ -26,6 +26,10 @@
 //   destroy function, after the fields of the object have been released, and every address into
 //   the object is invalid afterwards.
 //
+// A fourth instruction reads a count without changing it: `isUniquelyReferenced(address)`
+// tells whether the count of the object that the memory at `address` refers to is one. The pass
+// treats it like an instruction that may drop a reference, for the reason given below.
+//
 // Every other instruction with side effects, a call in particular, may do all of the above,
 // except for the few that `mayDropReference` lists as unable to lower a count. A store is one of
 // them: it replaces the references in a memory location, and the release of the references it
@@ -61,6 +65,21 @@
 // Seen as code motion, the retain sinks down to its release across instructions that cannot
 // drop a reference, and the two meet. A `release(x)` never cancels against a later `retain(x)`:
 // the release may destroy the object before the retain runs.
+//
+// A retain does not sink across an `isUniquelyReferenced` either, because that instruction
+// reads the count that removing the pair lowers. Consider a container that keeps its elements
+// in a `RuntimeArrayObject` and copies the array before a write unless it holds the only
+// reference to it:
+//
+//     let saved = container.elements;
+//     if (!__isUniquelyReferenced(container.elements))
+//         container.elements = copyOf(container.elements);
+//     container.elements[0] = 1;
+//     return saved[0];
+//
+// `saved` is retained when it is loaded and released after the last line. Without that pair
+// the count of the array would be one at the test, the container would write to the array in
+// place, and `saved[0]` would read the new value.
 //
 // ## Calls and references held by a local variable
 //
@@ -168,7 +187,8 @@ namespace
 ///
 /// An instruction without side effects cannot change a count. Among the instructions with side
 /// effects, we list the ones that are known not to lower a count, and assume that every other
-/// one, such as a `release`, a `freeObject`, or a call, may.
+/// one, such as a `release`, a `freeObject`, or a call, may. `isUniquelyReferenced` is one of
+/// those on purpose: it lowers no count but reads one, so a retain must not sink across it.
 bool mayDropReference(IRInst* inst)
 {
     // Debug information does not execute, so debug builds fold the same pairs.
@@ -188,6 +208,8 @@ bool mayDropReference(IRInst* inst)
         // A retain only raises a count.
     case kIROp_SwizzledStore:
         // A swizzled store writes elements of a vector, which holds no references.
+    case kIROp_TakeRuntimeArrayObjectElement:
+        // Taking an element moves its references from the array to the result.
     case kIROp_Printf:
     case kIROp_IncrementCoverageCounter:
         // Printing and coverage counting write to an output stream and to a counter buffer,

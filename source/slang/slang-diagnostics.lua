@@ -1115,6 +1115,20 @@ err(
 )
 
 err(
+    "for-in-loop-requires-slang-202c",
+    20027,
+    "a 'for'-'in' loop requires Slang 202c or later",
+    span { loc = "location", message = "a loop of the form 'for (x in sequence)' requires Slang 202c or later; select the language version with '-std 202c' or '#language slang 202c'" }
+)
+
+err(
+    "for-in-loop-variable-cannot-have-keyword",
+    20028,
+    "the variable of a 'for'-'in' loop cannot be declared with '~keyword'",
+    span { loc = "location", message = "a 'for'-'in' loop takes the name of its variable alone, as in 'for (x in sequence)'; the variable is immutable and holds a copy of the element" }
+)
+
+err(
     "invalid-spirv-version",
     20012,
     "invalid SPIR-V version",
@@ -2517,6 +2531,22 @@ err(
     span { loc = "modifier:Modifier", message = "'~modifier' is intended for the core module, so it is rejected in user code unless '-experimental-feature' is enabled." }
 )
 
+-- 'for'-'in' loop diagnostics
+
+err(
+    "for-in-sequence-is-not-enumerable",
+    30134,
+    "the sequence of a 'for'-'in' loop does not conform to 'IEnumerable<T>'",
+    span { loc = "location", message = "a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>', and type '~type:Type' does not" }
+)
+
+err(
+    "for-in-sequence-has-ambiguous-element-type",
+    30135,
+    "the element type of a 'for'-'in' loop is ambiguous",
+    span { loc = "location", message = "type '~type:Type' conforms to '~first:Type' and to '~second:Type'; a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>' for one type 'T'" }
+)
+
 -- type pack diagnostics
 
 err(
@@ -3541,6 +3571,13 @@ err(
     span { loc = "decl:Decl", message = "initializer of static const global '~decl' does not evaluate to a compile-time constant" }
 )
 
+err(
+    "static-const-variable-holds-class-reference",
+    31233,
+    "a static const variable cannot hold a class reference",
+    span { loc = "decl:Decl", message = "static const variable '~decl' of type '~type:Type' holds a class reference; an object is created when the program runs, so it cannot be the value of a constant. Declare the variable 'static' without 'const'" }
+)
+
 warning(
     "constexpr-unsupported",
     31227,
@@ -4249,6 +4286,27 @@ err(
 )
 
 err(
+    "class-cannot-conform-to-value-type-only-interface",
+    30823,
+    "a class type cannot declare a conformance to '~interfaceType:Type'",
+    span { loc = "inheritanceDecl:Decl", message = "'~interfaceType' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it" }
+)
+
+err(
+    "cannot-synthesize-hashable-method-for-field",
+    30824,
+    "cannot provide '~methodName:Name' for '~type:Type' because the type of a field does not conform to '~interfaceType:Type'",
+    span { loc = "field:Decl", message = "the type '~fieldType:Type' of field '~field' does not conform to '~interfaceType'; make it conform, or declare '~methodName' in '~type'" }
+)
+
+err(
+    "cannot-synthesize-hashable-method-for-derived-struct",
+    30825,
+    "cannot provide '~methodName:Name' for a struct that inherits from another struct",
+    span { loc = "typeDecl:Decl", message = "the compiler cannot provide '~methodName' for '~typeDecl' because it inherits from '~baseType:Type'; declare '~methodName' in '~typeDecl'" }
+)
+
+err(
     "cannot-inherit-from-explicitly-sealed-declaration-in-another-module",
     30830,
     "cannot inherit from type '~baseType:Type' marked 'sealed' in module '~moduleName:Name'",
@@ -4398,6 +4456,20 @@ err(
     31110,
     "accessor does not satisfy type constraint requirements",
     span { loc = "accessorDecl:Decl", message = "an accessor declaration does not satisfy type constraint requirements for ~requirementDecl:Decl" }
+)
+
+err(
+    "ref-accessor-returns-local-location",
+    31167,
+    "a 'ref' accessor cannot return the location of a local variable or a parameter",
+    span { loc = "expr:Expr", message = "'~decl:Decl' does not exist after the accessor returns" }
+)
+
+err(
+    "ref-accessor-returns-non-location",
+    31168,
+    "a 'ref' accessor has to return a location",
+    span { loc = "expr:Expr", message = "this expression is a value, not a location that the caller can write to" }
 )
 
 --
@@ -5503,6 +5575,13 @@ err(
 )
 
 err(
+    "invalid-l-value-for-ref-accessor-result",
+    40027,
+    "the form of this l-value is not valid as the result of a `ref` accessor",
+    span { loc = "location", message = "this l-value has no single address that a `ref` accessor can return" }
+)
+
+err(
     "need-compile-time-constant",
     40012,
     "expected a compile-time constant",
@@ -5754,6 +5833,27 @@ err(
     41046,
     "variable that holds a class reference is used before it is assigned",
     span { loc = "location", message = "variable '~name' holds a class reference and is used before it is assigned" }
+)
+
+err(
+    "constant-holds-class-reference",
+    41049,
+    "a static const variable cannot hold a class reference",
+    span { loc = "location", message = "the value of a static const variable has type '~typeName' here, which holds a class reference; an object is created when the program runs, so it cannot be the value of a constant. Declare the variable 'static' without 'const'" }
+)
+
+err(
+    "constant-uses-string",
+    41052,
+    "a static const variable cannot hold a String or be computed from one",
+    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Declare the variable 'static' without 'const'" }
+)
+
+err(
+    "is-uniquely-referenced-requires-counted-reference",
+    41048,
+    "'__isUniquelyReferenced' requires a counted reference",
+    span { loc = "location", message = "'__isUniquelyReferenced' is applied to a value of type '~type:IRInst', which is not a counted reference; the value has to be a reference to a class instance or to a COM interface, or an 'Optional' of one" }
 )
 
 err(
@@ -6731,7 +6831,7 @@ err(
     span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
 )
 
--- SPIRV (57001-57007)
+-- SPIRV (57001-57008)
 
 warning(
     "spirv-opt-failed",
@@ -6777,6 +6877,13 @@ err(
     "debug-info-include-source-requires-debug-info",
     57007,
     "'-debug-info-include-source' cannot be used with '-g0' or when no debug information is enabled; enable at least '-g1'."
+)
+
+err(
+    "spirv-specialization-constant-default-value-not-constant",
+    57008,
+    "default value of specialization constant is not a compile-time constant",
+    span { loc = "param:IRInst", message = "SPIR-V stores the default value of specialization constant '~param' as a literal, and this default value does not fold to one because it depends on another specialization constant or on a function call; a value derived from specialization constants can be a 'static const' instead" }
 )
 
 -- GLSL Compatibility (58001-58003)

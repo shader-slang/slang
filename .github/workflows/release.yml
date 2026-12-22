@@ -7,6 +7,15 @@ on:
     # The release workflow is only triggered by tags or manual dispatch
     tags:
       - "v20[2-9][0-9].[0-9]*"
+  # Called by nightly.yml, which builds the release on every night without
+  # publishing it. The steps that publish run only on a version tag.
+  workflow_call:
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     strategy:
@@ -131,18 +140,11 @@ jobs:
           cmake --install build --config Release --component generators --prefix build-platform-generators
 
       # A native ARM64 runner already has the target toolchain from common-setup.
-      # Running msvc-dev-cmd again would replace the pinned MSVC toolset with the
+      # Running setup-msvc again would replace the pinned MSVC toolset with the
       # default one.
       - name: Setup Windows dev tools for target architecture
         if: matrix.os == 'windows' && runner.arch != 'ARM64'
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
-        # msvc-dev-cmd has no Node 24 release yet (upstream ilammy/msvc-dev-cmd#105);
-        # run its node20 bundle on the node24 runtime. This restates the
-        # deprecation annotation ("forced to run on Node.js 24") rather than
-        # silencing it — the point is to exercise the runtime that survives the
-        # retirement, so a break surfaces now instead of when Node 20 is removed.
-        env:
-          FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+        uses: ./.github/actions/setup-msvc
         with:
           arch: ${{ matrix.arch }}
 
@@ -457,3 +459,118 @@ jobs:
           & ".\build_reference.ps1"
         env:
           GITHUB_TOKEN: ${{ secrets.UPDATE_STDLIB_REFERENCE_PAT }}
+
+  # The Linux archives for older glibc versions: x86_64 for glibc 2.27 and 2.28,
+  # and aarch64 for glibc 2.28. Each build runs in a container with an older
+  # glibc, so that the binaries run on older Linux distributions than the ones
+  # that the archives of the `release` job support. The `release` job builds
+  # directly on the runner, which has glibc 2.35.
+  #
+  # The job has its own build steps because the build runs in a container, and
+  # its CMake options differ from the ones of the `release` job.
+  release-linux-glibc:
+    name: release-linux-glibc-${{ matrix.glibc }}-${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - glibc: "2.27"
+            platform: x86_64
+            runs-on: ubuntu-22.04
+            docker-image: "gztong/ubuntu18-gcc11:glibc2.28"
+            # The commands that prepare the toolchain inside the container.
+            setup: |
+              export PATH=/opt/cmake-3.25.0-linux-x86_64/bin:$PATH
+          - glibc: "2.28"
+            platform: x86_64
+            runs-on: ubuntu-22.04
+            docker-image: "quay.io/pypa/manylinux_2_28_x86_64"
+            setup: |
+              yum install -y gcc-toolset-11-gcc gcc-toolset-11-gcc-c++
+              source /opt/rh/gcc-toolset-11/enable
+              /opt/python/cp310-cp310/bin/pip install cmake==3.25.0 ninja==1.11.1.4
+              export PATH=/opt/python/cp310-cp310/bin:$PATH
+          - glibc: "2.28"
+            platform: aarch64
+            runs-on: ubuntu-22.04-arm
+            docker-image: "quay.io/pypa/manylinux_2_28_aarch64"
+            setup: |
+              yum install -y gcc-toolset-11-gcc gcc-toolset-11-gcc-c++
+              source /opt/rh/gcc-toolset-11/enable
+              /opt/python/cp310-cp310/bin/pip install cmake==3.25.0 ninja==1.11.1.4
+              export PATH=/opt/python/cp310-cp310/bin:$PATH
+    runs-on: ${{ matrix.runs-on }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          submodules: "recursive"
+          fetch-depth: "0"
+          fetch-tags: true
+
+      # Build the binary in the container. The matrix passes `setup` in through
+      # the environment, so the shell reads it as data and not as workflow text.
+      - name: Build
+        env:
+          SETUP: ${{ matrix.setup }}
+          DOCKER_IMAGE: ${{ matrix.docker-image }}
+        run: |
+          docker run --rm \
+            -e SETUP \
+            -v ${{ github.workspace }}:/home/app \
+            -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt \
+            "$DOCKER_IMAGE" \
+            bash -euo pipefail -c '
+              eval "$SETUP"
+              cd /home/app
+              git config --global --add safe.directory /home/app
+              git config --global --add safe.directory /home/app/external/slang-user-skills
+              cmake --preset default --fresh \
+                -DSLANG_INSTALL_USER_SKILLS=ON \
+                -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
+              cmake --build --preset release -j $(nproc)
+              cpack --preset release -G ZIP
+              cpack --preset release -G TGZ
+            '
+
+      - name: Verify bundled user skills
+        run: |
+          expected_commit=$(git rev-parse HEAD:external/slang-user-skills)
+          python3 extras/verify-user-skills-package.py \
+            --source-dir external/slang-user-skills \
+            --expected-commit "$expected_commit" \
+            build/dist-release/slang.zip \
+            build/dist-release/slang.tar.gz
+
+      - name: Package Slang
+        id: package
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          triggering_ref=${{ github.ref_name }}
+          if [[ $triggering_ref =~ ^v[0-9] ]]; then
+            version=${triggering_ref#v}
+          else
+            version=$triggering_ref
+          fi
+          # Sanitize version for use in filenames (replace path separators)
+          version=${version//\//-}
+          base=$(pwd)/slang-${version}-linux-${{ matrix.platform }}-glibc-${{ matrix.glibc }}
+          sudo mv "$(pwd)/build/dist-release/slang.zip" "${base}.zip"
+          echo "SLANG_BINARY_ARCHIVE_ZIP=${base}.zip" >> "$GITHUB_OUTPUT"
+          sudo mv "$(pwd)/build/dist-release/slang.tar.gz" "${base}.tar.gz"
+          echo "SLANG_BINARY_ARCHIVE_TAR=${base}.tar.gz" >> "$GITHUB_OUTPUT"
+
+      - name: File check
+        run: |
+          find "build/dist-release" -type f ! -iname '*.md' ! -iname '*.h' -print0 | xargs -0 file
+
+      - name: UploadBinary
+        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda # v3.0.0
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          draft: ${{contains(github.ref, 'draft')}}
+          prerelease: ${{contains(github.ref, 'draft')}}
+          files: |
+            ${{ steps.package.outputs.SLANG_BINARY_ARCHIVE_ZIP }}
+            ${{ steps.package.outputs.SLANG_BINARY_ARCHIVE_TAR }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

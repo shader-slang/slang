@@ -373,3 +373,20 @@ Translates to:
 constant int fc_a_0 [[function_constant(7)]];
 constant int a_0 = is_function_constant_defined(fc_a_0) ? fc_a_0 : 2;
 ```
+
+The default value of a specialization constant can depend on another specialization constant, because the initializer of a Metal program-scope constant can refer to other function constants.
+For example:
+
+```csharp
+[vk::constant_id(8)]
+const int b = a * 4;
+```
+
+Translates to:
+
+```metal
+constant int fc_b_0 [[function_constant(8)]];
+constant int b_0 = is_function_constant_defined(fc_b_0) ? fc_b_0 : a_0 * 4;
+```
+
+Such a default value is an error when generating SPIR-V or GLSL. See the SPIR-V page for details.

@@ -107,7 +107,7 @@ void lowerComInterfaces(IRModule* module, ArtifactStyle artifactStyle, Diagnosti
 
     // We lower the COM methods and their call sites to native signatures after the replacement
     // above, so that marshalling sees which values are counted references.
-    lowerComMethods(module, sink);
+    lowerComMethods(module, artifactStyle, sink);
 }
 
 } // namespace Slang

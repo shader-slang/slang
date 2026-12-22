@@ -13,7 +13,7 @@
 
 // 'volatile' is deprecated in Slang 2025; using it triggers E31231.
 
-//TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2025
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):-std 2025
 
 static volatile int b;
 

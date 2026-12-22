@@ -1,8 +1,7 @@
 name: CI Analytics
 
 on:
-  schedule:
-    - cron: "0 6 * * *" # Daily at 6 AM UTC
+  workflow_call: {} # Called by nightly.yml, which sets the start time
   workflow_dispatch: {} # Manual trigger
 
 concurrency:

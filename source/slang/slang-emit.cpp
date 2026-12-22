@@ -106,6 +106,7 @@
 #include "slang/ir-passes/slang-ir-lower-optional-type.h"
 #include "slang/ir-passes/slang-ir-lower-reinterpret.h"
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
+#include "slang/ir-passes/slang-ir-lower-string-type.h"
 #include "slang/ir-passes/slang-ir-lower-tuple-types.h"
 #include "slang/ir-passes/slang-ir-metadata.h"
 #include "slang/ir-passes/slang-ir-metal-legalize.h"
@@ -692,6 +693,7 @@ void calcRequiredLoweringPassSet(
         result.lateRequireCapability = true;
         break;
     case kIROp_ClassDataType:
+    case kIROp_RuntimeArrayObjectType:
     case kIROp_DeferredClassReferenceCheck:
         result.classReferenceCheck = true;
         break;
@@ -898,7 +900,7 @@ static void insertMetalTextureFences(IRModule* module)
 // Add DenormPreserve and DenormFlushToZero decorations to all entry point functions
 static void addDenormalModeDecorations(IRModule* irModule, CodeGenContext* codeGenContext)
 {
-    auto optionSet = codeGenContext->getTargetProgram()->getOptionSet();
+    const auto& optionSet = codeGenContext->getTargetProgram()->getOptionSet();
 
     // Only add decorations if we have floating point denormal handling mode options set
     auto denormalModeFp16 = optionSet.getDenormalModeFp16();
@@ -1132,7 +1134,7 @@ Result linkAndOptimizeIR(
     auto target = codeGenContext->getTargetFormat();
     auto targetRequest = codeGenContext->getTargetReq();
     auto targetProgram = codeGenContext->getTargetProgram();
-    auto targetCompilerOptions = targetRequest->getOptionSet();
+    const auto& targetCompilerOptions = targetRequest->getOptionSet();
 
     // Get the artifact desc for the target
     const auto artifactDesc = ArtifactDescUtil::makeDescForCompileTarget(asExternal(target));
@@ -1213,7 +1215,19 @@ Result linkAndOptimizeIR(
     if (!isKhronosTarget(targetRequest) && requiredLoweringPassSet.glslSSBO)
         SLANG_PASS(lowerGLSLShaderStorageBufferObjectsToStructuredBuffers, sink);
 
-    SLANG_PASS(translateEntryPointInParamToBorrow, sink);
+    // Torch emits host bindings and does not compute shader parameter layouts.
+    if (target != CodeGenTarget::PyTorchCppBinding)
+        SLANG_PASS(translateEntryPointInParamToBorrow, sink);
+
+    // On a target that counts references a `String` is an object, which a constant cannot
+    // hold. The check comes before the constants are replaced, because a use of a constant is
+    // a use of its value afterwards.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(checkStringConstants, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
 
     // Replace any global constants with their values.
     //
@@ -1283,7 +1297,7 @@ Result linkAndOptimizeIR(
     int explicitSpace = -1;
     int bindlessIndex = -1;
     // One option set, read both here and inside the gate below.
-    auto& coverageOpts = codeGenContext->getTargetReq()->getOptionSet();
+    const auto& coverageOpts = codeGenContext->getTargetReq()->getOptionSet();
     {
         if (auto values =
                 coverageOpts.options.tryGetValue(CompilerOptionName::TraceCoverageBinding))
@@ -1543,6 +1557,7 @@ Result linkAndOptimizeIR(
     case CodeGenTarget::ShaderLLVMIR:
     case CodeGenTarget::ShaderObjectCode:
     case CodeGenTarget::ShaderHostCallable:
+    case CodeGenTarget::PyTorchCppBinding:
         break;
     }
 
@@ -1755,8 +1770,8 @@ Result linkAndOptimizeIR(
     // checks at semantic checking and at lowering cannot decide. Every type is concrete now, and
     // `Optional<C>` is still distinct from `C`, which `lowerOptionalType` below makes the same
     // type. The pass removes every `DeferredClassReferenceCheck` of the specialized code, and
-    // without a class type it has nothing else to look at. Only the front end produces either
-    // of the two, so the scan at the start of this function has seen them.
+    // without a class or an array object type it has nothing else to look at. Only the front end
+    // produces any of the three, so the scan at the start of this function has seen them.
     if (requiredLoweringPassSet.classReferenceCheck)
     {
         SLANG_PASS(checkSpecializedClassReferenceInitialization, sink);
@@ -1814,6 +1829,29 @@ Result linkAndOptimizeIR(
         }
     default:
         break;
+    }
+
+    // A target that counts references represents a `String` as a reference to an array object
+    // of bytes, so that strings are counted like every other reference. The passes above give
+    // native calls their signatures, in which a `String` parameter is still a `String`, and
+    // `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
+    // variable, so the lowering sits between them.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(lowerStringType, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
+    // `__isUniquelyReferenced<T>` accepts every `T` in the front end, because `T` can be a
+    // generic parameter of the calling code. The types are concrete now, and `Optional` and COM
+    // interfaces are lowered, so a counted reference has one representation. We report the calls
+    // whose `T` is anything else here, before the type legalization passes meet their operands.
+    if (doesTargetSupportClassInstances(targetRequest))
+    {
+        SLANG_PASS(checkIsUniquelyReferencedOperands, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
     }
 
     calcRequiredLoweringPassSet(requiredLoweringPassSet, codeGenContext, irModule->getModuleInst());
@@ -3727,7 +3765,7 @@ static SlangResult stripDbgSpirvFromArtifact(
 
 static bool shouldRunSPIRVValidation(CodeGenContext* codeGenContext)
 {
-    auto& optionSet = codeGenContext->getTargetProgram()->getOptionSet();
+    const auto& optionSet = codeGenContext->getTargetProgram()->getOptionSet();
 
     // If the user requested to skip validation, or if we are generating an incomplete library
     // containing linkage decorations (Vulkan validation rules doesn't allow this), we skip
@@ -3779,7 +3817,7 @@ static SlangResult createArtifactFromIR(
     }
 
     auto targetRequest = codeGenContext->getTargetReq();
-    auto targetCompilerOptions = targetRequest->getOptionSet();
+    const auto& targetCompilerOptions = targetRequest->getOptionSet();
 
 #if 0
     String optErr;
@@ -4022,7 +4060,7 @@ SlangResult emitSPIRVForEntryPointsDirectly(
 
 
     auto targetRequest = codeGenContext->getTargetReq();
-    auto targetCompilerOptions = targetRequest->getOptionSet();
+    const auto& targetCompilerOptions = targetRequest->getOptionSet();
 
     // Create the artifact containing the main SPIRV data, and the debug SPIRV
     // data if requested by the command line arg -separate-debug-info.

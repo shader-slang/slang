@@ -1000,6 +1000,8 @@ IRInst* AstOrIRType::getIRType(IRGenContext* context)
     return irType;
 }
 
+static void pinInTempScopeOfFullExpr(IRGenContext* context, IRInst* value);
+
 // Given a `DeclRef` for something callable, along with a bunch of
 // arguments, emit an appropriate call to it.
 LoweredValInfo emitCallToDeclRef(
@@ -1035,6 +1037,16 @@ LoweredValInfo emitCallToDeclRef(
         case kIROp_GetOffsetPtr:
             SLANG_ASSERT(argCount == 2);
             inst = builder->emitGetOffsetPtr(args[0], args[1]);
+            break;
+
+        case kIROp_GetNativeStr:
+            // The `NativeString` points into the bytes of the `String` that it is converted
+            // from, so the string stays alive until the full expression has been evaluated.
+            // The bytes of a literal are a constant, which needs no keeping alive.
+            SLANG_RELEASE_ASSERT(argCount == 1);
+            inst = builder->emitGetNativeString(args[0]);
+            if (!as<IRStringLit>(args[0]))
+                pinInTempScopeOfFullExpr(context, args[0]);
             break;
 
         case kIROp_CastToVoid:
@@ -3334,6 +3346,10 @@ void addVarDecorations(IRGenContext* context, IRInst* inst, Decl* decl)
         {
             builder->addSimpleDecoration<IRPreciseDecoration>(inst);
         }
+        else if (as<VkInvariantAttribute>(mod))
+        {
+            builder->addSimpleDecoration<IRVkInvariantDecoration>(inst);
+        }
         else if (auto formatAttr = as<FormatAttribute>(mod))
         {
             builder->addFormatDecoration(inst, formatAttr->format);
@@ -3713,6 +3729,9 @@ struct TempScope
     /// Keep `value` alive until the scope ends.
     void hold(IRInst* value) { m_context->irBuilder->emitHoldLifetimeInTempScope(m_scope, value); }
 
+    /// Keep `value` alive until the scope ends, for a raw pointer into its memory.
+    void pin(IRInst* value) { m_context->irBuilder->emitPinInTempScope(m_scope, value); }
+
     /// Stop holding `value`, because a variable or the caller takes it over.
     void handOver(IRInst* value)
     {
@@ -3786,6 +3805,26 @@ static void holdTemporary(IRGenContext* context, Type* type, IRInst* value)
     // parameter or an interface, the pass that gives the scopes their storage decides.
     if (canTypeHoldClassReference(context, type))
         tempScope->hold(value);
+}
+
+/// Pin `value`, a `String` that is being converted to a `NativeString`, in the temp scope of the
+/// full expression that is being lowered, so that the pointer stays valid until the scope ends.
+static void pinInTempScopeOfFullExpr(IRGenContext* context, IRInst* value)
+{
+    // Consider `writeLog(NativeString(makeName()));`. The conversion is the last use of the
+    // string that `makeName()` returns, but the `NativeString` points into its bytes, which
+    // `writeLog` reads afterwards. The language keeps such a pointer valid until the full
+    // expression that contains the conversion has been evaluated, which only lowering can
+    // delimit, so we pin the string in the scope right where it is converted.
+    auto tempScope = context->tempScope;
+    if (!tempScope)
+    {
+        // A conversion without a scope is part of the value of a constant (see `holdTemporary`),
+        // whose string is a literal that is never released.
+        SLANG_ASSERT(!isEmittingCodeThatRuns(context));
+        return;
+    }
+    tempScope->pin(value);
 }
 
 /// Return whether a call of `decl` lowers to a call instruction, whose result is a value that
@@ -6950,7 +6989,11 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
 
     LoweredValInfo visitStringLiteralExpr(StringLiteralExpr* expr)
     {
-        auto irLit = context->irBuilder->getStringValue(expr->value.getUnownedSlice());
+        // Semantic checking gives a literal the string type that its context asks for.
+        auto builder = context->irBuilder;
+        auto text = expr->value.getUnownedSlice();
+        auto irLit = as<NativeStringType>(expr->type.type) ? builder->getNativeStringValue(text)
+                                                           : builder->getStringValue(text);
         context->shared->m_stringLiterals.add(irLit);
         return LoweredValInfo::simple(irLit);
     }
@@ -7059,8 +7102,11 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             return visitInvokeExpr(expr);
         }
 
-        // In global scope? This is a constant, and we should emit as `select` inst.
-        if (!getParentFunc(context->irBuilder->getInsertLoc().getInst()))
+        // The value of a constant such as `static const int k = c ? 1 : 2;` is emitted at the scope
+        // of the module or of a generic, where there are no blocks to branch between, so it
+        // becomes a `select` inst. The initializer of a global variable is code that runs, like
+        // the body of a function, and evaluates only the chosen operand.
+        if (!isEmittingCodeThatRuns(context))
         {
             return visitInvokeExpr(expr);
         }
@@ -7108,6 +7154,22 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     LoweredValInfo visitLogicOperatorShortCircuitExpr(LogicOperatorShortCircuitExpr* expr)
     {
         auto builder = context->irBuilder;
+
+        // The default value of a specialization constant, as in
+        // `[SpecializationConstant] const bool c = a && b;`, is emitted at the scope of the module,
+        // where there are no blocks to branch between, so the operator becomes an `and` or `or`
+        // inst over both operands.
+        if (!isEmittingCodeThatRuns(context))
+        {
+            auto left = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[0]));
+            auto right = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[1]));
+            auto type = lowerType(context, expr->type.type);
+            auto result = expr->flavor == LogicOperatorShortCircuitExpr::Flavor::And
+                              ? builder->emitAnd(type, left, right)
+                              : builder->emitOr(type, left, right);
+            return LoweredValInfo::simple(result);
+        }
+
         auto thenBlock = builder->createBlock();
         auto elseBlock = builder->createBlock();
         auto afterBlock = builder->createBlock();
@@ -8177,17 +8239,19 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         auto varDecl = stmt->varDecl;
         auto varType = lowerType(context, varDecl->type);
 
-        IRGenEnv subEnvStorage;
-        IRGenEnv* subEnv = &subEnvStorage;
-        subEnv->outer = context->env;
-
         IRGenContext subContextStorage = *context;
         IRGenContext* subContext = &subContextStorage;
-        subContext->env = subEnv;
-
 
         for (IntegerLiteralValue ii = rangeBeginVal; ii < rangeEndVal; ++ii)
         {
+            // Every iteration lowers the body again and binds the declarations in it to other
+            // IR values, so each iteration has an environment of its own: the types and
+            // witnesses that an iteration lowered and cached do not hold for the next one.
+            IRGenEnv subEnvStorage;
+            IRGenEnv* subEnv = &subEnvStorage;
+            subEnv->outer = context->env;
+            subContext->env = subEnv;
+
             auto constVal = getBuilder()->getIntValue(varType, ii);
 
             subEnv->mapDeclToValue[varDecl] = LoweredValInfo::simple(constVal);
@@ -8970,6 +9034,32 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
                 return;
             }
 
+            if (as<RefAccessorDecl>(context->funcDecl) && expr->type.isLeftValue)
+            {
+                // The IR function of a `ref` accessor returns a pointer, so `return list[i];`
+                // in its body returns the address of the storage that `list[i]` names, and
+                // not a copy of the value that is stored there. Semantic checking accepts one
+                // returned expression that is not an l-value, a part of an immutable `this`,
+                // which has no address to return and takes the ordinary path below.
+                auto location = tryGetAddress(
+                    context,
+                    lowerLValueExpr(context, expr),
+                    TryGetAddressMode::Aggressive);
+                tempScope.end();
+                if (location.flavor == LoweredValInfo::Flavor::Ptr)
+                {
+                    getBuilder()->emitReturn(location.val);
+                }
+                else
+                {
+                    // Two components of a vector, or a property that has only `get` and
+                    // `set`, are an l-value that has no single address.
+                    context->getSink()->diagnose(
+                        Diagnostics::InvalidLValueForRefAccessorResult{.location = expr->loc});
+                }
+                return;
+            }
+
             // If the AST `return` statement had an expression, then we
             // need to lower it to the IR at this point, both to
             // compute its value and (in case we are returning a
@@ -9140,9 +9230,11 @@ struct StmtLoweringVisitor : StmtVisitor<StmtLoweringVisitor>,
         catchHandler.prev = context->catchHandler;
         context->catchHandler = &catchHandler;
 
-        // Note that the tryBody doesn't actually have to have it's own scope or
-        // block. If there's a `defer` in the tryBody, it can run after the
-        // catch statement.
+        // We add no scope for the tryBody here, because the body of a `do` is a block
+        // statement and has a scope of its own. A `defer` in it runs at the end of
+        // that block, or in front of the handler when an error leaves the block: the
+        // handler starts at `bodyBreakLabel`, which `bodyLoop` references from outside
+        // the block.
         lowerStmt(context, stmt->tryBody);
 
         // Put break; at the end of the body if there's nothing else there yet.
@@ -15960,7 +16052,7 @@ static void lowerEntryPointShader64BitIndexingRequirement(
 {
     // Membership in any target alternative is sufficient. `implies()` would require the atom
     // in every alternative and miss functions that support other targets as well as SPIR-V.
-    for (auto atomSet : caps.getAtomSets())
+    for (const auto& atomSet : caps.getAtomSets())
     {
         for (auto atomVal : atomSet)
         {
@@ -17330,7 +17422,7 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
         SLANG_RELEASE_ASSERT(entryPointLayout->inferredCapabilityRequirements);
         CapabilitySet set{entryPointLayout->inferredCapabilityRequirements};
         lowerEntryPointShader64BitIndexingRequirement(builder, irFunc, set);
-        for (auto atomSet : set.getAtomSets())
+        for (const auto& atomSet : set.getAtomSets())
         {
             for (auto atomVal : atomSet)
             {

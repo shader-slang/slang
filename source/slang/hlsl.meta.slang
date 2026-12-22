@@ -90,11 +90,11 @@ uint2 __structuredBufferGetDimensions(ConsumeStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer)]
-uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(StructuredBuffer<T,L> buffer);
+uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(__SizedStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer_rw)]
-uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(RWStructuredBuffer<T,L> buffer);
+uint2 __structuredBufferGetDimensions<T,L:IBufferDataLayout>(__SizedRWStructuredBuffer<T,L> buffer);
 
 __intrinsic_op($(kIROp_StructuredBufferGetDimensions))
 [require(cpp_cuda_glsl_hlsl_spirv_wgsl_llvm, structuredbuffer_rw)]
@@ -172,7 +172,7 @@ $}
     [__readNone]
     __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
     __implicit_conversion($(kConversionCost_GenericParamUpcast))
-    __init(ByteAddressBuffer buffer);
+    __init(__SizedByteAddressBuffer buffer);
 ${
     } else {
 $}
@@ -4558,7 +4558,7 @@ $}
 __generic<T:ITexelElement, Shape: __ITextureShape, let isArray:int, let sampleCount:int, let access:int, let isShadow:int, let isCombined:int, let format:int>
 extension _Texture<T,Shape,isArray,1,sampleCount,access,isShadow,isCombined,format>
 {
-    [require(cpp_cuda_glsl_hlsl_spirv, texture_sm_4_1_vertex_fragment_geometry)]
+    [require(glsl_hlsl_spirv, texture_sm_4_1_vertex_fragment_geometry)]
     float2 GetSamplePosition(int s);
 }
 
@@ -5552,12 +5552,11 @@ extension _Texture<T,Shape,isArray,1,sampleCount,0,isShadow,isCombined,format>
 //@public:
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex)
     {
         __target_switch
         {
-            case cpp:
             case hlsl:
                 __intrinsic_asm ".Load";
             case metal:
@@ -5620,7 +5619,7 @@ extension _Texture<T,Shape,isArray,1,sampleCount,0,isShadow,isCombined,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_spirv_wgsl, texture_sm_4_1)]
+    [require(glsl_hlsl_spirv_wgsl, texture_sm_4_1)]
     T Load(vector<int, Shape.dimensions + isArray + 1> locationAndSampleIndex)
     {
         return Load(__vectorReshape<Shape.dimensions + isArray>(locationAndSampleIndex), locationAndSampleIndex[Shape.dimensions + isArray]);
@@ -5628,12 +5627,11 @@ extension _Texture<T,Shape,isArray,1,sampleCount,0,isShadow,isCombined,format>
 
     [__readNone]
     [ForceInline]
-    [require(cpp_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+    [require(glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
     T Load(vector<int, Shape.dimensions+isArray> location, int sampleIndex, constexpr vector<int, Shape.planeDimensions> offset)
     {
         __target_switch
         {
-            case cpp:
             case hlsl:
                 __intrinsic_asm ".Load";
             case glsl:
@@ -5721,12 +5719,11 @@ extension _Texture<T,Shape,isArray,1,sampleCount,0,isShadow,isCombined,format>
     {
         [__readNone]
         [ForceInline]
-        [require(cpp_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+        [require(glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
         get
         {
             __target_switch
             {
-                case cpp:
                 case hlsl:
                     __intrinsic_asm "($0).sample[$1]";
                 case metal:
@@ -5744,12 +5741,11 @@ extension _Texture<T,Shape,isArray,1,sampleCount,0,isShadow,isCombined,format>
     {
         [__readNone]
         [ForceInline]
-        [require(cpp_glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
+        [require(glsl_hlsl_metal_spirv_wgsl, texture_sm_4_1)]
         get
         {
             __target_switch
             {
-                case cpp:
                 case hlsl:
                     __intrinsic_asm "($0).sample[$2][$1]";
                 case metal:
@@ -6633,11 +6629,11 @@ uint64_t __asuint64(uint2 i)
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer)]
-T __byteAddressBufferLoad<T>(ByteAddressBuffer buffer, uint offset, constexpr uint alignment);
+T __byteAddressBufferLoad<T>(__SizedByteAddressBuffer buffer, uint offset, constexpr uint alignment);
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
-T __byteAddressBufferLoad<T>(RWByteAddressBuffer buffer, uint offset, constexpr uint alignment);
+T __byteAddressBufferLoad<T>(__SizedRWByteAddressBuffer buffer, uint offset, constexpr uint alignment);
 
 __intrinsic_op($(kIROp_ByteAddressBufferLoad))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
@@ -6645,7 +6641,7 @@ T __byteAddressBufferLoad<T>(RasterizerOrderedByteAddressBuffer buffer, uint off
 
 __intrinsic_op($(kIROp_ByteAddressBufferStore))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
-void __byteAddressBufferStore<T>(RWByteAddressBuffer buffer, uint offset, constexpr uint alignment, T value);
+void __byteAddressBufferStore<T>(__SizedRWByteAddressBuffer buffer, uint offset, constexpr uint alignment, T value);
 
 __intrinsic_op($(kIROp_ByteAddressBufferStore))
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, byteaddressbuffer_rw)]
@@ -6717,7 +6713,7 @@ $}
     [__readNone]
     __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
     __implicit_conversion($(kConversionCost_GenericParamUpcast))
-    __init(StructuredBuffer<T, L> buffer);
+    __init(__SizedStructuredBuffer<T, L> buffer);
 ${
     } else {
 $}
@@ -6922,7 +6918,7 @@ $}
     [__readNone]
     __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
     __implicit_conversion($(kConversionCost_GenericParamUpcast))
-    __init(RWByteAddressBuffer buffer);
+    __init(__SizedRWByteAddressBuffer buffer);
 ${
     } else {
 $}
@@ -8035,7 +8031,7 @@ $}
     [__readNone]
     __intrinsic_op($(kIROp_SizedBufferToUnsizedBuffer))
     __implicit_conversion($(kConversionCost_GenericParamUpcast))
-    __init(RWStructuredBuffer<T, L> buffer);
+    __init(__SizedRWStructuredBuffer<T, L> buffer);
 ${
     } else {
 $}
@@ -8551,7 +8547,7 @@ bool all(T x)
             {
                 OpINotEqual $$bool result $x $zero
             };
-        else if (__isFloat<T>())
+        else if (__isFloatingPoint<T>())
             return spirv_asm
             {
                 OpFUnordNotEqual $$bool result $x $zero
@@ -8561,7 +8557,7 @@ bool all(T x)
         else
             return false;
     case llvm:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             __intrinsic_asm "%result = fcmp une $0, 0.0";
         else if (__isInt<T>())
             __intrinsic_asm "%result = icmp ne $0, 0";
@@ -8741,7 +8737,7 @@ bool any(T x)
             {
                 OpINotEqual $$bool result $x $zero
             };
-        else if (__isFloat<T>())
+        else if (__isFloatingPoint<T>())
             return spirv_asm
             {
                 OpFUnordNotEqual $$bool result $x $zero
@@ -8750,7 +8746,7 @@ bool any(T x)
             return __slang_noop_cast<bool>(x);
         return false;
     case llvm:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             __intrinsic_asm "%result = fcmp une $0, 0.0";
         else if (__isInt<T>())
             __intrinsic_asm "%result = icmp ne $0, 0";
@@ -11015,18 +11011,18 @@ T __vectorDotImpl(vector<T, N> x, vector<T, N> y)
     __target_switch
     {
     case glsl:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             __intrinsic_asm "dot";
         else
             return __vectorDotFallback(x, y);
     case hlsl: __intrinsic_asm "dot";
     case metal:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             __intrinsic_asm "dot";
         else
             return __vectorDotFallback(x, y);
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
         {
             return spirv_asm {
                 OpDot $$T result $x $y
@@ -11195,10 +11191,10 @@ __generic<T : __BuiltinFloatingPointType> vector<T,4> dst(vector<T,4> x, vector<
 
 // Given a RWByteAddressBuffer allow it to be interpreted as a RWStructuredBuffer
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
-RWStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(RWByteAddressBuffer b);
+__SizedRWStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(__SizedRWByteAddressBuffer b);
 
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
-StructuredBuffer<T> __getEquivalentStructuredBuffer<T>(ByteAddressBuffer b);
+__SizedStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(__SizedByteAddressBuffer b);
 
 __intrinsic_op($(kIROp_GetEquivalentStructuredBuffer))
 RasterizerOrderedStructuredBuffer<T> __getEquivalentStructuredBuffer<T>(RasterizerOrderedByteAddressBuffer b);
@@ -12216,7 +12212,7 @@ T fma(T a, T b, T c)
     case cuda: __intrinsic_asm "$P_fma($0, $1, $2)";
     case glsl: __intrinsic_asm "fma";
     case hlsl:
-        if (__isFloat<T>() || __isHalf<T>())
+        if (__isFloatingPoint<T>() || __isHalf<T>())
             return mad(a, b, c);
         else
             __intrinsic_asm "fma($0, $1, $2)";
@@ -13833,7 +13829,7 @@ matrix<T, N, M> mad(matrix<T, N, M> mvalue, matrix<T, N, M> avalue, matrix<T, N,
 //@ hidden:
 // Tests a value for NaN on the LLVM path without requiring the caller's generic constraint to
 // expose `__BuiltinFloatingPointType`. Explicit classification detects NaNs without relying on
-// floating-point comparison optimizations. Calls are guarded by `__isFloat<T>()`.
+// floating-point comparison optimizations. Calls are guarded by `__isFloatingPoint<T>()`.
 // That query folds to a compile-time constant during specialization, so this helper is eliminated
 // for integer and application-defined `IComparable` specializations.
 __generic<T : IComparable>
@@ -13864,7 +13860,7 @@ T __max_impl(T x, T y)
     case cuda: __intrinsic_asm "$P_max($0, $1)";
     case cpp: __intrinsic_asm "$P_max($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             // `NMax` matches HLSL/DXIL: one NaN returns the other operand; two return a NaN.
             return spirv_asm { result:$$T = OpExtInst glsl450 NMax $x $y };
         else if (__isSignedInt<T>())
@@ -13872,7 +13868,7 @@ T __max_impl(T x, T y)
             else
                 return spirv_asm { result:$$T = OpExtInst glsl450 UMax $x $y };
     case llvm:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
         {
             if (__llvmExtremaIsNaN(x)) return y;
             if (__llvmExtremaIsNaN(y)) return x;
@@ -13941,12 +13937,12 @@ __generic<T : IComparable>
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
 T max(T x, T y)
 {
-    // `__isFloat`/`__isInt` also hold for builtin vectors and matrices, which `__max_impl` cannot
+    // `__isFloatingPoint`/`__isInt` also hold for builtin vectors and matrices, which `__max_impl` cannot
     // expand on cpp/cuda. Generic code constrained by `IFloat` or `IInteger` reaches the
     // shape-specific overloads through `__IMinMax` instead. Generic code constrained only by
     // `IComparable` or `IArithmetic` still sends builtin vectors and matrices here, a known
     // limitation (#12720).
-    if (__isFloat<T>() || __isInt<T>())
+    if (__isFloatingPoint<T>() || __isInt<T>())
         return __max_impl(x, y);
 
     // For user-defined types, use IComparable.lessThan
@@ -13974,7 +13970,7 @@ vector<T, N> __vectorMaxImpl(vector<T, N> x, vector<T, N> y)
     case metal: __intrinsic_asm "max";
     case spirv:
     {
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
         {
             return spirv_asm {
                 result:$$vector<T,N> = OpExtInst glsl450 NMax $x $y
@@ -13996,7 +13992,7 @@ vector<T, N> __vectorMaxImpl(vector<T, N> x, vector<T, N> y)
     case wgsl: __intrinsic_asm "max";
     case llvm:
     {
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
         {
             // LLVM 21.1.1's `maximumnum` intrinsic miscompiles on x86. Use the scalar worker to
             // preserve the established floating-point NaN behavior on every LLVM architecture.
@@ -14268,7 +14264,7 @@ T __min_impl(T x, T y)
     case cuda: __intrinsic_asm "$P_min($0, $1)";
     case cpp: __intrinsic_asm "$P_min($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             // `NMin` matches HLSL/DXIL: one NaN returns the other operand; two return a NaN.
             return spirv_asm { result:$$T = OpExtInst glsl450 NMin $x $y };
         else if (__isSignedInt<T>())
@@ -14276,7 +14272,7 @@ T __min_impl(T x, T y)
         else
             return spirv_asm { result:$$T = OpExtInst glsl450 UMin $x $y };
     case llvm:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
         {
             if (__llvmExtremaIsNaN(x)) return y;
             if (__llvmExtremaIsNaN(y)) return x;
@@ -14324,7 +14320,7 @@ vector<T, N> __vectorMinImpl(vector<T, N> x, vector<T, N> y)
     case wgsl: __intrinsic_asm "min";
     case spirv:
     {
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
         {
             return spirv_asm {
                 result:$$vector<T,N> = OpExtInst glsl450 NMin $x $y
@@ -14345,7 +14341,7 @@ vector<T, N> __vectorMinImpl(vector<T, N> x, vector<T, N> y)
     }
     case llvm:
     {
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
         {
             // LLVM 21.1.1's `minimumnum` intrinsic miscompiles on x86. Use the scalar worker to
             // preserve the established floating-point NaN behavior on every LLVM architecture.
@@ -14538,12 +14534,12 @@ __generic<T : IComparable>
 [require(cpp_cuda_glsl_hlsl_metal_spirv_wgsl_llvm, sm_4_0_version)]
 T min(T x, T y)
 {
-    // `__isFloat`/`__isInt` also hold for builtin vectors and matrices, which `__min_impl` cannot
+    // `__isFloatingPoint`/`__isInt` also hold for builtin vectors and matrices, which `__min_impl` cannot
     // expand on cpp/cuda. Generic code constrained by `IFloat` or `IInteger` reaches the
     // shape-specific overloads through `__IMinMax` instead. Generic code constrained only by
     // `IComparable` or `IArithmetic` still sends builtin vectors and matrices here, a known
     // limitation (#12720).
-    if (__isFloat<T>() || __isInt<T>())
+    if (__isFloatingPoint<T>() || __isInt<T>())
         return __min_impl(x, y);
 
     // For user-defined IComparable types, use IComparable.lessThan
@@ -16124,11 +16120,11 @@ __generic<T:__BuiltinArithmeticType, U:__BuiltinArithmeticType>
 [__unsafeForceInlineEarly]
 T __arithmetic_cast(U val)
 {
-    if (__isFloat<T>() && __isInt<U>())
+    if (__isFloatingPoint<T>() && __isInt<U>())
         return __int_to_float_cast<T>(val);
-    else if (__isInt<T>() && __isFloat<U>())
+    else if (__isInt<T>() && __isFloatingPoint<U>())
         return __float_to_int_cast<T>(val);
-    else if (__isFloat<T>() && __isFloat<U>())
+    else if (__isFloatingPoint<T>() && __isFloatingPoint<U>())
         return __real_cast<T>(val);
     else if (__isInt<T>() && __isInt<U>())
         return __int_cast<T>(val);
@@ -16169,7 +16165,7 @@ int sign(T x)
     case cpp:
         __intrinsic_asm "$P_sign($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm
             {
                 %__fsign:$$T = OpExtInst glsl450 FSign $x;
@@ -16195,7 +16191,7 @@ vector<int, N> sign(vector<T, N> x)
     case glsl: __intrinsic_asm "ivec$N0(sign($0))";
     case metal: __intrinsic_asm "vec<int,$N0>(sign($0))";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm
             {
                 %__fsign:$$vector<T, N> = OpExtInst glsl450 FSign $x;
@@ -18270,7 +18266,7 @@ T WaveActive$(opName.name)(T expr)
     case metal:
         __intrinsic_asm "simd_$(opName.metalName)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformF$(opName.name) $$T result Subgroup Reduce $expr};
         else if (__isUnsignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformU$(opName.name) $$T result Subgroup Reduce $expr};
@@ -18298,7 +18294,7 @@ vector<T, N> WaveActive$(opName.name)(vector<T, N> expr)
     case metal:
         __intrinsic_asm "simd_$(opName.metalName)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformF$(opName.name) $$vector<T, N> result Subgroup Reduce $expr};
         else if (__isUnsignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformU$(opName.name) $$vector<T, N> result Subgroup Reduce $expr};
@@ -18354,7 +18350,7 @@ T WaveActive$(opName.hlslName)(T expr)
     case hlsl: __intrinsic_asm "WaveActive$(opName.hlslName)";
     case metal: __intrinsic_asm "simd_$(opName.metalName)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {
                 OpCapability GroupNonUniformArithmetic;
                 OpGroupNonUniformF$(opName.glslName) $$T result Subgroup 0 $expr
@@ -18389,7 +18385,7 @@ vector<T,N> WaveActive$(opName.hlslName)(vector<T,N> expr)
     case hlsl: __intrinsic_asm "WaveActive$(opName.hlslName)";
     case metal: __intrinsic_asm "simd_$(opName.metalName)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {
                 OpCapability GroupNonUniformArithmetic;
                 OpGroupNonUniformF$(opName.glslName) $$vector<T,N> result Subgroup 0 $expr
@@ -19039,7 +19035,7 @@ T WavePrefixProduct(T expr)
     case hlsl: __intrinsic_asm "WavePrefixProduct";
     case metal: __intrinsic_asm "simd_prefix_exclusive_product";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {
                 OpCapability GroupNonUniformArithmetic;
                 OpGroupNonUniformFMul $$T result Subgroup ExclusiveScan $expr
@@ -19075,7 +19071,7 @@ vector<T,N> WavePrefixProduct(vector<T,N> expr)
     case hlsl: __intrinsic_asm "WavePrefixProduct";
     case metal: __intrinsic_asm "simd_prefix_exclusive_product";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMul $$vector<T,N> result Subgroup ExclusiveScan $expr};
         else if (__isInt<T>())
         {
@@ -19123,7 +19119,7 @@ T WavePrefixSum(T expr)
     case hlsl: __intrinsic_asm "WavePrefixSum";
     case metal: __intrinsic_asm "simd_prefix_exclusive_sum";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFAdd $$T result Subgroup ExclusiveScan $expr};
         else if (__isInt<T>())
         {
@@ -19155,7 +19151,7 @@ vector<T,N> WavePrefixSum(vector<T,N> expr)
     case hlsl: __intrinsic_asm "WavePrefixSum";
     case metal: __intrinsic_asm "simd_prefix_exclusive_sum";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFAdd $$vector<T,N> result Subgroup ExclusiveScan $expr};
         else if (__isInt<T>())
         {
@@ -19203,7 +19199,7 @@ T WavePrefixMin(T expr)
         if (__isHalf<T>()) __requireTargetExtension("GL_EXT_shader_subgroup_extended_types_float16");
         __intrinsic_asm "subgroupExclusiveMin($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMin $$T result Subgroup ExclusiveScan $expr};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformSMin $$T result Subgroup ExclusiveScan $expr};
@@ -19227,7 +19223,7 @@ vector<T,N> WavePrefixMin(vector<T,N> expr)
         if (__isHalf<T>()) __requireTargetExtension("GL_EXT_shader_subgroup_extended_types_float16");
         __intrinsic_asm "subgroupExclusiveMin($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMin $$vector<T,N> result Subgroup ExclusiveScan $expr};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformSMin $$vector<T,N> result Subgroup ExclusiveScan $expr};
@@ -19268,7 +19264,7 @@ T WavePrefixMax(T expr)
         if (__isHalf<T>()) __requireTargetExtension("GL_EXT_shader_subgroup_extended_types_float16");
         __intrinsic_asm "subgroupExclusiveMax($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMax $$T result Subgroup ExclusiveScan $expr};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformSMax $$T result Subgroup ExclusiveScan $expr};
@@ -19292,7 +19288,7 @@ vector<T,N> WavePrefixMax(vector<T,N> expr)
         if (__isHalf<T>()) __requireTargetExtension("GL_EXT_shader_subgroup_extended_types_float16");
         __intrinsic_asm "subgroupExclusiveMax($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMax $$vector<T,N> result Subgroup ExclusiveScan $expr};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformSMax $$vector<T,N> result Subgroup ExclusiveScan $expr};
@@ -20148,7 +20144,7 @@ T WaveMulti$(opName.name)(T value, uint4 mask)
         __intrinsic_asm "subgroupPartitioned$(opName.spirvName)NV";
     case spirv:
         {
-            if (__isFloat<T>())
+            if (__isFloatingPoint<T>())
                 return spirv_asm { result:$$T = OpGroupNonUniformF$(opName.spirvName) Subgroup PartitionedReduceNV $value $mask };
             else
                 return spirv_asm { result:$$T = OpGroupNonUniformI$(opName.spirvName) Subgroup PartitionedReduceNV $value $mask };
@@ -20171,7 +20167,7 @@ vector<T, N> WaveMulti$(opName.name)(vector<T, N> value, uint4 mask)
         __intrinsic_asm "subgroupPartitioned$(opName.spirvName)NV";
     case spirv:
         {
-            if (__isFloat<T>())
+            if (__isFloatingPoint<T>())
                 return spirv_asm { result:$$vector<T,N> = OpGroupNonUniformF$(opName.spirvName) Subgroup PartitionedReduceNV $value $mask };
             else
                 return spirv_asm { result:$$vector<T,N> = OpGroupNonUniformI$(opName.spirvName) Subgroup PartitionedReduceNV $value $mask };
@@ -20255,7 +20251,7 @@ T WaveMultiPrefix$(opName.name)(T value, uint4 mask)
         __intrinsic_asm "WaveMultiPrefix$(opName.hlslName)";
     case spirv:
         {
-            if (__isFloat<T>())
+            if (__isFloatingPoint<T>())
                 return spirv_asm { result:$$T = OpGroupNonUniformF$(opName.spirvName) Subgroup $(opName.spirvGroupOperation) $value $mask };
             else
                 return spirv_asm { result:$$T = OpGroupNonUniformI$(opName.spirvName) Subgroup $(opName.spirvGroupOperation) $value $mask };
@@ -20280,7 +20276,7 @@ vector<T, N> WaveMultiPrefix$(opName.name)(vector<T, N> value, uint4 mask)
         __intrinsic_asm "WaveMultiPrefix$(opName.hlslName)";
     case spirv:
         {
-            if (__isFloat<T>())
+            if (__isFloatingPoint<T>())
                 return spirv_asm { result:$$vector<T,N> = OpGroupNonUniformF$(opName.spirvName) Subgroup $(opName.spirvGroupOperation) $value $mask };
             else
                 return spirv_asm { result:$$vector<T,N> = OpGroupNonUniformI$(opName.spirvName) Subgroup $(opName.spirvGroupOperation) $value $mask };
@@ -20338,7 +20334,7 @@ T WaveMulti$(opName.name)(T value, uint4 mask)
         __intrinsic_asm "subgroupPartitioned$(opName.name)NV";
     case spirv:
         {
-            if (__isFloat<T>())
+            if (__isFloatingPoint<T>())
                 return spirv_asm { result:$$T = OpGroupNonUniformF$(opName.name) Subgroup PartitionedReduceNV $value $mask };
             else if (__isUnsignedInt<T>())
                 return spirv_asm { result:$$T = OpGroupNonUniformU$(opName.name) Subgroup PartitionedReduceNV $value $mask };
@@ -20363,7 +20359,7 @@ vector<T, N> WaveMulti$(opName.name)(vector<T, N> value, uint4 mask)
         __intrinsic_asm "subgroupPartitioned$(opName.name)NV";
     case spirv:
         {
-            if (__isFloat<T>())
+            if (__isFloatingPoint<T>())
                 return spirv_asm { result:$$vector<T,N> = OpGroupNonUniformF$(opName.name) Subgroup PartitionedReduceNV $value $mask };
             else if (__isUnsignedInt<T>())
                 return spirv_asm { result:$$vector<T,N> = OpGroupNonUniformU$(opName.name) Subgroup PartitionedReduceNV $value $mask };
@@ -20435,7 +20431,7 @@ T WaveMultiPrefix$(opName.name)(T value, uint4 mask)
         __intrinsic_asm "_wavePrefix$(opName.name)(($1).x, $0)";
     case spirv:
         {
-            if (__isFloat<T>())
+            if (__isFloatingPoint<T>())
                 return spirv_asm { result:$$T = OpGroupNonUniformF$(opName.spirvName) Subgroup $(opName.spirvGroupOperation) $value $mask };
             else if (__isUnsignedInt<T>())
                 return spirv_asm { result:$$T = OpGroupNonUniformU$(opName.spirvName) Subgroup $(opName.spirvGroupOperation) $value $mask };
@@ -20460,7 +20456,7 @@ vector<T, N> WaveMultiPrefix$(opName.name)(vector<T, N> value, uint4 mask)
         __intrinsic_asm "_wavePrefix$(opName.name)Multiple(($1).x, $0)";
     case spirv:
         {
-            if (__isFloat<T>())
+            if (__isFloatingPoint<T>())
                 return spirv_asm { result:$$vector<T,N> = OpGroupNonUniformF$(opName.spirvName) Subgroup $(opName.spirvGroupOperation) $value $mask };
             else if (__isUnsignedInt<T>())
                 return spirv_asm { result:$$vector<T,N> = OpGroupNonUniformU$(opName.spirvName) Subgroup $(opName.spirvGroupOperation) $value $mask };
@@ -20693,7 +20689,7 @@ public T WaveClusteredSum(T value, constexpr uint clusterSize)
     case glsl:
         __intrinsic_asm "subgroupClusteredAdd($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformFAdd $$T result Subgroup ClusteredReduce $value $clusterSize};
         else if (__isInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformIAdd $$T result Subgroup ClusteredReduce $value $clusterSize};
@@ -20714,7 +20710,7 @@ public vector<T,N> WaveClusteredSum(vector<T,N> value, constexpr uint clusterSiz
     case glsl:
         __intrinsic_asm "subgroupClusteredAdd($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered;
             OpGroupNonUniformFAdd $$vector<T,N> result Subgroup ClusteredReduce $value $clusterSize};
         else if (__isInt<T>())
@@ -20737,7 +20733,7 @@ public T WaveClusteredProduct(T value, constexpr uint clusterSize)
     case glsl:
         __intrinsic_asm "subgroupClusteredMul($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformFMul $$T result Subgroup ClusteredReduce $value $clusterSize};
         else if (__isInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformIMul $$T result Subgroup ClusteredReduce $value $clusterSize};
@@ -20758,7 +20754,7 @@ public vector<T,N> WaveClusteredProduct(vector<T,N> value, constexpr uint cluste
     case glsl:
         __intrinsic_asm "subgroupClusteredMul($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformFMul $$vector<T,N> result Subgroup ClusteredReduce $value $clusterSize};
         else if (__isInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformIMul $$vector<T,N> result Subgroup ClusteredReduce $value $clusterSize};
@@ -20780,7 +20776,7 @@ public T WaveClusteredMin(T value, constexpr uint clusterSize)
     case glsl:
         __intrinsic_asm "subgroupClusteredMin($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformFMin $$T result Subgroup ClusteredReduce $value $clusterSize};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformSMin $$T result Subgroup ClusteredReduce $value $clusterSize};
@@ -20803,7 +20799,7 @@ public vector<T,N> WaveClusteredMin(vector<T,N> value, constexpr uint clusterSiz
     case glsl:
         __intrinsic_asm "subgroupClusteredMin($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformFMin $$vector<T,N> result Subgroup ClusteredReduce $value $clusterSize};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformSMin $$vector<T,N> result Subgroup ClusteredReduce $value $clusterSize};
@@ -20827,7 +20823,7 @@ public T WaveClusteredMax(T value, constexpr uint clusterSize)
     case glsl:
         __intrinsic_asm "subgroupClusteredMax($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformFMax $$T result Subgroup ClusteredReduce $value $clusterSize};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformSMax $$T result Subgroup ClusteredReduce $value $clusterSize};
@@ -20850,7 +20846,7 @@ public vector<T,N> WaveClusteredMax(vector<T,N> value, constexpr uint clusterSiz
     case glsl:
         __intrinsic_asm "subgroupClusteredMax($0, $1)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformFMax $$vector<T,N> result Subgroup ClusteredReduce $value $clusterSize};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpCapability GroupNonUniformClustered; OpGroupNonUniformSMax $$vector<T,N> result Subgroup ClusteredReduce $value $clusterSize};
@@ -23253,13 +23249,14 @@ struct RayQuery <let rayFlagsGeneric : RAY_FLAG = RAY_FLAG_NONE>
     __glsl_extension(GL_EXT_ray_query)
     [__NoSideEffect]
     [NonUniformReturn]
-    [require(glsl_hlsl_spirv, rayquery)]
+    [require(glsl_hlsl_metal_spirv, rayquery)]
     bool CandidateProceduralPrimitiveNonOpaque()
     {
         __target_switch
         {
         case hlsl: __intrinsic_asm ".CandidateProceduralPrimitiveNonOpaque";
         case glsl: __intrinsic_asm "(!rayQueryGetIntersectionCandidateAABBOpaqueEXT($0))";
+        case metal: __intrinsic_asm "$0->is_candidate_non_opaque_bounding_box()";
         case spirv:
             uint iCandidateOrCommitted = 0;
             return spirv_asm
@@ -29402,13 +29399,17 @@ struct DynamicResourceTypeInfo
 };
 
 const DynamicResourceTypeInfo kDynamicResourceCastableTypes[] = {
-    { "StructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
-    { "RWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
+    { "__SizedStructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
+    { "__UnsizedStructuredBuffer<T, L>", "StorageBuffer", "General", "Read" },
+    { "__SizedRWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
+    { "__UnsizedRWStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "AppendStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "ConsumeStructuredBuffer<T, L>", "StorageBuffer", "General", "ReadWrite" },
     { "RasterizerOrderedStructuredBuffer<T, L>", "StorageBuffer", "General", "RasterizerOrdered" },
-    { "ByteAddressBuffer", "StorageBuffer", "General", "Read" },
-    { "RWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
+    { "__SizedByteAddressBuffer", "StorageBuffer", "General", "Read" },
+    { "__UnsizedByteAddressBuffer", "StorageBuffer", "General", "Read" },
+    { "__SizedRWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
+    { "__UnsizedRWByteAddressBuffer", "StorageBuffer", "General", "ReadWrite" },
     { "RasterizerOrderedByteAddressBuffer", "StorageBuffer", "General", "RasterizerOrdered" },
     { "SamplerState", "Sampler", "Sampler", "Unknown" },
     { "SamplerComparisonState", "Sampler", "Sampler", "Unknown" },
@@ -29990,6 +29991,23 @@ uint64_t clockARB()
         };
     }
 }
+
+// Sized structured buffers expose an int subscript through IArray, which also
+// requires getCount(). Unsized buffers have no element count, so they provide
+// the int subscript explicitly to support the same index conversions.
+${
+for (auto bufferType : { "__UnsizedStructuredBuffer", "__UnsizedRWStructuredBuffer" }) {
+$}
+extension<T, L : IBufferDataLayout> $(bufferType)<T, L>
+{
+    __subscript(int index) -> T
+    {
+        get { return this.Load(index); }
+    }
+}
+${
+}
+$}
 
 extension<T, L : IBufferDataLayout> StructuredBuffer<T, L> : IArray<T>
 {
@@ -32921,11 +32939,11 @@ struct CoopVec<T : __BuiltinArithmeticType, let N : int> : IArray<T>, IArithmeti
         case optix_coopvec:
             __intrinsic_asm "optixCoopVecCvt<OptixCoopVec<$[0], $[1]>>(*($0))", T, N;
         default:
-            if (__isFloat<T>() && __isInt<U>())
+            if (__isFloatingPoint<T>() && __isInt<U>())
                 this = __int_to_float_cast<T>(other);
-            else if (__isInt<T>() && __isFloat<U>())
+            else if (__isInt<T>() && __isFloatingPoint<U>())
                 this = __float_to_int_cast<T>(other);
-            else if (__isFloat<T>() && __isFloat<U>())
+            else if (__isFloatingPoint<T>() && __isFloatingPoint<U>())
                 this = __real_cast<T>(other);
             else if (__isInt<T>() && __isInt<U>())
                 this = __int_cast<T>(other);
@@ -34191,7 +34209,7 @@ CoopVec<T, N> operator *(CoopVec<T, N> lhs, const T rhs)
     __target_switch
     {
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
         {
             return spirv_asm
             {

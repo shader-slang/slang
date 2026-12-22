@@ -1973,11 +1973,22 @@ bool SemanticsVisitor::_coerce(
         }
     }
 
-    // Assume string literals are convertible to any string type.
-    if (as<StringLiteralExpr>(fromExpr) && as<StringTypeBase>(toType))
+    // A string literal is a constant of whichever string type its context asks for: `"text"`
+    // passed for a `NativeString` parameter is a `NativeString` literal, a pointer to constant
+    // bytes, and no `String` that would have to be converted.
+    if (auto stringLiteral = as<StringLiteralExpr>(fromExpr);
+        stringLiteral && as<StringTypeBase>(toType))
     {
         if (outToExpr)
-            *outToExpr = fromExpr;
+        {
+            auto typedLiteral = stringLiteral;
+            if (!stringLiteral->type.type || !stringLiteral->type.type->equals(toType))
+            {
+                typedLiteral = m_astBuilder->create<StringLiteralExpr>(*stringLiteral);
+                typedLiteral->type = QualType(toType);
+            }
+            *outToExpr = typedLiteral;
+        }
         if (outCost)
             *outCost = kConversionCost_None;
         setWitnessOfConversionToBuiltinConversion();
@@ -2230,7 +2241,12 @@ bool SemanticsVisitor::_coerce(
             Type* fromInner = fromOptType->getValueType();
             Type* toInner = toOptType->getValueType();
 
-            if (!fromInner->equals(toInner))
+            // When `U` is `Optional<T>` itself, the source is a value of the value type of the
+            // target, and the conversion is the one from `U` to `Optional<U>` that
+            // `Optional<U>.__init(U)` provides further below. An `Optional<int>` converts to an
+            // `Optional<Optional<int>>` by wrapping it, so that `none` becomes `some(none)`, as
+            // it does in generic code that converts a `T` to an `Optional<T>`.
+            if (!fromInner->equals(toInner) && !fromType->equals(toInner))
             {
                 // Create a synthetic VarDecl of type fromInner as a placeholder for the
                 // extracted inner value. We build innerVarExpr here (even in cost-probe mode)

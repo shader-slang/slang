@@ -29,8 +29,18 @@ on:
         type: boolean
         default: false
 
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action, as one-line JSON.
+        value: ${{ jobs.sanitizer.outputs.sccache-row }}
+
 jobs:
   sanitizer:
+    # The name lists what this job builds: an ASan build with clang on Linux
+    # x86_64, in the same form as the job names of ci.yml.
+    name: sanitizer-asan-linux-clang-x86_64
+    outputs:
+      sccache-row: ${{ steps.sccache-report.outputs.row }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
@@ -44,6 +54,14 @@ jobs:
 
     env:
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
+      # The Actions cache holds only the hexadecimal shard directories of the
+      # sccache data, which contain the compiled objects, and not the
+      # preprocessor directory that sccache keeps in the same root. In 0.15.0,
+      # the size limit counts the restored preprocessor data against the
+      # object limit, so sccache removes restored objects that the build has
+      # not used yet and the hit rate falls (#15204). The restore and the save
+      # step use this path, so the archives match.
+      SCCACHE_ARCHIVE_PATH: /tmp/.cache/sccache/[0-9a-f]
 
     defaults:
       run:
@@ -106,7 +124,7 @@ jobs:
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /tmp/.cache/sccache
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
           key: sccache-linux-clang-18-x86_64-asan-v2-${{ github.sha }}
           restore-keys: |
             sccache-linux-clang-18-x86_64-asan-v2-
@@ -183,6 +201,7 @@ jobs:
           fi
 
       - name: Report sccache size
+        id: sccache-report
         if: ${{ !cancelled() }}
         uses: ./.github/actions/sccache-report
 
@@ -190,7 +209,7 @@ jobs:
         if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /tmp/.cache/sccache
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
           key: sccache-linux-clang-18-x86_64-asan-v2-${{ github.sha }}
 
       - name: Verify sanitizer runtime is active

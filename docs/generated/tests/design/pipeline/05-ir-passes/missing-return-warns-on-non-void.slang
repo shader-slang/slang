@@ -12,7 +12,9 @@
 // A non-void function with a return only on one branch triggers the
 // missing-return diagnostic from `slang-ir-missing-return.cpp`.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+// `no-downstream-validation` is permanent here: FXC rejects a function that does not
+// return a value on all paths (X3507), and this test makes that function on purpose.
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation):-target hlsl -stage compute -entry main
 
 uniform int x;
 uniform RWStructuredBuffer<int> buf;

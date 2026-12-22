@@ -14,7 +14,10 @@
 // `-profile` requires a following value. Omitting it triggers the
 // expected-argument diagnostic.
 
-//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute -profile
+// `no-downstream-validation` is permanent here: the option under test, `-profile`,
+// must stay the last argument, and `slang-test` appends
+// `-validate-with-downstream-compiler` after it, which then becomes the profile name.
+//TEST:SIMPLE(diag=CHECK,exit-code=1,no-downstream-validation):-target hlsl -entry main -stage compute -profile
 
 [numthreads(1,1,1)]
 void main() {}

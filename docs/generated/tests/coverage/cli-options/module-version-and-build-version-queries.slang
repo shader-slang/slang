@@ -27,8 +27,10 @@
 // standard output; BUILDVER anchors on slang-test's `standard error = {` banner
 // so the wildcarded tag line cannot accidentally match a line of shader text.
 
-//TEST:SIMPLE(filecheck=MODVER):-target hlsl -entry main -stage compute -get-supported-module-versions
-//TEST:SIMPLE(filecheck=BUILDVER):-target hlsl -entry main -stage compute -v
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=MODVER,no-downstream-validation):-target hlsl -entry main -stage compute -get-supported-module-versions
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=BUILDVER,no-downstream-validation):-target hlsl -entry main -stage compute -v
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

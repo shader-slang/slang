@@ -52,6 +52,9 @@ bool isEffectivelyStatic(Decl* decl);
 
 bool isGlobalDecl(Decl* decl);
 
+/// Return whether `decl`, or the declaration inside it when it is generic, is the builtin `name`.
+bool isKnownBuiltinDecl(Decl* decl, KnownBuiltinDeclName name);
+
 bool isUnsafeForceInlineFunc(FunctionDeclBase* funcDecl);
 
 bool isUniformParameterType(Type* type);
@@ -2905,6 +2908,23 @@ public:
         RefPtr<WitnessTable> witnessTable,
         SynthesisPattern pattern);
 
+    /// Install the synthesized method `witnessDecl` as the witness of `requirementDeclRef`, and
+    /// add it to the declaration that states the conformance. Returns `false` when no reference
+    /// to the method can be formed.
+    bool installSynthesizedMethodWitness(
+        ConformanceCheckingContext* context,
+        DeclRef<Decl> requirementDeclRef,
+        RefPtr<WitnessTable> witnessTable,
+        Decl* witnessDecl);
+
+    /// Attempt to synthesize `isIdenticalTo` or `getHashCode` for a struct type that conforms to
+    /// `IHashable`, from the conformances of the types of its fields.
+    bool trySynthesizeHashableMethodRequirementWitness(
+        ConformanceCheckingContext* context,
+        DeclRef<FuncDecl> requirementDeclRef,
+        RefPtr<WitnessTable> witnessTable,
+        BuiltinRequirementKind requirementKind);
+
     /// Attempt to synthesize `fwd_diff`, `bwd_diff`, `apply`, `get_val` and
     /// other auto-diff related requirements.
     bool trySynthesizeDiffFuncRequirementWitness(
@@ -4371,6 +4391,8 @@ public:
     {
         Member,
         Subscript,
+        /// The sequence of a `for`-`in` loop, which is never dereferenced.
+        ForInSequence,
     };
     Expr* checkBaseForMemberExpr(
         Expr* baseExpr,
@@ -4777,6 +4799,10 @@ struct SemanticsStmtVisitor : public SemanticsVisitor,
 
     void visitReturnStmt(ReturnStmt* stmt);
 
+    /// Diagnose `expr`, which a `ref` accessor returns, when it names the location of a local
+    /// variable or of a parameter of the accessor, or when it is a value and not a location.
+    void checkLocationReturnedFromRefAccessor(Expr* expr);
+
     void visitDeferStmt(DeferStmt* stmt);
 
     void visitThrowStmt(ThrowStmt* stmt);
@@ -4798,6 +4824,14 @@ struct SemanticsStmtVisitor : public SemanticsVisitor,
 
     // Try to infer the max number of iterations the loop will run.
     void tryInferLoopMaxIterations(ForStmt* stmt);
+
+    /// Make the calls of `makeCursor` and `readAndMoveNext` of `stmt` refer to the requirements
+    /// of `IEnumerable<T>`, through the conformance of the sequence type to that interface.
+    void resolveForInSequenceCalls(ForInStmt* stmt);
+
+    /// Return the requirements named `name` of `IEnumerable<T>` that member lookup finds in
+    /// `type`: one for each `T` for which `type` conforms to the interface.
+    LookupResult lookUpEnumerableRequirement(Name* name, Type* type);
 
     void checkLoopInDifferentiableFunc(Stmt* stmt);
 

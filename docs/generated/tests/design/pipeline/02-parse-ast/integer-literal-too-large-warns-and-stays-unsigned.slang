@@ -17,7 +17,7 @@
 // itself in an unsigned 64-bit type yields 0 without the wrap a signed
 // reinterpretation would produce.
 
-//TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 void main()
 {

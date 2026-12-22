@@ -39,6 +39,7 @@ jobs:
   # processes. Using libEGL_nvidia directly as the ICD skips the EGL vendor
   # dispatch entirely, so the buggy code path is never reached.
   test-slang:
+    name: test-${{ inputs.gpu-tier }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 60
 

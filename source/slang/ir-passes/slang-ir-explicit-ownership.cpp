@@ -23,7 +23,9 @@
 // * "Applying the plan" inserts the `retain` and `release` instructions.
 // * "Destroy functions" completes the function that the front end generates for each class,
 //   which is processed like any other function: the fields of an object are released before the
-//   object is freed.
+//   object is freed. It also generates the destroy function of each array object type, which
+//   has no declaration that the front end could generate one for, and names it in the
+//   allocations of that type.
 // * "Lifetimes of local variables" decides which of the `keepAliveUntilHere` markers that
 //   lowering emitted for local variables extend the lifetime of a value.
 // * "Lifetimes of temporaries" gives the temp scopes that lowering emitted for full
@@ -107,8 +109,9 @@ struct UserList
     }
 };
 
-/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a class
-/// reference, so that every reference in a value it builds is null.
+/// Makes the null reference the value that `IRBuilder::emitDefaultConstruct` gives a counted
+/// reference that the builder has no default value for, so that every reference in a value it
+/// builds is null.
 struct NullReferencePolicy : DefaultConstructLeafPolicy
 {
     explicit NullReferencePolicy(ExplicitOwnershipContext& context)
@@ -118,7 +121,7 @@ struct NullReferencePolicy : DefaultConstructLeafPolicy
 
     IRInst* emitLeafValue(IRBuilder& builder, IRType* type) const override
     {
-        if (unwrapAttributedType(type)->getOp() == kIROp_ClassRefType)
+        if (isCountedReferenceType(unwrapAttributedType(type)))
             return builder.getNullPtrValue(type);
 
         // The builder also asks about every other type it has no default value for, such as
@@ -132,8 +135,8 @@ struct NullReferencePolicy : DefaultConstructLeafPolicy
     ExplicitOwnershipContext& m_context;
 };
 
-/// Remove `keepAlive`, a `keepAliveUntilHere` marker, together with the `load` that reads a
-/// variable only for the marker.
+/// Remove `keepAlive`, a `keepAliveUntilHere` or `keepPinnedUntilHere` marker, together with the
+/// `load` that reads a variable only for the marker.
 void removeKeepAliveMarker(IRInst* keepAlive)
 {
     auto value = keepAlive->getOperand(0);
@@ -145,23 +148,25 @@ void removeKeepAliveMarker(IRInst* keepAlive)
         value->removeAndDeallocate();
 }
 
-/// Return the `keepAliveUntilHere` markers of `func`.
-List<IRInst*> collectKeepAliveMarkers(IRGlobalValueWithCode* func)
+/// Return the markers of `func` whose opcode is `markerOp`, which is `keepAliveUntilHere` or
+/// `keepPinnedUntilHere`.
+List<IRInst*> collectKeepAliveMarkers(IRGlobalValueWithCode* func, IROp markerOp)
 {
     List<IRInst*> keepAlives;
     for (auto block : func->getBlocks())
     {
         for (auto inst : block->getChildren())
         {
-            if (inst->getOp() == kIROp_KeepAliveUntilHere)
+            if (inst->getOp() == markerOp)
                 keepAlives.add(inst);
         }
     }
     return keepAlives;
 }
 
-/// Remove the `keepAliveUntilHere` markers and the holds and ends of temp scopes among the
-/// descendants of `parent`, and add the `beginTempScope` instructions there to `scopes`.
+/// Remove the `keepAliveUntilHere` and `keepPinnedUntilHere` markers and the holds, pins and ends
+/// of temp scopes among the descendants of `parent`, and add the `beginTempScope` instructions
+/// there to `scopes`.
 void removeLifetimeMarkersIn(IRInst* parent, List<IRInst*>& scopes)
 {
     IRInst* next = nullptr;
@@ -171,9 +176,11 @@ void removeLifetimeMarkersIn(IRInst* parent, List<IRInst*>& scopes)
         switch (child->getOp())
         {
         case kIROp_KeepAliveUntilHere:
+        case kIROp_KeepPinnedUntilHere:
             removeKeepAliveMarker(child);
             break;
         case kIROp_HoldLifetimeInTempScope:
+        case kIROp_PinInTempScope:
         case kIROp_EndTempScope:
             child->removeAndDeallocate();
             break;
@@ -189,11 +196,21 @@ void removeLifetimeMarkersIn(IRInst* parent, List<IRInst*>& scopes)
 }
 
 /// The instructions of one temp scope of a function, each list in the order of the function.
+/// `holds` has the `holdLifetimeInTempScope` and the `pinInTempScope` instructions of the scope.
 struct TempScopeInsts
 {
     IRInst* begin = nullptr;
     List<IRInst*> holds;
     List<IRInst*> ends;
+};
+
+/// The variables that keep the references of one hold or pin of a temp scope.
+struct TempScopeSlots
+{
+    List<IRVar*> slots;
+    /// The opcode of the marker that keeps a slot in use until the scope ends:
+    /// `keepAliveUntilHere` for a hold and `keepPinnedUntilHere` for a pin.
+    IROp markerOp = kIROp_KeepAliveUntilHere;
 };
 
 /// Implements `insertExplicitOwnership`: plans and inserts the `retain` and `release`
@@ -263,6 +280,126 @@ struct ExplicitOwnershipPass
         }
     }
 
+    /// Return the function that destroys an array object of type `arrayType`, and create it on
+    /// the first request: it releases the references in the elements and then frees the object.
+    IRFunc* getOrCreateRuntimeArrayObjectDestroyFunc(IRRuntimeArrayObjectType* arrayType)
+    {
+        if (auto destroyFunc = m_runtimeArrayObjectDestroyFuncs.tryGetValue(arrayType))
+            return *destroyFunc;
+
+        // A class has a destroy function that the front end generates, and the pass completes
+        // it with the releases of the fields (see `emitFieldReleasesBefore`). An array object
+        // has no declaration that the front end could generate a function for, and only the
+        // specialized element type tells whether an element holds references, so we generate
+        // the whole function here, one for each array type. For `RuntimeArrayObject<Node>`,
+        // where `Node` is a class, it is:
+        //
+        //     func _destroyRuntimeArrayObject(%array : RuntimeArrayObject<Node>)
+        //     {
+        //         for each %index below getRuntimeArrayObjectCount(%array):
+        //             release(load(getRuntimeArrayObjectElementPtr(%array, %index)))
+        //         freeObject(%array)
+        //         return
+        //     }
+        //
+        // The function needs no counting of its own, like the releases that
+        // `emitFieldReleasesBefore` emits, and is not processed.
+        IRBuilder builder(m_module);
+        builder.setInsertInto(m_module->getModuleInst());
+        IRType* paramType = arrayType;
+        auto func = builder.createFunc();
+        func->setFullType(builder.getFuncType(1, &paramType, builder.getVoidType()));
+        builder.addNameHintDecoration(func, UnownedStringSlice("_destroyRuntimeArrayObject"));
+        m_runtimeArrayObjectDestroyFuncs[arrayType] = func;
+
+        builder.setInsertInto(func);
+        builder.emitBlock();
+        auto array = builder.emitParam(paramType);
+
+        auto elementType = arrayType->getElementType();
+        if (holdsCountedReferences(m_context, elementType))
+        {
+            // The loop counter lives in a variable rather than a block parameter;
+            // `eliminatePhis` would turn a block parameter into the same variable.
+            auto counterType = builder.getInt64Type();
+            auto counter = builder.emitVar(counterType);
+            builder.emitStore(counter, builder.getIntValue(counterType, 0));
+            auto elementCount = builder.emitGetRuntimeArrayObjectCount(counterType, array);
+
+            auto headerBlock = builder.createBlock();
+            auto bodyBlock = builder.createBlock();
+            auto exitBlock = builder.createBlock();
+            auto continueBlock = builder.createBlock();
+            auto breakBlock = builder.createBlock();
+            builder.emitLoop(headerBlock, breakBlock, continueBlock);
+
+            headerBlock->insertAtEnd(func);
+            builder.setInsertInto(headerBlock);
+            auto inRange = builder.emitLess(builder.emitLoad(counter), elementCount);
+            builder.emitIfElse(inRange, bodyBlock, exitBlock, exitBlock);
+
+            bodyBlock->insertAtEnd(func);
+            builder.setInsertInto(bodyBlock);
+            auto elementAddress =
+                builder.emitGetRuntimeArrayObjectElementPtr(array, builder.emitLoad(counter));
+            builder.emitRelease(builder.emitLoad(elementAddress));
+            builder.emitBranch(continueBlock);
+
+            exitBlock->insertAtEnd(func);
+            builder.setInsertInto(exitBlock);
+            builder.emitBranch(breakBlock);
+
+            continueBlock->insertAtEnd(func);
+            builder.setInsertInto(continueBlock);
+            builder.emitStore(
+                counter,
+                builder.emitAdd(
+                    counterType,
+                    builder.emitLoad(counter),
+                    builder.getIntValue(counterType, 1)));
+            builder.emitBranch(headerBlock);
+
+            breakBlock->insertAtEnd(func);
+            builder.setInsertInto(breakBlock);
+        }
+        builder.emitFreeObject(array);
+        builder.emitReturn();
+        return func;
+    }
+
+    /// Give every `allocRuntimeArrayObject` of `func` the destroy function of the object that it
+    /// allocates as its second operand.
+    void augmentAllocRuntimeArrayObjectInstsWithArrayDestroyFunc(IRGlobalValueWithCode* func)
+    {
+        List<IRAllocRuntimeArrayObject*> allocations;
+        for (auto block : func->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                if (auto allocation = as<IRAllocRuntimeArrayObject>(inst))
+                    allocations.add(allocation);
+            }
+        }
+
+        IRBuilder builder(m_module);
+        for (auto allocation : allocations)
+        {
+            // Lowering emits the instruction with the element count only, because the destroy
+            // function depends on the specialized element type.
+            SLANG_RELEASE_ASSERT(!allocation->getDestroyFunc());
+            auto arrayType =
+                cast<IRRuntimeArrayObjectType>(unwrapAttributedType(allocation->getDataType()));
+            builder.setInsertBefore(allocation);
+            auto augmentedAllocation = builder.emitAllocRuntimeArrayObject(
+                allocation->getFullType(),
+                allocation->getCount(),
+                getOrCreateRuntimeArrayObjectDestroyFunc(arrayType));
+            allocation->transferDecorationsTo(augmentedAllocation);
+            allocation->replaceUsesWith(augmentedAllocation);
+            allocation->removeAndDeallocate();
+        }
+    }
+
     // ## Lifetimes of local variables
 
     /// Remove the `keepAliveUntilHere` markers of `func` whose effect the program cannot observe:
@@ -284,7 +421,10 @@ struct ExplicitOwnershipPass
         // function keeps the object alive until there. Releasing `node` only frees memory,
         // which the program cannot observe, so we remove its marker and the node is released
         // after its last use, as early as possible.
-        for (auto keepAlive : collectKeepAliveMarkers(func))
+        //
+        // A `keepPinnedUntilHere` marker stays whatever the type of its value is: a raw pointer
+        // uses the memory of the object until there, which no type can tell.
+        for (auto keepAlive : collectKeepAliveMarkers(func, kIROp_KeepAliveUntilHere))
         {
             auto value = keepAlive->getOperand(0);
             if (!canReleaseRunUserCode(m_context, value->getDataType()))
@@ -336,8 +476,7 @@ struct ExplicitOwnershipPass
             }
             return;
         }
-        SLANG_RELEASE_ASSERT(
-            type->getOp() == kIROp_ClassRefType || type->getOp() == kIROp_ComPtrType);
+        SLANG_RELEASE_ASSERT(isCountedReferenceType(type));
         references.add(value);
     }
 
@@ -390,27 +529,45 @@ struct ExplicitOwnershipPass
         // null exactly when its hold has not run. Each hold gets variables of its own, so the
         // copies that specialization makes of a hold in the pattern of an `expand` keep one
         // object each.
+        //
+        // A pin gets a variable in the same way, for a different reason. Consider
+        // `writeLog(NativeString(makeName()))`: the `NativeString` points into the array of
+        // bytes of the string that `makeName()` returns, so the array has to stay alive until
+        // `writeLog` has returned, although the program cannot observe when a byte array is
+        // released. The pinned value is the reference itself, and its variable is marked with
+        // `keepPinnedUntilHere`, which `removeUnobservableKeepAliveMarkers` leaves in place.
         IRBuilder builder(m_module);
         IRBuilder slotBuilder(m_module);
         slotBuilder.setInsertBefore(scope.begin);
 
-        List<List<IRVar*>> slotsOfHolds;
+        List<TempScopeSlots> slotsOfHolds;
         for (auto hold : scope.holds)
         {
             builder.setInsertBefore(hold);
+            auto heldValue = hold->getOperand(1);
             List<IRInst*> references;
-            collectObservableReferences(builder, hold->getOperand(1), references);
+            TempScopeSlots holdSlots;
+            if (hold->getOp() == kIROp_PinInTempScope)
+            {
+                SLANG_RELEASE_ASSERT(
+                    isCountedReferenceType(unwrapAttributedType(heldValue->getDataType())));
+                references.add(heldValue);
+                holdSlots.markerOp = kIROp_KeepPinnedUntilHere;
+            }
+            else
+            {
+                collectObservableReferences(builder, heldValue, references);
+            }
 
-            List<IRVar*> slots;
             for (auto reference : references)
             {
                 auto referenceType = reference->getDataType();
                 auto slot = slotBuilder.emitVar(referenceType);
                 slotBuilder.emitStore(slot, slotBuilder.getNullPtrValue(referenceType));
                 builder.emitStore(slot, reference);
-                slots.add(slot);
+                holdSlots.slots.add(slot);
             }
-            slotsOfHolds.add(_Move(slots));
+            slotsOfHolds.add(_Move(holdSlots));
             hold->removeAndDeallocate();
         }
 
@@ -422,8 +579,14 @@ struct ExplicitOwnershipPass
             builder.setInsertBefore(end);
             for (Index i = slotsOfHolds.getCount() - 1; i >= 0; i--)
             {
-                for (auto slot : slotsOfHolds[i])
-                    builder.emitKeepAliveUntilHere(builder.emitLoad(slot));
+                for (auto slot : slotsOfHolds[i].slots)
+                {
+                    auto heldReference = builder.emitLoad(slot);
+                    if (slotsOfHolds[i].markerOp == kIROp_KeepPinnedUntilHere)
+                        builder.emitKeepPinnedUntilHere(heldReference);
+                    else
+                        builder.emitKeepAliveUntilHere(heldReference);
+                }
             }
             end->removeAndDeallocate();
         }
@@ -461,6 +624,7 @@ struct ExplicitOwnershipPass
                     getScope(inst);
                     break;
                 case kIROp_HoldLifetimeInTempScope:
+                case kIROp_PinInTempScope:
                     getScope(inst->getOperand(0)).holds.add(inst);
                     break;
                 case kIROp_EndTempScope:
@@ -640,6 +804,8 @@ struct ExplicitOwnershipPass
         switch (inst->getOp())
         {
         case kIROp_AllocObj:
+        case kIROp_AllocRuntimeArrayObject:
+        case kIROp_TakeRuntimeArrayObjectElement:
         case kIROp_Call:
         case kIROp_MakeStruct:
         case kIROp_MakeArray:
@@ -733,10 +899,22 @@ struct ExplicitOwnershipPass
         case kIROp_FieldAddress:
         case kIROp_GetElementPtr:
         case kIROp_GetOffsetPtr:
+        case kIROp_GetRuntimeArrayObjectElementPtr:
             return true;
         default:
             return false;
         }
+    }
+
+    /// Return whether `inst` is a call that returns an address, as a call of a `ref` accessor
+    /// does. The address can lie inside the storage of any argument, or inside an object that
+    /// an argument holds, so uses of the address keep the arguments alive.
+    static bool isCallReturningAddress(IRInst* inst)
+    {
+        // The test accepts every call that returns a pointer, also one whose result lies in
+        // none of its arguments. An extra user can only keep a reference alive for longer,
+        // and never releases it early.
+        return inst->getOp() == kIROp_Call && as<IRPtrTypeBase>(inst->getDataType());
     }
 
     /// Collect the instructions that use `value` directly, through addresses derived from it, or
@@ -750,6 +928,18 @@ struct ExplicitOwnershipPass
                 continue;
             if (!users.add(user))
                 continue;
+
+            // Consider `handle.next = new Storage();` as the last use of `handle`, where the
+            // `ref` accessor of `next` returns the address of a field of the object that
+            // `handle` refers to. The call of the accessor is the last instruction that names
+            // `handle`, and the `store` to the address that it returns comes after it, so the
+            // users of that address count as users of `handle`.
+            if (isCallReturningAddress(user))
+            {
+                collectUsers(user, users);
+                continue;
+            }
+
             if (user->getOperand(0) != value)
                 continue;
             if (isAddressProjection(user) || m_borrowedProjections.contains(user))
@@ -923,11 +1113,26 @@ struct ExplicitOwnershipPass
         setInsertAfterOrdinaryInst(&builder, inst);
     }
 
-    /// Emit a release of the references `value` holds right after `inst`.
-    void emitReleaseAfter(IRInst* inst, IRInst* value)
+    /// Position `builder` where a value whose last user is `lastUser` gives up its references:
+    /// after `lastUser`, or before it when `lastUser` ends its block.
+    void setInsertAtDeathPoint(IRBuilder& builder, IRInst* lastUser)
+    {
+        // Consider the `ref` accessor of a list, whose body is `return _buffer.value[index];`.
+        // The last user of the array object is the `return` of the address of its element,
+        // and nothing can run after a `return`. The address stays valid because the list that
+        // the caller holds still refers to the array, so the function gives up its own
+        // reference before it returns.
+        if (as<IRTerminatorInst>(lastUser))
+            builder.setInsertBefore(lastUser);
+        else
+            setInsertAfterRetainOf(builder, lastUser);
+    }
+
+    /// Emit a release of the references `value` holds where `lastUser`, its last user, is done.
+    void emitReleaseAtDeathPoint(IRInst* lastUser, IRInst* value)
     {
         IRBuilder builder(m_module);
-        setInsertAfterRetainOf(builder, inst);
+        setInsertAtDeathPoint(builder, lastUser);
         builder.emitRelease(value);
     }
 
@@ -1071,10 +1276,12 @@ struct ExplicitOwnershipPass
         m_borrowedProjections.clear();
         m_retainAfter.clear();
 
-        // A marker that remains delays a release that the program can observe. It is an
-        // instruction that uses its operand, so the steps below release the operand behind it.
+        // A marker that remains delays a release that the program can observe, or one that
+        // would free memory that a raw pointer still uses. It is an instruction that uses its
+        // operand, so the steps below release the operand behind it.
         removeUnobservableKeepAliveMarkers(func);
-        auto keepAlives = collectKeepAliveMarkers(func);
+        auto keepAlives = collectKeepAliveMarkers(func, kIROp_KeepAliveUntilHere);
+        keepAlives.addRange(collectKeepAliveMarkers(func, kIROp_KeepPinnedUntilHere));
 
         // The steps below retain and release the values they find, which is safe only for a
         // value with defined references, so the undefined ones are replaced first. The values
@@ -1084,6 +1291,9 @@ struct ExplicitOwnershipPass
         // The caller of a function empties the arguments that it passes to `out` parameters.
         // The stores that do so are counted in the steps below like the stores of the program.
         clearOutArguments(func);
+
+        // An array object is destroyed by the function that its allocation names.
+        augmentAllocRuntimeArrayObjectInstsWithArrayDestroyFunc(func);
 
         // Step 1: collect the variables and values that hold references, and classify the
         // values. Parameters of the entry block are borrowed from the caller, and other block
@@ -1231,7 +1441,6 @@ struct ExplicitOwnershipPass
                     deathPoint.after == value ? 0 : countAcquiringUses(deathPoint.after, value);
                 if (acquiringUses == 0)
                 {
-                    SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
                     releases.add(PlannedRelease{deathPoint.after, value});
                     continue;
                 }
@@ -1267,7 +1476,6 @@ struct ExplicitOwnershipPass
                     getEdgeReleases(deathPoint.edgeUse).variables.add(variable);
                     continue;
                 }
-                SLANG_ASSERT(!as<IRTerminatorInst>(deathPoint.after));
                 variableReleases.add(PlannedRelease{deathPoint.after, variable});
             }
             if (auto store = findInitializingStore(variable, users.list))
@@ -1294,10 +1502,10 @@ struct ExplicitOwnershipPass
         for (auto retain : retains)
             emitRetainsBefore(retain.before, retain.value, retain.count);
         for (auto release : releases)
-            emitReleaseAfter(release.after, release.value);
+            emitReleaseAtDeathPoint(release.after, release.value);
         for (auto release : variableReleases)
         {
-            setInsertAfterRetainOf(builder, release.after);
+            setInsertAtDeathPoint(builder, release.after);
             emitReleaseContents(builder, cast<IRVar>(release.value));
         }
         for (auto& edge : edgeReleases)
@@ -1388,9 +1596,8 @@ struct ExplicitOwnershipPass
         List<IRGlobalVar*> globalVarsWithoutInitializer;
         for (auto inst : m_module->getGlobalInsts())
         {
-            // A module can hold COM references without declaring a class, when the objects
-            // behind them come from native code.
-            if (as<IRClassDataType>(inst) || as<IRComPtrType>(inst))
+            // A module without a type of counted references has nothing to count.
+            if (isCountedReferenceType(inst))
                 hasCountedReferenceType = true;
             else if (auto func = as<IRFunc>(inst))
             {
@@ -1420,6 +1627,9 @@ struct ExplicitOwnershipPass
     // What the pass has found out about types; see `ExplicitOwnershipContext`.
     ExplicitOwnershipContext& m_context;
     NullReferencePolicy m_nullReferencePolicy;
+    // Maps the type of an array object to its destroy function; see
+    // `getOrCreateRuntimeArrayObjectDestroyFunc`.
+    Dictionary<IRRuntimeArrayObjectType*, IRFunc*> m_runtimeArrayObjectDestroyFuncs;
 
     // The state below describes the function that `processFunction` is working on.
 
@@ -1457,10 +1667,7 @@ bool holdsCountedReferences(ExplicitOwnershipContext& context, IRType* type)
         {
             return doesTypeOrAnyNestedComponentSatisfyPredicate(
                 type,
-                [](IRType* candidate) {
-                    return candidate->getOp() == kIROp_ClassRefType ||
-                           candidate->getOp() == kIROp_ComPtrType;
-                });
+                [](IRType* candidate) { return isCountedReferenceType(candidate); });
         });
 }
 
@@ -1498,8 +1705,8 @@ static bool hasDeinitializer(IRClassDataType* classType)
 }
 
 /// Return whether releasing a value of `type` may run code of the program, given that the
-/// classes in `visitedClasses` are already being examined.
-static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRClassDataType*>& visitedClasses)
+/// classes and the array object types in `visitedClasses` are already being examined.
+static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRType*>& visitedClasses)
 {
     return doesTypeOrAnyNestedComponentSatisfyPredicate(
         type,
@@ -1509,6 +1716,17 @@ static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRClassDataType*>& vis
             // code when the last reference to the object is released.
             if (candidate->getOp() == kIROp_ComPtrType)
                 return true;
+
+            // Destroying an array object releases the references in its elements. An element
+            // can refer to an array of the same type, as the `children` of
+            // `struct Tree { Optional<RuntimeArrayObject<Tree>> children; }` do, and a type
+            // that we are already examining adds nothing, like a class below.
+            if (auto arrayObjectType = as<IRRuntimeArrayObjectType>(candidate))
+            {
+                if (!visitedClasses.add(arrayObjectType))
+                    return false;
+                return mayRunUserCodeOnRelease(arrayObjectType->getElementType(), visitedClasses);
+            }
 
             auto classType = getReferencedClassDataType(candidate);
             if (!classType)
@@ -1538,7 +1756,7 @@ bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type)
         type,
         [&]()
         {
-            HashSet<IRClassDataType*> visitedClasses;
+            HashSet<IRType*> visitedClasses;
             return mayRunUserCodeOnRelease(type, visitedClasses);
         });
 }

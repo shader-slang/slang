@@ -89,7 +89,7 @@ struct InversionInfo
     {
     }
 
-    InversionInfo applyMap(IRCloneEnv* env)
+    InversionInfo applyMap(IRCloneEnv* env) const
     {
         InversionInfo newInfo;
         if (env->mapOldValToNew.containsKey(instToInvert))
@@ -132,7 +132,7 @@ struct HoistedPrimalsInfo : public RefObject
         goSet(this->invertSet, newPrimalsInfo->invertSet);
         goSet(this->instsToInvert, newPrimalsInfo->instsToInvert);
 
-        for (auto [key, value] : this->invertInfoMap)
+        for (const auto& [key, value] : this->invertInfoMap)
             if (const auto newKey = env->mapOldValToNew.tryGetValue(key))
                 newPrimalsInfo->invertInfoMap.set(*newKey, value.applyMap(env));
 
@@ -153,7 +153,7 @@ struct HoistedPrimalsInfo : public RefObject
         for (auto inst : info->instsToInvert)
             instsToInvert.add(inst);
 
-        for (auto invertInfo : info->invertInfoMap)
+        for (const auto& invertInfo : info->invertInfoMap)
             invertInfoMap.add(invertInfo);
     }
 };

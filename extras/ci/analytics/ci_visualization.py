@@ -19,6 +19,7 @@ import glob
 import html as html_mod
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 
@@ -30,6 +31,31 @@ TOTAL_WIDTH = PIXELS_PER_HOUR * 24  # 6360px for 24h
 # Valid OS names for per-platform charts; excludes test categories
 # like materialx, rtx, slangpy that follow the same naming pattern
 VALID_OS = {"linux", "macos", "windows"}
+
+# Matches the two forms of a CI job name. The CI workflow names a job after its
+# configuration and its phase, for example "windows-debug-cl-x86_64 / build" or
+# "windows-debug-cl-x86_64 / test-t4". Older runs have
+# "<phase>-<configuration> / <job>", for example
+# "build-windows-debug-cl-x86_64 / build".
+_JOB_NAME_RES = (
+    re.compile(
+        r"^(?P<os>linux|macos|windows)-[^ /]+ / "
+        r"(?:(?P<build>build)|test-(?:t4|sm80plus|nogpu|metal|slang-rhi)|materialx-integration|Test \([^)]+\))$"
+    ),
+    re.compile(r"^(?P<phase>build|test)-(?P<os>[a-z0-9_]+)"),
+)
+
+
+def job_phase_and_os(job_name):
+    """Return (phase, os) of a CI job name, with phase "build" or "test"; ("", "") for any other job."""
+    grouped, older = _JOB_NAME_RES
+    m = grouped.match(job_name)
+    if m:
+        return ("build" if m.group("build") else "test"), m.group("os")
+    m = older.match(job_name)
+    if m:
+        return m.group("phase"), m.group("os")
+    return "", ""
 
 
 def parse_args():
@@ -433,16 +459,15 @@ def process_jobs(jobs_data, config):
                 if dur <= 0:
                     continue
                 jname = j.get("name", "")
-                if jname.startswith("build-"):
-                    os_name = jname.split("-", 2)[1]
+                phase, os_name = job_phase_and_os(jname)
+                if phase == "build":
                     if os_name not in VALID_OS:
                         continue
                     platform_times[os_name]["build"] = max(
                         platform_times[os_name]["build"], dur
                     )
                     warn_no_build_test = False
-                elif jname.startswith("test-"):
-                    os_name = jname.split("-", 2)[1]
+                elif phase == "test":
                     if os_name not in VALID_OS:
                         continue
                     platform_times[os_name]["test"] = max(
@@ -464,15 +489,14 @@ def process_jobs(jobs_data, config):
                 jname = j.get("name", "")
                 started = parse_dt(j.get("started_at"))
                 completed = parse_dt(j.get("completed_at"))
-                if jname.startswith("build-") and started:
-                    os_name = jname.split("-", 2)[1]
+                phase, os_name = job_phase_and_os(jname)
+                if phase == "build" and started:
                     if os_name not in VALID_OS:
                         continue
                     build_starts.append(started)
                     if completed:
                         build_ends_by_os[os_name].append(completed)
-                elif jname.startswith("test-") and started:
-                    os_name = jname.split("-", 2)[1]
+                elif phase == "test" and started:
                     if os_name not in VALID_OS:
                         continue
                     test_starts_by_os[os_name].append(started)
@@ -857,8 +881,8 @@ def generate_statistics(data, config, output_dir):
         ci_sol_avg.append(round(sum(sols) / len(sols), 1) if sols else 0)
 
     # Build and test duration breakdown per OS (CI workflow only)
-    # Parse job names like "build-linux-debug-gcc-x86_64 / build"
-    # and "test-windows-release-cl-x86_64-gpu / test-slang"
+    # Parse job names like "linux-debug-gcc-x86_64 / build"
+    # and "windows-release-cl-x86_64 / test-t4"
     os_phases = defaultdict(lambda: defaultdict(list))  # os -> phase -> [durations]
     os_phase_by_date = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     for j in active:
@@ -868,18 +892,9 @@ def generate_statistics(data, config, output_dir):
         if not dur or dur <= 0:
             continue
         name = j.get("name", "")
-        # Determine phase and OS from job name prefix
-        if name.startswith("build-"):
-            phase = "build"
-        elif name.startswith("test-"):
-            phase = "test"
-        else:
+        phase, os_name = job_phase_and_os(name)
+        if not phase:
             continue
-        # Extract OS: build-{os}-... or test-{os}-...
-        parts = name.split("-", 2)
-        if len(parts) < 2:
-            continue
-        os_name = parts[1]
         if os_name not in VALID_OS:
             continue
         os_phases[os_name][phase].append(dur / 60)
