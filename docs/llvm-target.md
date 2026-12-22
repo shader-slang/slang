@@ -120,7 +120,15 @@ field is 12 bytes behind it.
 
 The generated code counts references inline. It calls `slang-rt` to allocate,
 destroy and free an instance, so an image that uses a class depends on
-`slang-rt` on every platform. JIT compiled code takes these functions from the
+`slang-rt` on every platform.
+
+An instance has to be destroyed by code of the backend that created it. The
+code that gives up the last reference destroys and frees the instance with the
+functions of its own backend: those of `slang-rt` here, and `new` and `delete`
+on the C++ based target. A reference to an instance therefore must not pass
+between an image of this target and an image of the C++ based target.
+
+JIT compiled code takes the functions of `slang-rt` from the
 process if it provides them, and otherwise from the `slang-rt` library, which
 the compiler loads with the shared library loader of the global session
 (`IGlobalSession::setSharedLibraryLoader`), as it loads `slang-llvm`.

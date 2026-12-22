@@ -808,8 +808,8 @@ struct LLVMEmitter
             isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
 
         // Every version creates the same builder. A library without version 4 still serves the
-        // code that needs none of the methods of that version; the code that needs one checks
-        // `builderHasVersion4` before the call.
+        // code that needs none of the methods of that version; `checkBuilderVersion` reports the
+        // code that needs one before we emit it.
         auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
         builderHasVersion4 = builderFunc != nullptr;
         if (!builderFunc && !isSharedLibrary)
@@ -817,10 +817,14 @@ struct LLVMEmitter
         if (!builderFunc)
         {
             // The library is of another version than this compiler, and the diagnostic says so.
+            StringBuilder neededBy;
+            neededBy << "target '"
+                     << TypeTextUtil::getCompileTargetName(
+                            SlangCompileTarget(codeGenContext->getTargetFormat()))
+                     << "'";
             codeGenContext->getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
                 .functionName = builderFuncName,
-                .target = TypeTextUtil::getCompileTargetName(
-                    SlangCompileTarget(codeGenContext->getTargetFormat()))});
+                .neededBy = neededBy.produceString()});
             return SLANG_FAIL;
         }
 
@@ -1534,17 +1538,9 @@ struct LLVMEmitter
         auto valType = isLoad ? inst->getDataType() : val->getDataType();
         auto ordering = getAtomicOrdering(inst->getOperand(isLoad ? 1 : 2));
 
-        if (!builderHasVersion4)
-        {
-            // The builder of an older library does not have the methods that we would call.
-            // The diagnostic is an internal error, which ends the compilation at this call, so
-            // no code is generated for the module.
-            getSink()->diagnose(Diagnostics::Unimplemented{
-                .feature = "atomic operations with a `slang-llvm` library that is older than "
-                           "the compiler",
-                .location = inst->sourceLoc});
-            return nullptr;
-        }
+        // The builder of an older library does not have the methods that we call below, and
+        // `checkBuilderVersion` has rejected a module with an atomic operation for it.
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         auto alignment =
             types->getSizeAndAlignment(valType, getBufferLayoutRules(ptr->getDataType())).alignment;
@@ -1942,8 +1938,7 @@ struct LLVMEmitter
             break;
 
         case kIROp_AtomicStore:
-            // An atomic store gives no value, and it emits nothing with a library that does not
-            // have the atomic operations.
+            // An atomic store gives no value.
             return emitAtomicOperation(cast<IRAtomicOperation>(inst));
 
         case kIROp_LoadFromUninitializedMemory:
@@ -3633,11 +3628,63 @@ struct LLVMEmitter
         return SLANG_OK;
     }
 
+    // Returns, in the words of a diagnostic, what makes `inst` need a builder of version 4, or
+    // null if a builder of version 3 emits `inst` as well.
+    static const char* getFeatureOfBuilderVersion4(IRInst* inst)
+    {
+        switch (inst->getOp())
+        {
+        case kIROp_AtomicLoad:
+        case kIROp_AtomicStore:
+        case kIROp_AtomicAdd:
+        case kIROp_AtomicSub:
+            return "an atomic operation";
+        default:
+            return nullptr;
+        }
+    }
+
+    // Fails, with a diagnostic, if the code of `irModule` needs a builder of version 4 and the
+    // `slang-llvm` library that we loaded has none.
+    SlangResult checkBuilderVersion(IRModule* irModule)
+    {
+        if (builderHasVersion4)
+            return SLANG_OK;
+
+        // An older library is a state of the installation, not a defect of the compiler, so we
+        // report an ordinary error before we emit anything, rather than an internal error at
+        // the call of the missing method. We report the first instruction only, because every
+        // one of them has the same remedy.
+        for (auto globalInst : irModule->getGlobalInsts())
+        {
+            auto code = as<IRGlobalValueWithCode>(globalInst);
+            if (!code)
+                continue;
+            for (auto block : code->getBlocks())
+            {
+                for (auto inst : block->getChildren())
+                {
+                    auto feature = getFeatureOfBuilderVersion4(inst);
+                    if (!feature)
+                        continue;
+                    getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
+                        .functionName = "createLLVMBuilder_V4",
+                        .neededBy = feature,
+                        .location = inst->sourceLoc});
+                    return SLANG_FAIL;
+                }
+            }
+        }
+        return SLANG_OK;
+    }
+
     // Emits `irModule` and the startup code of the image into the LLVM module of the builder,
     // after a successful `init`. The function fails after it reports a diagnostic, and the
     // caller then does not ask the builder for output.
     SlangResult processModule(IRModule* irModule)
     {
+        SLANG_RETURN_ON_FAIL(checkBuilderVersion(irModule));
+
         {
             IRBuilder irBuilder(irModule);
             defaultPointerRules = getTypeLayoutRuleForBuffer(
