@@ -1265,9 +1265,9 @@ struct LLVMEmitter
         return llvmValue;
     }
 
-    // Allocates stack memory for given type. Returns a pointer to the start of
-    // that memory.
-    LLVMInst* emitStackVariable(IRType* type)
+    // Allocates stack memory for given type, aligned to at least `minAlignment`
+    // bytes. Returns a pointer to the start of that memory.
+    LLVMInst* emitStackVariable(IRType* type, IRIntegerValue minAlignment = 1)
     {
         IRSizeAndAlignment sizeAlignment = types->getSizeAndAlignment(type, defaultPointerRules);
 
@@ -1275,7 +1275,9 @@ struct LLVMEmitter
         // https://llvm.org/docs/Frontend/PerformanceTips.html#use-of-allocas
         builder->insertIntoBlock(stackHeaderBlock);
 
-        LLVMInst* alloca = builder->emitAlloca(sizeAlignment.getStride(), sizeAlignment.alignment);
+        LLVMInst* alloca = builder->emitAlloca(
+            sizeAlignment.getStride(),
+            Math::Max(IRIntegerValue(sizeAlignment.alignment), minAlignment));
 
         builder->insertIntoBlock(currentBlock);
         return alloca;
@@ -1814,7 +1816,14 @@ struct LLVMEmitter
                 auto var = static_cast<IRVar*>(inst);
                 auto ptrType = var->getDataType();
 
-                LLVMInst* llvmVar = emitStackVariable(ptrType->getValueType());
+                // A decoration can require more alignment of the address of the variable
+                // than its type has, as the C calling convention of some targets does of
+                // the copy of an argument.
+                IRIntegerValue minAlignment = 1;
+                if (auto alignedDecoration = var->findDecoration<IRAlignedAddressDecoration>())
+                    minAlignment = getIntVal(alignedDecoration->getAlignment());
+
+                LLVMInst* llvmVar = emitStackVariable(ptrType->getValueType(), minAlignment);
 
                 CharSlice linkageName, prettyName;
                 if (maybeGetName(&linkageName, &prettyName, inst))

@@ -1377,6 +1377,16 @@ struct NativeCallingConventionContext
                 {
                     IRInst* buffer = nullptr;
                     auto address = emitCLayoutVar(builder, paramPlan.aggregateType, buffer);
+                    if (convention == TargetCCallingConvention::X86_64Windows)
+                    {
+                        // The Microsoft x64 convention requires the caller to align the copy
+                        // of an aggregate that it passes by address to 16 bytes, whatever the
+                        // alignment of the type is. The Microsoft compiler does so, and the
+                        // callee may rely on it.
+                        builder.addAlignedAddressDecoration(
+                            buffer,
+                            builder.getIntValue(builder.getIntType(), 16));
+                    }
                     builder.emitStore(address, arg);
                     nativeArgs.add(address);
                 }

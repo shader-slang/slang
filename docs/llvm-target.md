@@ -236,7 +236,7 @@ vector, a matrix or an array is passed depends on its size and its fields:
 | Platform                                | An aggregate that is passed by value                                                                                                                                                          |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | x86-64 Linux and macOS (System V)       | At most 16 bytes: in up to two registers, a general-purpose one for each 8 bytes that hold an integer and a vector one for 8 bytes of floating-point values. Larger, or when the registers that are left do not hold all of it: copied to the stack. A larger result is written through a hidden pointer. |
-| x86-64 Windows                          | 1, 2, 4 or 8 bytes: as an integer of that size. Otherwise the caller passes the address of a copy, and a result is written through a hidden pointer.                                          |
+| x86-64 Windows                          | 1, 2, 4 or 8 bytes: as an integer of that size. Otherwise the caller passes the address of a copy that is aligned to 16 bytes, and a result is written through a hidden pointer.               |
 | AArch64 Linux, macOS and Windows        | One to four floating-point values of one type: in as many vector registers. Otherwise at most 16 bytes: in up to two general-purpose registers. Larger: the caller passes the address of a copy, and a result is written through a hidden pointer. |
 
 A `bool` and an integer narrower than `int` are extended to 32 bits where the
