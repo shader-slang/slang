@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Test here is to try and associate a value with a type
 
@@ -26,8 +26,8 @@ struct B
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
-    
+
     outputBuffer[dispatchThreadID.x] = int(B::kE);
 }

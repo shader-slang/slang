@@ -14,8 +14,8 @@
 // constant-folding so the negation survives in the emitted function body.
 // COMPARE_COMPUTE -cpu verifies the runtime values; SIMPLE directives
 // fan out emission to all text-emit targets including Metal and WGSL.
-// WGSL lowers integer vector negation to (vec4<i32>(0) - v_0) since it
-// lacks a direct unary-minus-on-int-vectors intrinsic.
+// WGSL has a unary minus for integer vectors, so the negation is emitted
+// as `- v_0`, the same as on the other targets.
 // INTERPRET companion (main) keeps slangi-VM value coverage.
 
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
@@ -50,7 +50,7 @@ void computeMain()
 //HLSL: return - v_0
 //GLSL: return - v_0
 //METAL: return - v_0
-//WGSL: vec4<i32>(0) - v_0
+//WGSL: return - v_0
 //CUDA: return - v_0
 //CPP: return - v_0
 

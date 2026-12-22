@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/cross-cutting/core-module.md#standard-modules
-//META: doc_section_digest=4ceb08154a949f2217534a9ad2acb027a2c44169ebf49212db65cd7fe1ab3662
+//META: doc_section_digest=19b72d3c97699e7ac3c4b56c42266ecaaaecfdddcb2eb6781aafb43d9bc7fb56
 //META: purpose=The neural standard module is declared [ExperimentalModule], so import slang.neural is refused unless experimental features are enabled.
 //META: intent=negative
 //META: pipeline_stage=check
@@ -17,7 +17,7 @@
 // the shipped subdirectory, and the code proves the attribute was
 // honoured rather than the module simply being missing.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 import slang.neural;
 /*CHECK:

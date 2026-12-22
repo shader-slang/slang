@@ -15,7 +15,7 @@
 // reversed form (countof must be on the left) and E30436 for each non-`==`
 // operator, proving none of the three is accepted as a pack-count constraint.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void reversed<let N : int, each T>() where N == countof(T) {}
 //CHECK: E30437

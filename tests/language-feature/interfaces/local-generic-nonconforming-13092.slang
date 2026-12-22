@@ -3,7 +3,7 @@
 // rather than reaching code generation.
 // Regression test for https://github.com/shader-slang/slang/issues/13092.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outputBuffer;
 

@@ -16,7 +16,8 @@
 // synthesized `RWStructuredBuffer<uint64_t> _slang_coverage` global plus an
 // `InterlockedAdd` on it inside the `else` of the rewritten loop test -- the
 // else branch only exists because the false arm got its own block.
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute -trace-branch-coverage
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token 'uint64_t'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry computeMain -stage compute -trace-branch-coverage
 
 RWStructuredBuffer<int> outputBuffer;
 

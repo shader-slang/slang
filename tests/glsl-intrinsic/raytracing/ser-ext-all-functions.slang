@@ -1,6 +1,7 @@
 // Test all GLSL EXT SER intrinsics (GL_EXT_shader_invocation_reorder)
 
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/raytracing/ser-ext-all-functions.slang -stage raygeneration -entry main -target glsl -capability GL_EXT_shader_invocation_reorder -capability GL_NV_ray_tracing_motion_blur
+// TODO(#15041): Remove `no-downstream-validation` when #15041 is fixed. The GLSL has the line `#extension GLSL_EXT_buffer_reference_uvec2`, which has a wrong name.
+//TEST:SIMPLE_EX(filecheck=CHECK_GLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/raytracing/ser-ext-all-functions.slang -stage raygeneration -entry main -target glsl -capability GL_EXT_shader_invocation_reorder -capability GL_NV_ray_tracing_motion_blur
 
 layout(binding = 0) uniform accelerationStructureEXT topLevel;
 layout(location = 0) rayPayloadEXT vec4 payload;

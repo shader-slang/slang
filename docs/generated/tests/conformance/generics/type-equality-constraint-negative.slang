@@ -17,7 +17,7 @@
 // constraint not satisfied" fires, naming the 'T.PropertyType == int'
 // constraint (non-exhaustive skips the constraint/function declaration notes).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 interface IFace
 {

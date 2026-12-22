@@ -6,8 +6,8 @@
 // tests/diagnostics/type-conformance-invalid-type.slang and
 // tests/diagnostics/type-conformance-invalid-interface.slang.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_71): -target spirv -conformance "bad syntax"
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_73): -target spirv -conformance "ImplA:IBar=0"
+//TEST:SIMPLE(diag=CHECK_71): -target spirv -conformance "bad syntax"
+//TEST:SIMPLE(diag=CHECK_73): -target spirv -conformance "ImplA:IBar=0"
 
 [anyValueSize(8)]
 interface IFoo

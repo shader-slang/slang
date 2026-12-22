@@ -11,7 +11,7 @@
 //META: catalog_name=struct-cannot-implement-com-interface
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [COM("11111111-1111-1111-1111-111111111111")]
 interface IFoo {}

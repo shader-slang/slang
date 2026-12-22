@@ -14,7 +14,7 @@
 // `OpConstant` makes that insert fail, and the test pins the resulting
 // diagnostic on the *second* definition (the first one stays silent).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry test -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry test -stage compute
 
 [numthreads(1, 1, 1)]
 void test()

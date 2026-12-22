@@ -3,13 +3,14 @@
 // This tests that writing to individual components of the output struct works
 
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-assembly -entry main -stage mesh -profile glsl_450+spirv_1_4
-//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry main -stage mesh -profile sm_6_6
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. The DXC validator rejects the mesh shader: "Not all elements of output SV_Position were written".
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation): -target hlsl -entry main -stage mesh -profile sm_6_6
 
 // DXC is stricter than we are about passing references to individual mesh shader outputs
 // We could get around this by doing what we do for GLSL, i.e. use a temporary
 // variable to pass as the out parameter, and then copy that into the array
 // after the function call.
-//TEST_DISABLED:CROSS_COMPILE:-target dxil-assembly  -entry main -stage mesh -profile sm_6_6
+//DISABLE_TEST:CROSS_COMPILE:-target dxil-assembly  -entry main -stage mesh -profile sm_6_6
 
 // SPIRV: OpEntryPoint MeshEXT %main
 // HLSL-NOT: void everything_0(out vertices

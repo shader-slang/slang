@@ -1,0 +1,50 @@
+result code = 0
+standard error = {
+}
+standard output = {
+init 1
+init 2
+hello 2
+init 3
+init 4
+hello 4
+hello slot
+hello inner 6
+hello circle 7
+init 8
+hello 8
+init 9
+hello 9
+init 26
+hello 26
+init 27
+hello 27
+init 28
+lambda=28
+init 10
+method=10
+init 11
+field=11
+init 12
+element=120
+init 13
+subscript=1300
+init 14
+init 15
+init 16
+chained=16
+init 17
+init 18
+sum=35
+init 23
+negated=-23
+init 24
+init 25
+argument=25
+generic=19
+nested=20
+scoped=21
+withoutArguments=31
+init 22
+parenthesized=22
+}

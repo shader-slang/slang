@@ -13,7 +13,7 @@
 
 // Applying sizeof to a function reference is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void foo() {}
 

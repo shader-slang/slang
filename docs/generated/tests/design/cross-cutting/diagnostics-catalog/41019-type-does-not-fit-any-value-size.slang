@@ -14,7 +14,7 @@
 // A struct that conforms to an `[anyValueSize(N)]` interface but
 // exceeds the declared size limit triggers the size-fit diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -conformance "Big:IFoo=0"
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -conformance "Big:IFoo=0"
 
 [anyValueSize(8)]
 interface IFoo { int get(); }
