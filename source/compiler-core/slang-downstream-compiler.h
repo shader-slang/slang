@@ -303,9 +303,9 @@ struct DownstreamCompileOptions
     FloatingPointDenormalMode denormalModeFp64 = FloatingPointDenormalMode::Any;
 
     /// Libraries to link against that the compiled code needs by itself, such as the runtime
-    /// library of Slang. The code of `libraries` and of `compilerSpecificArguments` can use them
-    /// too, so a compiler whose linker resolves symbols in the order of its command line puts
-    /// them after both.
+    /// library of Slang, each before the libraries that it needs. The code of `libraries` and of
+    /// `compilerSpecificArguments` can use them too, so a compiler whose linker resolves symbols
+    /// in the order of its command line puts them after both, in the order of this list.
     Slice<IArtifact*> runtimeLibraries;
 };
 static_assert(std::is_trivially_copyable_v<DownstreamCompileOptions>);

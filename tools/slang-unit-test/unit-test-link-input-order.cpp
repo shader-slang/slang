@@ -4,7 +4,9 @@
 #include "compiler-core/slang-artifact-representation-impl.h"
 #include "compiler-core/slang-gcc-compiler-util.h"
 #include "core/slang-io.h"
+#include "core/slang-platform.h"
 #include "core/slang-process-util.h"
+#include "core/slang-string-util.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace Slang;
@@ -53,16 +55,30 @@ struct TempFile
     }
 };
 
+/// Deletes the directory at `path` and the files in it when it goes out of scope.
+struct TempDirectory
+{
+    String path;
+
+    ~TempDirectory()
+    {
+        if (path.getLength())
+            Path::removeNonEmpty(path);
+    }
+};
+
 } // namespace
 
 // The command line has the library that the user references and the argument of the user for the
-// compiler before the runtime library.
+// compiler before the runtime libraries, which keep their order: a runtime library can use the
+// ones after it.
 SLANG_UNIT_TEST(gccLinkInputOrder, NoRenderApi)
 {
     ComPtr<IArtifact> userLibrary = createNamedLibrary("user");
     ComPtr<IArtifact> runtimeLibrary = createNamedLibrary("slang-rt");
+    ComPtr<IArtifact> runtimeDependency = createNamedLibrary("dl");
     IArtifact* libraries[] = {userLibrary};
-    IArtifact* runtimeLibraries[] = {runtimeLibrary};
+    IArtifact* runtimeLibraries[] = {runtimeLibrary, runtimeDependency};
     TerminatedCharSlice userArgs[] = {TerminatedCharSlice("libuser-archive.a")};
 
     DownstreamCompileOptions options;
@@ -70,7 +86,7 @@ SLANG_UNIT_TEST(gccLinkInputOrder, NoRenderApi)
     options.platform = PlatformKind::Linux;
     options.modulePath = TerminatedCharSlice("test-module");
     options.libraries = makeSlice(libraries, 1);
-    options.runtimeLibraries = makeSlice(runtimeLibraries, 1);
+    options.runtimeLibraries = makeSlice(runtimeLibraries, 2);
     options.compilerSpecificArguments = makeSlice(userArgs, 1);
 
     CommandLine cmdLine;
@@ -79,10 +95,112 @@ SLANG_UNIT_TEST(gccLinkInputOrder, NoRenderApi)
     const Index userLibraryIndex = cmdLine.findArgIndex(toSlice("-luser"));
     const Index userArgIndex = cmdLine.findArgIndex(toSlice("libuser-archive.a"));
     const Index runtimeLibraryIndex = cmdLine.findArgIndex(toSlice("-lslang-rt"));
+    const Index runtimeDependencyIndex = cmdLine.findArgIndex(toSlice("-ldl"));
 
     SLANG_CHECK(userLibraryIndex >= 0);
     SLANG_CHECK(userLibraryIndex < userArgIndex);
     SLANG_CHECK(userArgIndex < runtimeLibraryIndex);
+    SLANG_CHECK(runtimeLibraryIndex < runtimeDependencyIndex);
+}
+
+// The command line that slangc gives to the downstream compiler for a host executable has the
+// library that the user references and the argument of the user before `slang-rt`. A static
+// `slang-rt` does not record the libraries that it needs, so on Linux the library of `dlopen`
+// follows `slang-rt`. Stand-ins for `g++` and `clang++` write the command line to a file instead
+// of compiling, so the test does not depend on what the linker of the machine does with the order.
+SLANG_UNIT_TEST(hostExecutableCommandLineHasRuntimeLibrariesLast, NoRenderApi)
+{
+#if SLANG_WINDOWS_FAMILY
+    // The stand-ins are shell scripts.
+    SLANG_IGNORE_TEST;
+#else
+    TempFile base;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(File::generateTemporary(toSlice("slang-link-command-line"), base.path)));
+
+    TempDirectory directory;
+    directory.path = base.path + "-files";
+    SLANG_CHECK_ABORT(Path::createDirectory(directory.path));
+
+    // Each stand-in answers the version query of the compiler that it replaces, and adds its
+    // arguments to the file `arguments` of its directory, one per line.
+    struct StandIn
+    {
+        const char* name;
+        const char* version;
+    };
+    const StandIn standIns[] = {
+        {"g++", "gcc version 13.0.0"},
+        {"clang++", "clang version 17.0.0"},
+    };
+    for (const auto& standIn : standIns)
+    {
+        const String path = Path::combine(directory.path, standIn.name);
+        StringBuilder script;
+        script << "#!/bin/sh\n";
+        script << "echo \"" << standIn.version << "\" >&2\n";
+        script << "printf '%s\\n' \"$@\" >> \"${0%/*}/arguments\"\n";
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(path, script)));
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::makeExecutable(path)));
+    }
+
+    const String programSource = Path::combine(directory.path, "program.slang");
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(
+        programSource,
+        "export __extern_cpp int main()\n"
+        "{\n"
+        "    return 0;\n"
+        "}\n")));
+
+    // slangc names the library in the command line and does not read it.
+    const String userLibrary = Path::combine(directory.path, "libuser.a");
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(userLibrary, "")));
+
+    CommandLine cmdLine;
+    cmdLine.setExecutableLocation(
+        ExecutableLocation(unitTestContext->executableDirectory, "slangc"));
+    cmdLine.addArg(programSource);
+    cmdLine.addArg("-target");
+    cmdLine.addArg("exe");
+    cmdLine.addArg("-o");
+    cmdLine.addArg(Path::combine(directory.path, "program"));
+    cmdLine.addArg("-gcc-path");
+    cmdLine.addArg(directory.path);
+    cmdLine.addArg("-clang-path");
+    cmdLine.addArg(directory.path);
+    cmdLine.addArg("-r");
+    cmdLine.addArg(userLibrary);
+    cmdLine.addArg("-Xgenericcpp");
+    cmdLine.addArg("libuser-archive.a");
+
+    ExecuteResult result;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(ProcessUtil::execute(cmdLine, result)));
+
+    String arguments;
+    File::readAllText(Path::combine(directory.path, "arguments"), arguments);
+    List<UnownedStringSlice> lines;
+    StringUtil::calcLines(arguments.getUnownedSlice(), lines);
+
+    const Index userLibraryIndex = lines.indexOf(toSlice("-luser"));
+    const Index userArgIndex = lines.indexOf(toSlice("libuser-archive.a"));
+    const Index runtimeLibraryIndex = lines.indexOf(toSlice("-lslang-rt"));
+    const Index runtimeDependencyIndex = lines.indexOf(toSlice("-ldl"));
+
+    if (runtimeLibraryIndex < 0)
+        getTestReporter()->message(TestMessageType::Info, result.standardError.getBuffer());
+
+    SLANG_CHECK(userLibraryIndex >= 0);
+    SLANG_CHECK(userLibraryIndex < userArgIndex);
+    SLANG_CHECK(userArgIndex < runtimeLibraryIndex);
+    if (PlatformUtil::isFamily(PlatformFamily::Linux, PlatformUtil::getPlatformKind()))
+    {
+        SLANG_CHECK(runtimeLibraryIndex < runtimeDependencyIndex);
+    }
+    else
+    {
+        SLANG_CHECK(runtimeDependencyIndex < 0);
+    }
+#endif
 }
 
 // A program that calls nothing of `slang-rt` links with user code that does, and runs. The user
