@@ -262,7 +262,8 @@ struct DownstreamCompileOptions
     Slice<TerminatedCharSlice> includePaths;
     Slice<TerminatedCharSlice> libraryPaths;
 
-    /// Libraries to link against.
+    /// Libraries to link against, except the ones that the compiled code needs by itself, which
+    /// are in `runtimeLibraries`.
     Slice<IArtifact*> libraries;
 
     Slice<CapabilityVersion> requiredCapabilityVersions;
@@ -300,6 +301,12 @@ struct DownstreamCompileOptions
     FloatingPointDenormalMode denormalModeFp16 = FloatingPointDenormalMode::Any;
     FloatingPointDenormalMode denormalModeFp32 = FloatingPointDenormalMode::Any;
     FloatingPointDenormalMode denormalModeFp64 = FloatingPointDenormalMode::Any;
+
+    /// Libraries to link against that the compiled code needs by itself, such as the runtime
+    /// library of Slang, each before the libraries that it needs. The code of `libraries` and of
+    /// `compilerSpecificArguments` can use them too, so a compiler whose linker resolves symbols
+    /// in the order of its command line puts them after both, in the order of this list.
+    Slice<IArtifact*> runtimeLibraries;
 };
 static_assert(std::is_trivially_copyable_v<DownstreamCompileOptions>);
 
