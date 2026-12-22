@@ -200,6 +200,7 @@ where each Slang type stands for this C type:
 | `struct`                                         | a struct with the same fields                        |
 | `T[N]`                                           | `struct { T elements[N]; }`                          |
 | `out`, `inout` and `__borrow` parameter of a `T` | a pointer to the C type of `T`                       |
+| `ref` parameter of a `T`                         | a pointer to the C type of `T`, the argument itself  |
 
 Consider these two functions:
 
@@ -253,11 +254,14 @@ every target.
 Values cross the boundary in the C layout. Where the layout of the target
 differs from it, on a SHADER target or with one of the layout flags above, the
 generated code converts each value that is passed or returned by value, and
-each `out`, `inout` and `__borrow` parameter, between the two layouts. The
-memory behind a pointer (`T*`) is not converted: native code that shares
-memory with the code of a SHADER target through a pointer sees the layout of
-that target. A struct that has a field with an explicit offset is passed as
-the C struct that has the field at that offset.
+each `out`, `inout` and `__borrow` parameter, between the two layouts. A `ref`
+parameter is the address of the argument itself, which a converted copy cannot
+stand for, so the compiler reports an error for a function at this boundary
+that has a `ref` parameter of a type whose two layouts differ. The memory
+behind a pointer (`T*`) is not converted: native code that shares memory with
+the code of a SHADER target through a pointer sees the layout of that target.
+A struct that has a field with an explicit offset is passed as the C struct
+that has the field at that offset.
 
 The following values have no C representation that the compiler can pass, and
 it reports an error for a function at this boundary that passes one by value:
@@ -269,11 +273,11 @@ it reports an error for a function at this boundary that passes one by value:
 A vector of `bool` cannot cross the boundary in memory either: LLVM generated
 code does not keep one in memory as C does, with one byte for each element, and
 a store of the whole vector writes packed bits. The compiler also reports a
-function at this boundary that has an `out`, `inout` or `__borrow` parameter of
-such a vector, or of a struct or an array that holds one, and a function of the
-Slang module that takes such a struct or array by address. It does not report a
-pointer (`T*`) to such a vector, and native code cannot read the memory behind
-one as an array of `bool`.
+function at this boundary that has an `out`, `inout`, `__borrow` or `ref`
+parameter of such a vector, or of a struct or an array that holds one, and a
+function of the Slang module that takes such a struct or array by address. It
+does not report a pointer (`T*`) to such a vector, and native code cannot read
+the memory behind one as an array of `bool`.
 
 The Microsoft C++ compiler returns a class that has a constructor through a
 hidden pointer, also where it returns a plain struct of the same size in a

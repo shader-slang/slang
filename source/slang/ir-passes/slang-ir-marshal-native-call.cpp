@@ -27,15 +27,12 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
                 arrayType->getElementCount(),
                 arrayType->getArrayStride());
         }
-    case kIROp_RefParamType:
-        // A `ref` parameter is the address of the argument itself, which a copy cannot stand
-        // for, so a pointer type describes it fully.
-        return builder.getPtrType(getNativeType(builder, (IRType*)type->getOperand(0)));
     case kIROp_OutParamType:
     case kIROp_BorrowInOutParamType:
     case kIROp_BorrowInParamType:
+    case kIROp_RefParamType:
         {
-            // An `out`, `inout` or `__borrow` parameter keeps its direction in a native
+            // An `out`, `inout`, `__borrow` or `ref` parameter keeps its direction in a native
             // signature. The direction says that native code uses the memory of the argument,
             // so a back end that follows the C calling convention checks that this memory
             // holds what C expects (see slang-ir-lower-native-calling-convention.h). The

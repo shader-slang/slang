@@ -814,9 +814,10 @@ struct NativeCallingConventionContext
     }
 
     /// Decides how a parameter that is the address of a `valueType` by the rules of Slang
-    /// crosses the boundary. Returns the part of `valueType` that native code cannot use, or
+    /// crosses the boundary. `paramTypeOp` is the direction of the parameter: `out`, `inout`,
+    /// `borrow in` or `ref`. Returns the part of `valueType` that native code cannot use, or
     /// null when the parameter can cross.
-    IRType* planReferenceParam(IRType* valueType, NativeValuePlan& plan)
+    IRType* planReferenceParam(IROp paramTypeOp, IRType* valueType, NativeValuePlan& plan)
     {
         // Native code uses the memory of the argument itself where the two layouts agree, so
         // that memory has to hold the image that C has.
@@ -825,7 +826,10 @@ struct NativeCallingConventionContext
         if (hasSameLayoutInC(valueType))
             return nullptr;
 
-        // Where the layouts differ, native code gets a copy in the C layout.
+        // Where the layouts differ, native code gets a copy in the C layout. A `ref` parameter
+        // is the address of the argument itself, which a copy cannot stand for.
+        if (paramTypeOp == kIROp_RefParamType)
+            return valueType;
         if (auto typeWithoutCLayout = findTypeWithoutCLayout(valueType))
             return typeWithoutCLayout;
         IRSizeAndAlignment sizeAndAlignment;
@@ -903,15 +907,19 @@ struct NativeCallingConventionContext
             {
                 // A pointer is passed as it is. The parameters that are an address by the
                 // rules of Slang, and not by the choice of the user, get a copy when the
-                // layout of the pointee differs, so that each side sees its own layout.
+                // layout of the pointee differs, so that each side sees its own layout. A
+                // `ref` parameter gets no copy, so its pointee has to have the layout of C.
                 takeRegister(registers.freeIntegerRegisters);
                 switch (paramType->getOp())
                 {
                 case kIROp_OutParamType:
                 case kIROp_BorrowInOutParamType:
                 case kIROp_BorrowInParamType:
-                    if (auto typeWithoutCLayout =
-                            planReferenceParam(ptrType->getValueType(), paramPlan))
+                case kIROp_RefParamType:
+                    if (auto typeWithoutCLayout = planReferenceParam(
+                            paramType->getOp(),
+                            ptrType->getValueType(),
+                            paramPlan))
                     {
                         sink->diagnose(Diagnostics::TypeNotPassableByNativeCallingConvention{
                             .func = func,
