@@ -19,8 +19,19 @@ ParameterBlock<NestedWriter<uint2>> wn;
 [format("r32ui")]
 RWTexture2D<uint4> explicitTexs[2][2];
 
-// CHECK-DAG: OpTypeImage %uint 2D 2 0 0 2 Rg32ui
-// CHECK-DAG: OpTypeImage %uint 2D 2 0 0 2 R32ui
+// Follow each variable to its image type, so a swap of the two formats fails:
+// variable -> pointer -> outer array -> inner array -> image.
+// CHECK-DAG: %wn_texs = OpVariable [[WN_PTR:%[A-Za-z0-9_]+]] UniformConstant
+// CHECK-DAG: [[WN_PTR]] = OpTypePointer UniformConstant [[WN_OUTER:%[A-Za-z0-9_]+]]
+// CHECK-DAG: [[WN_OUTER]] = OpTypeArray [[WN_INNER:%[A-Za-z0-9_]+]] %int_2
+// CHECK-DAG: [[WN_INNER]] = OpTypeArray [[WN_IMG:%[A-Za-z0-9_]+]] %int_3
+// CHECK-DAG: [[WN_IMG]] = OpTypeImage %uint 2D 2 0 0 2 Rg32ui
+
+// CHECK-DAG: %explicitTexs = OpVariable [[EX_PTR:%[A-Za-z0-9_]+]] UniformConstant
+// CHECK-DAG: [[EX_PTR]] = OpTypePointer UniformConstant [[EX_OUTER:%[A-Za-z0-9_]+]]
+// CHECK-DAG: [[EX_OUTER]] = OpTypeArray [[EX_INNER:%[A-Za-z0-9_]+]] %int_2
+// CHECK-DAG: [[EX_INNER]] = OpTypeArray [[EX_IMG:%[A-Za-z0-9_]+]] %int_2
+// CHECK-DAG: [[EX_IMG]] = OpTypeImage %uint 2D 2 0 0 2 R32ui
 
 // With -default-image-format-unknown nothing is inferred, but the explicit format still applies.
 // UNK-NOT: Rg32ui
