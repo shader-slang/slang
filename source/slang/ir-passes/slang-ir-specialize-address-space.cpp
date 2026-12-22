@@ -55,6 +55,15 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
 
     List<IRFunc*> workList;
 
+    // Callees already put on the work list by a call whose arguments are all in the generic
+    // address space. Such a call does not change how its callee is processed, so one visit is
+    // enough: without this set the callee was added once per call site, and a chain where each
+    // function calls the next one twice was walked once per path, exponentially (#15368). A
+    // callee that does need another visit gets it from the other two sources of the work list:
+    // a new specialization is added when it is created, and the callers of a function whose
+    // result address space changed are added for the next round.
+    HashSet<IRFunc*> genericCallees;
+
     struct FuncSpecializationKey
     {
     private:
@@ -105,9 +114,6 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
     // `getUnspecializedFunc`), and one lookup is enough.
     //
     // A call can already target a specialization when its caller is processed because:
-    // - the work list holds a callee once per call site without pointer arguments, so a caller
-    //   is processed again after its calls were rewritten (e.g. `f` called three times in
-    //   tests/wgsl/address-space-specialization-dedup.slang);
     // - a caller is processed again when a callee's result address space changes;
     // - a function that was processed before it is cloned passes its rewritten calls on to the
     //   clone.
@@ -319,7 +325,8 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
                                 }
                                 if (!hasSpecializableArg)
                                 {
-                                    workList.add(callee);
+                                    if (genericCallees.add(callee))
+                                        workList.add(callee);
                                     break;
                                 }
                                 // If callee doesn't have a body, don't specialize.
