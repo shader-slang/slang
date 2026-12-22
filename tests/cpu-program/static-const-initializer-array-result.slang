@@ -1,14 +1,21 @@
 //TEST:EXECUTABLE:
+//TEST:SIMPLE(filecheck=CPP): -target host-cpp -whole-program
 
 // A `static const` whose initializer calls a function that returns an array. The C++ backend
 // passes the array that a function returns through an `out` parameter, which needs a temporary
 // variable and a call statement at the call site. The value of a constant is a call outside of
 // every function, where no statement can run, so a function that a constant calls keeps returning
 // its array.
+//
+// The expected output checks the values, which are the same whichever way a function takes and
+// returns an array. The `CPP` lines therefore check the signatures in the generated C++: a
+// function that a constant calls takes and returns `FixedArray` values, and `reverse`, which no
+// constant calls, takes pointers.
 
 // `makeRamp` returns the three values `base`, `base + 1` and `base + 2`. The global constant
 // `kGlobalRamp` calls it, so it is marked `[__readNone]`: the initializer of a global constant can
 // call an ordinary function only when the function has no side effects.
+// CPP-DAG: FixedArray<int32_t, 3> makeRamp_{{[0-9]+}}(int32_t {{[a-zA-Z0-9_]+}})
 [__readNone]
 int[3] makeRamp(int base)
 {
@@ -21,7 +28,8 @@ int[3] makeRamp(int base)
 static const int kGlobalRamp[3] = makeRamp(10);
 
 // `addOne` takes an array and returns an array: each element of the result is the element of
-// `values` plus one.
+// `values` plus one. The constant `kBumped` calls it.
+// CPP-DAG: FixedArray<int32_t, 3> addOne_{{[0-9]+}}(FixedArray<int32_t, 3> {{[a-zA-Z0-9_]+}})
 int[3] addOne(int values[3])
 {
     int result[3];
@@ -73,8 +81,9 @@ int[2][2] makeGrid(int base)
     return result;
 }
 
-// `reverse` returns the elements of `values` in the opposite order. No constant calls it, so it
-// returns its array through an `out` parameter.
+// `reverse` returns the elements of `values` in the opposite order. No constant calls it, so the
+// C++ backend passes its argument by address and returns its array through an `out` parameter.
+// CPP-DAG: void reverse_{{[0-9]+}}(FixedArray<int32_t, 3> * {{.*}}, FixedArray<int32_t, 3> * {{.*}})
 int[3] reverse(int values[3])
 {
     return { values[2], values[1], values[0] };
