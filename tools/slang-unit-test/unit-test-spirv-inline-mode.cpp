@@ -28,6 +28,8 @@ bool gFakeOptimizerWasCalled = false;
 unsigned gFakeInlineMode = ~0u;
 
 // Copy the input SPIR-V to the output unchanged, which is a valid answer to the optimize request.
+// Returns 0 on success, or 1 when the request or its output callback is missing. Updates no
+// globals.
 int writeInputAsOutput(glslang_CompileRequest_1_3* request)
 {
     if (!request || !request->outputFunc)
@@ -40,12 +42,19 @@ int writeInputAsOutput(glslang_CompileRequest_1_3* request)
     return 0;
 }
 
+// Stands in for `glslang_compile_1_3`. Sets `gFakeOptimizerWasCalled` and leaves
+// `gFakeInlineMode` unchanged, because a `_1_3` request has no inline mode. Returns 0 on success
+// and nonzero on failure, as `writeInputAsOutput` does.
 int fakeCompile_1_3(glslang_CompileRequest_1_3* request)
 {
     gFakeOptimizerWasCalled = true;
     return writeInputAsOutput(request);
 }
 
+// Stands in for `glslang_compile_1_4`. Sets `gFakeOptimizerWasCalled`, and records the request's
+// `spirvInlineMode` in `gFakeInlineMode` only when `sizeInBytes` covers the `_1_4` struct. A
+// smaller request leaves `gFakeInlineMode` unchanged but is not rejected: the result is still
+// that of `writeInputAsOutput`, 0 on success and nonzero on failure.
 int fakeCompile_1_4(glslang_CompileRequest_1_4* request)
 {
     gFakeOptimizerWasCalled = true;
@@ -56,6 +65,9 @@ int fakeCompile_1_4(glslang_CompileRequest_1_4* request)
     return writeInputAsOutput(request);
 }
 
+// A fake `slang-glslang` shared library. It always exports `glslang_compile_1_3`, and exports
+// `glslang_compile_1_4` only when `hasCompile_1_4` is true, so a test can model either a current
+// library or one that predates the `_1_4` ABI. Every other symbol is missing.
 class FakeGlslangLibrary : public RefObject, public ISlangSharedLibrary
 {
 public:
@@ -98,6 +110,8 @@ protected:
     bool m_hasCompile_1_4;
 };
 
+// A shared-library loader that answers a request for `slang-glslang` with a `FakeGlslangLibrary`
+// with the given `_1_4` availability, and reports every other library as not found.
 class FakeLoader : public RefObject, public ISlangSharedLibraryLoader
 {
 public:
@@ -161,6 +175,8 @@ void addIntOption(
     ioEntries.add(entry);
 }
 
+// The result of one `compileToSpirv` call: the compile's `SlangResult` and the diagnostics text it
+// produced (empty when there were none).
 struct CompileOutcome
 {
     SlangResult result = SLANG_FAIL;
