@@ -22,7 +22,8 @@ This document is designed to guide you in contributing to the project. It is int
 
 Issues and pull requests opened by the project's coworker bot (`nv-slang-bot`) carry the `bot` label, added automatically.
 To see human work only, add `-label:bot` to the issue or pull request filter, for example [open issues without bot items](https://github.com/shader-slang/slang/issues?q=is%3Aissue+is%3Aopen+-label%3Abot).
-The bot does not act on issues labeled `GoodFirstBug`, `HelpWanted` or `no-bot`; a maintainer adds `bot-ok` to let it work on a fresh issue early.
+The bot does not act on an issue or pull request labeled `no-bot`, nor on `GoodFirstBug` or `HelpWanted` issues, which are kept for new contributors.
+A maintainer adds `bot-fix` to an issue to ask the bot to fix it.
 
 ## AI-Assisted Contributions
 
