@@ -4960,7 +4960,11 @@ attribute_syntax [WaveSize(numLanes: int)]   : WaveSizeAttribute;
 /// `[CudaKernel]` function: it is not taken from a forward declaration.
 /// @param maxThreadsPerBlock The largest block size the kernel is launched with. Must be positive.
 /// @param minBlocksPerMultiprocessor The desired minimum number of resident blocks per multiprocessor.
-/// 0 (the default) omits the argument.
+/// 0 (the default) omits the argument, as `__launch_bounds__(N)` does in CUDA.
+/// Note: with only `maxThreadsPerBlock` (PTX `.maxntid` without `.minnctapersm`), a whole-program
+/// `ptxas` compile (`nvcc` without `-rdc`, or PTX loaded through the driver JIT) can drop a kernel
+/// whose register demand is very high to 32 or 40 registers with several times the spill it would
+/// have at 255 registers. Passing `minBlocksPerMultiprocessor` = 1 avoids this.
 __attributeTarget(FuncDecl)
 attribute_syntax [CudaLaunchBounds(maxThreadsPerBlock: int, minBlocksPerMultiprocessor: int = 0)] : CudaLaunchBoundsAttribute;
 
