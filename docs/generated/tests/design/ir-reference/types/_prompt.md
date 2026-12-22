@@ -271,7 +271,7 @@ Type-opcode claims are best observed through one of two mechanisms.
    emit rendering across all targets; the test asserts the per-
    target text individually.
 
-3. **`DIAGNOSTIC_TEST`** for the small set of negative claims (e.g.
+3. **`TEST`** for the small set of negative claims (e.g.
    type-mismatch on assigning a `vector<int,3>` to a `vector<int,4>`,
    error code `E30019`). Use the suggested-annotations form per
    `_common.md`. Keep negative tests rare — most type-opcode claims

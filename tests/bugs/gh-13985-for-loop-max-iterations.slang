@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type
 
 // GitHub issue #13985: a `uint64_t` loop whose bound is above INT64_MAX was reported as running
 // zero times and removed. Each loop below runs until its `break` after 3 iterations.

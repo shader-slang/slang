@@ -16,7 +16,7 @@
 // E10012, and the caret must span the whole digit run so a literal
 // that merely overflowed one narrower type would not match.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 static const int huge = 99999999999999999999999;
 //CHECK:                ^^^^^^^^^^^^^^^^^^^^^^^ integer literal is too large to be represented in any integer type

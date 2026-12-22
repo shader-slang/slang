@@ -1,4 +1,3 @@
-//TEST_CATEGORY(wave-mask, compute)
 // Test WaveMaskPrefixMin and WaveMaskPrefixMax - masked exclusive prefix min/max operations
 
 // CUDA supports these via WaveMultiPrefixExclusiveMin/Max

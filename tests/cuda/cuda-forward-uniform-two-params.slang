@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -line-directive-mode none
-//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
 
 // Two distinct forwardable aggregates in one kernel, each passed to its own helper and also read
 // inline. Each parameter is retyped and rewritten independently, so each helper receives its own

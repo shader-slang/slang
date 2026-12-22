@@ -8,7 +8,7 @@
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-arithmetic_Exclusive.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl
-//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -xslang -DWGPU -render-feature half
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -render-feature half
 
 // Not testing because CI runners may not support Metal's intrinsics.
 
@@ -103,7 +103,7 @@ bool test1Arithmetic() {
         & subgroupExclusiveMul(T(1)) == T(1)
 
         // WGSL and METAL does not support exclusive min/max.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & subgroupExclusiveMin(T(1)) == T(1)
         & subgroupExclusiveMax(T(1)) == T(1)
 #endif
@@ -118,7 +118,7 @@ bool testVArithmetic() {
         & subgroupExclusiveMul(gvec(T(1))) == gvec(T(1))
 
         // WGSL and METAL does not support exclusive min/max.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & subgroupExclusiveMin(gvec(T(1))) == gvec(T(1))
         & subgroupExclusiveMax(gvec(T(1))) == gvec(T(1))
 #endif
@@ -145,7 +145,7 @@ bool testArithmetic() {
         & testVArithmetic<uint, 4>()
 
         // Disabled on WGPU and Metal as these built-in types are not supported as of time of writing.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & test1Arithmetic<double>() // WARNING: intel GPU's lack FP64 support
         & testVArithmetic<double, 2>()
         & testVArithmetic<double, 3>()
@@ -169,7 +169,7 @@ bool testArithmetic() {
 #endif
 
         // Disabled on WGPU as these built-in types are not supported as of time of writing.
-#if !defined (WGPU)
+#if !defined (TARGETS_WGPU)
         & test1Arithmetic<int16_t>()
         & testVArithmetic<int16_t, 2>()
         & testVArithmetic<int16_t, 3>()
@@ -188,7 +188,7 @@ void computeMain()
 
     bool res0 = true
     // WGSL and Metal does not support bitwise exclusive intrinsics.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
             & testLogical()
 #endif
             ;

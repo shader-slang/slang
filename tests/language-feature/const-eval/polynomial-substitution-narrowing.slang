@@ -1,4 +1,4 @@
-//TEST(compute):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
 
 // An array size that depends on a generic value parameter is a polynomial in that parameter.
 // Substituting a concrete argument combines the terms in 64 bits, so the constant that results

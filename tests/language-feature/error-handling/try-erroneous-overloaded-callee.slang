@@ -2,7 +2,7 @@
 // error for the invalid member reference. The call to the erroneous callee is itself
 // erroneous, so neither the `try` checks nor a member access on its result report more.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 enum MyError
 {

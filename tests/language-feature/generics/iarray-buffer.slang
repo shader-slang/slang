@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=vk+glsl+dx12, filecheck-buffer=CHECK):-output-using-type
-//TEST(smoke):SIMPLE:
+//TEST:SIMPLE:
 
 // CHECK: type: float
 // CHECK-NEXT: 5.500000

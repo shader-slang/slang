@@ -5,7 +5,7 @@ float sumOfSquares(float x, float y, no_diff float4* test)
     return x * x + y * y * (test->x + test->y + test->z);
 }
 
-//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -compile-arg -skip-spirv-validation
+//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda):-output-using-type
 
 //TEST_INPUT: set ptr = ubuffer(data=[1.0 2.0 3.0], stride=4)

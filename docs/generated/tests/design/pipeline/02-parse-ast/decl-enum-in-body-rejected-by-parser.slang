@@ -14,7 +14,7 @@
 // rejection (it also leaves unexpected-token follow-ups, which are
 // deliberately not annotated, hence non-exhaustive). CHECK pins the E30102 code and the kind-specific wording.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int main()
 {

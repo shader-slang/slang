@@ -50,6 +50,10 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
     {
         SLANG_ASSERT(m_outerMostBinding);
 
+        // The inner-most binding has no body until the scope wraps an expression, and the
+        // scope takes no binding after that.
+        SLANG_ASSERT(!m_innerMostBinding->body);
+
         // If we already have bindings, then `binding`
         // will become the new inner-most binding.
         //
@@ -65,6 +69,25 @@ void SemanticsContext::ExprLocalScope::addBinding(LetExpr* binding)
     return expr;
 }
 
+Expr* SemanticsContext::ExprLocalScope::wrapWithBindings(Expr* expr)
+{
+    if (!m_outerMostBinding)
+        return expr;
+
+    // A scope wraps only one expression, so the inner-most binding has no body yet.
+    SLANG_ASSERT(!m_innerMostBinding->body);
+
+    // The bindings evaluate to `expr`, so they have its type, and a diagnostic about the
+    // wrapped expression, such as a type mismatch, is reported at the location of `expr`.
+    for (auto binding = m_outerMostBinding; binding; binding = as<LetExpr>(binding->body))
+    {
+        binding->type = expr->type;
+        binding->loc = expr->loc;
+    }
+    m_innerMostBinding->body = expr;
+    return m_outerMostBinding;
+}
+
 Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Expr* expr)
 {
     while (auto letExpr = as<LetExpr>(expr))
@@ -78,6 +101,44 @@ Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Ex
     return expr;
 }
 
+/// Create a local temporary variable that is initialized with `expr`, and return it.
+///
+/// The temporary is declared in a `ScopeDecl`, so that it is a local variable wherever the
+/// expression appears.
+///
+VarDecl* SemanticsVisitor::createLocalTempVar(Expr* expr)
+{
+    // An expression in a statement already has a `ScopeDecl`: the scope of the enclosing
+    // block. An expression that is not part of a statement does not. Consider this example:
+    //
+    //     interface IFoo { int f(); }
+    //     IFoo makeFoo();
+    //     struct S { int x = makeFoo().f(); }
+    //
+    // Calling `f` opens the existential `makeFoo()`, which moves it into a temporary. The
+    // innermost container around the initial-value expression is the `struct` itself, and a
+    // variable declared there would be another field of `S`; likewise, one declared in a
+    // module would be a global shader parameter. We give such a temporary a `ScopeDecl` of
+    // its own instead. That scope has the container as its parent without being one of its
+    // members, like the scope of a block statement.
+    //
+    ContainerDecl* outerDecl = m_outerScope ? m_outerScope->containerDecl : nullptr;
+    ScopeDecl* scopeDecl = as<ScopeDecl>(outerDecl);
+    if (!scopeDecl)
+    {
+        scopeDecl = m_astBuilder->create<ScopeDecl>();
+        scopeDecl->parentDecl = outerDecl;
+    }
+
+    VarDecl* varDecl = m_astBuilder->create<VarDecl>();
+    scopeDecl->addMember(varDecl);
+    addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
+    varDecl->checkState = DeclCheckState::DefinitionChecked;
+    varDecl->nameAndLoc.loc = expr->loc;
+    varDecl->initExpr = expr;
+    varDecl->type.type = expr->type.type;
+    return varDecl;
+}
 
 /// Move `expr` into a temporary variable and execute `func` on that variable.
 ///
@@ -87,15 +148,7 @@ Expr* SemanticsContext::ExprLocalScope::hoistBindings(ASTBuilder* astBuilder, Ex
 template<typename F>
 Expr* SemanticsVisitor::moveTemp(Expr* const& expr, F const& func)
 {
-    VarDecl* varDecl = m_astBuilder->create<VarDecl>();
-    varDecl->parentDecl = nullptr;
-    if (m_outerScope && m_outerScope->containerDecl)
-        m_outerScope->containerDecl->addMember(varDecl);
-    addModifier(varDecl, m_astBuilder->create<LocalTempVarModifier>());
-    varDecl->checkState = DeclCheckState::DefinitionChecked;
-    varDecl->nameAndLoc.loc = expr->loc;
-    varDecl->initExpr = expr;
-    varDecl->type.type = expr->type.type;
+    VarDecl* varDecl = createLocalTempVar(expr);
 
     auto varDeclRef = makeDeclRef(varDecl);
 
@@ -131,48 +184,27 @@ Expr* SemanticsVisitor::moveTemp(Expr* const& expr, F const& func)
 
 /// Execute `func` on a variable with the value of `expr`.
 ///
-/// If `expr` is just a reference to an immutable (or effectively immutable)
-/// variable then this will use the existing variable. Otherwise it will
-/// create a new variable to hold `expr`, using `moveTemp()`.
-///
-/// For `LetDecl` (immutable binding), we always reuse directly.
-///
-/// For `VarDecl` (mutable binding), we reuse directly only if the variable
-/// has not been reassigned since its declaration (single-assignment `var`).
-/// This ensures that existential openings on the same variable always produce
-/// the same `ExtractExistentialType` instance, so that associated types like
-/// `obj.Element` resolve consistently across multiple accesses.
-/// See https://github.com/shader-slang/slang/issues/10004.
-///
-/// When we reuse a `VarDecl` directly, we mark it with
-/// `ExistentialOpenedOnVarModifier` to track that it has been opened.
-/// If the variable is later reassigned, `VarReassignedModifier` is added,
-/// and subsequent calls to `maybeMoveTemp` will fall through to `moveTemp`.
+/// If `expr` is just a reference to an immutable (e.g., `let`) variable
+/// then this might use the existing variable. Otherwise it will create
+/// a new variable to hold `expr`, using `moveTemp()`.
 ///
 template<typename F>
 Expr* SemanticsVisitor::maybeMoveTemp(Expr* const& expr, F const& func)
 {
+    // We do not use a mutable variable directly, because it can hold a value of another
+    // concrete type each time the program reads it: `obj.get()` and `obj.set(x)` on a
+    // `var obj` each open the value that `obj` holds at that point.
+    //
+    // TODO: Eventually this operation could consider any case where the
+    // input `expr` names an immutable "path": one that starts at an
+    // immutable binding and follows a (possibly empty) chain of accesses
+    // to immutable members.
+
     if (auto varExpr = as<VarExpr>(expr))
     {
         auto declRef = varExpr->declRef;
-        if (auto letDeclRef = declRef.as<LetDecl>())
-            return func(letDeclRef);
-        if (auto varDeclRef = declRef.as<VarDecl>())
-        {
-            auto varDecl = varDeclRef.getDecl();
-            // Skip module-level / non-local vars: they can belong to shared
-            // built-in modules (e.g. gl_Position in glsl.meta.slang), and
-            // modifier allocations tied to this compile's ASTBuilder would
-            // dangle after the compile finishes.
-            if (as<ModuleDecl>(varDecl->parentDecl))
-                return moveTemp(expr, func);
-            if (!varDecl->hasModifier<VarReassignedModifier>())
-            {
-                if (!varDecl->hasModifier<ExistentialOpenedOnVarModifier>())
-                    addModifier(varDecl, m_astBuilder->create<ExistentialOpenedOnVarModifier>());
-                return func(varDeclRef);
-            }
-        }
+        if (auto varDeclRef = declRef.as<LetDecl>())
+            return func(varDeclRef);
     }
 
     return moveTemp(expr, func);
@@ -639,9 +671,19 @@ DeclRefExpr* SemanticsVisitor::ConstructDeclRefExpr(
                 expr->type.isLeftValue && as<VarDeclBase>(declRef.getDecl());
 
             // The member's `QualType` supplies its own l-value status. An ordinary instance
-            // member additionally requires an l-value base. Buffer accesses and property
-            // accessors have the separate rules below when the base is not an l-value.
-            if (!baseExpr->type.isLeftValue)
+            // member additionally requires a base that provides writable storage: an l-value,
+            // or a class handle. Buffer accesses and property accessors have the separate rules
+            // below when the base provides no writable storage.
+            //
+            // A class handle names separate object storage, so it provides writable storage
+            // even when the handle itself is not an l-value. Consider
+            // `let box = new Box(); box.value = 1;`: the assignment changes the object without
+            // rebinding `box`. The same rule lets an ordinary class method assign to
+            // `this.value` while `this` itself stays immutable. The member's own qualifiers
+            // still apply, so immutable fields remain unwritable.
+            const bool doesBaseProvideWritableStorage =
+                baseExpr->type.isLeftValue || isClassHandleType(baseExpr->type.type);
+            if (!doesBaseProvideWritableStorage)
             {
                 // A GLSL buffer interface block provides mutable storage even though its
                 // parameter expression is not an l-value. The member is writable only when
@@ -2359,32 +2401,7 @@ Expr* SemanticsVisitor::_CheckTerm(Expr* term)
     if (IsErrorExpr(checkedTerm))
         return checkedTerm;
 
-    LetExpr* outerMostBinding = exprLocalScope.getOuterMostBinding();
-    if (!outerMostBinding)
-    {
-        return checkedTerm;
-    }
-
-    LetExpr* binding = outerMostBinding;
-    auto type = checkedTerm->type;
-    while (binding)
-    {
-        binding->type = type;
-
-        if (const auto body = binding->body)
-        {
-            binding = as<LetExpr>(body);
-            SLANG_ASSERT(binding);
-            continue;
-        }
-        else
-        {
-            binding->body = checkedTerm;
-            break;
-        }
-    }
-
-    return outerMostBinding;
+    return exprLocalScope.wrapWithBindings(checkedTerm);
 }
 
 Expr* SemanticsVisitor::CreateErrorExpr(Expr* expr)
@@ -2527,6 +2544,20 @@ IntVal* SemanticsVisitor::tryFoldUncheckedLiteralInitializer(Type* type, Expr* i
         return nullptr;
 
     return as<IntVal>(TypeCastIntVal::tryFoldImpl(m_astBuilder, type, literalVal, nullptr));
+}
+
+/// Return the flag that records whether a constant fold failure of `expr` has been reported.
+/// Without generic substitutions, folding `expr` again gives the same result, so we use the flag
+/// stored on `expr`, which also tells lowering that the failure has been reported. Under generic
+/// substitutions, the same expression can fold to different values, such as `1 << N` for `S<40>`
+/// and for `S<50>`, so we return `localFlag`. Each value is then reported, and the flag on `expr`
+/// does not stop IR SCCP from reporting the value of another specialization.
+static bool* getFoldFailureDiagnosedFlag(
+    ExprWithArgsBase* expr,
+    SubstitutionSet substs,
+    bool& localFlag)
+{
+    return substs ? &localFlag : &expr->foldFailureDiagnosed;
 }
 
 IntVal* SemanticsVisitor::tryConstantFoldExpr(
@@ -2710,12 +2741,17 @@ IntVal* SemanticsVisitor::tryConstantFoldExpr(
             return argVals[0];
 
         // delegate to builtin ops folder
+        bool localFoldFailureDiagnosed{};
         return BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             invokeExpr.getExpr()->type.type,
             opKind,
             newArgs,
             getFoldDiagnosticSink(circularityInfo),
+            getFoldFailureDiagnosedFlag(
+                invokeExpr.getExpr(),
+                invokeExpr.getSubsts(),
+                localFoldFailureDiagnosed),
             funcDeclRefExpr.getExpr()->loc);
     }
 }
@@ -2890,12 +2926,14 @@ IntVal* SemanticsVisitor::tryConstantFoldBuiltinOperatorExpr(
     // If all operands are concrete, fold to a constant directly. Pass the operator expression's
     // location so a divide-by-zero diagnostic points at the offending operator (`1 / 0`) rather
     // than being location-less.
+    bool localFoldFailureDiagnosed{};
     if (auto folded = as<IntVal>(BuiltinOperationIntVal::tryFoldImpl(
             m_astBuilder,
             resultType,
             op,
             argVals,
             getFoldDiagnosticSink(circularityInfo),
+            getFoldFailureDiagnosedFlag(e, expr.getSubsts(), localFoldFailureDiagnosed),
             e->loc)))
         return folded;
 
@@ -3786,6 +3824,21 @@ Expr* SemanticsExprVisitor::visitTupleExpr(TupleExpr* expr)
 
 void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
 {
+    // Consider `void use(MyClass c) { c = new MyClass(); }`. An input parameter of class type is
+    // an immutable reference to its object (see `getTypeForDeclRef`), so we explain why the
+    // parameter cannot be rebound.
+    if (auto varExpr = as<VarExpr>(expr))
+    {
+        if (!expr->type.isLeftValue && isClassHandleType(expr->type.type) &&
+            varExpr->declRef.is<ParamDecl>())
+        {
+            getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{
+                .name = getText(varExpr->declRef.getName()),
+                .expr = expr});
+        }
+        return;
+    }
+
     // We will try to handle expressions of the form:
     //
     //      e ::= "this"
@@ -3793,6 +3846,13 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
     //          | e [ expr ]
     //
     // We will unwrap the `e.name` and `e[expr]` cases in a loop.
+    //
+    // A class member declared in source always receives `this` with the `In` mode, because
+    // receiver-mode specifiers such as `[mutating]` are rejected on class members, so suggesting
+    // `[mutating]` would be wrong for it. A member reached through a class handle is writable
+    // unless the member itself is immutable (see `ConstructDeclRefExpr`), so the receiver cannot
+    // be the reason such an assignment fails, and we stop as soon as the walk reaches a
+    // class-typed base.
     Expr* e = expr;
     for (;;)
     {
@@ -3812,13 +3872,23 @@ void SemanticsVisitor::maybeDiagnoseConstVariableAssignment(Expr* expr)
         {
             return;
         }
+
+        if (isClassHandleType(e->type.type))
+            return;
     }
 
     // Check if we're trying to assign to a non-l-value (const variable, immutable member, etc.)
-    if (!expr->type.isLeftValue)
-    {
+    if (expr->type.isLeftValue)
+        return;
+
+    // Consider `class Counter { void reset() { this = new Counter(); } }`. The class receiver is
+    // passed by value, so the assignment could only rebind a local copy that the caller never
+    // observes; we explain that rather than suggesting `[mutating]`, which a class member
+    // cannot use.
+    if (as<ThisExpr>(expr) && isClassHandleType(expr->type.type))
+        getSink()->diagnose(Diagnostics::ClassHandleIsNotAssignable{.name = "this", .expr = expr});
+    else
         getSink()->diagnose(Diagnostics::AttemptingToAssignToConstVariable{.expr = expr});
-    }
 }
 
 Expr* SemanticsVisitor::checkAssignWithCheckedOperands(AssignExpr* expr)
@@ -3834,24 +3904,6 @@ Expr* SemanticsVisitor::checkAssignWithCheckedOperands(AssignExpr* expr)
     }
     auto right = maybeOpenRef(expr->right);
     expr->right = coerce(CoercionSite::Assignment, type, right, getSink());
-
-    // Track reassignment of `VarDecl`s for single-assignment detection.
-    // After reassignment, `maybeMoveTemp` will fall through to `moveTemp`
-    // (creating a fresh temporary) instead of reusing the variable directly.
-    if (auto varExpr = as<VarExpr>(expr->left))
-    {
-        if (auto varDecl = as<VarDecl>(varExpr->declRef.getDecl()))
-        {
-            // Skip module-level vars: they can be shared across compilations
-            // (e.g. glsl.meta.slang builtins) and must not be mutated with
-            // per-compile-arena modifiers.
-            if (!as<LetDecl>(varDecl) && !as<ModuleDecl>(varDecl->parentDecl))
-            {
-                if (!varDecl->hasModifier<VarReassignedModifier>())
-                    addModifier(varDecl, m_astBuilder->create<VarReassignedModifier>());
-            }
-        }
-    }
 
     if (!expr->left->type.isLeftValue)
     {
@@ -5731,6 +5783,28 @@ struct LambdaCaptureVisitor : ModifyingExprVisitor<LambdaCaptureVisitor>
             }
             SLANG_ASSERT(exprIn->type.type);
             capturedVarDecl->type.type = exprIn->type.type;
+
+            // Consider `let product = getMaker().make(1); let fn = (int x) => product.getId();`,
+            // where `getMaker()` returns a value of an interface type, and the type of `product`
+            // is the associated type `Product` of the concrete type inside that value. The
+            // lambda captures `product` in a field of its struct, and the type of a field
+            // cannot depend on a value that only the enclosing function computes, so we
+            // diagnose the capture and give the field the error type.
+            if (auto openedType = findOpenedExistentialType(capturedVarDecl->type.type))
+            {
+                if (sink)
+                {
+                    // When a lambda expression nested in this one captures the variable, the
+                    // checker synthesizes the reference that passes the variable on to it.
+                    // That reference has no location, so we point at this lambda expression.
+                    sink->diagnose(Diagnostics::LambdaCaptureTypeDependsOnInterfaceValue{
+                        .decl = srcDecl,
+                        .interfaceType = openedType->getOriginalInterfaceType(),
+                        .expr = exprIn->loc.isValid() ? exprIn : lambdaExpr});
+                }
+                capturedVarDecl->type.type = astBuilder->getErrorType();
+            }
+
             mapSrcDeclToCapturedDecl->add(srcDecl, capturedVarDecl);
             lambdaDecl->addMember(capturedVarDecl);
 
@@ -5753,7 +5827,12 @@ struct LambdaCaptureVisitor : ModifyingExprVisitor<LambdaCaptureVisitor>
         auto resultMemberExpr = astBuilder->create<MemberExpr>();
         resultMemberExpr->declRef = capturedVarDecl;
         resultMemberExpr->baseExpression = thisLambdaExpr;
+
+        // A reference to the captured variable has the type of its field. That is the error
+        // type when we diagnosed the capture above, so the expressions that use the reference
+        // get no diagnostic of their own.
         resultMemberExpr->type = exprIn->type;
+        resultMemberExpr->type.type = capturedVarDecl->type.type;
         resultMemberExpr->loc = exprIn->loc;
         resultMemberExpr->type.isLeftValue = false;
         resultMemberExpr->checked = true;
@@ -7930,17 +8009,25 @@ static Expr* getSubExpressionDeterminingAddressSpace(Expr* expr)
     }
 }
 
-// Return whether `arg` is one of the type-only placeholder arguments that
-// `Linkage::specializeWithArgTypes` builds to resolve a call from reflected types.
-static bool isSpecializeWithArgTypesPlaceholder(Expr* arg)
+// Recognize the l-value placeholder shape used by `Linkage::specializeWithArgTypes`.
+bool SemanticsVisitor::isSpecializeWithArgTypesPlaceholder(Expr* arg)
 {
-    // A placeholder is a bare `VarExpr` with a checked l-value type but neither a name nor a
-    // declaration. It stands for some l-value of its type and names no storage, so a check about
-    // which storage an argument names has no answer for it.
-    //
+    // `openExistential` saves its input in `originalExpr`. If it opened a placeholder,
+    // the API still supplied only a type.
+    if (auto openedArg = as<ExtractExistentialValueExpr>(arg))
+        arg = openedArg->originalExpr;
+
+    // Reflection constructs a `VarExpr` directly and leaves the name and declaration empty
+    // because the API supplies no storage location.
     auto varExpr = as<VarExpr>(arg);
-    return varExpr && varExpr->astNodeType == ASTNodeType::VarExpr && !varExpr->name &&
-           !varExpr->declRef && varExpr->type.type && varExpr->type.isLeftValue;
+    if (!varExpr || varExpr->astNodeType != ASTNodeType::VarExpr)
+        return false;
+    if (varExpr->name || varExpr->declRef)
+        return false;
+
+    // Reflection gives the placeholder its checked type and marks it as an l-value so that
+    // overload resolution can consider reference parameters.
+    return varExpr->type.type && varExpr->type.isLeftValue;
 }
 
 // Return whether `expr` has an error type, or is an implicit cast of an expression that has one.
@@ -8864,6 +8951,21 @@ Expr* SemanticsExprVisitor::visitLambdaExpr(LambdaExpr* lambdaExpr)
     if (!funcDecl->returnType.type)
         funcDecl->returnType.type = m_astBuilder->getVoidType();
 
+    // Consider `(int id) => getMaker().make(id)`, where `getMaker()` returns a value of an
+    // interface type, and `make` returns the associated type `Product` of the concrete type
+    // inside that value. The result type is part of the type of the function that we
+    // synthesize for the lambda expression, and an argument of the `IFunc` interface that its
+    // struct implements below, so it cannot depend on a value that only the body of the lambda
+    // expression computes. We diagnose it here, before the interface and its synthesized
+    // witness copy the type.
+    if (auto openedType = findOpenedExistentialType(funcDecl->returnType.type))
+    {
+        getSink()->diagnose(Diagnostics::LambdaResultTypeDependsOnInterfaceValue{
+            .interfaceType = openedType->getOriginalInterfaceType(),
+            .expr = lambdaExpr});
+        funcDecl->returnType.type = m_astBuilder->getErrorType();
+    }
+
     synthesizer.popScope();
     synthesizer.popScope();
 
@@ -8968,6 +9070,11 @@ Expr* SemanticsVisitor::maybeDereference(
     CheckBaseContext checkBaseContext,
     List<Expr*>& outDerefBases)
 {
+    // A `for`-`in` loop requires the conformance of the type of its sequence itself, so a
+    // pointer to a sequence, or a constant buffer that holds one, is no sequence.
+    if (checkBaseContext == CheckBaseContext::ForInSequence)
+        return inExpr;
+
     SLANG_ASSERT(outDerefBases.getCount() == 0);
     Expr* expr = inExpr;
     for (;;)
@@ -10304,9 +10411,8 @@ Expr* SemanticsVisitor::checkThisExprWithoutCapturing(ThisExpr* expr)
             if (thisParamInfo)
             {
                 expr->type.type = thisParamInfo->type;
-                expr->type.isLeftValue = isThisExprWritable(
-                    getDefaultDeclRef(funcDeclBase).as<CallableDecl>(),
-                    *thisParamInfo);
+                expr->type.isLeftValue =
+                    doesParamPassingModeIndicateWritableStorage(thisParamInfo->mode);
                 return expr;
             }
         }
@@ -10771,8 +10877,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
             // operands, so this is a definite error rather than a recovery guess.
             failed = true;
             getSink()->diagnose(Diagnostics::SpirvInstructionTakesNoOperands{
-                .opcode = inst.opcode.token.getContent(),
-                .location = inst.opcode.token.loc});
+                .opcode = inst.opcode.token.getLogicalSpelling(),
+                .location = inst.opcode.token.getLoc()});
             continue;
         }
         int resultIdIndex = -1;
@@ -10804,8 +10910,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
             {
                 failed = true;
                 getSink()->diagnose(Diagnostics::SpirvInstructionWithNotEnoughOperands{
-                    .opcode = inst.opcode.token.getContent(),
-                    .location = inst.opcode.token.loc});
+                    .opcode = inst.opcode.token.getLogicalSpelling(),
+                    .location = inst.opcode.token.getLoc()});
                 continue;
             }
             auto& resultIdOperand = inst.operands[resultIdIndex];
@@ -10814,8 +10920,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
             {
                 failed = true;
                 getSink()->diagnose(Diagnostics::SpirvIdRedefinition{
-                    .id = resultIdOperand.token.getContent(),
-                    .location = inst.opcode.token.loc});
+                    .id = resultIdOperand.token.getLogicalSpelling(),
+                    .location = inst.opcode.token.getLoc()});
                 continue;
             }
         }
@@ -10870,29 +10976,29 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                     // does have forward references for decorations and such
                     if (!isLast)
                     {
-                        getSink()->diagnose(
-                            Diagnostics::MisplacedResultIdMarker{.location = operand.token.loc});
+                        getSink()->diagnose(Diagnostics::MisplacedResultIdMarker{
+                            .location = operand.token.getLoc()});
                         getSink()->diagnose(Diagnostics::ConsiderOpCopyObject{});
                     }
                 }
                 else if (operand.flavor == SPIRVAsmOperand::NamedValue)
                 {
                     // First try and look it up with the knowledge of this operand's type
-                    auto enumValue =
-                        spirvInfo->allEnums.lookup({baseOperandType, operand.token.getContent()});
+                    auto enumValue = spirvInfo->allEnums.lookup(
+                        {baseOperandType, operand.token.getLogicalSpelling()});
                     // Then fall back to with the type prefix
                     if (!enumValue)
-                        enumValue =
-                            spirvInfo->allEnumsWithTypePrefix.lookup(operand.token.getContent());
+                        enumValue = spirvInfo->allEnumsWithTypePrefix.lookup(
+                            operand.token.getLogicalSpelling());
                     // Then see if it's an opcode (for OpSpecialize)
                     if (!enumValue)
-                        enumValue = spirvInfo->opcodes.lookup(operand.token.getContent());
+                        enumValue = spirvInfo->opcodes.lookup(operand.token.getLogicalSpelling());
                     if (inst.opcode.knownValue == SpvOpExtInst)
                     {
                         if (!enumValue)
                         {
                             GLSLstd450 val;
-                            if (lookupGLSLstd450(operand.token.getContent(), val))
+                            if (lookupGLSLstd450(operand.token.getLogicalSpelling(), val))
                             {
                                 enumValue = (SpvWord)val;
                             }
@@ -10902,8 +11008,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                     {
                         failed = true;
                         getSink()->diagnose(Diagnostics::SpirvUnableToResolveName{
-                            .name = operand.token.getContent(),
-                            .location = operand.token.loc});
+                            .name = operand.token.getLogicalSpelling(),
+                            .location = operand.token.getLoc()});
                         return;
                     }
 
@@ -10916,13 +11022,13 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                     auto builtinVarKind =
                         spirvInfo->allEnums.lookup(SPIRVCoreGrammarInfo::QualifiedEnumName{
                             spirvInfo->operandKinds.lookup(UnownedStringSlice("BuiltIn")).value(),
-                            operand.token.getContent()});
+                            operand.token.getLogicalSpelling()});
                     if (!builtinVarKind)
                     {
                         failed = true;
                         getSink()->diagnose(Diagnostics::SpirvUnableToResolveName{
-                            .name = operand.token.getContent(),
-                            .location = operand.token.loc});
+                            .name = operand.token.getLogicalSpelling(),
+                            .location = operand.token.getLoc()});
                         return;
                     }
                     operand.knownValue = builtinVarKind.value();
@@ -10933,8 +11039,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                     {
                         failed = true;
                         getSink()->diagnose(Diagnostics::SpirvUndefinedId{
-                            .id = operand.token.getContent(),
-                            .location = operand.token.loc});
+                            .id = operand.token.getLogicalSpelling(),
+                            .location = operand.token.getLoc()});
                         return;
                     }
                 }
@@ -10944,7 +11050,7 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                 {
                     failed = true;
                     getSink()->diagnose(
-                        Diagnostics::SpirvNonConstantBitwiseOr{.location = operand.token.loc});
+                        Diagnostics::SpirvNonConstantBitwiseOr{.location = operand.token.getLoc()});
                 }
                 for (auto& o : operand.bitwiseOrWith)
                 {
@@ -10952,8 +11058,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
                         o.flavor != SPIRVAsmOperand::NamedValue)
                     {
                         failed = true;
-                        getSink()->diagnose(
-                            Diagnostics::SpirvNonConstantBitwiseOr{.location = operand.token.loc});
+                        getSink()->diagnose(Diagnostics::SpirvNonConstantBitwiseOr{
+                            .location = operand.token.getLoc()});
                     }
                     go(go, o);
                     operand.knownValue |= o.knownValue;
@@ -10967,8 +11073,8 @@ Expr* SemanticsExprVisitor::visitSPIRVAsmExpr(SPIRVAsmExpr* expr)
             opcode == SpvOpTypePointer)
         {
             getSink()->diagnose(Diagnostics::SpirvLayoutSensitiveTypeInAsm{
-                .opcode = inst.opcode.token.getContent(),
-                .location = inst.opcode.token.loc});
+                .opcode = inst.opcode.token.getLogicalSpelling(),
+                .location = inst.opcode.token.getLoc()});
         }
     }
 

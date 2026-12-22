@@ -682,6 +682,7 @@ struct half
     half operator-(half other) const { return half(load() - other.load()); }
     half operator*(half other) const { return half(load() * other.load()); }
     half operator/(half other) const { return half(load() / other.load()); }
+    half operator-() const { return half(-load()); }
     half& operator+=(half other)
     {
         store(load() + other.load());
@@ -740,6 +741,7 @@ struct half
 #endif
 };
 #endif
+#define SLANG_PRELUDE_HAS_HALF 1
 
 half U16_ashalf(uint16_t x);
 

@@ -13,7 +13,7 @@
 // supplies no arguments, so the inferred pack is empty and `nonempty(T)` fails
 // during inference; CHECK pins the constraint message with the constraint text.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int cnt<each T>(expand each T args) where nonempty(T) { return 1; }
 

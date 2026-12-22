@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // The core module converts a scalar to a vector with `__builtin_cast`, which never calls a
 // user-defined conversion. A user conversion into the element type therefore does not make

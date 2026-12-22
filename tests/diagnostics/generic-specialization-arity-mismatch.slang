@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // Calling a generic function with more value arguments than its parameter list
 // can match fails argument-to-parameter matching before inference runs, and

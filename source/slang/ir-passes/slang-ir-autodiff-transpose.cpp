@@ -7,6 +7,7 @@
 #include "slang-ir-autodiff.h"
 #include "slang-ir-dominators.h"
 #include "slang/ir/slang-ir-insts.h"
+#include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-compiler.h"
 
@@ -559,10 +560,7 @@ struct DiffTransposePass
 
         // Transpose the diff param block..
         OrderedDictionary<IRParam*, IRParam*> transposedParams;
-        List<IRParam*> paramsToProcess;
-
-        for (auto param : diffParamBlock->getParams())
-            paramsToProcess.add(param);
+        auto paramsToProcess = collectParams(diffParamBlock);
 
         for (auto param : paramsToProcess)
         {
@@ -2841,9 +2839,9 @@ struct DiffTransposePass
                 gradient.fwdGradInst));
         }
 
-        for (auto pair : bucketedGradients)
+        for (const auto& pair : bucketedGradients)
         {
-            auto subGrads = pair.value;
+            const auto& subGrads = pair.value;
 
             auto primalType = tryGetPrimalTypeFromDiffInst(subGrads[0].fwdGradInst);
 
@@ -2911,9 +2909,9 @@ struct DiffTransposePass
                 gradient.fwdGradInst));
         }
 
-        for (auto pair : bucketedGradients)
+        for (const auto& pair : bucketedGradients)
         {
-            auto subGrads = pair.value;
+            const auto& subGrads = pair.value;
 
             auto primalType = tryGetPrimalTypeFromDiffInst(subGrads[0].fwdGradInst);
 

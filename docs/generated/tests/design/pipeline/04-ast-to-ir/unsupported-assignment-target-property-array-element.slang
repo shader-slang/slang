@@ -18,7 +18,7 @@
 // E40017 is the code that pins this specific fallback arm (a checker-level
 // rejection would have fired earlier with a different code).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage compute -entry main
 
 struct S
 {

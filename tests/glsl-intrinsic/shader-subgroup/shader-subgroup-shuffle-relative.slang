@@ -9,8 +9,8 @@
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-shuffle-relative.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl
-//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -xslang -DWGPU -render-feature half
-//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-entry computeMain -source-language glsl -xslang -DMETAL
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -render-feature half
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF):-entry computeMain -source-language glsl
 
 #version 430
 
@@ -75,7 +75,7 @@ bool testShuffleX() {
         & testVShuffleX<uint, 4>()
 
 // Disabled on WGPU and Metal as these built-in types are not supported as of time of writing.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(TARGETS_METAL)
         & test1ShuffleX<double>() // WARNING: intel GPU's lack FP64 support
         & testVShuffleX<double, 2>()
         & testVShuffleX<double, 3>()
@@ -103,7 +103,7 @@ bool testShuffleX() {
 #endif
 
         // Disabled on WGPU as these built-in types are not supported as of time of writing.
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
         & test1ShuffleX<int16_t>()
         & testVShuffleX<int16_t, 2>()
         & testVShuffleX<int16_t, 3>()

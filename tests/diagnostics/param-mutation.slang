@@ -3,7 +3,7 @@
 // When a parameter is passed to `in`, it is mutable but generates a warning as it probably (?)
 // isn't what the programmer intended.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 struct MutatingStruct
 {

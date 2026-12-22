@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* A test of a generic functions with type inference.
 
@@ -16,18 +16,18 @@ T get0<T>(T values[4])
 {
     return values[0];
 }
-    
+
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
 
     float values[] = { 1, 2, 3, 4};
-    
+
     // NOTE if we specify T then this works. Ie
     // let val = get0<float>(values);
-    
+
     let val = get0(values);
-    
+
 	outputBuffer[index] = val;
 }

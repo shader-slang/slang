@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // When a single generic parameter must unify against two conflicting arguments,
 // constraint solving fails with no consistent value for the parameter. This

@@ -7,14 +7,14 @@
 // reference walk never dispatches.
 // Regression test for https://github.com/shader-slang/slang/issues/14430
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_GENERIC_FUNCTION
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_NON_GENERIC_FUNCTION
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_GENERIC_METHOD
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_TYPE_NON_GENERIC
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_TYPE_GENERIC
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_GENERIC_FUNCTION
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_NON_GENERIC_FUNCTION
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_GENERIC_METHOD
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_TYPE_NON_GENERIC
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_TYPE_GENERIC
 // The static-through-value spelling: the base expression's own [require]
 // must reach the checker exactly as the instance spelling delivers it.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_VALUE_BASE
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain -DTEST_VALUE_BASE
 // The satisfied-capability direction must stay clean too; the filecheck pins
 // that the generic static call emits its entry point for a satisfying target.
 //TEST:SIMPLE(filecheck=OK): -target spirv -stage compute -entry computeMain -DTEST_GENERIC_FUNCTION

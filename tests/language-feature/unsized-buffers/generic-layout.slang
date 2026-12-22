@@ -6,12 +6,12 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -matrix-layout-row-major
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir -O0 -matrix-layout-row-major -DSKIP_DIMENSIONS=1
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir -matrix-layout-row-major -DSKIP_DIMENSIONS=1
-//TEST(compute):COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
-//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
-//TEST(compute):COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
-//TEST(compute, vulkan):COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
-//TEST(compute):COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
-//TEST(compute, metal):COMPARE_COMPUTE(targets=metal, filecheck-buffer=METAL-RESULT): -compute -output-using-type -xslang -matrix-layout-row-major -xslang -DSKIP_DIMENSIONS=1
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=RESULT): -compute -output-using-type -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=METAL-RESULT): -compute -output-using-type -xslang -matrix-layout-row-major -xslang -DSKIP_DIMENSIONS=1
 
 // Element and layout types pass through generic specialization and interface witnesses.
 // Returning views through noinline helpers also exercises the prelude struct call ABI.

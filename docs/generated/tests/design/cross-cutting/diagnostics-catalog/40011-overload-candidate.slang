@@ -14,7 +14,7 @@
 // A wrong-argument-count call produces an error followed by a
 // 40011 candidate note pointing at the function signature.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void f(int a, int b) {}
 

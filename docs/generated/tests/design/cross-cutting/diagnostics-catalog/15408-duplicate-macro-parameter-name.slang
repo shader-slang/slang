@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E15408.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #define M(a, a) a
 void main() { M(1,2); }
 

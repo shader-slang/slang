@@ -627,13 +627,8 @@ static const char* kResolvesEnvChildEnvVar = "SLANG_REPLAY_RESOLVES_ENV_CHILD";
 // recording) on its first wrapped call.
 //
 // We run the in-process check in a child slang-test started with SLANG_RECORD_LAYER=1
-// already in its environment, because setting the variable from this test cannot
-// reach slang's reader on Windows. Windows builds use the static MSVC CRT, so each
-// DLL keeps its own CRT environment table, captured when it loads; a _putenv in this
-// unit-test DLL never shows up in slang's _dupenv_s. See "Potential Errors Passing
-// CRT Objects Across DLL Boundaries":
-// https://learn.microsoft.com/cpp/c-runtime-library/potential-errors-passing-crt-objects-across-dll-boundaries
-// A child launched with the variable set is also the scenario the product supports.
+// already in its environment, because a process launched with the variable set is the
+// scenario the product supports.
 SLANG_UNIT_TEST(replayContextLockIfActiveResolvesEnvOnFirstCall, NoRenderApi)
 {
     StringBuilder childMarker;

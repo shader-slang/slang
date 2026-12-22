@@ -19,8 +19,15 @@ class NativeCallMarshallingContext
 public:
     DiagnosticSink* diagnosticSink = nullptr;
 
+    /// Whether `marshalNativeCall` marks each `String` argument with `keepPinnedUntilHere`
+    /// behind the call. A pass sets it when the target counts references, because only such a
+    /// target runs the ownership pass, which reads the markers and removes them.
+    bool pinsStringArguments = false;
+
 public:
-    // Get a native type for `type` that can be used directly in a native function signature.
+    /// Return the type that a value of `type` has in a native function signature. A reference
+    /// to a `[COM]` interface is its own native type, because COM and the ownership pass agree
+    /// on who owns the references of a call (see slang-ir-explicit-ownership.h).
     IRType* getNativeType(IRBuilder& builder, IRType* type);
 
     // Get a native function type of `func`.
@@ -61,11 +68,6 @@ public:
         Int argCount,
         IRInst* const* originalArgs);
 
-    void marshalRefManagedValueToNativeValue(
-        IRBuilder& builder,
-        IRInst* originalArg,
-        List<IRInst*>& args);
-
     // Marshal a managed value to a native value for input into a native functions.
     void marshalManagedValueToNativeValue(
         IRBuilder& builder,
@@ -74,12 +76,14 @@ public:
         List<IRInst*>& args);
 
     // Marshal a managed value to a native value for the return value of a native function.
-    void marshalManagedValueToNativeResultValue(
-        IRBuilder& builder,
-        IRInst* originalArg,
-        List<IRInst*>& args);
+    void marshalManagedValueToNativeResultValue(IRInst* originalArg, List<IRInst*>& args);
 
-    IRInst* marshalNativeValueToManagedValue(IRBuilder& builder, IRInst* nativeValue);
+    /// Convert `nativeValue`, which native code passed or returned, to the value of
+    /// `managedType` that the declaration of the parameter or result asks for.
+    IRInst* marshalNativeValueToManagedValue(
+        IRBuilder& builder,
+        IRType* managedType,
+        IRInst* nativeValue);
 
     IRInst* marshalNativeArgToManagedArg(
         IRBuilder& builder,

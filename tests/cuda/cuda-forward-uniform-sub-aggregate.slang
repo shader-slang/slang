@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK): -target cuda -entry computeMain -stage compute -line-directive-mode none
-//TEST(compute):COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
+//TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK_RT):-compute -output-using-type -shaderobj
 
 // A helper that takes a field of the entry-point uniform, not the whole aggregate. The argument is a
 // load of `FieldAddress(big, a)`, an immutable address rooted at the forwarded parameter, so the

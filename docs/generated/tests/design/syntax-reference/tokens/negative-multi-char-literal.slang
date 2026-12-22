@@ -14,7 +14,7 @@
 // rather than silently encoding the bytes; the caret span covers the
 // whole `'AB'` literal.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

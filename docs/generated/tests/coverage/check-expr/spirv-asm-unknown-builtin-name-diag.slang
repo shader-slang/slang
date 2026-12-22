@@ -14,7 +14,7 @@
 // test passes a name that is not a SPIR-V built-in variable, so that dedicated
 // lookup fails and reports E29107 against the name token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry test -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry test -stage compute
 
 [numthreads(1, 1, 1)]
 void test()

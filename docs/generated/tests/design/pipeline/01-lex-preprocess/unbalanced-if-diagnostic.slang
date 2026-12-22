@@ -14,7 +14,7 @@
 // `#endif`; the preprocessor must emit a diagnostic at end-of-file
 // referring to the open conditional.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #if 1
 /*CHECK:

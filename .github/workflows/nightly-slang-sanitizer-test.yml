@@ -1,10 +1,15 @@
 name: Nightly Slang Sanitizer Test
 
 on:
-  schedule:
-    # Run nightly at 2:00 AM UTC
-    - cron: "0 2 * * *"
+  # Called by nightly.yml, which sets the start time of the nightly run.
+  workflow_call:
   workflow_dispatch:
+
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   sanitizer-nightly:
@@ -14,7 +19,6 @@ jobs:
       # GitHub-hosted CPU runner. GPU-requiring tests are skipped (no GPU
       # available); this maximizes coverage of CPU, SPIRV-emit, and
       # diagnostic tests under sanitizer.
-      server-count: 1
       timeout-minutes: 120
       upload-binaries: true
     secrets: inherit

@@ -2,7 +2,8 @@
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-lane-masks.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
 
 // Test that GLSL subgroup lane mask built-in variables work on all targets via the new Wave* functions
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-lane-masks.slang -stage compute -entry computeMain -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveGetLaneIndex'
+//TEST:SIMPLE_EX(filecheck=CHECK_HLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-lane-masks.slang -stage compute -entry computeMain -target hlsl
 //TEST:SIMPLE_EX(filecheck=CHECK_CUDA): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-lane-masks.slang -stage compute -entry computeMain -target cuda
 
 //TEST:COMPARE_COMPUTE(targets=all-dx11-cpu-llvm, filecheck-buffer=BUF):-entry computeMain -source-language glsl

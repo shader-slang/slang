@@ -3,8 +3,8 @@
 // A test to try out the basics of module
 // serialization.
 
-//TEST:COMPILE: tests/serialization/serialized-module.slang -o tests/serialization/serialized-module.slang-module
-//TEST:COMPARE_COMPUTE(targets=all):-xslang -r -xslang tests/serialization/serialized-module.slang-module
+//TEST:COMPILE(id=compile): tests/serialization/serialized-module.slang -o tests/serialization/serialized-module.slang-module
+//TEST:COMPARE_COMPUTE(targets=all, wait=compile):-xslang -r -xslang tests/serialization/serialized-module.slang-module
 
 //import serialized_module;
 

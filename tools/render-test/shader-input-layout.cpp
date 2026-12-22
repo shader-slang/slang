@@ -68,6 +68,45 @@ void ShaderInputLayout::ArrayVal::addField(ShaderInputLayout::Field const& field
     vals.add(field.val);
 }
 
+// Returns true if `val` or a value nested in it is an `AccelerationStructure` value.
+static bool _usesAccelerationStructure(ShaderInputLayout::Val* val)
+{
+    if (!val)
+        return false;
+    switch (val->kind)
+    {
+    case ShaderInputType::AccelerationStructure:
+        return true;
+    case ShaderInputType::Aggregate:
+        for (auto& field : static_cast<ShaderInputLayout::AggVal*>(val)->fields)
+        {
+            if (_usesAccelerationStructure(field.val))
+                return true;
+        }
+        return false;
+    case ShaderInputType::Array:
+        for (auto& element : static_cast<ShaderInputLayout::ArrayVal*>(val)->vals)
+        {
+            if (_usesAccelerationStructure(element))
+                return true;
+        }
+        return false;
+    case ShaderInputType::Object:
+        return _usesAccelerationStructure(
+            static_cast<ShaderInputLayout::ObjectVal*>(val)->contentVal);
+    case ShaderInputType::Specialize:
+        return _usesAccelerationStructure(
+            static_cast<ShaderInputLayout::SpecializeVal*>(val)->contentVal);
+    default:
+        return false;
+    }
+}
+
+bool ShaderInputLayout::usesAccelerationStructure() const
+{
+    return _usesAccelerationStructure(rootVal);
+}
+
 class ShaderInputLayoutFormatException : public Exception
 {
 public:
@@ -426,6 +465,11 @@ struct ShaderInputLayoutParser
         else if (word == "format")
         {
             val->bufferDesc.format = parseFormatOption(parser);
+
+            if (val->bufferDesc.format == Format::Undefined)
+            {
+                return SLANG_FAIL;
+            }
         }
         else
         {

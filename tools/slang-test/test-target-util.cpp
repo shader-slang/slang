@@ -58,7 +58,7 @@ void appendTestTargetArgs(const TestTarget& target, List<String>& ioArgs)
 String getTestTargetDefinition(const TestTarget& target)
 {
     StringBuilder definition;
-    definition << "-DSLANG_TEST_";
+    definition << "-DTARGETS_";
     for (const char* c = target.label; *c; ++c)
         definition.appendChar(CharUtil::toUpper(*c));
     return definition.produceString();

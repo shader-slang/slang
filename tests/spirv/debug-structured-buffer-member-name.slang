@@ -1,4 +1,4 @@
-//TEST(compute, vulkan):SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target spirv -emit-spirv-directly -g2
+//TEST:SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target spirv -emit-spirv-directly -g2
 
 // This test verifies that StructuredBuffer debug info does not name its array member, which is
 // what's expected by debuggers when resolving StructuredBuffer accesses e.g.,

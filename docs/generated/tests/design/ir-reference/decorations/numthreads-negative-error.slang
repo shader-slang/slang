@@ -14,7 +14,7 @@
 // zero, and the caret annotations pin both the short and the long form of
 // the message so a rewording or renumbering is caught.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target spirv -stage compute -entry main
 uniform RWStructuredBuffer<int> buf;
 
 [numthreads(-1, 1, 1)]

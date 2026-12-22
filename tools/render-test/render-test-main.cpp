@@ -1044,7 +1044,12 @@ SlangResult RenderTestApp::initialize(
     m_device = device;
 
     _initializeRenderPass();
-    _initializeAccelerationStructure();
+    // Only the tests with an acceleration structure input bind the acceleration structure. The
+    // first build on a device costs much memory that the device keeps: about 90 MB on Vulkan,
+    // 130 MB on D3D12 and 390 MB on CUDA, where OptiX builds it. So we build it only for those
+    // tests.
+    if (m_shaderInputLayout.usesAccelerationStructure())
+        _initializeAccelerationStructure();
 
     {
         switch (m_options.shaderType)
@@ -1768,9 +1773,37 @@ static void _routeVulkanValidationMessagesToDebugCallback()
 #endif
 }
 
+/// Releases the cached device of a test unless the test runs to its end, because a failed test
+/// can leave its device unusable.
+struct FailedTestDeviceRelease
+{
+    explicit FailedTestDeviceRelease(rhi::IDevice* device)
+        : m_device(device)
+    {
+    }
+
+    ~FailedTestDeviceRelease()
+    {
+        // A CUDA kernel that reads an illegal address, for example, puts the CUDA context into an
+        // error state, and every later call on that context returns the same error. The cache
+        // would give that device to the tests that follow, and they would all fail.
+        if (!m_testCompleted)
+            DeviceCache::releaseDevice(m_device);
+    }
+
+    void setTestCompleted() { m_testCompleted = true; }
+
+private:
+    rhi::IDevice* m_device;
+    bool m_testCompleted = false;
+};
+
+/// Run one render-test command line with the global session `session`. `isSharedSession` is
+/// true when `session` is the global session that the process keeps for all requests.
 static SlangResult _innerMain(
     Slang::StdWriters* stdWriters,
     SlangSession* session,
+    bool isSharedSession,
     int argcIn,
     const char* const* argvIn)
 {
@@ -1785,6 +1818,14 @@ static SlangResult _innerMain(
 
     // Parse command-line options
     SLANG_RETURN_ON_FAIL(Options::parse(argcIn, argvIn, StdWriters::getError(), options));
+
+    // The device cache keys a device by its global session. A global session that is made for
+    // this request only, such as one that loads its own core module, never comes again, so a
+    // cached device of it is never used again. It would only keep the session and its core module
+    // alive until the cache evicts the device. So such a request does not use the cache.
+    if (!isSharedSession)
+        options.cacheRhiDevice = false;
+
     if (options.deviceType == DeviceType::Default)
     {
         return SLANG_OK;
@@ -2100,7 +2141,9 @@ static SlangResult _innerMain(
             }
             else
             {
-                // Not caching: create the device wired to a fresh retained bridge.
+                // Not caching: create the device wired to a fresh retained bridge. A cached device
+                // of the same type is released first, so that this device is not a shared one.
+                DeviceCache::releaseDevicesOfType(desc.deviceType);
                 deviceBridge = renderer_test::createRetainedCoreToRHIDebugBridge();
                 desc.debugCallback = deviceBridge.Ptr();
                 res = rhi::getRHI()->createDevice(desc, rhiDevice.writeRef());
@@ -2183,6 +2226,9 @@ static SlangResult _innerMain(
     }
 
     {
+        // We declare the release before the app, so that the app gives up its resources of the
+        // device before the cache gives up the device.
+        FailedTestDeviceRelease failedTestDeviceRelease(deviceWrapper.get());
         RenderTestApp app;
         renderDocBeginFrame();
         SLANG_RETURN_ON_FAIL(app.initialize(session, deviceWrapper.get(), options, input));
@@ -2199,6 +2245,7 @@ static SlangResult _innerMain(
         if (updateResult == SLANG_E_NOT_AVAILABLE)
             updateResult = SLANG_FAIL;
         SLANG_RETURN_ON_FAIL(updateResult);
+        failedTestDeviceRelease.setTestCompleted();
     }
 
     return SLANG_OK;
@@ -2219,6 +2266,7 @@ SLANG_TEST_TOOL_API SlangResult innerMain(
 
     // Assume we will used the shared session
     ComPtr<slang::IGlobalSession> session(sharedSession);
+    bool isSharedSession = true;
 
     // The sharedSession always has a pre-loaded core module.
     // This differed test checks if the command line has an option to setup the core module.
@@ -2228,12 +2276,13 @@ SLANG_TEST_TOOL_API SlangResult innerMain(
     {
         SLANG_RETURN_ON_FAIL(
             slang_createGlobalSessionWithoutCoreModule(SLANG_API_VERSION, session.writeRef()));
+        isSharedSession = false;
     }
 
     SlangResult res = SLANG_FAIL;
     try
     {
-        res = _innerMain(stdWriters, session, inArgc, inArgv);
+        res = _innerMain(stdWriters, session, isSharedSession, inArgc, inArgv);
     }
     catch (const Slang::Exception& exception)
     {

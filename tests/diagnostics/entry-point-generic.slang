@@ -16,8 +16,8 @@
 // loop; the second omits `-entry` so `main` is discovered solely via its
 // `[shader("compute")]` attribute, exercising the found-entry-point loop.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 static T scale_sample<T>(Texture3D<T> texture, int32_t3 coord)
     where T : ITexelElement, IFloat

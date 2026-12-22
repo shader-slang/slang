@@ -11,7 +11,7 @@
 //META: catalog_name=cannot-inherit-from-implicitly-sealed-declaration-in-another-module
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S : String {}
 
