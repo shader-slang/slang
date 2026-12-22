@@ -1,3 +1,12 @@
+// This pass gives each global texture, or array of textures (nested arrays included), the storage
+// format it needs in its IR type.
+// A texture field of a generic struct (for example inside a `ParameterBlock`) reaches this pass
+// as its own global: specialization makes its element type concrete, and type legalization splits
+// the struct's resources out into globals.
+// The format comes from the variable's `[format]` decoration when it has one; otherwise, when
+// inference is on and the type's format is still unknown, it is inferred from the element type.
+// The texture type is then rebuilt with that format, and the new type is propagated to the
+// instructions whose types were derived from it.
 #include "slang-ir-resolve-texture-format.h"
 
 #include "slang/ir/slang-ir-clone.h"
@@ -37,16 +46,58 @@ static IRType* replaceImageElementType(IRInst* originalType, IRInst* newElementT
     }
 }
 
-static void resolveTextureFormatForParameter(IRInst* textureInst, IRTextureTypeBase* textureType)
+// Infer a storage format from a texture's element type, the same way
+// `inferImageFormatFromTextureType` does for a declaration whose element type is concrete (both
+// use `inferImageFormatFromScalarType`). A texture whose element type was a generic parameter at
+// check time gets no `[format]`, so this runs once specialization has made the element type
+// concrete. An element type with `unorm`/`snorm` (an `IRAttributedType`) is not unwrapped: the
+// front end infers nothing for it either, and the SPIR-V emitter derives its format from the
+// attribute only while the format is still unknown. Only the SPIR-V emitter reads the attribute
+// today; the GLSL and WGSL emitters apply their own fallback to an unknown format.
+// After specialization a vector's width is a constant. A non-constant width is not expected here;
+// it gets no format, where the front end would treat it as a width of 1.
+static ImageFormat inferImageFormatFromElementType(IRType* elementType)
+{
+    Int vectorWidth = 1;
+    if (auto vectorType = as<IRVectorType, IRDynamicCastBehavior::NoUnwrap>(elementType))
+    {
+        auto elementCount = as<IRIntLit>(vectorType->getElementCount());
+        if (!elementCount)
+            return ImageFormat::unknown;
+        vectorWidth = (Int)elementCount->getValue();
+        elementType = vectorType->getElementType();
+    }
+    auto basicType = as<IRBasicType, IRDynamicCastBehavior::NoUnwrap>(elementType);
+    if (!basicType)
+        return ImageFormat::unknown;
+    return inferImageFormatFromScalarType(basicType->getBaseType(), vectorWidth);
+}
+
+// Rebuild `textureInst`'s texture type with its resolved format and update the types of the
+// instructions that use it. A `[format]` decoration wins. Without one, `inferFormat` lets an
+// unknown format be inferred from the element type; otherwise nothing changes.
+static void resolveTextureFormatForGlobal(
+    IRInst* textureInst,
+    IRTextureTypeBase* textureType,
+    bool inferFormat)
 {
     ImageFormat format = (ImageFormat)(textureType->getFormat());
     auto decor = textureInst->findDecoration<IRFormatDecoration>();
-    if (!decor)
+    if (decor)
+    {
+        if (decor->getFormat() == (ImageFormat)textureType->getFormat())
+            return;
+        format = decor->getFormat();
+    }
+    else if (inferFormat && format == ImageFormat::unknown)
+    {
+        format = inferImageFormatFromElementType(textureType->getElementType());
+    }
+    else
+    {
         return;
-    if (decor->getFormat() == (ImageFormat)textureType->getFormat())
-        return;
+    }
 
-    format = decor->getFormat();
     if (format != ImageFormat::unknown)
     {
         IRBuilder builder(textureInst->getModule());
@@ -131,25 +182,16 @@ static void resolveTextureFormatForParameter(IRInst* textureInst, IRTextureTypeB
     }
 }
 
-void resolveTextureFormat(IRModule* module)
+void resolveTextureFormat(IRModule* module, bool inferFormat)
 {
     for (auto globalInst : module->getGlobalInsts())
     {
-        if (as<IRTextureTypeBase>(globalInst->getDataType()))
-        {
-            resolveTextureFormatForParameter(
-                globalInst,
-                (IRTextureTypeBase*)globalInst->getDataType());
-        }
-        else if (auto arrayType = as<IRArrayTypeBase>(globalInst->getDataType()))
-        {
-            if (as<IRTextureTypeBase>(arrayType->getElementType()))
-            {
-                resolveTextureFormatForParameter(
-                    globalInst,
-                    (IRTextureTypeBase*)arrayType->getElementType());
-            }
-        }
+        // Unwrap every array level, so a nested array such as `t[2][4]` reaches its texture.
+        IRType* type = globalInst->getDataType();
+        while (auto arrayType = as<IRArrayTypeBase>(type))
+            type = arrayType->getElementType();
+        if (auto textureType = as<IRTextureTypeBase>(type))
+            resolveTextureFormatForGlobal(globalInst, textureType, inferFormat);
     }
 }
 } // namespace Slang

@@ -2583,7 +2583,9 @@ Result linkAndOptimizeIR(
     case CodeGenTarget::GLSL:
     case CodeGenTarget::SPIRV:
     case CodeGenTarget::WGSL:
-        SLANG_PASS(resolveTextureFormat);
+        // `-default-image-format-unknown` (CompilerOptionName::DefaultImageFormatUnknown) turns
+        // off format inference here as well as in the front end.
+        SLANG_PASS(resolveTextureFormat, !codeGenContext->getUseUnknownImageFormatAsDefault());
         break;
     }
 
