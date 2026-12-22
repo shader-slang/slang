@@ -13,7 +13,7 @@
 // rather than stored verbatim. An invented name is used; the CHECKs pin the
 // unknown-capability diagnostic spanning the name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 __require_capability ThisIsANonExistingCapability;
 //CHECK:             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown capability

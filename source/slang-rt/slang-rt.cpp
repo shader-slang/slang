@@ -12,40 +12,42 @@ Dictionary<String, ComPtr<ISlangSharedLibrary>> slangRT_loadedLibraries;
 
 extern "C"
 {
-    SLANG_RT_API void SLANG_MCALL _slang_rt_abort(Slang::String errorMessage)
+    SLANG_RT_API void SLANG_MCALL _slang_rt_abort(const char* errorMessage)
     {
-        fprintf(stderr, "%s", errorMessage.getBuffer());
+        fprintf(stderr, "%s", errorMessage);
 #if SLANG_WINDOWS_FAMILY
-        MessageBoxW(0, errorMessage.toWString(), L"Slang Runtime Error", MB_ICONERROR);
+        MessageBoxW(0, String(errorMessage).toWString(), L"Slang Runtime Error", MB_ICONERROR);
 #endif
         abort();
     }
 
-    SLANG_RT_API void* SLANG_MCALL _slang_rt_load_dll(Slang::String modulePath)
+    SLANG_RT_API void* SLANG_MCALL _slang_rt_load_dll(const char* modulePath)
     {
+        String modulePathString(modulePath);
         ComPtr<ISlangSharedLibrary> lib;
-        if (!slangRT_loadedLibraries.tryGetValue(modulePath, lib))
+        if (!slangRT_loadedLibraries.tryGetValue(modulePathString, lib))
         {
             if (DefaultSharedLibraryLoader::getSingleton()->loadSharedLibrary(
-                    modulePath.getBuffer(),
+                    modulePath,
                     lib.writeRef()) != SLANG_OK)
             {
-                _slang_rt_abort("Failed to load DLL \"" + modulePath + "\"");
+                String errorMessage = "Failed to load DLL \"" + modulePathString + "\"";
+                _slang_rt_abort(errorMessage.getBuffer());
             }
-            slangRT_loadedLibraries[modulePath] = lib;
+            slangRT_loadedLibraries[modulePathString] = lib;
         }
         return lib.get();
     }
 
     SLANG_RT_API void* SLANG_MCALL
-    _slang_rt_load_dll_func(void* moduleHandle, Slang::String funcName, uint32_t argSize)
+    _slang_rt_load_dll_func(void* moduleHandle, const char* funcName, uint32_t argSize)
     {
         if (moduleHandle == nullptr)
         {
             moduleHandle = _slang_rt_load_dll("");
         }
         auto lib = static_cast<ISlangSharedLibrary*>(moduleHandle);
-        auto funcPtr = lib->findFuncByName(funcName.getBuffer());
+        auto funcPtr = lib->findFuncByName(funcName);
         if (!funcPtr)
         {
             // If failed, try stdcall mangled name.
@@ -55,7 +57,9 @@ extern "C"
         }
         if (!funcPtr)
         {
-            _slang_rt_abort("Cannot find function \"" + funcName + "\" in loaded library.");
+            String errorMessage =
+                "Cannot find function \"" + String(funcName) + "\" in loaded library.";
+            _slang_rt_abort(errorMessage.getBuffer());
         }
         return (void*)funcPtr;
     }

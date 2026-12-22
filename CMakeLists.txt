@@ -186,6 +186,18 @@ if(SLANG_ENABLE_TSAN AND WIN32)
     message(FATAL_ERROR "SLANG_ENABLE_TSAN is not supported on Windows.")
 endif()
 option(SLANG_ENABLE_COVERAGE "Enable code coverage instrumentation")
+# We pass MSVC the /d1trimfile flag so that __FILE__ does not contain the build
+# machine's source path (see cmake/CompilerFlags.cmake). sccache does not
+# understand that flag: it reports "multiple input files" and skips the cache
+# for every compile that carries it, which on Windows is all of Slang's own
+# sources. CI builds that use sccache turn this internal option OFF to leave the
+# flag out, so __FILE__ then keeps the full path on MSVC. It is not meant for
+# release builds or for local use.
+advanced_option(
+    SLANG_INTERNAL_ALLOW_MSVC_TRIMFILE
+    "Internal CI workaround: pass /d1trimfile to MSVC; CI turns it OFF so that sccache can cache MSVC compiles"
+    ON
+)
 option(
     SLANG_ENABLE_TIME_TRACE
     "Enable Clang time trace profiling for build analysis"

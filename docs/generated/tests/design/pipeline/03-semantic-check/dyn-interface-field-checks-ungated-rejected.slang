@@ -15,7 +15,7 @@
 // being rejected shows the gate does not cover them. CHECK pins one code per
 // field.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 dyn interface IFoo
 {

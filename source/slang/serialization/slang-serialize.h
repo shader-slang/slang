@@ -352,6 +352,12 @@ struct ISerializerImpl
     ///
     virtual bool hasElements() = 0;
 
+    /// Returns a suggested number of elements to reserve when reading an array.
+    /// `elementSize` is the size of one element in memory, in bytes.
+    /// Writers and readers without a size hint return zero. Even with a hint,
+    /// callers use `hasElements()` to determine when the array ends.
+    virtual Index getArraySizeHint(Size elementSize) const = 0;
+
     /// Begin serializing a tuple value.
     ///
     /// A tuple should be used to serialize an
@@ -840,6 +846,7 @@ void serialize(S const& serializer, List<T>& value)
     else
     {
         value.clear();
+        value.reserve(serializer->getArraySizeHint(sizeof(T)));
         while (hasElements(serializer))
         {
             T element;

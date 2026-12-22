@@ -1,5 +1,6 @@
 #include "slang-ir-check-unsupported-inst.h"
 
+#include "slang-ir-sccp.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
 #include "slang/slang-rich-diagnostics.h"
@@ -207,14 +208,108 @@ void checkUnsupportedResourceLocals(IRModule* module, TargetRequest* target, Dia
     }
 }
 
-// True if `target` is a C++/CUDA *kernel* output target. The `String` type is
-// implemented in terms of the Slang core runtime (`Slang::String`), which is
-// available for host C++ output and for the LLVM-backed CPU path, but not in the
-// C++/CUDA kernel preludes. Emitting a `String` value for one of these targets
-// would reference an undefined `String` type/method (issue #11297), so it must be
-// diagnosed instead. Host C++ and the LLVM CPU path are deliberately excluded
-// because they do provide a `String` runtime. (CUDA/PTX `String` usage is usually
-// also rejected earlier by capability checks, since `String`'s members are
+/// Return true if `target` rejects an instruction with opcode `op` whose operands are constants and
+/// whose result is target-defined. WGSL rejects every such division, remainder and shift when the
+/// shader is created, because its operands are const-expressions. The DXIL validator rejects such a
+/// division or remainder, because DXC folds it to an undefined value, but HLSL masks the shift
+/// count, so shifts are accepted.
+static bool doesTargetRejectTargetDefinedConstantIntOp(TargetRequest* target, IROp op)
+{
+    if (isWGPUTarget(target))
+        return true;
+    if (isD3DTarget(target))
+        return op == kIROp_Div || op == kIROp_IRem;
+    return false;
+}
+
+/// Report E56116 for `inst` if it is an integer operation with constant operands and a
+/// target-defined result that `target` rejects.
+static void checkTargetDefinedConstantIntOp(
+    IRInst* inst,
+    TargetRequest* target,
+    DiagnosticSink* sink)
+{
+    if (!doesTargetRejectTargetDefinedConstantIntOp(target, inst->getOp()))
+        return;
+
+    TargetDefinedConstantIntOp targetDefinedOp;
+    if (!isTargetDefinedConstantIntOp(inst, targetDefinedOp))
+        return;
+
+    sink->diagnose(Diagnostics::TargetDefinedValueNotSupportedOnTarget{
+        .arg0Val = targetDefinedOp.arg0Val,
+        .op = targetDefinedOp.op,
+        .arg1Val = targetDefinedOp.arg1Val,
+        .target = target->getTarget(),
+        .location = inst->sourceLoc});
+}
+
+void checkTargetDefinedConstantIntOps(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
+{
+    if (!isWGPUTarget(target) && !isD3DTarget(target))
+        return;
+
+    // A `static const` initializer is lowered to a module-scope instruction, which the emitter
+    // inlines at each use, so we check module-scope instructions as well as function bodies.
+    // For example, `static const int k = INT_MIN / -1;` becomes a module-scope `div`.
+    for (auto globalInst : module->getGlobalInsts())
+        checkTargetDefinedConstantIntOp(globalInst, target, sink);
+
+    overAllBlocks(
+        module,
+        [&](IRBlock* block)
+        {
+            for (auto inst : block->getChildren())
+                checkTargetDefinedConstantIntOp(inst, target, sink);
+        });
+}
+
+/// Report E40012 for `inst` if it is a `constexpr*TargetDefined` instruction. Lowering and SCCP
+/// create these instructions only for an operation whose operands are all constants, so the
+/// instruction is where constant folding failed, and the constant expressions that use it are not
+/// reported separately.
+static void checkUnevaluableConstExprInst(IRInst* inst, DiagnosticSink* sink)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
+        break;
+    default:
+        return;
+    }
+
+    for (UInt i = 0; i < inst->getOperandCount(); i++)
+        SLANG_ASSERT(as<IRIntLit>(inst->getOperand(i)));
+
+    sink->diagnose(Diagnostics::NeedCompileTimeConstant{.location = inst->sourceLoc});
+}
+
+void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink)
+{
+    // The instructions are hoistable, so they are usually at module scope, but we also check
+    // function bodies so that the check does not depend on where the instructions are placed.
+    for (auto globalInst : module->getGlobalInsts())
+        checkUnevaluableConstExprInst(globalInst, sink);
+
+    overAllBlocks(
+        module,
+        [&](IRBlock* block)
+        {
+            for (auto inst : block->getChildren())
+                checkUnevaluableConstExprInst(inst, sink);
+        });
+}
+
+// True if `target` is a C++/CUDA *kernel* output target. A `String` value is a
+// reference to a reference-counted array of bytes, which host C++ output
+// implements, and the LLVM-backed CPU path treats it as a `NativeString`. The
+// C++/CUDA kernel targets implement neither, so emitting a `String` value for
+// one of them would reference an undefined `String` type/method (issue #11297),
+// and it must be diagnosed instead. (CUDA/PTX `String` usage is usually also
+// rejected earlier by capability checks, since `String`'s members are
 // `[require(cpp)]`; this is the backend-agnostic safety net.)
 static bool isKernelCPPOrCUDASourceTarget(TargetRequest* target)
 {
@@ -227,6 +322,11 @@ static bool isKernelCPPOrCUDASourceTarget(TargetRequest* target)
     case CodeGenTarget::CUDAHeader:
     case CodeGenTarget::PTX:
         return true;
+    case CodeGenTarget::ShaderSharedLibrary:
+    case CodeGenTarget::ShaderHostCallable:
+    case CodeGenTarget::ShaderObjectCode:
+        // These are built from kernel C++ unless the user asks for LLVM.
+        return !isCPUTargetViaLLVM(target);
     default:
         return false;
     }
@@ -273,19 +373,24 @@ static bool funcTypeReferencesStringType(IRFuncType* funcType)
 }
 
 // True if `inst` produces or consumes a `String` value that requires the (host-
-// only) `String` runtime. This is either an inst whose result type is `String`
-// (e.g. `MakeString`, or reading a `String` local), or a call to a function
-// whose signature takes/returns `String` (e.g. `String.getLength`).
+// only) `String` runtime. This is an inst whose result type is `String`
+// (e.g. `MakeString`, or reading a `String` local), a call to a function
+// whose signature takes/returns `String`, or `getStringLength`, which is what
+// `String.getLength` lowers to.
 //
-// We must key a call on the *callee's parameter type*, not on its argument
-// values: a string literal `"..."` has type `String` even when it is implicitly
-// converted to a `NativeString` argument, so `NativeString.getLength("...")`
-// (which is supported) would be misflagged if we looked at argument types.
-// `NativeString.getLength` takes a `NativeString` parameter, so checking the
-// callee's signature correctly distinguishes it from `String.getLength`.
+// We key a call on the *callee's parameter type*, and `getStringLength` on its
+// opcode, rather than on the types of the operands: a string literal is a
+// constant of the module and not an instruction of the function, so
+// `let s : String = "1"; s.getLength()` leaves no `String`-typed instruction
+// besides the one that consumes the literal, and instructions that read a
+// literal when the program is compiled (e.g. `getStringHash`) take a
+// `String`-typed literal as well.
 static bool instReferencesStringType(IRInst* inst)
 {
     if (as<IRStringType>(inst->getDataType()))
+        return true;
+
+    if (inst->getOp() == kIROp_GetStringLength)
         return true;
 
     if (auto call = as<IRCall>(inst))
@@ -298,6 +403,77 @@ static bool instReferencesStringType(IRInst* inst)
     }
 
     return false;
+}
+
+// Return true if `inst` is a `Constexpr*` instruction that constant folding did not evaluate.
+// Specialization-constant-rate instructions also use the `Constexpr*` ops, but they are evaluated
+// by the target when the pipeline is created, so they do not count as unevaluated.
+static bool isUnevaluatedConstExprInst(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_ConstexprAdd:
+    case kIROp_ConstexprSub:
+    case kIROp_ConstexprMul:
+    case kIROp_ConstexprDiv:
+    case kIROp_ConstexprIRem:
+    case kIROp_ConstexprNeg:
+    case kIROp_ConstexprShl:
+    case kIROp_ConstexprShr:
+    case kIROp_ConstexprBitAnd:
+    case kIROp_ConstexprBitOr:
+    case kIROp_ConstexprBitXor:
+    case kIROp_ConstexprBitNot:
+    case kIROp_ConstexprNot:
+    case kIROp_ConstexprEql:
+    case kIROp_ConstexprNeq:
+    case kIROp_ConstexprGreater:
+    case kIROp_ConstexprLess:
+    case kIROp_ConstexprGeq:
+    case kIROp_ConstexprLeq:
+    case kIROp_ConstexprAnd:
+    case kIROp_ConstexprOr:
+    case kIROp_ConstexprSelect:
+    case kIROp_ConstexprIntCast:
+    case kIROp_ConstexprCastIntToFloat:
+    case kIROp_ConstexprCastFloatToInt:
+    case kIROp_ConstexprFloatCast:
+    case kIROp_ConstexprCastIntToEnum:
+    case kIROp_ConstexprCastEnumToInt:
+    case kIROp_ConstexprEnumCast:
+    case kIROp_ConstexprShlTargetDefined:
+    case kIROp_ConstexprShrTargetDefined:
+    case kIROp_ConstexprDivTargetDefined:
+    case kIROp_ConstexprIRemTargetDefined:
+        if (auto rateQualifiedType = as<IRRateQualifiedType>(inst->getFullType()))
+        {
+            if (as<IRSpecConstRate>(rateQualifiedType->getRate()))
+                return false;
+        }
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+// Diagnose `inst` if it is an unevaluated constant expression instruction. A failed fold also
+// leaves every constant expression that uses the result unevaluated, for example the comparison
+// and the select in `int a[(1 << 40) == 0 ? 1 : 2]`. We report only the instruction whose
+// operands were all evaluated, which is where folding failed, so that each failure is reported
+// once.
+void checkUnevaluatedConstExprInst(IRInst* inst, DiagnosticSink* sink)
+{
+    if (!isUnevaluatedConstExprInst(inst))
+        return;
+
+    for (UInt i = 0; i < inst->getOperandCount(); i++)
+    {
+        if (isUnevaluatedConstExprInst(inst->getOperand(i)))
+            return;
+    }
+
+    sink->diagnose(Diagnostics::NeedCompileTimeConstant{.location = inst->sourceLoc});
 }
 
 void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* sink)
@@ -398,6 +574,10 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
                             .location = loc});
                     }
                 }
+                break;
+
+            default:
+                checkUnevaluatedConstExprInst(inst, sink);
                 break;
             }
 
@@ -565,6 +745,90 @@ static void checkUnsupportedMetalInsts(IRModule* module, DiagnosticSink* sink)
     }
 }
 
+/// Return the location of the nearest instruction that uses `type`, directly or as a part of
+/// another type, and has a location.
+static SourceLoc findNearestUseLoc(IRInst* type)
+{
+    // A type that the core module or a precompiled module declares has no location, and neither
+    // do the types that are built from it, so the nearest location can be several uses away.
+    // For a field of type `ArrayList<int>` in a struct of the program, the way leads from
+    // `RuntimeArrayObject<int>` over `Optional<RuntimeArrayObject<int>>` and the struct
+    // `ArrayList<int>` to that field.
+    List<IRInst*> workList;
+    HashSet<IRInst*> visited;
+    workList.add(type);
+    visited.add(type);
+    for (Index i = 0; i < workList.getCount(); i++)
+    {
+        for (auto use = workList[i]->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            // Nothing uses a field. When the field has no location itself, as a field of a
+            // struct in a precompiled module, the walk goes on from the struct that the field
+            // belongs to, because the type of the field is a part of that struct.
+            if (as<IRStructField>(user) && !user->sourceLoc.isValid())
+                user = user->getParent();
+            if (user->sourceLoc.isValid())
+                return user->sourceLoc;
+            if (visited.add(user))
+                workList.add(user);
+        }
+    }
+    return SourceLoc();
+}
+
+// The capability system rejects a class on an unsupported target in the front end (see
+// `getDeclaredCapabilitySet`), so this check is only a backstop: it reports the classes that
+// reach a back end that cannot represent them because the front-end check was turned off with
+// `-ignore-capabilities`, or let the use through. The capability check lets through a class that
+// a program reaches only through a struct field.
+void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
+{
+    if (doesTargetSupportClassInstances(target))
+        return;
+
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        // `RuntimeArrayObject<T>` is a class without a `class` instruction: its values have a
+        // type of their own.
+        if (!as<IRClassDataType>(globalInst) && !as<IRRuntimeArrayObjectType>(globalInst))
+            continue;
+        auto loc =
+            globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findNearestUseLoc(globalInst);
+        sink->diagnose(Diagnostics::ClassTypeNotSupportedOnTarget{
+            .type = globalInst,
+            .target = target->getTarget(),
+            .location = loc});
+    }
+}
+
+void checkIsUniquelyReferencedOperands(IRModule* module, DiagnosticSink* sink)
+{
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        // The emitter receives the functions and the initializers of global variables. A generic
+        // that remains in the module is not emitted, and the types in it are not concrete.
+        if (!as<IRFunc>(globalInst) && !as<IRGlobalVar>(globalInst))
+            continue;
+        for (auto block : cast<IRGlobalValueWithCode>(globalInst)->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                auto query = as<IRIsUniquelyReferenced>(inst);
+                if (!query)
+                    continue;
+                auto addressType = cast<IRPtrTypeBase>(query->getAddress()->getDataType());
+                auto referenceType = unwrapAttributedType(addressType->getValueType());
+                if (isCountedReferenceType(referenceType))
+                    continue;
+                sink->diagnose(Diagnostics::IsUniquelyReferencedRequiresCountedReference{
+                    .type = referenceType,
+                    .location = query->sourceLoc});
+            }
+        }
+    }
+}
+
 void checkUnsupportedInst(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
 {
     if (isMetalTarget(target))
@@ -645,6 +909,7 @@ void checkUnsupportedInst(IRModule* module, TargetRequest* target, DiagnosticSin
                 break;
             }
         default:
+            checkUnevaluatedConstExprInst(globalInst, sink);
             break;
         }
     }

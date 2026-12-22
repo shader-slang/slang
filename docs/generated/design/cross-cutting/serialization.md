@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T08:34:07Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: e47a6f43c0eb2a5586546cd7f7a5b275cfa12cbb91caecfcd280aa2045cbc433
+generated_at: 2026-12-14T23:05:33Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: e6c4e71e4622fb0eb9fcab74dfc7fb457378a33ee2a78996d645beb27418385d
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -31,7 +31,19 @@ Three flavors of payload exist, each with its own driver file:
   `serializeEnum`, which encodes the value as a `FossilUInt`) for each
   name in a single `enumTypeNames` list. Serializing a new AST enum is
   usually a matter of appending its type name to that list rather than
-  writing a bespoke `serialize` function.
+  writing a bespoke `serialize` function. A `Token` held by an AST node
+  is the one lexical value handled by hand: `ASTSerialWriteContext::handleToken`
+  writes its kind, location, flags and logical spelling (`getLogicalSpelling`),
+  and `ASTSerialReadContext::handleToken` rebuilds it with
+  `TokenPool::createToken` from the AST builder's token pool, using the
+  spelling as the name and attaching no trivia. A token whose kind is
+  `TokenType::Unknown` reads back as a default `Token`. The kinds
+  themselves are the lexeme kinds defined in
+  [lexeme-defs.lua](../../../../source/compiler-core/lexeme-defs.lua) and
+  surfaced through
+  [slang-token-types.h](../../../../source/compiler-core/slang-token-types.h);
+  the numeric tags are part of the serialized form, so changing their
+  assignments requires raising the minimum module version.
 - **IR modules** — handled by
   [slang-serialize-ir.h](../../../../source/slang/serialization/slang-serialize-ir.h)
   /
@@ -138,7 +150,8 @@ Fossil is the sole concrete backend at this commit.
 /
 [slang-serialize-fossil.cpp](../../../../source/slang/serialization/slang-serialize-fossil.cpp).
 "Fossil" is a memory-mappable binary format defined in `slang-fossil.h`
-(referenced from the fossil header). The writer in
+(in the same `source/slang/serialization/` directory, and referenced from
+the fossil header). The writer in
 [slang-serialize-fossil.cpp](../../../../source/slang/serialization/slang-serialize-fossil.cpp)
 emits the header magic, a total-blob-size field that is filled in when the
 blob is laid out (`writeTotalBlobSize`), and the flags.
@@ -155,7 +168,7 @@ performance when loading the trusted core module.
 
 The format is designed for **memory-mapped** deserialization: a pointer
 in the serialized data is a 32-bit offset relative to the address of
-the pointer itself (`slang-relative-ptr.h`), so a fossilized object
+the pointer itself (`source/core/slang-relative-ptr.h`), so a fossilized object
 graph can be traversed directly once the file is mapped, with no
 pointer-fixup pass.
 
@@ -198,6 +211,14 @@ list chunk, `PropertyKeys<IRModule>::IRModule` (`'ir  '`) and
 those codes is the `ModuleChunk` / `ContainerChunk` / `DebugChunk`
 accessor types in
 [slang-serialize-container.h](../../../../source/slang/serialization/slang-serialize-container.h).
+A data chunk that holds an array (the source-location writer uses them for
+its string table and line records) starts with an `ArrayHeader` carrying
+`numEntries`; `SerialRiffUtil::readArrayChunk` in
+[slang-serialize-types.cpp](../../../../source/slang/serialization/slang-serialize-types.cpp)
+treats the chunk as untrusted input and returns `SLANG_FAIL` unless the
+remaining payload is exactly `numEntries` elements of the expected size.
+It compares by division so that the check cannot overflow on 32-bit
+platforms.
 
 Not every payload a `.slang-module` can carry is a chunk of its own.
 The precompiled downstream artefact that `-embed-downstream-ir`
@@ -322,7 +343,7 @@ that whether a `#line` directive appears in emitted text, and in which
 spelling, is a compile option rather than a property of the serialized
 locations: `-line-directive-mode`
 ([slang-options.cpp](../../../../source/slang/slang-options.cpp) line
-879) takes `none`, `source-map`, `default`, `standard`, or `glsl`. The
+902) takes `none`, `source-map`, `default`, `standard`, or `glsl`. The
 per-target rendering is documented in
 [../pipeline/06-emit.md](../pipeline/06-emit.md) and the
 [../target-pipelines/](../target-pipelines) pages.
@@ -369,11 +390,15 @@ module's IR semantics rather than its encoding; it is what
 `-get-module-info` prints as `Module Version`. The window
 `-get-supported-module-versions` prints is
 `IRModule::k_minSupportedModuleVersion` to `k_maxSupportedModuleVersion`
-(both `37` at this commit), declared in `slang-ir.h` together with
+(both `55` at this commit), declared in `slang-ir.h` together with
 `IRModule::isModuleVersionSupported`, an inclusive range test. The
 comment there says adding an IR instruction requires a new writer
-version, and that earlier modules stay supported only while their AST and
-IR representations remain compatible with the reader.
+version, that earlier modules stay supported only while their AST and
+IR representations remain compatible with the reader, and that the minimum
+is also raised when the sequential `ASTNodeType` values or the numeric
+tags of serialized AST tokens change, when the compiler starts to rely on
+content that every module of the new version has, and when an existing
+or removed instruction changes meaning.
 
 Both numbers are now checked on the read path, in different places:
 
@@ -397,7 +422,8 @@ a role here: when `getStableNameOpcode` yields `kIROp_Invalid` — the
 module was written by a newer compiler that knows a stable name this
 one does not — the reader substitutes `kIROp_Unrecognized` and sets
 `_foundUnrecognizedInstructions`, which turns into the recoverable
-`SLANG_FAIL` described above. 
+`SLANG_FAIL` described above.
+
 ## Round-trip and repro files
 
 The repro machinery captures a single `slangc` invocation as a
@@ -466,6 +492,6 @@ stable-name files, and `source/core/slang-riff.{h,cpp}` are in the
 manifest's `watched_paths`, so a change to them marks this page stale.
 Some behavior described here lives in unwatched files, so changes
 confined to them do not trigger freshness tracking: `slang-fossil.h`
-(Fossil validation and format layout), `slang-relative-ptr.h`, and
+(Fossil validation and format layout), `source/core/slang-relative-ptr.h`, and
 `slang-session.cpp` (module-loading version checks). The deleted
 `slang-serialize-riff.{h,cpp}` are no longer listed.

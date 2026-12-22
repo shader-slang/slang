@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -stage compute -entry computeMain -target spirv
+//TEST:SIMPLE(diag=diag): -stage compute -entry computeMain -target spirv
 
 RWStructuredBuffer<float> mutable_float_buffer;
 RWStructuredBuffer<uint> mutable_uint_buffer;

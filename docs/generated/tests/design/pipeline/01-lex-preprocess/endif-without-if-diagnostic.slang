@@ -12,7 +12,7 @@
 // The stray closer is a separate diagnostic from the end-of-file
 // "unclosed conditional" one.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #endif
 /*CHECK:

@@ -2823,7 +2823,7 @@ public vector<T.Element,4> texelFetch(SamplerBuffer<T,format> sampler, int p)
 
 __generic<T:ITexelElement, let isArray:int, let sampleCount:int, let format:int>
 [ForceInline]
-[require(cpp_glsl_hlsl_spirv, texture_sm_4_1)]
+[require(glsl_hlsl_spirv, texture_sm_4_1)]
 public vector<T.Element,4> texelFetch(_Texture<
         T,
         __Shape2D,
@@ -7745,7 +7745,7 @@ public T subgroupInclusiveAdd(T value)
     case metal:
         __intrinsic_asm "simd_prefix_inclusive_sum";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFAdd $$T result Subgroup InclusiveScan $value};
         else if (__isInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformIAdd $$T result Subgroup InclusiveScan $value};
@@ -7770,7 +7770,7 @@ public T subgroupInclusiveMul(T value)
     case metal:
         __intrinsic_asm "simd_prefix_inclusive_product";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMul $$T result Subgroup InclusiveScan $value};
         else if (__isInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformIMul $$T result Subgroup InclusiveScan $value};
@@ -7791,7 +7791,7 @@ public T subgroupInclusiveMin(T value)
     case glsl:
         __intrinsic_asm "subgroupInclusiveMin($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMin $$T result Subgroup InclusiveScan $value};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformSMin $$T result Subgroup InclusiveScan $value};
@@ -7814,7 +7814,7 @@ public T subgroupInclusiveMax(T value)
     case glsl:
         __intrinsic_asm "subgroupInclusiveMax($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMax $$T result Subgroup InclusiveScan $value};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformSMax $$T result Subgroup InclusiveScan $value};
@@ -8141,7 +8141,7 @@ public vector<T,N> subgroupInclusiveAdd(vector<T,N> value)
     case metal:
         __intrinsic_asm "simd_prefix_inclusive_sum";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFAdd $$vector<T,N> result Subgroup InclusiveScan $value};
         else if (__isInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformIAdd $$vector<T,N> result Subgroup InclusiveScan $value};
@@ -8166,7 +8166,7 @@ public vector<T,N> subgroupInclusiveMul(vector<T,N> value)
     case metal:
         __intrinsic_asm "simd_prefix_inclusive_product";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMul $$vector<T,N> result Subgroup InclusiveScan $value};
         else if (__isInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformIMul $$vector<T,N> result Subgroup InclusiveScan $value};
@@ -8187,7 +8187,7 @@ public vector<T,N> subgroupInclusiveMin(vector<T,N> value)
     case glsl:
         __intrinsic_asm "subgroupInclusiveMin($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMin $$vector<T,N> result Subgroup InclusiveScan $value};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformSMin $$vector<T,N> result Subgroup InclusiveScan $value};
@@ -8210,7 +8210,7 @@ public vector<T,N> subgroupInclusiveMax(vector<T,N> value)
     case glsl:
         __intrinsic_asm "subgroupInclusiveMax($0)";
     case spirv:
-        if (__isFloat<T>())
+        if (__isFloatingPoint<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformFMax $$vector<T,N> result Subgroup InclusiveScan $value};
         else if (__isSignedInt<T>())
             return spirv_asm {OpCapability GroupNonUniformArithmetic; OpGroupNonUniformSMax $$vector<T,N> result Subgroup InclusiveScan $value};

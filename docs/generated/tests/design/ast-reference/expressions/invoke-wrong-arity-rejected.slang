@@ -13,7 +13,7 @@
 // the only candidate takes two parameters; passing one must be
 // diagnosed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void foo(int a, int b) { }
 /*CHECK:

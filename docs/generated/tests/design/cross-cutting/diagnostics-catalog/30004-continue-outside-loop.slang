@@ -14,7 +14,7 @@
 // `continue` needs an enclosing loop to continue. Placed directly in a function
 // body it has no target, which the CHECK observes by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { continue; }
 
 //CHECK: E30004

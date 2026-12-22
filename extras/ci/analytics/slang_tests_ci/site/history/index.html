@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 The Khronos Group, Inc.
+     SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>slang-test CI history</title>
+  <link rel="stylesheet" href="../assets/css/slang-tests-ci.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="../assets/css/slang-tests-ci-history.css?v=__ASSET_VERSION__">
+</head>
+<body>
+<main>
+<div id="ci-tracker" data-history="../data/history/index.json">
+  <nav class="ci-tracker-nav" aria-label="Slang CI Analytics">
+    <a class="ci-nav-home" href="https://shader-slang.org/slang-ci-analytics/">Slang CI Analytics</a>
+    <a href="../">CI snapshot</a>
+    <a href="./" aria-current="page">CI history</a>
+  </nav>
+  <header class="ci-hero">
+    <div class="container">
+      <h1>slang-test CI history</h1>
+      <p class="ci-intro">Test execution by run, operating system, and render API.</p>
+      <p id="history-range" aria-live="polite">Loading CI history…</p>
+    </div>
+  </header>
+  <div class="container ci-content">
+    <p id="history-error" role="alert" hidden></p>
+    <noscript><p><a href="../data/history/execution.csv">Download CI history CSV</a></p></noscript>
+    <div id="history-loaded" hidden>
+      <p class="ci-note">Full history shows one point per UTC week. It uses the latest original CI run, or the latest replay for weeks without one. Open circles mark replays. Filled circles mark original CI runs.</p>
+      <section aria-labelledby="history-execution-heading">
+        <div class="ci-section-heading"><h2 id="history-execution-heading">Test execution by operating system</h2></div>
+        <div class="ci-controls ci-history-controls">
+          <label>Chart<select id="history-mode"><option value="count">Executed cases</option><option value="percentage">Percent executed</option></select></label>
+        </div>
+        <div class="ci-history-panels" id="history-os-panels"></div>
+        <p class="ci-note">Counts combine all render APIs. Each percentage uses the distinct cases reported across all OSes in that run, including ignored cases.</p>
+      </section>
+      <section aria-labelledby="history-api-heading">
+        <div class="ci-section-heading">
+          <h2 id="history-api-heading">Execution by render API</h2>
+        </div>
+        <div class="ci-controls ci-history-controls">
+          <label>Render API / path<select id="history-api"></select></label>
+        </div>
+        <div class="ci-history-panels" id="history-api-panels"></div>
+        <p class="ci-note">Each line shows cases executed on one OS. If any OS reported the selected API, an OS with no executions plots at zero. Gaps mark runs with no reported cases for that API on any OS.</p>
+      </section>
+      <section aria-labelledby="history-runs-heading">
+        <div class="ci-section-heading">
+          <h2 id="history-runs-heading">CI runs</h2>
+          <a href="../data/history/execution.csv" download>Download execution CSV</a>
+        </div>
+        <div class="ci-table-scroll">
+          <table class="ci-table">
+            <caption class="ci-sr-only">Overall case counts across all operating systems and render APIs</caption>
+            <thead><tr><th scope="col">Run date (UTC)</th><th scope="col">CI run</th><th scope="col">Tested commit</th><th scope="col">Executed</th><th scope="col">Reported</th><th scope="col">Executed %</th></tr></thead>
+            <tbody id="history-runs-replay"></tbody>
+            <tbody id="history-runs-original"></tbody>
+          </table>
+        </div>
+        <p class="ci-note">Counts are deduplicated across OSes and APIs. Changes to the test matrix and reporting can affect comparisons between runs.</p>
+      </section>
+    </div>
+  </div>
+</div>
+<template id="history-panel-template">
+  <div class="ci-history-panel">
+    <h3 data-part="title"></h3>
+    <label class="ci-history-inspect">Inspect run<select data-part="inspect"></select></label>
+    <figure data-part="figure">
+      <figcaption class="ci-axis-label" data-part="axis"></figcaption>
+      <canvas data-part="canvas" aria-hidden="true"></canvas>
+      <p class="ci-axis-label ci-axis-time" data-part="time"></p>
+      <div class="ci-history-legend" data-part="legend" aria-live="polite"></div>
+    </figure>
+    <p class="ci-note" data-part="empty" hidden></p>
+  </div>
+</template>
+<script src="../assets/js/slang-tests-ci-history.js?v=__ASSET_VERSION__" defer></script>
+</main>
+</body>
+</html>

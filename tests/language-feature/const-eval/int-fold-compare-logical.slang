@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):
+//TEST:SIMPLE(diag=CHECK,exit-code=0):
 
 // Front-end constant folding of the comparison operators `== != < > <= >=` on int8_t,
 // uint8_t, int64_t and uint64_t operands, and of the logical operators `! && ||` and the

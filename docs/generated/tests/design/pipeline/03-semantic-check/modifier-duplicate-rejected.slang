@@ -13,7 +13,7 @@
 // `static` on one declaration is not additive, so the second occurrence is
 // reported against the first. CHECK pins E31202 on the repeated modifier.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 static static int g = 1;
 //CHECK: E31202

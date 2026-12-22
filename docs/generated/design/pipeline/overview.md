@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-02T21:18:33Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: c0c551c26b5c6b8cdcd2fff95ae01f9403452087dcb8bccb74fe55a8a5992b68
+generated_at: 2026-12-14T23:01:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 39dd9bb77ced2c3e537374dfa5f07f9cdabf360c528cdec73e3993ff90456b72
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -67,7 +67,7 @@ Driven by:
 
 - [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp)
 - the `slang-ast-*.h` headers under
-  [source/slang/](../../../../source/slang) (AST data model)
+  [source/slang/ast/](../../../../source/slang/ast) (AST data model)
 
 Detail: [02-parse-ast.md](02-parse-ast.md).
 
@@ -115,11 +115,11 @@ Detail: [04-ast-to-ir.md](04-ast-to-ir.md).
 ### IR passes
 
 The `linkAndOptimizeIR` function in
-[slang-emit.cpp](../../../../source/slang/slang-emit.cpp) (line 1015 at
+[slang-emit.cpp](../../../../source/slang/slang-emit.cpp) (line 1112 at
 `source_commit`) drives a long, target-sensitive sequence of IR
 transformations between lowering and emit. The
-[source/slang/](../../../../source/slang) directory contains 167
-`slang-ir-*.cpp` files implementing analyses, validations,
+[source/slang/ir-passes/](../../../../source/slang/ir-passes) directory
+contains 169 `slang-ir-*.cpp` files implementing analyses, validations,
 specializations, legalizations, and target-specific lowerings.
 
 *Target-sensitive* means the pass list itself branches: whole passes
@@ -131,7 +131,9 @@ the emitter.
 Driven by:
 
 - [slang-emit.cpp](../../../../source/slang/slang-emit.cpp) (orchestrator)
-- the `slang-ir-*` family (individual passes)
+- the `slang-ir-*` family under
+  [source/slang/ir-passes/](../../../../source/slang/ir-passes)
+  (individual passes)
 
 Detail: [05-ir-passes.md](05-ir-passes.md).
 
@@ -139,7 +141,7 @@ Detail: [05-ir-passes.md](05-ir-passes.md).
 
 `CodeGenContext::emitEntryPoints` selects a dispatch path per
 `TargetRequest`. Textual targets go to `emitEntryPointsSourceFromIR`
-([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 2968 at
+([slang-emit.cpp](../../../../source/slang/slang-emit.cpp) line 3197 at
 `source_commit`), which picks a C-like source emitter — HLSL, GLSL,
 Metal, WGSL, C++, or CUDA, each of which emits for any entry point —
 or the Torch glue emitter. Torch glue differs from the others: the
@@ -159,7 +161,7 @@ Driven by:
   and pass orchestration, plus the C-like source-emitter selection in
   `emitEntryPointsSourceFromIR`)
 - one `slang-emit-<target>.cpp` per backend
-  ([source/slang/](../../../../source/slang))
+  ([source/slang/emission/](../../../../source/slang/emission))
 
 Detail: [06-emit.md](06-emit.md).
 
@@ -175,7 +177,7 @@ The high-level objects that orchestrate the stages above live in
   throughout parse and check;
   [slang-compile-request.cpp](../../../../source/slang/slang-compile-request.cpp)
   implements them and orchestrates the per-translation-unit front-
-  end work. Its `checkAllTranslationUnits` (line 702 at
+  end work. Its `checkAllTranslationUnits` (line 705 at
   `source_commit`) calls `checkTranslationUnit` once per unchecked
   translation unit, adding each checked module to the
   `LoadedModuleDictionary` so that later `import` decls can find it,

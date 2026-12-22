@@ -14,7 +14,7 @@
 // type is scalar or enum, and a vector fails that test. CHECK pins E31218 on
 // the attribute.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [SpecializationConstant]
 const float3 v = float3(1, 2, 3);

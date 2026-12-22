@@ -1,5 +1,5 @@
 // macro-wrong-argument-count.slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Tests the wrong-argument-count diagnostic for function-like macros, for
 // both the non-variadic and the variadic (too few required arguments)

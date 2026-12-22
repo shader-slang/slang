@@ -1,7 +1,8 @@
 //TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/intrinsic-basic-vector.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_GLSL_SPIRV): -lang glsl tests/glsl-intrinsic/intrinsic-basic-vector.slang -stage compute -entry computeMain -target spirv -emit-spirv-via-glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_SPIR): -lang glsl tests/glsl-intrinsic/intrinsic-basic-vector.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly -O1
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL): -lang glsl tests/glsl-intrinsic/intrinsic-basic-vector.slang -stage compute -entry computeMain -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE_EX(filecheck=CHECK_HLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/intrinsic-basic-vector.slang -stage compute -entry computeMain -target hlsl
 
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=BUF):-entry computeMain -source-language glsl -output-using-type
@@ -603,8 +604,8 @@ bool Test_VectorType()
         && genIType(-1) == findLSB(genIType(zero))
         && genIType(-1) == findLSB(genUType(zero))
 
-        // CHECK_GLSL-COUNT-2: findMSB(
-        // CHECK_GLSL-NOT: findMSB(
+        // CHECK_GLSL-COUNT-2: firstbithigh_{{[0-9]+}}(
+        // CHECK_GLSL-NOT: firstbithigh_{{[0-9]+}}(
         // CHECK_SPIR: FindSMsb{{ }}
         // CHECK_SPIR-NOT: FindSMsb{{ }}
         // CHECK_SPIR: FindUMsb{{ }}

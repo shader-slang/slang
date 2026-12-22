@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Test that error 30055 is emitted when the non-short-circuiting ?: operator
 // (vector condition) is used in a differentiable function.

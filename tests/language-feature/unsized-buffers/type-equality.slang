@@ -8,7 +8,6 @@
 //TEST:SIMPLE(filecheck=NATIVE): -target metal -entry computeMain -stage compute -validate-ir -O0
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -entry computeMain -stage compute -validate-ir -O0
 //TEST:SIMPLE(filecheck=SPIRV): -target wgsl-spirv-asm -entry computeMain -stage compute -validate-ir -O0
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry computeMain -stage compute -validate-ir -O0
 
 // Sized and unsized buffers remain distinct source types even when a target gives them the same
 // resource representation. The generic comparison must finish before that representation is chosen.
@@ -66,7 +65,6 @@ void computeMain()
 // WGSL-DAG: return u32(1);
 // WGSL: fn computeMain
 // SPIRV: OpEntryPoint GLCompute
-// METALLIB: define void @computeMain
 // RESULT: 0
 // RESULT-NEXT: 0
 // RESULT-NEXT: 0

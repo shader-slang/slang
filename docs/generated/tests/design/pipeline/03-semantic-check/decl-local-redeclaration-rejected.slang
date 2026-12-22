@@ -14,7 +14,7 @@
 // declarations live in one block; CHECK pins E30200 plus the note naming the
 // earlier binding.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

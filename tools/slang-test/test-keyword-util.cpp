@@ -1,0 +1,38 @@
+// test-keyword-util.cpp
+#include "test-keyword-util.h"
+
+namespace Slang
+{
+
+/* static */ TestKeywordUtil::Decision TestKeywordUtil::classify(const UnownedStringSlice& command)
+{
+    // The one keyword that gathers a test without a warning.
+    if (command == "TEST")
+        return Decision::RunTest;
+
+    // Known non-test or auxiliary keywords: silently ignored here.
+    if (command == "TEST_INPUT" || command == "TEST_IGNORE_FILE")
+        return Decision::Ignore;
+
+    // The shape rule and the keyword set it derives from are defined in the header; anything
+    // of another shape is data.
+    const UnownedStringSlice testSuffix = UnownedStringSlice::fromLiteral("_TEST");
+    const UnownedStringSlice testPrefix = UnownedStringSlice::fromLiteral("TEST_");
+    if (!command.endsWith(testSuffix) && !command.startsWith(testPrefix))
+        return Decision::Ignore;
+
+    // The deprecated keyword. `diag=` does all the diagnostic work the keyword ever did, so a
+    // line that still uses it runs as a TEST. We warn instead of failing during a grace
+    // period, because open pull requests may still add lines with this keyword.
+    if (command == "DIAGNOSTIC_TEST")
+        return Decision::RunDeprecatedDiagnosticTest;
+
+    return Decision::FailUnrecognized;
+}
+
+/* static */ const char* TestKeywordUtil::getDiagnosticTestReplacement(bool wasDisabled)
+{
+    return wasDisabled ? "DISABLE_TEST" : "TEST";
+}
+
+} // namespace Slang

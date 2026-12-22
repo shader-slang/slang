@@ -530,27 +530,34 @@ private:
         setDeleted(pos, false);
         return node->value.value;
     }
+
+    // The first insertion allocates the buckets. At the load limit, we double
+    // the bucket count and rebuild the index. Reusing the list nodes preserves
+    // insertion order and keeps pointers to existing values valid.
     void maybeRehash()
     {
-        if (m_bucketCountMinusOne == -1 || m_count / (float)m_bucketCountMinusOne >= kMaxLoadFactor)
+        // A small initial table saves space for dictionaries that never grow.
+        // For example, a dictionary of settings that differ from their defaults
+        // might contain just one entry.
+        int newSize = 8;
+        if (m_bucketCountMinusOne != -1)
         {
-            int newSize = (m_bucketCountMinusOne + 1) * 2;
-            if (newSize == 0)
-            {
-                newSize = 128;
-            }
-            OrderedDictionary<TKey, TValue> newDict;
-            newDict.m_bucketCountMinusOne = newSize - 1;
-            newDict.m_hashMap = new LinkedNode<KeyValuePair<TKey, TValue>>*[newSize];
-            newDict.m_marks.resizeAndUnsetAll(newSize * 2);
-            if (m_hashMap)
-            {
-                for (auto& kvPair : *this)
-                {
-                    newDict.add(_Move(kvPair));
-                }
-            }
-            *this = _Move(newDict);
+            if (m_count / (float)m_bucketCountMinusOne < kMaxLoadFactor)
+                return;
+            newSize = (m_bucketCountMinusOne + 1) * 2;
+        }
+
+        auto buckets = new LinkedNode<KeyValuePair<TKey, TValue>>*[newSize];
+        delete[] m_hashMap;
+        m_hashMap = buckets;
+        m_bucketCountMinusOne = newSize - 1;
+        m_marks.resizeAndUnsetAll(newSize * 2);
+        for (auto node = m_kvPairs.getFirstNode(); node; node = node->getNext())
+        {
+            auto pos = findPosition(node->value.key);
+            SLANG_ASSERT(pos.insertionPosition != -1);
+            m_hashMap[pos.insertionPosition] = node;
+            setEmpty(pos.insertionPosition, false);
         }
     }
 

@@ -16,7 +16,8 @@
 // section. Verify the pattern compiles and emits the expected SPIRV ops.
 
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=HLSLCHECK):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveIsFirstLane'
+//TEST:SIMPLE(filecheck=HLSLCHECK,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSLCHECK):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METALCHECK):-target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CUDACHECK):-target cuda -entry computeMain -stage compute

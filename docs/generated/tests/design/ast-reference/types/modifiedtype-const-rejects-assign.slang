@@ -14,7 +14,7 @@
 // its initialiser but refuses a later assignment. CHECK pins the
 // not-an-l-value diagnostic, which a plain `int` would not produce.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

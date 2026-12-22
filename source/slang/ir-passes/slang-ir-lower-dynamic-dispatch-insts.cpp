@@ -673,7 +673,7 @@ struct UntaggedUnionLoweringContext : public InstPassBase
             // For example, resource types that are not bindless on the target cannot be marshalled
             // and we need to diagnose that.
             //
-            if (sink && !canTypeBeStored(type))
+            if (sink && !canTypeBePackedIntoAnyValue(type, targetProgram->getTargetReq()))
             {
                 sink->diagnose(Diagnostics::TypeCannotBePackedIntoAnyValue{
                     .type = type,
@@ -690,90 +690,6 @@ struct UntaggedUnionLoweringContext : public InstPassBase
     {
         auto size = tryCalculateAnyValueSize(types);
         return builder->getAnyValueType(size);
-    }
-
-    // Check whether a type (or any of its nested fields) contains types that
-    // cannot be marshalled to/from an AnyValue. Rejects types that would crash
-    // in emitMarshallingCode or produce invalid output for the current target.
-    bool containsUnmarshalableType(IRType* type)
-    {
-        if (getResolvedInstForDecorations(type)->findDecoration<IRNonCopyableTypeDecoration>())
-            return true;
-
-        switch (type->getOp())
-        {
-        case kIROp_AtomicType:
-        case kIROp_UnsizedArrayType:
-            return true;
-
-        case kIROp_StructType:
-            {
-                auto structType = cast<IRStructType>(type);
-                for (auto field : structType->getFields())
-                {
-                    if (containsUnmarshalableType(field->getFieldType()))
-                        return true;
-                }
-                return false;
-            }
-
-        case kIROp_ArrayType:
-            {
-                auto arrayType = cast<IRArrayType>(type);
-                return containsUnmarshalableType((IRType*)arrayType->getElementType());
-            }
-
-        case kIROp_VectorType:
-            {
-                auto vectorType = cast<IRVectorType>(type);
-                return containsUnmarshalableType((IRType*)vectorType->getElementType());
-            }
-
-        case kIROp_MatrixType:
-            {
-                auto matrixType = cast<IRMatrixType>(type);
-                return containsUnmarshalableType((IRType*)matrixType->getElementType());
-            }
-
-        case kIROp_TupleType:
-            {
-                for (UInt i = 0; i < type->getOperandCount(); i++)
-                {
-                    if (containsUnmarshalableType((IRType*)type->getOperand(i)))
-                        return true;
-                }
-                return false;
-            }
-
-        default:
-            return false;
-        }
-    }
-
-    bool canTypeBeStored(IRType* concreteType)
-    {
-        if (!areResourceTypesBindlessOnTarget(targetProgram->getTargetReq()))
-        {
-            IRType* opaqueType = nullptr;
-            if (isOpaqueType(concreteType, &opaqueType))
-            {
-                return false;
-            }
-        }
-
-        IRSizeAndAlignment sizeAndAlignment;
-        Result result = getNaturalSizeAndAlignment(
-            targetProgram->getTargetReq(),
-            concreteType,
-            &sizeAndAlignment);
-
-        if (SLANG_FAILED(result))
-            return false;
-
-        if (containsUnmarshalableType(concreteType))
-            return false;
-
-        return true;
     }
 
     void lowerUntaggedUnionType(IRUntaggedUnionType* untaggedUnionType)
@@ -1575,6 +1491,29 @@ struct TaggedUnionLoweringContext : public InstPassBase
         inst->removeAndDeallocate();
     }
 
+    // Replaces `CastTaggedUnionToInterface(val, tableSet)` with the interface-typed value that
+    // `convertToInterface` builds from `val`. A store of a tagged union to an interface-typed
+    // location gets the same conversion through `CastInterfaceToTaggedUnionPtr`; this instruction
+    // covers the value that has no address to cast, such as the one that the initializer of a
+    // global variable returns.
+    //
+    void lowerCastTaggedUnionToInterface(IRCastTaggedUnionToInterface* inst)
+    {
+        IRBuilder builder(module);
+        builder.setInsertBefore(inst);
+
+        auto val = inst->getVal();
+        auto interfaceVal = convertToInterface(
+            &builder,
+            val,
+            inst->getDataType(),
+            val->getDataType(),
+            as<IRWitnessTableSet>(inst->getWitnessTableSet()));
+
+        inst->replaceUsesWith(interfaceVal);
+        inst->removeAndDeallocate();
+    }
+
     IRType* lowerTaggedUnionType(IRTaggedUnionType* taggedUnion)
     {
         // Replace `TaggedUnionType(typeSet, tableSet)` with
@@ -1762,6 +1701,12 @@ struct TaggedUnionLoweringContext : public InstPassBase
                         hasChanges = true;
                         lowerCastInterfaceToTaggedUnionPtr(
                             as<IRCastInterfaceToTaggedUnionPtr>(inst));
+                    }
+                    break;
+                case kIROp_CastTaggedUnionToInterface:
+                    {
+                        hasChanges = true;
+                        lowerCastTaggedUnionToInterface(as<IRCastTaggedUnionToInterface>(inst));
                     }
                     break;
                 default:

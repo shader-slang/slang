@@ -14,7 +14,7 @@
 // a read of `v` after the if statement must fail as an undefined
 // identifier rather than seeing the (possibly absent) unwrapped value.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void probe(Optional<int> opt)
 {

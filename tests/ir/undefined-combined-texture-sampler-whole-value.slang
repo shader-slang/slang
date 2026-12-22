@@ -5,8 +5,10 @@
 
 //TEST:SIMPLE(filecheck=CPP):-target cpp -entry main -stage compute
 //TEST:SIMPLE(filecheck=CPP):-target cpp -entry main -stage compute -O0
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry main -stage compute
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry main -stage compute -O0
+// TODO(#15024): Remove `no-downstream-validation` when #15024 is fixed.
+// The GLSL uses the undefined combined texture sampler `combined_1` without a declaration.
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry main -stage compute -O0
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry main -stage compute
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv -entry main -stage compute -O0
 

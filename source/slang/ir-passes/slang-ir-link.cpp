@@ -345,7 +345,7 @@ IRInst* IRSpecContext::maybeCloneValue(IRInst* originalValue)
     switch (originalValue->getOp())
     {
     case kIROp_StructType:
-    case kIROp_ClassType:
+    case kIROp_ClassDataType:
     case kIROp_Func:
     case kIROp_Generic:
     case kIROp_GlobalVar:
@@ -388,8 +388,9 @@ IRInst* IRSpecContext::maybeCloneValue(IRInst* originalValue)
 
     case kIROp_StringLit:
         {
+            // A string literal is a `String` or a `NativeString`, as its type says.
             IRConstant* c = (IRConstant*)originalValue;
-            return builder->getStringValue(c->getStringSlice());
+            return builder->getStringValue(cloneType(this, c->getDataType()), c->getStringSlice());
         }
         break;
 
@@ -642,6 +643,12 @@ void cloneSimpleGlobalValueImpl(
     // we picked as the primary/best).
     //
     cloneExtraDecorations(context, clonedInst, originalValues);
+
+    // `cloneExtraDecorations` takes the source location from the symbols of the value. A value
+    // without linkage, such as the constant of a function-scope `static const` variable, has
+    // no symbol, so we copy its location here.
+    if (!clonedInst->sourceLoc.isValid())
+        clonedInst->sourceLoc = originalInst->sourceLoc;
 }
 
 IRGlobalParam* cloneGlobalParamImpl(
@@ -2655,8 +2662,8 @@ struct IRPrelinkContext : IRSpecContext
         case kIROp_StructType:
             clonedInst = builderForClone->createStructType();
             break;
-        case kIROp_ClassType:
-            clonedInst = builderForClone->createClassType();
+        case kIROp_ClassDataType:
+            clonedInst = builderForClone->createClassDataType();
             break;
         case kIROp_EnumType:
             clonedInst = builderForClone->createEnumType(

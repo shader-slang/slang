@@ -17,7 +17,7 @@
 // the `To(From)` form parsed into a coercion constraint rather than something
 // else.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Explicit
 {

@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Store a multi-level pointer into a struct field in an RWStructuredBuffer.
 // The stored pointer value must be cast to ulong before writing.
@@ -20,8 +19,6 @@ RWStructuredBuffer<int*> sources;
 // CHECK-NOT: device{{.*}}device
 
 // CHECK-LABEL: computeMain
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

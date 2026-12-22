@@ -58,15 +58,18 @@ void rootShaderParameterTestImpl(IDevice* device, UnitTestContext* context)
     device->createRootShaderObject(shaderProgram, rootObject.writeRef());
 
     ComPtr<IShaderObject> g, s1, s2;
-    device->createShaderObject(
+    device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("S0"),
         ShaderObjectContainerType::None,
         g.writeRef());
-    device->createShaderObject(
+    device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("S1"),
         ShaderObjectContainerType::None,
         s1.writeRef());
-    device->createShaderObject(
+    device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("S1"),
         ShaderObjectContainerType::None,
         s2.writeRef());

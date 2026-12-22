@@ -15,19 +15,19 @@ name: Nightly Slang Test
 
 on:
   workflow_dispatch:
-  schedule:
-    # Run nightly at 4:00 AM UTC, after nightly-slang-coverage-test's 02:00 slot
-    # (which has a 240-min timeout) so they don't fight for the same
-    # Linux runner pool. Matches the schedule documented in
-    # docs/generated/tests/_meta/regenerate.md § CI integration.
-    - cron: "0 4 * * *"
+  # Called by nightly.yml after nightly-slang-coverage-test, as documented in
+  # docs/generated/tests/_meta/regenerate.md § CI integration.
+  workflow_call:
 
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   agentic-tests:
+    name: slang-test docs/generated/
     runs-on: ubuntu-22.04
     # Headroom, not a target. This job builds Slang from scratch (~30 min) and
     # then runs the whole generated suite (~12 min), so it has been finishing in

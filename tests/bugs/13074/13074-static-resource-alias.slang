@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
 
 Texture2D<float4> textures[1];
 static Texture2D<float4> selectedTexture = textures[0];

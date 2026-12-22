@@ -13,7 +13,7 @@
 // not a degenerate-but-legal group, it is rejected during checking. CHECK
 // pins E31102, whose message repeats the offending value.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
 
 [shader("compute")]
 [numthreads(0, 1, 1)]

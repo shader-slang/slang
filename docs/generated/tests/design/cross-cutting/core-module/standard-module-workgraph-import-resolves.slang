@@ -17,7 +17,8 @@
 // declared bit value (NODE_INPUT_MEMORY = 4), which would be
 // unavailable if only the name had been stubbed out.
 
-//TEST:SIMPLE(filecheck=HLSL):-experimental-feature -target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'DispatchNodeInputRecord'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-experimental-feature -target hlsl -entry computeMain -stage compute
 
 import experimental.workgraph;
 

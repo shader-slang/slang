@@ -200,26 +200,7 @@ struct TransformParamsToConstRefContext
         if (load->getOp() != kIROp_Load)
             return nullptr;
         auto addr = load->getOperand(0);
-        auto root = getRootAddr(addr);
-        if (!root)
-            return nullptr;
-        if (!root->getDataType())
-            return nullptr;
-        switch (root->getDataType()->getOp())
-        {
-        case kIROp_ConstantBufferType:
-        case kIROp_BorrowInParamType:
-        case kIROp_ByValueBorrowInParamType:
-        case kIROp_ParameterBlockType:
-            return addr;
-        default:
-            // Note that we should in general not assume a read-only StructuredBuffer or
-            // a pointer with read-only access as an immutable location due to potential aliasing.
-            // We could introduce a compiler flag to turn on optimizations on these buffer types
-            // assuming there is no aliasing.
-            break;
-        }
-        return nullptr;
+        return isBorrowableImmutableAddress(addr) ? addr : nullptr;
     }
 
     // Update call sites to pass an address instead of value for each updated-param
@@ -234,6 +215,7 @@ struct TransformParamsToConstRefContext
         {
             builder.setInsertBefore(call);
             List<IRInst*> newArgs;
+            HashSet<IRInst*> forwardedLoads;
 
             // Transform arguments to match the updated-parameter
             UInt i = 0;
@@ -250,6 +232,7 @@ struct TransformParamsToConstRefContext
                     // If existing argument is a load from an immutable buffer address,
                     // we can pass in the address as is, without making a temporary copy.
                     newArgs.add(addr);
+                    forwardedLoads.add(arg);
                 }
                 else
                 {
@@ -264,6 +247,16 @@ struct TransformParamsToConstRefContext
             auto newCall = builder.emitCallInst(call->getFullType(), func, newArgs);
             call->replaceUsesWith(newCall);
             call->removeAndDeallocate();
+
+            // A load whose address we forwarded is dead if the call was its only user. We remove
+            // it here, because on CUDA this pass runs just before
+            // `lowerImmutableOrAlignedBufferLoadForCUDA`, which would turn the dead load into a
+            // `__ldg` call that dead code elimination keeps.
+            for (auto load : forwardedLoads)
+            {
+                if (!load->hasUses())
+                    load->removeAndDeallocate();
+            }
         }
     }
 

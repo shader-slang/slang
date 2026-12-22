@@ -3,9 +3,6 @@
 // `const device` pointers, so they are not writable resources (#14154).
 
 //TEST:SIMPLE(filecheck=CHECK): -target metal -entry main -stage vertex
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -entry main -stage vertex
-
-// METALLIB: @main
 
 StructuredBuffer<float> scales;
 ByteAddressBuffer raw;

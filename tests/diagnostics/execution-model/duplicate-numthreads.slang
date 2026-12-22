@@ -2,7 +2,7 @@
 // Previously the compiler silently kept a single value with no diagnostic; each
 // [numthreads] past the first is now a redundant/conflicting duplicate.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 [numthreads(2, 3, 4)]
 [numthreads(5, 6, 7)]

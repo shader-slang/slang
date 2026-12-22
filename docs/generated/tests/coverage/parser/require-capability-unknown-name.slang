@@ -15,7 +15,7 @@
 // the comma, so the trailing valid atom is still accepted and the statement
 // still parses to completion. CHECK pins E36105 and the observed message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main()

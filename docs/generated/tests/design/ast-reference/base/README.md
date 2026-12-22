@@ -33,7 +33,7 @@ r-value assignment, misplaced attribute, statement out of context).
 Every test is target-independent — these are parser and checker
 behaviours that complete before any back end runs — so the bundle uses
 `//TEST:INTERPRET` for value observations and
-`//DIAGNOSTIC_TEST:SIMPLE` for rejection claims, with no per-target
+`//TEST:SIMPLE` for rejection claims, with no per-target
 fan-out.
 
 Realignment notes for this revision of the source doc, which moved

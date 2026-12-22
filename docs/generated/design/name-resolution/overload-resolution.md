@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T06:46:49Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: ed4c628981e69f8de0d5fb8f66d904cf847d3ad3d10c67e7ad56242aa4190b49
+generated_at: 2026-12-14T23:11:46Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 316dc809eed5fa1586449044a38b2ee9e178585f11bbe56117bda7b1459b41f8
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -36,9 +36,9 @@ visibility filter that interleaves with this pipeline is described in
 The candidate type, its per-candidate failure records, and the
 resolve-context are declared in
 [slang-check-impl.h](../../../../source/slang/semantic-checking/slang-check-impl.h)
-(`GenericArgumentInferenceFailure` line 228, `OverloadCandidate`
-line 396, `CoercionSite` line 498, `OverloadResolveContext`
-line 3760). The filter pipeline, candidate construction, and
+(`GenericArgumentInferenceFailure` line 238, `OverloadCandidate`
+line 406, `CoercionSite` line 508, `OverloadResolveContext`
+line 3849). The filter pipeline, candidate construction, and
 comparator are in
 [slang-check-overload.cpp](../../../../source/slang/semantic-checking/slang-check-overload.cpp).
 The `ConversionCost` typedef and its `kConversionCost_*` levels live in
@@ -47,33 +47,33 @@ The `ConversionCost` typedef and its `kConversionCost_*` levels live in
 types is in
 [slang-check-conversion.cpp](../../../../source/slang/semantic-checking/slang-check-conversion.cpp).
 `PartiallyAppliedGenericExpr` is in
-[slang-ast-expr.h](../../../../source/slang/ast/slang-ast-expr.h) line 1007,
-and the fast-path `BuiltinOperatorExpr` node is at line 289 of the same
+[slang-ast-expr.h](../../../../source/slang/ast/slang-ast-expr.h) line 1025,
+and the fast-path `BuiltinOperatorExpr` node is at line 307 of the same
 header, carrying the `BuiltinOperationKind` enum declared in
 [slang-ast-support-types.h](../../../../source/slang/ast/slang-ast-support-types.h)
-line 2146.
+line 2154.
 
 Two implementations central to this page live in
 [slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp)
 rather than in `slang-check-overload.cpp`: the builtin-operator fast path
 (`convertToBuiltinArithmeticOp` and its helpers, declared in
-`slang-check-impl.h` lines 4501-4595), and `resolveOverloadedLookup` /
+`slang-check-impl.h` lines 4612-4706), and `resolveOverloadedLookup` /
 `filterLookupResultByCheckedOptional`.
 
 ## Concepts
 
 - `OverloadCandidate`
   ([slang-check-impl.h line
-  396](../../../../source/slang/semantic-checking/slang-check-impl.h)) — one candidate the
+  406](../../../../source/slang/semantic-checking/slang-check-impl.h)) — one candidate the
   resolver is evaluating. Key fields:
   - `Flavor flavor` — one of `Func`, `Generic`,
-    `UnspecializedGeneric`, `Expr` (lines 398-404).
+    `UnspecializedGeneric`, `Expr` (lines 408-414).
   - `Status status` — pipeline progress; one of
     `GenericArgumentInferenceFailed`, `Unchecked`, `ArityChecked`,
     `FixityChecked`, `TypeChecked`, `DirectionChecked`,
-    `VisibilityChecked`, `Applicable` (lines 407-416).
+    `VisibilityChecked`, `Applicable` (lines 417-426).
   - `Flags flags` — bitset; today only `IsPartiallyAppliedGeneric =
-    1 << 0` (lines 421-425).
+    1 << 0` (lines 431-435).
   - `LookupResultItem item` — the underlying `DeclRef` + breadcrumb
     chain returned from lookup.
   - `Expr* exprVal` — for `Flavor::Expr` candidates (e.g. a function
@@ -88,7 +88,7 @@ rather than in `slang-check-overload.cpp`: the builtin-operator fast path
   - `SubstitutionSet subst` — the inferred substitution; used by
     generic candidates to avoid re-running inference in
     `CompleteOverloadCandidate`.
-  - `Index explicitGenericArgCount` (line 460) — for a generic
+  - `Index explicitGenericArgCount` (line 470) — for a generic
     candidate, the number of leading ordinary generic arguments the
     caller supplied explicitly (the rest are filled from parameter
     defaults). Positional arguments make the explicit set a prefix.
@@ -98,16 +98,16 @@ rather than in `slang-check-overload.cpp`: the builtin-operator fast path
     generic constraint solver so defaults and witness arguments are
     resolved by the solver's fixpoint rather than a linear pass.
   - `GenericArgumentInferenceFailure genericInferenceFailure`
-    (line 466) — the focused reason a generic candidate failed
+    (line 476) — the focused reason a generic candidate failed
     (see the next bullet).
   - `Index argMismatchArgIndex`, `Type* argMismatchExpectedType`,
-    `Type* argMismatchActualType` (lines 473-475) — the first
+    `Type* argMismatchActualType` (lines 483-485) — the first
     argument that failed to type-check while trying this candidate,
     recorded so a "no applicable overload" diagnostic can name the
     offending argument and both types rather than only the callee.
 - `GenericArgumentInferenceFailure`
   ([slang-check-impl.h line
-  228](../../../../source/slang/semantic-checking/slang-check-impl.h)) — a tagged union
+  238](../../../../source/slang/semantic-checking/slang-check-impl.h)) — a tagged union
   recording *why* generic-argument inference failed for one
   candidate, so the diagnostic can be specific instead of a blanket
   "could not specialize". `Kind` is one of `None`,
@@ -115,7 +115,7 @@ rather than in `slang-check-overload.cpp`: the builtin-operator fast path
   `OrdinaryGenericParamNotInferred`,
   `InterfaceConformanceNotSatisfied`,
   `GenericConstraintNotSatisfied`, or
-  `GenericParamUnificationConflict` (lines 230-239), and each payload
+  `GenericParamUnificationConflict` (lines 240-249), and each payload
   stores only the offending values (counts, the parameter or
   constraint `Decl*`, or the substituted sub/super types). Formatting
   is deliberately deferred to `CompleteOverloadCandidate` so
@@ -123,28 +123,33 @@ rather than in `slang-check-overload.cpp`: the builtin-operator fast path
   to be trivially copyable and the default constructor `memset`s the
   whole object, because `OverloadCandidate` values get copied inside
   standard-library algorithms and a `kind`-switched copy trips GCC's
-  `-Werror=maybe-uninitialized` (lines 321-346).
+  `-Werror=maybe-uninitialized` (lines 331-356).
 - `OverloadResolveContext`
   ([slang-check-impl.h line
-  3760](../../../../source/slang/semantic-checking/slang-check-impl.h)) — the bundle of
+  3849](../../../../source/slang/semantic-checking/slang-check-impl.h)) — the bundle of
   call-site state passed to every filter step. Key fields:
-  - `Mode mode` — `JustTrying` or `ForReal` (lines 3762-3771,
-    field at line 3823). `JustTrying` silently rejects bad
+  - `Mode mode` — `JustTrying` or `ForReal` (lines 3851-3860,
+    field at line 3917). `JustTrying` silently rejects bad
     candidates; `ForReal` emits diagnostics for each rejection. Most
     of the pipeline runs in `JustTrying` to score candidates;
     `CompleteOverloadCandidate` switches to `ForReal` once the best
     candidate is chosen.
   - `Scope* sourceScope` — the requesting scope, used by the
-    visibility step (line 3781).
+    visibility step (line 3870).
   - `Index argCount`, `List<Expr*>* args`, `Type** argTypes` — call-
-    site arguments (lines 3784-3786), read through `getArgType` /
+    site arguments (lines 3873-3875), read through `getArgType` /
     `getArgTypeForInference` and matched against a parameter list by
-    `matchArgumentsToParams` (lines 3788-3811).
+    `matchArgumentsToParams` (lines 3882-3905).
+  - `ConstArrayView<ExtractExistentialValueExpr*> openedReflectionArgs`
+    (line 3880) — the opened forms of reflection placeholder arguments
+    that `ResolveInvoke` saved when it restored the original argument
+    expressions; empty unless such an argument exists. See the
+    reflection bullet under `TryCheckOverloadCandidateTypes`.
   - `OverloadCandidate* bestCandidate`,
     `List<OverloadCandidate> bestCandidates` — the running winner
     plus the equally-best siblings if there is an ambiguity (lines
-    3827-3831). A further list, `constraintFailedGenericCandidates`
-    (line 3837), retains generic candidates whose inference failed on a
+    3921-3925). A further list, `constraintFailedGenericCandidates`
+    (line 3931), retains generic candidates whose inference failed on a
     constraint so the "no applicable overload" error can explain them;
     it never takes part in selection.
 - `ConversionCost`
@@ -156,29 +161,29 @@ rather than in `slang-check-overload.cpp`: the builtin-operator fast path
   conversion ceiling: anything at or above is rejected for implicit
   use by `canConvertImplicitly`
   ([slang-check-conversion.cpp line
-  3464](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)).
+  3527](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)).
   `kConversionCost_Explicit` (90000) is the "explicit cast only"
   marker; `kConversionCost_Impossible` represents "no conversion
   exists".
 - `CoercionSite`
   ([slang-check-impl.h line
-  498](../../../../source/slang/semantic-checking/slang-check-impl.h)) — `General`,
+  508](../../../../source/slang/semantic-checking/slang-check-impl.h)) — `General`,
   `Assignment`, `Argument`, `Return`, `Initializer`,
   `ExplicitCoercion`. Cost computation can vary per site (for
   example, an explicit cast at `ExplicitCoercion` permits the
   expensive `kConversionCost_Explicit` conversions).
 - `BuiltinOperatorExpr` / `BuiltinOperationKind`
   ([slang-ast-expr.h line
-  289](../../../../source/slang/ast/slang-ast-expr.h),
+  307](../../../../source/slang/ast/slang-ast-expr.h),
   [slang-ast-support-types.h line
-  2146](../../../../source/slang/ast/slang-ast-support-types.h)) — the
+  2154](../../../../source/slang/ast/slang-ast-support-types.h)) — the
   checked-AST node and operation tag produced by the
   builtin-operator fast path, which bypasses this page's pipeline
   entirely for the common case. See
   [Operator overloading](#operator-overloading).
 - `PartiallyAppliedGenericExpr`
   ([slang-ast-expr.h line
-  1007](../../../../source/slang/ast/slang-ast-expr.h)) — the AST node
+  1025](../../../../source/slang/ast/slang-ast-expr.h)) — the AST node
   representing a generic that has been bound to some but not all of
   its parameters; the resolver produces one when a candidate is
   matched but not enough type information is available to
@@ -195,7 +200,7 @@ the AST node for the call.
 
 `SemanticsVisitor::TryCheckOverloadCandidate`
 ([slang-check-overload.cpp line
-1414](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) is the
+1446](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) is the
 inner driver. It advances `candidate.status` step-by-step, returning
 as soon as any step fails:
 
@@ -242,7 +247,7 @@ The individual steps:
    `Diagnostics::ExpectedPostfixOperator`.
 3. **`TryCheckOverloadCandidateTypes`**
    ([slang-check-overload.cpp line
-   810](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) — the
+   830](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) — the
    per-argument type/coercion check. Arguments are first paired with
    parameters by `OverloadResolveContext::matchArgumentsToParams`,
    which is also what lets a brace initializer such as `f({1, 2})`
@@ -256,7 +261,7 @@ The individual steps:
      adder records a separate `Flavor::UnspecializedGeneric`
      candidate carrying `Status::GenericArgumentInferenceFailed`
      ([slang-check-overload.cpp lines
-     3196-3197](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) so
+     3220-3221](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) so
      the failure can be diagnosed later. In `ForReal` mode the step
      also diagnoses directly: an explicit generic-argument list whose
      length falls outside the generic's allowed range gets
@@ -281,23 +286,47 @@ The individual steps:
    - For every argument, the step calls `canCoerce(paramType,
      argType, arg.argExpr, &cost)`
      ([slang-check-overload.cpp line
-     914](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) and
+     934](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) and
      accumulates the reported `cost` into
      `candidate.conversionCostSum`. If `canCoerce` reports that no
      coercion is possible, the local `recordArgMismatch` helper stores
      the argument index and the expected / actual types on the
-     candidate (lines 884-893) and the candidate is dropped (silently
+     candidate (lines 904-913) and the candidate is dropped (silently
      in `JustTrying`; in `ForReal` the re-check `coerce`s the argument
      at `CoercionSite::Argument` and emits a conversion-error
      diagnostic). Those recorded types are what a later "no applicable
      overload" note prints per candidate.
    - When `context.disallowNestedConversions` is set the step demands
      `paramType->equals(argType)` instead of calling `canCoerce`
-     (line 905), which is how the checker forbids stacking one
+     (line 925), which is how the checker forbids stacking one
      user-defined conversion on top of another.
+   - In the `ForReal` branch, where the step calls `coerce` for each
+     argument (line 956), one argument shape is special: a reflection
+     placeholder. `Linkage::specializeWithArgTypes` supplies only a type
+     for each argument, as a `VarExpr` with no name or declaration that
+     `isSpecializeWithArgTypesPlaceholder`
+     ([slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp)
+     line 8014) recognizes. Consider a reflection call that specializes
+     `read<T : IFoo>(__ref T x)` for such a placeholder. `ResolveInvoke`
+     first opens each argument with `maybeOpenExistential` (line 3615), and after it
+     selects the overload it restores the original expression for
+     `out`, `inout`, borrow and reference parameters so that later
+     checks see the argument's storage. For the placeholder it also
+     remembers the opened `ExtractExistentialValueExpr` in
+     `context.openedReflectionArgs` (declared at
+     [slang-check-impl.h](../../../../source/slang/semantic-checking/slang-check-impl.h)
+     line 3880; filled at
+     [slang-check-overload.cpp](../../../../source/slang/semantic-checking/slang-check-overload.cpp)
+     lines 4029-4068). The `coerce` loop then uses the opened form in
+     place of the original argument when
+     `canUseOpenedReflectionArgument` (lines 815-827) holds: the matched
+     parameter is not a by-value `In` parameter, and the parameter type
+     equals the type of the opened argument, so an explicit
+     specialization such as `read<IFoo>` still sees the original
+     interface value (lines 943-954).
 4. **`TryCheckOverloadCandidateDirections`**
    ([slang-check-overload.cpp line
-   1071](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) — despite
+   1103](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) — despite
    its name, the source comment notes that general argument/parameter
    l-value checking is currently done elsewhere; this step only checks
    the mutability of the effective `this` parameter. When
@@ -311,10 +340,10 @@ The individual steps:
    `MutatingMethodOnFunctionInputParameterWarning` for a mutating call
    on a legacy-syntax function input parameter)
    ([slang-check-overload.cpp lines
-   1097-1135](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
+   1129-1167](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
 5. **`TryCheckOverloadCandidateConstraints`**
    ([slang-check-overload.cpp line
-   1145](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) — for an
+   1177](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) — for an
    explicit generic application `G<A, B>`, this step validates the
    `where`-clauses on `G`'s parameters against the inferred
    substitutions and fills in any generic arguments left to defaults.
@@ -322,9 +351,9 @@ The individual steps:
    resolves defaults and witness arguments through the generic
    constraint solver `trySolveGenericArguments`
    ([slang-check-impl.h line
-   3751](../../../../source/slang/semantic-checking/slang-check-impl.h), called at
+   3840](../../../../source/slang/semantic-checking/slang-check-impl.h), called at
    [slang-check-overload.cpp line
-   1221](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) — the same
+   1253](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) — the same
    fixpoint loop used for inferred generic arguments — rather than a
    per-constraint linear pass. It passes only the explicitly-provided
    ordinary prefix (`candidate.explicitGenericArgCount` arguments) via
@@ -340,7 +369,7 @@ The individual steps:
    mode can emit a precise diagnostic, principally
    `Diagnostics::TypeArgumentDoesNotConformToInterface` for an
    unsatisfied conformance ([slang-check-overload.cpp line
-   1291](../../../../source/slang/semantic-checking/slang-check-overload.cpp)), since
+   1323](../../../../source/slang/semantic-checking/slang-check-overload.cpp)), since
    the solver itself reports none, and
    `JustTrying` mode rejects the candidate. Nested generic
    applications (the parent chain contains a `GenericDecl`) keep the
@@ -353,7 +382,7 @@ The individual steps:
    In `ForReal` mode emits `Diagnostics::DeclIsNotVisible`
    (`decl-is-not-visible`,
    [slang-diagnostics.lua line
-   2611](../../../../source/slang/slang-diagnostics.lua)); in
+   2716](../../../../source/slang/slang-diagnostics.lua)); in
    `JustTrying` mode it just returns false. See
    [visibility.md](visibility.md) for the rule.
 7. **`TryCheckOverloadCandidateClassNewMatchUp`**
@@ -376,10 +405,10 @@ finalize-phase AST construction.
 
 `AddOverloadCandidateInner`
 ([slang-check-impl.h line
-3958](../../../../source/slang/semantic-checking/slang-check-impl.h), defined at
+4052](../../../../source/slang/semantic-checking/slang-check-impl.h), defined at
 [slang-check-overload.cpp line
-2488](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) maintains the
-running winner. `AddOverloadCandidate` (line 2571) runs
+2520](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) maintains the
+running winner. `AddOverloadCandidate` (line 2603) runs
 `TryCheckOverloadCandidate`, adds the helper's `baseCost` to
 `conversionCostSum`, and hands the result to
 `AddOverloadCandidateInner`, which compares the new candidate against
@@ -394,7 +423,7 @@ whatever is currently held using `CompareOverloadCandidates`:
   `context.bestCandidate` when nothing was held, is appended to
   `context.bestCandidates` when the set is already ambiguous, or
   converts a unique `bestCandidate` into a two-element
-  `bestCandidates` list when it ties (lines 2551-2568).
+  `bestCandidates` list when it ties (lines 2583-2600).
 
 Note that this runs for *every* candidate, applicable or not: a
 non-applicable candidate is still kept when nothing better exists,
@@ -407,53 +436,53 @@ candidate rather than a bare "no overload".
 The resolver populates candidate sets via family-specific helpers
 in [slang-check-overload.cpp](../../../../source/slang/semantic-checking/slang-check-overload.cpp):
 
-- `AddDeclRefOverloadCandidates` (line 3209) — takes a single
+- `AddDeclRefOverloadCandidates` (line 3233) — takes a single
   `LookupResultItem` and dispatches on the kind of declaration it
   names: function aliases, callables, aggregate types, generics,
   typedefs, generic type parameters, and function-valued parameters.
-  `AddOverloadCandidates` (line 3277) is the helper that iterates a
+  `AddOverloadCandidates` (line 3301) is the helper that iterates a
   whole `LookupResult`, calling this one per item.
 - `AddFuncOverloadCandidate(LookupResultItem, DeclRef<CallableDecl>, ..., baseCost)`
-  (line 2585) — single-callable variant.
-- `AddCtorOverloadCandidate` (line 2687) — calls that go through a
+  (line 2617) — single-callable variant.
+- `AddCtorOverloadCandidate` (line 2719) — calls that go through a
   `ConstructorDecl`. The result `Type` is passed in so the resolver
   can produce a constructor-invocation expression.
-- `AddFuncOverloadCandidate(FuncType*, ..., baseCost)` (line 2658) —
+- `AddFuncOverloadCandidate(FuncType*, ..., baseCost)` (line 2690) —
   first-class function values; the candidate's `funcType` is set and
   `flavor` is `Expr`. When there is an actual function-valued
   expression to carry, the sibling `AddFuncExprOverloadCandidate`
-  (line 2671) is used instead, which additionally stores it in
+  (line 2703) is used instead, which additionally stores it in
   `exprVal`; that is the path a function-typed `ParamDecl` takes
-  (lines 3252-3262). A parameter reaches that path only when its
-  declared type is a `FuncType` (line 3261), which source spells with
+  (lines 3276-3286). A parameter reaches that path only when its
+  declared type is a `FuncType` (line 3285), which source spells with
   `functype`: the `ReduceRow(functype(T, T) -> T combineOp)` parameter at
   [hlsl.meta.slang line
-  30486](../../../../source/slang/hlsl.meta.slang) is one.
-- `AddHigherOrderOverloadCandidates` (line 3365) — `__fwd_diff`,
+  30820](../../../../source/slang/hlsl.meta.slang) is one.
+- `AddHigherOrderOverloadCandidates` (line 3420) — `__fwd_diff`,
   `__bwd_diff`-style operators that wrap a callee.
 
 Each helper accepts a `baseCost` (`ConversionCost`) that
 `AddOverloadCandidate` adds to the candidate's accumulated cost
 ([slang-check-overload.cpp line
-2579](../../../../source/slang/semantic-checking/slang-check-overload.cpp)). The
+2611](../../../../source/slang/semantic-checking/slang-check-overload.cpp)). The
 ordinary lookup, function-value, and higher-order entry points all
-pass `kConversionCost_None` (lines 3285-3321); today the only
+pass `kConversionCost_None` (lines 3309-3345); today the only
 nontrivial `baseCost` is the one `inferGenericArguments` reports for
 the inferred generic arguments, which is then forwarded to the
-specialized candidate (lines 3167-3187).
+specialized candidate (lines 3191-3211).
 
 ### Finalize phase: `CompleteOverloadCandidate`
 
 Once the probe phase finishes with exactly one
 `context.bestCandidate`, `CompleteOverloadCandidate`
 ([slang-check-overload.cpp line
-1484](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) flips
+1516](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) flips
 `context.mode = ForReal` and re-runs the full pipeline starting from
 `TryCheckOverloadCandidateClassNewMatchUp`
 ([slang-check-overload.cpp lines
 107-143](../../../../source/slang/semantic-checking/slang-check-overload.cpp), its only
-call site being line 1617), then arity, fixity, types, directions,
-constraints, and visibility in that order (lines 1620-1636), jumping to
+call site being line 1649), then arity, fixity, types, directions,
+constraints, and visibility in that order (lines 1652-1668), jumping to
 the shared error label on the first failure. The `ClassNewMatchUp` step
 is reached only here, and only in `ForReal` mode: it rejects a `new`
 expression whose candidate does not construct a `class`, and a plain
@@ -463,14 +492,14 @@ surface syntax always agree.
 The `ForReal` re-check is what produces user-visible diagnostics for
 the chosen candidate. If even the best candidate fails because its
 `Status` is `GenericArgumentInferenceFailed`, the switch at the top of
-`CompleteOverloadCandidate` (lines 1498-1613) turns the recorded
+`CompleteOverloadCandidate` (lines 1530-1645) turns the recorded
 `candidate.genericInferenceFailure` into a *focused* diagnostic —
 see [Edge cases](#edge-cases-and-failure-modes) for the per-`Kind`
 mapping — and only a `Kind::None` (nothing recorded) falls through to
 the blanket `Diagnostics::GenericArgumentInferenceFailed`
 ("could not specialize generic for arguments of type ...",
 [slang-diagnostics.lua line
-4406](../../../../source/slang/slang-diagnostics.lua)) at line 1604.
+4573](../../../../source/slang/slang-diagnostics.lua)) at line 1659.
 Every arm also emits a `Diagnostics::GenericSignatureTried` note
 rendered by `ASTPrinter::getDeclSignatureString`.
 
@@ -478,7 +507,7 @@ After `ForReal` succeeds, `CompleteOverloadCandidate` constructs the
 final AST node:
 
 - `Flavor::Func` and `Flavor::Generic` first rebuild the callee with
-  `ConstructLookupResultExpr` (line 1644), which replays the item's
+  `ConstructLookupResultExpr` (line 1676), which replays the item's
   breadcrumb chain. `Flavor::Func` then reuses `context.originalExpr`
   as the call node when it already is an `InvokeExpr`, and otherwise
   creates a fresh one over the call-site arguments.
@@ -486,26 +515,26 @@ final AST node:
   `PartiallyAppliedGenericExpr` when the
   `IsPartiallyAppliedGeneric` flag is set
   ([slang-check-overload.cpp lines
-  1762-1777](../../../../source/slang/semantic-checking/slang-check-overload.cpp)),
+  1794-1809](../../../../source/slang/semantic-checking/slang-check-overload.cpp)),
   otherwise a fully specialized generic decl-ref built by
-  `createGenericDeclRef` (line 1444, called at line 1779).
+  `createGenericDeclRef` (line 1476, called at line 1811).
 - For `Flavor::Func`, a callee that
   `ConstructLookupResultExpr` itself diagnosed (an invalid member
   reference, such as a non-static member named from a static function)
   comes back as an error expression, and `CompleteOverloadCandidate`
-  then returns `CreateErrorExpr` for the call (lines 1673-1677) rather
+  then returns `CreateErrorExpr` for the call (lines 1705-1709) rather
   than typing it with the candidate's result type.
 - `Flavor::Expr` -> uses `candidate.exprVal` directly as the callee
   (no `ConstructLookupResultExpr` step, since there is no
   `LookupResultItem`), with the same reuse-or-create `InvokeExpr`
-  handling (lines 1745-1753).
+  handling (lines 1777-1785).
 
 A `Flavor::UnspecializedGeneric` candidate (the recorded
 failed-inference candidate) never reaches this construction switch:
 its `Status::GenericArgumentInferenceFailed` is handled by the early
 error path at the top of `CompleteOverloadCandidate`
 ([slang-check-overload.cpp lines
-1488-1613](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
+1520-1645](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
 
 ## Conversion costs
 
@@ -514,7 +543,7 @@ The `ConversionCost` enum
 89](../../../../source/slang/ast/slang-ast-support-types.h)) is `unsigned
 int`. Overload candidate probing computes each per-argument cost via
 `canCoerce` ([slang-check-conversion.cpp line
-3228](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)) and
+3291](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)) and
 accumulates the reported cost into the candidate's ranking sum (see the
 type-check step above). An *ambiguous* conversion — several
 user-declared initializers on the target type tie for cheapest — is
@@ -523,20 +552,20 @@ requiring it can still be ranked; it only fails when the checker asks
 for the coerced expression, at which point
 `Diagnostics::AmbiguousConversion` plus one `SeeDeclarationOf` note per
 tied initializer is emitted ([slang-check-conversion.cpp lines
-2812-2835](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)).
+2875-2898](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)).
 
 Two initializers with *different* parameter types can only tie at an
 explicit coercion site. `_coerce` sets `disallowNestedConversions` for
 every site other than `CoercionSite::ExplicitCoercion`
 ([slang-check-conversion.cpp line
-2702](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)), and that
+2765](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)), and that
 flag makes argument matching demand an exact parameter/argument type
 ([slang-check-overload.cpp line
-905](../../../../source/slang/semantic-checking/slang-check-overload.cpp)), so at an
+925](../../../../source/slang/semantic-checking/slang-check-overload.cpp)), so at an
 implicit site at most one initializer can apply. A cast, or a
 single-argument call written on the type name, routes to `_coerce`
 with `ExplicitCoercion` instead ([slang-check-overload.cpp line
-3571](../../../../source/slang/semantic-checking/slang-check-overload.cpp)), and it is
+3682](../../../../source/slang/semantic-checking/slang-check-overload.cpp)), and it is
 the nested conversions that then become legal which can tie:
 
 ```slang
@@ -560,8 +589,8 @@ type mismatch. The full enum, in source-declaration order:
 | `kConversionCost_LambdaToFunc` | 1 | lambda used where a `Func` value is expected |
 | `kConversionCost_UnconstraintGenericParam` | 20 | binding to an unconstrained generic parameter |
 | `kConversionCost_SizedArrayToUnsizedArray` | 30 | sized -> unsized array |
-| `kConversionCost_MatrixLayout` | 5 | Charged when two `matrix` types agree on element type, row count and column count but not layout ([slang-check-conversion.cpp](../../../../source/slang/semantic-checking/slang-check-conversion.cpp) line 2370), e.g. passing a `float3x3` to a parameter declared with the opposite `-matrix-layout-*` convention. |
-| `kConversionCost_GetRef` | 5 | Charged when a `Ref<T>` result is produced from an l-value source (line 2581); the conversion is refused outright when the source is not an l-value, so only an assignable expression pays it. |
+| `kConversionCost_MatrixLayout` | 5 | Charged when two `matrix` types agree on element type, row count and column count but not layout ([slang-check-conversion.cpp](../../../../source/slang/semantic-checking/slang-check-conversion.cpp) line 2433), e.g. passing a `float3x3` to a parameter declared with the opposite `-matrix-layout-*` convention. |
+| `kConversionCost_GetRef` | 5 | Charged when a `Ref<T>` result is produced from an l-value source (line 2644); the conversion is refused outright when the source is not an l-value, so only an assignable expression pays it. |
 | `kConversionCost_ImplicitDereference` | 10 | dereferencing a pointer-like value |
 | `kConversionCost_InRangeIntLitConversion` | 23 | int literal fits in target integer type |
 | `kConversionCost_InRangeIntLitSignedToUnsignedConversion` | 32 | signed lit -> unsigned target |
@@ -574,7 +603,7 @@ type mismatch. The full enum, in source-declaration order:
 | `kConversionCost_ValToOptional` | 150 | T -> Optional |
 | `kConversionCost_NullPtrToPtr` | 150 | nullptr -> ptr |
 | `kConversionCost_PtrToVoidPtr` | 150 | T* -> void* |
-| `kConversionCost_FailedOptionalConstraint` | 150 | Added per generic constraint whose solved witness is a `NoneWitness` ([slang-check-constraint.cpp](../../../../source/slang/semantic-checking/slang-check-constraint.cpp) line 3396) — i.e. an `optional` where-clause term the argument did not satisfy. The candidate stays viable and is merely ranked worse. |
+| `kConversionCost_FailedOptionalConstraint` | 150 | Added per generic constraint whose solved witness is a `NoneWitness` ([slang-check-constraint.cpp](../../../../source/slang/semantic-checking/slang-check-constraint.cpp) line 3419) — i.e. an `optional` where-clause term the argument did not satisfy. The candidate stays viable and is merely ranked worse. |
 | `kConversionCost_UnsignedToSignedPromotion` | 200 | promoting unsigned to wider signed |
 | `kConversionCost_SameSizeUnsignedToSignedConversion` | 300 | same-size unsigned -> signed |
 | `kConversionCost_SignedToUnsignedConversion` | 250 | signed -> unsigned of same/greater size |
@@ -591,14 +620,14 @@ type mismatch. The full enum, in source-declaration order:
 | `kConversionCost_ScalarToMatrix` | 10 | additive when promoting a scalar to a matrix |
 | `kConversionCost_ScalarIntegerToFloatMatrix` | 410 | `kConversionCost_IntegerToFloatConversion + kConversionCost_ScalarToMatrix`. |
 | `kConversionCost_ScalarToCoopVector` | 1 | **Declared but never used**, like `kConversionCost_MutablePtrToConstPtr` above: no reference exists outside the definition, so no call pays this level today. |
-| `kConversionCost_LValueCast` | 800 | Added in the initializer-conversion branch of the coercion code ([slang-check-conversion.cpp](../../../../source/slang/semantic-checking/slang-check-conversion.cpp) line 3021) when the `QualType` reaching that branch is an l-value; other paths, such as matrix-layout conversion (line 2370), return without it. Overload probing builds that `QualType` from the *parameter's* l-value requirement (`QualType(arg.type, paramType.isLeftValue)`, [slang-check-overload.cpp](../../../../source/slang/semantic-checking/slang-check-overload.cpp) line 897), so an argument being a variable does not by itself trigger it. |
+| `kConversionCost_LValueCast` | 800 | Added in the initializer-conversion branch of the coercion code ([slang-check-conversion.cpp](../../../../source/slang/semantic-checking/slang-check-conversion.cpp) line 3084) when the `QualType` reaching that branch is an l-value; other paths, such as matrix-layout conversion (line 2433), return without it. Overload probing builds that `QualType` from the *parameter's* l-value requirement (`QualType(arg.type, paramType.isLeftValue)`, [slang-check-overload.cpp](../../../../source/slang/semantic-checking/slang-check-overload.cpp) line 917), so an argument being a variable does not by itself trigger it. |
 | `kConversionCost_TypeCoercionConstraint` | 1000 | cost contributed by a type-coercion constraint |
 | `kConversionCost_TypeCoercionConstraintPlusScalarToVector` | 1002 | `kConversionCost_TypeCoercionConstraint + kConversionCost_ScalarToVector`. |
 | `kConversionCost_Impossible` | `0xFFFFFFFF` | "no conversion exists"; never summed because the candidate is rejected before reaching ranking |
 
 `canConvertImplicitly`
 ([slang-check-conversion.cpp lines
-3464-3470](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)) is the
+3527-3533](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)) is the
 binary "is this allowed implicitly" predicate: anything cheaper than
 `kConversionCost_GeneralConversion` is allowed implicitly, anything
 at or above is not. Cost levels beyond `Explicit` exist for
@@ -614,7 +643,7 @@ candidate wins:
 - **`Optional<T>` -> `Optional<U>` covariance.** When the inner types
   differ, `_coerce` recursively probes `T` -> `U` and reports
   `innerCost + 1` ([slang-check-conversion.cpp lines
-  2190-2230](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)). The
+  2253-2293](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)). The
   `+ 1` is what keeps an exact `Optional<T>` -> `Optional<T>` match
   (cost 0) strictly cheaper than the covariant form while still
   ranking the covariant form below any direct non-`Optional`
@@ -625,10 +654,10 @@ candidate wins:
   `ParameterBlock<X>` source is first implicitly dereferenced to `X`
   and only then converted onward
   ([slang-check-conversion.cpp lines
-  2495-2541](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)),
+  2558-2604](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)),
   charging `kConversionCost_ImplicitDereference` (10) so an overload on
   `ConstantBuffer<Foo>` still beats one on `Foo`. A `TODO` at lines
-  2485-2494 records the consequence: because this branch funnels all
+  2548-2557 records the consequence: because this branch funnels all
   parameter-group coercion into the dereference path, a user-declared
   initializer that *takes* a parameter-group type (the
   `DescriptorHandle` case) is never considered by the conversion
@@ -644,7 +673,7 @@ candidate wins:
   them instead of promoting, and marks them `[deprecated]` (Slang
   ≤ 2025) and `[RemovedSince(2026, ...)]`. Both forms are still
   declared at `source_commit` ([core.meta.slang lines
-  2896-2918](../../../../source/slang/core.meta.slang)), so under the
+  2909-2931](../../../../source/slang/core.meta.slang)), so under the
   default language version — which is earlier than 2026 — `float4(f2,
   f)` written today still resolves to one of them, gets the legacy
   duplicate-the-scalar semantics, and reports the `[deprecated]`
@@ -652,7 +681,7 @@ candidate wins:
   turns the same call into an error instead, because `[RemovedSince]`
   fires and its message supersedes the deprecation one (see its
   documentation at [core.meta.slang lines
-  5018-5047](../../../../source/slang/core.meta.slang)).
+  5078-5107](../../../../source/slang/core.meta.slang)).
   Making that reachable required the explicit-constructor path to stop
   swallowing diagnostics: `createInvokeExprForExplicitCtor` type-checks
   the constructor against a temporary `DiagnosticSink` so a genuine
@@ -661,7 +690,7 @@ candidate wins:
   once it commits to the constructor — including warning-severity
   output, which previously vanished
   ([slang-check-conversion.cpp lines
-  783-815](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)).
+  797-829](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)).
   The forwarding is skipped when `outExpr == nullptr`, so a `canCoerce`
   viability probe stays silent.
 
@@ -670,7 +699,7 @@ candidate wins:
 The last resort inside `_coerce` is to run a nested overload
 resolution over the target type's initializers via
 `AddTypeOverloadCandidates` ([slang-check-conversion.cpp line
-2757](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)). Because
+2820](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)). Because
 overload ranking coerces each argument against *every* candidate's
 parameter type, ranking an operator on a constrained generic `T`
 against the many concrete builtin `operator OP(float, float)`-style
@@ -680,7 +709,7 @@ non-explicit `CoercionSite`, when `toType` is a scalar
 `BasicExpressionType` other than `bool` and `fromType` is a decl-ref
 to a `GenericTypeParamDeclBase`, `_coerce` returns failure immediately
 ([slang-check-conversion.cpp lines
-2658-2691](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)). The
+2721-2754](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)). The
 soundness argument is spelled out in the comment above it: the
 exact-match, subtype-witness, and type-equality-witness paths have all
 already failed, nested conversions are disallowed at implicit sites, and
@@ -695,22 +724,22 @@ resolution outcome, only how long a doomed search takes.
 
 `CompareOverloadCandidates`
 ([slang-check-overload.cpp line
-2284](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) is the
+2316](../../../../source/slang/semantic-checking/slang-check-overload.cpp)) is the
 comparator. Step 1 applies to any pair; steps 2-8 run only when both
 candidates are `Status::Applicable`:
 
 1. **Status difference.** A candidate with a higher `Status` wins
    (so an `Applicable` candidate is always preferred to an
-   `ArityChecked` one) (line 2287).
+   `ArityChecked` one) (line 2319).
 2. **Conversion-cost sum.** Lower `conversionCostSum` wins (line
-   2306). The source carries a `TODO` noting that this should
+   2338). The source carries a `TODO` noting that this should
    eventually be refined into a per-argument test — "better" would
    then mean cheaper for at least one argument and no more expensive
    for any — rather than a comparison of the sums.
 3. **`CompareLookupResultItems`**
    ([slang-check-overload.cpp line
-   1922](../../../../source/slang/semantic-checking/slang-check-overload.cpp), called at
-   line 2349) — a "how was the candidate found" comparison that turns
+   1954](../../../../source/slang/semantic-checking/slang-check-overload.cpp), called at
+   line 2381) — a "how was the candidate found" comparison that turns
    on the declaration's kind of home rather than its lexical distance
    (that is step 7). It prefers a concrete member over an interface
    requirement it satisfies (unless one side is a free-form
@@ -718,49 +747,49 @@ candidates are `Status::Applicable`:
    non-extension decl over an extension member (and an ordinary
    extension over a free-form one — an `extension` whose target type
    is a generic type parameter, spelled `extension<T : IFoo> T`, lines
-   1936-1949 and 2020-2021), any decl over a module decl, and the more
+   1968-1981 and 2052-2053), any decl over a module decl, and the more
    derived interface when both candidates are interface requirements.
    The `extern` preference applies only when the two candidates are
    one function: when exactly one side is `extern` and both are
    `FuncDecl`s, `doFunctionSignaturesMatch` must hold, so an `extern`
    declaration with a different signature does not win over a
-   distinct overload (lines 1987-2016). The non-extension preference has
+   distinct overload (lines 2019-2048). The non-extension preference has
    an exception: when both are constructors and exactly one is a
    `SynthesizedDefault` one, the non-synthesized one wins whichever
-   side is the extension (lines 2024-2040). If both are extension
-   members, the non-generic extension wins (lines 2043-2053). After the
+   side is the extension (lines 2056-2072). If both are extension
+   members, the non-generic extension wins (lines 2075-2085). After the
    module and interface rules, if the parents differ and both are
    aggregate types, the member of the more derived type wins
-   (lines 2081-2095); for two subscripts, one whose accessor set is a
-   strict superset of the other's wins (lines 2100-2137); finally a
+   (lines 2113-2127); for two subscripts, one whose accessor set is a
+   strict superset of the other's wins (lines 2132-2169); finally a
    declaration that is not effectively synthesized beats one that is
-   (lines 2143-2149). The comparison returns
+   (lines 2175-2181). The comparison returns
    "equal" outright when either candidate is a generic callable
-   (lines 1978-1985). This is the step that
+   (lines 2010-2017). This is the step that
    collapses the multiple `LookupResult` items that
    [lookup.md](lookup.md) deliberately does *not* deduplicate; see
    [Relationship to lookup](#relationship-to-lookup) below.
 4. **Implicit conversion preference.** If exactly one candidate is
    marked `ImplicitConversionModifier`, that one wins (lines
-   2354-2359). This is what lets a user-supplied
+   2386-2391). This is what lets a user-supplied
    `__implicit_conversion` overload be selected in preference to a
    builtin one with the same cost.
 5. **`compareOverloadCandidateSpecificity`**
    ([slang-check-overload.cpp line
-   2167](../../../../source/slang/semantic-checking/slang-check-overload.cpp), called at
-   line 2361) — structural preference. It returns -1 outright when
+   2199](../../../../source/slang/semantic-checking/slang-check-overload.cpp), called at
+   line 2393) — structural preference. It returns -1 outright when
    both items name the same declaration (a tie-break, not a ranking),
    and otherwise implements exactly one rule: a candidate whose
    decl-ref is the inner declaration of a generic
    (`_getGenericParentOfInnerDeclRef`) loses to one that is not
-   (lines 2183-2186), whatever the generic's parameter count. The
+   (lines 2215-2218), whatever the generic's parameter count. The
    comment above the rule states that a non-generic declaration
    accepts a strict subset of the calls accepted by an equivalent
    generic specialization. Variadicness, default-parameter counts, and
    structural relationships such as `vector<T, 3>` versus
    `vector<T, N>` are *not* consulted and stay tied; the source
    carries a `TODO` for an applicability-subset comparison.
-6. **`getExportRank`** (line 2208, called at line 2367) — the source
+6. **`getExportRank`** (line 2240, called at line 2399) — the source
    comment says an `export` decl is preferred to an `extern` one, but
    as implemented the helper only fires when the *left* candidate
    carries `ExternModifier` and the right carries
@@ -768,27 +797,27 @@ candidates are `Status::Applicable`:
    reads as "prefer the left candidate" — the `extern` one. Every
    other combination returns 0.
 7. **Scope distance.** For non-generic flavors, `getScopeRank`
-   (line 2217) computes the distance from the call site to each
+   (line 2249) computes the distance from the call site to each
    declaration in the scope tree and prefers the closer one (line
-   2405). The comment at
+   2437). The comment at
    [slang-check-overload.cpp lines
-   2371-2396](../../../../source/slang/semantic-checking/slang-check-overload.cpp)
+   2403-2428](../../../../source/slang/semantic-checking/slang-check-overload.cpp)
    explains why this step and the next are skipped when either
    candidate is `Generic` or `UnspecializedGeneric` (the early return
-   is at lines 2397-2403): the first pass of
+   is at lines 2429-2435): the first pass of
    generic-candidate filtering matches on generic-parameter shape
    rather than actual applicability, so several structurally
    unrelated generics survive it, and ranking them by scope would
    pick the wrong one before the second pass has narrowed the set.
 8. **`getOverloadRank`.** A final overload-rank comparison on the
-   decl-refs, again only for non-generic flavors (lines 2410-2414).
+   decl-refs, again only for non-generic flavors (lines 2442-2446).
    The rank is carried by the `[OverloadRank(N)]` attribute
    ([slang-check-overload.cpp lines
-   2199-2206](../../../../source/slang/semantic-checking/slang-check-overload.cpp)); a
+   2231-2238](../../../../source/slang/semantic-checking/slang-check-overload.cpp)); a
    declaration without it ranks 0, and the higher rank wins. The
    attribute is declared `@internal` in
    [core.meta.slang](../../../../source/slang/core.meta.slang) (doc comment at
-   line 4897, declaration at line 4900) as a stop-gap for breaking
+   line 4957, declaration at line 4960) as a stop-gap for breaking
    ambiguity between core-module overloads; its uses in the tree are
    in `core.meta.slang`, `hlsl.meta.slang`, `glsl.meta.slang`, and the
    numerics modules under `source/standard-modules/`.
@@ -796,7 +825,7 @@ candidates are `Status::Applicable`:
    That `@internal` is a doc-comment convention, not an enforced gate.
    The core-module-only check in
    [slang-check-modifier.cpp](../../../../source/slang/semantic-checking/slang-check-modifier.cpp)
-   (line 1971) covers `MagicTypeModifier`, `BuiltinTypeModifier` and
+   (line 1988) covers `MagicTypeModifier`, `BuiltinTypeModifier` and
    `BuiltinRequirementModifier` only, and `OverloadRankAttribute` is
    not among them — so `[OverloadRank(N)]` written in an ordinary
    `.slang` file is accepted and really does break an otherwise
@@ -808,10 +837,10 @@ If every step returns zero, the candidates are considered equally
 good. Before the caller reports an ambiguity it calls
 `tryResolveOverloadUsingLegacyGenericParameterCountFallback`
 ([slang-check-overload.cpp line
-2419](../../../../source/slang/semantic-checking/slang-check-overload.cpp), called at
-line 3596 and from `_coerce` at
+2451](../../../../source/slang/semantic-checking/slang-check-overload.cpp), called at
+line 3707 and from `_coerce` at
 [slang-check-conversion.cpp line
-2765](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)), a
+2828](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)), a
 compatibility tie-break that runs only when the module's language
 version is earlier than Slang 202c, the tied frontier holds at least
 two candidates, and all of them are `Applicable`. It picks the
@@ -836,7 +865,7 @@ is this page's job. The chain is `refineLookup` ->
 [slang-lookup.cpp](../../../../source/slang/semantic-checking/slang-lookup.cpp) (line
 127), `resolveOverloadedLookup` in
 [slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp)
-(line 1441, called from line 1582 after `refineLookup` at line 1579),
+(line 1537, called from line 1678 after `refineLookup` at line 1675),
 and the last is comparator step 3 above. A consequence visible in
 diagnostics: `context.bestCandidates` can hold the same declaration
 more than once, which is why the "no applicable overload" reporting
@@ -856,9 +885,9 @@ at four sites in [slang-check-overload.cpp](../../../../source/slang/semantic-ch
 (lines 458, 535, 623, 710), and `CompleteOverloadCandidate`
 wraps the result in `PartiallyAppliedGenericExpr`
 ([slang-check-overload.cpp lines
-1762-1777](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
+1794-1809](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
 `TryCheckOverloadCandidateConstraints` also short-circuits on the flag
-(lines 1162-1163), because a later pass of overload resolution — such
+(lines 1194-1195), because a later pass of overload resolution — such
 as applying the partially applied generic to actual arguments — is what
 supplies the information constraint checking still needs.
 
@@ -868,7 +897,7 @@ provided ordinary-argument prefix; witness arguments are
 deliberately *not* stored on the node and are formed later, after the
 remaining ordinary arguments are inferred
 ([slang-ast-expr.h lines
-1015-1020](../../../../source/slang/ast/slang-ast-expr.h)). The one path
+1033-1038](../../../../source/slang/ast/slang-ast-expr.h)). The one path
 that closes the remaining holes is using the partial as the callee of a
 later invocation: `AddOverloadCandidates` recognizes a
 `PartiallyAppliedGenericExpr` and hands its `baseGenericDeclRef` plus
@@ -876,7 +905,7 @@ later invocation: `AddOverloadCandidates` recognizes a
 call-site inference solves the remaining ordinary arguments and all
 witness arguments together
 ([slang-check-overload.cpp lines
-3339-3350](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
+3363-3374](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
 Overload resolution treats a
 fully resolved generic application as an invariant once checking
 completes; how an unresolved residual is handled by later phases is
@@ -898,19 +927,19 @@ and routing each one through full `operator OP` overload resolution
 (candidate collection, inference, coercion) is a large front-end cost.
 `SemanticsExprVisitor::visitInvokeExpr` therefore tries two rewrites
 *before* collecting any candidates: `convertToLogicOperatorExpr` for
-the short-circuiting `&&` / `||` (line 5306), then
-`convertToBuiltinArithmeticOp` (line 5316).
+the short-circuiting `&&` / `||` (line 5418), then
+`convertToBuiltinArithmeticOp` (line 5428).
 When the latter succeeds, the expression is replaced by a fully checked
 `BuiltinOperatorExpr` and overload resolution never runs for it.
-`visitBuiltinOperatorExpr` (line 5275) is a no-op, because the node
+`visitBuiltinOperatorExpr` (line 5379) is a no-op, because the node
 arrives with its operation kind, operands, and result type already
 resolved.
 
 `BuiltinOperatorExpr`
 ([slang-ast-expr.h line
-289](../../../../source/slang/ast/slang-ast-expr.h)) carries a
+307](../../../../source/slang/ast/slang-ast-expr.h)) carries a
 `BuiltinOperationKind op`, the 1 or 2 operands in `arguments`, and a
-`bool elementTypeIsFloatingPoint` (line 301). The last is set by
+`bool elementTypeIsFloatingPoint` (line 319). The last is set by
 `convertToBuiltinArithmeticOp` from the operand's element family and is
 read back by IR lowering to pick `FRem` over `IRem` for `Mod`; it is
 meaningless for every other kind, and exists because the element type
@@ -918,7 +947,7 @@ can still be an abstract generic parameter when lowering runs. Carrying the reso
 is mapped to a kind exactly once, at creation, by
 `getBuiltinOperationKindFromString(opText, arity)`
 ([slang-ast-support-types.h line
-2194](../../../../source/slang/ast/slang-ast-support-types.h)); the `arity`
+2202](../../../../source/slang/ast/slang-ast-support-types.h)); the `arity`
 argument is what distinguishes prefix `-` (`Neg`) from binary `-`
 (`Sub`). Every consumer afterwards — constant folding through
 `BuiltinOperationIntVal`, IR lowering, for-loop trip-count inference —
@@ -929,7 +958,7 @@ and unary `- ! ~` on builtin integer / floating-point / bool scalars,
 vectors, and matrices. The element type is classified by
 `classifyBuiltinArithmeticElementType` (defined at
 [slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp)
-line 4807): a concrete `BasicExpressionType` is classified from its
+line 4901): a concrete `BasicExpressionType` is classified from its
 `BaseType`, and a *generic type parameter* is classified through
 conformance to the sealed marker interfaces `__BuiltinIntegerType`,
 `__BuiltinFloatingPointType`, and `__BuiltinLogicalType`, because every
@@ -945,7 +974,7 @@ comparison on integer or floating-point elements. `BuiltinOperationKind` also ha
 *resolved* call on them can still fold to a compile-time constant, for
 example `cond ? N : M` in an array size
 ([slang-ast-support-types.h lines
-2166-2172](../../../../source/slang/ast/slang-ast-support-types.h)).
+2174-2180](../../../../source/slang/ast/slang-ast-support-types.h)).
 `Unknown` is the "not a fast-path operator" sentinel and is never
 stored on a node.
 
@@ -959,7 +988,7 @@ each operand to *its own shape* with that common element base — so a
 a vector-times-scalar instruction rather than being broadened to
 vector-times-vector
 ([slang-check-impl.h lines
-4521-4551](../../../../source/slang/semantic-checking/slang-check-impl.h)). Operands
+4632-4662](../../../../source/slang/semantic-checking/slang-check-impl.h)). Operands
 that already have the same type are returned unchanged, which is the
 only way a generic-element operand reaches the fast path; a mixed pair
 needs concrete builtin shapes, since the common-type helper reads
@@ -991,23 +1020,23 @@ general path below — for:
 
 GLSL operator scope is `SharedSemanticsContext::isGLSLOperatorScope`
 ([slang-check-impl.h line
-1074](../../../../source/slang/semantic-checking/slang-check-impl.h)), which is
+1084](../../../../source/slang/semantic-checking/slang-check-impl.h)), which is
 `isGLSLSourceLanguage() || m_hasImportedGLSLModule`. The first input
 is the translation unit's resolved source language being GLSL (lines
-1056-1067; a checking context with no translation-unit request, such as
+1066-1077; a checking context with no translation-unit request, such as
 reflection or specialization, is never GLSL). The second is set when
 `importModuleIntoScope` imports a module named `glsl` into a scope
 ([slang-check-decl.cpp line
-18683](../../../../source/slang/semantic-checking/slang-check-decl.cpp)); it enables only
+19376](../../../../source/slang/semantic-checking/slang-check-decl.cpp)); it enables only
 these operator rules and does not change the source language or the
 parser. The `-allow-glsl` option is deprecated and is not a third
 input: it is normalized into selecting GLSL on every input translation
 unit and emits `Diagnostics::DeprecatedAllowGlslOption`
 ([slang-compile-request.cpp line
-778](../../../../source/slang/slang-compile-request.cpp)), so it reaches
+781](../../../../source/slang/slang-compile-request.cpp)), so it reaches
 operator scope only through the first input. The comment on the
 `isGLSLOperatorScope` declaration in `SemanticsExprVisitor` (lines
-4592-4594) still describes the older `-allow-glsl` wording; the
+4703-4705) still describes the older `-allow-glsl` wording; the
 implementation is the shared-context one above.
 
 Two operand shapes are *diagnosed* by the fast path rather than handed
@@ -1015,16 +1044,16 @@ back: a bitwise or shift operator with a builtin floating-point operand,
 and unary `~` on a builtin floating-point operand, both emit
 `Diagnostics::BitwiseOperatorRequiresIntegerOperands`
 ([slang-diagnostics.lua line
-4320](../../../../source/slang/slang-diagnostics.lua)). Letting those
+4477](../../../../source/slang/slang-diagnostics.lua)). Letting those
 fall through would produce a confusing "no overload for `operator~`"
 instead.
 
 The fast path and its helpers are declared in
 [slang-check-impl.h](../../../../source/slang/semantic-checking/slang-check-impl.h) lines
-4501-4595 and defined in
+4612-4706 and defined in
 [slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp)
-(`convertToBuiltinArithmeticOp` at line 4865, the `visitInvokeExpr`
-call site at line 5316).
+(`convertToBuiltinArithmeticOp` at line 4959, the `visitInvokeExpr`
+call site at line 5428).
 
 There is no operator-resolution *cache*. Earlier revisions memoized
 operator overload resolution in
@@ -1032,18 +1061,18 @@ operator overload resolution in
 operand types; that cache has been removed, and at `source_commit`
 `TypeCheckingCache`
 ([slang-check-impl.h line
-493](../../../../source/slang/semantic-checking/slang-check-impl.h)) holds only
+503](../../../../source/slang/semantic-checking/slang-check-impl.h)) holds only
 `conversionCostCache`, a `Dictionary<BasicTypeKeyPair, ConversionCost>`
 that `canCoerce` consults and fills for scalar and vector operand pairs
 ([slang-check-conversion.cpp lines
-3248-3301](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)).
+3311-3364](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)).
 The fast path replaces the cache: instead of remembering the answer for
 a pair of operand types, the common case never asks the question.
 
 One artifact of that removal is still in the header. The
 `ResolvedOperatorOverload` struct
 ([slang-check-impl.h lines
-478-491](../../../../source/slang/semantic-checking/slang-check-impl.h)) is declared but
+488-501](../../../../source/slang/semantic-checking/slang-check-impl.h)) is declared but
 has no remaining reference anywhere in `source/`, and its comments
 still describe the deleted cache — including the `cacheVersion` field
 and a `TypeCheckingCache` "version" that no longer exists. Do not read
@@ -1057,7 +1086,7 @@ candidate set is collected via *ordinary* lookup of the operator-keyed
 `Name` in the call site's scope chain — `visitInvokeExpr` hands the
 operator's `functionExpr` to `CheckTerm` exactly like any other callee
 ([slang-check-expr.cpp line
-5358](../../../../source/slang/semantic-checking/slang-check-expr.cpp)) — and every step
+5470](../../../../source/slang/semantic-checking/slang-check-expr.cpp)) — and every step
 of the pipeline in
 [Algorithm](#algorithm) applies unchanged, including
 `TryCheckOverloadCandidateFixity`, which exists specifically for this
@@ -1086,18 +1115,18 @@ The operators that *are* resolved by member lookup keep the implicit
 `this`. `visitInvokeExpr` looks `operator()` up on the callee's type
 when the callee is a value of `DeclRefType`
 ([slang-check-expr.cpp lines
-5360-5395](../../../../source/slang/semantic-checking/slang-check-expr.cpp); the
+5472-5507](../../../../source/slang/semantic-checking/slang-check-expr.cpp); the
 requirement itself is declared on `IMutatingFunc` / `IFunc` at
 [core.meta.slang lines
-2091-2105](../../../../source/slang/core.meta.slang)), and
+2115-2129](../../../../source/slang/core.meta.slang)), and
 `visitIndexExpr` looks `__subscript` up the same way for `a[i]`
 ([slang-check-expr.cpp lines
-3704-3712](../../../../source/slang/semantic-checking/slang-check-expr.cpp)). For those,
-member lookup starts with no breadcrumb (`slang-lookup.cpp` line 1067),
+3746-3754](../../../../source/slang/semantic-checking/slang-check-expr.cpp)). For those,
+member lookup starts with no breadcrumb (`slang-lookup.cpp` line 1083),
 and the existing callee expression is passed as the member base
-(`createLookupResultExpr` with `expr->functionExpr`, lines 5394-5399),
+(`createLookupResultExpr` with `expr->functionExpr`, lines 5506-5511),
 so `CompleteOverloadCandidate` rebuilds the callee through
-`ConstructLookupResultExpr` from `context.baseExpr` (line 1644).
+`ConstructLookupResultExpr` from `context.baseExpr` (line 1676).
 Implicit receivers found through scope lookup instead carry a
 `ThisExpr` or `ThisType` breadcrumb (see [lookup.md](lookup.md)). Rejecting a `[mutating]` member operator applied to an
 immutable base is a separate concern, handled by
@@ -1105,7 +1134,7 @@ immutable base is a separate concern, handled by
 `context.baseExpr->type.isLeftValue` for any callee for which
 `findEffectiveThisParamInfo` returns a `this` parameter whose passing
 mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
-1089-1097).
+1121-1129).
 
 ## Edge cases and failure modes
 
@@ -1115,11 +1144,11 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   caller emits `Diagnostics::AmbiguousOverloadForNameWithArgs`
   ("ambiguous call to '...' with arguments of type ...",
   [slang-diagnostics.lua line
-  4305](../../../../source/slang/slang-diagnostics.lua)) or
-  `Diagnostics::AmbiguousOverloadWithArgs` (line 4313) when the
+  4462](../../../../source/slang/slang-diagnostics.lua)) or
+  `Diagnostics::AmbiguousOverloadWithArgs` (line 4470) when the
   callee name is unknown
   ([slang-check-overload.cpp lines
-  3778-3846](../../../../source/slang/semantic-checking/slang-check-overload.cpp)). Under
+  3899-3967](../../../../source/slang/semantic-checking/slang-check-overload.cpp)). Under
   rich diagnostics each tied candidate is listed as a `Candidate`
   variadic note; otherwise as separate `OverloadCandidate` notes (an
   entry whose status is `VisibilityChecked` is printed as
@@ -1137,7 +1166,7 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   `NoApplicableWithArgs` when the callee name is unknown) directly,
   without calling `CompleteOverloadCandidate`
   ([slang-check-overload.cpp lines
-  3635-3649](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
+  3746-3760](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
 - **Which argument was wrong.** Under that "no applicable overload"
   error, each candidate is printed as a `Diagnostics::OverloadCandidate`
   note, and when the type-check step recorded a mismatch on that
@@ -1145,11 +1174,11 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   `Diagnostics::OverloadCandidateArgumentTypeMismatch` —
   "argument N does not match: expected 'X', got 'Y'"
   ([slang-diagnostics.lua line
-  4348](../../../../source/slang/slang-diagnostics.lua)) — built from
+  4505](../../../../source/slang/slang-diagnostics.lua)) — built from
   the candidate's `argMismatchArgIndex` /
   `argMismatchExpectedType` / `argMismatchActualType` fields
   ([slang-check-overload.cpp lines
-  3756-3764](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
+  3877-3885](../../../../source/slang/semantic-checking/slang-check-overload.cpp)).
   Three details of this reporting path are load-bearing: candidates
   are sorted by `status` with the declaration's source location as a
   deterministic tie-breaker, so output does not vary across builds;
@@ -1159,13 +1188,13 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   otherwise collapse into a single note and hide a genuinely different
   per-argument mismatch; and the trailing "N more" count is
   accumulated in the same pass so it counts unique candidates only
-  (lines 3660-3774).
+  (lines 3781-3895).
 
   A fourth detail is ordering. Generic candidates whose inference
   failed on a constraint (`InterfaceConformanceNotSatisfied` or
   `GenericConstraintNotSatisfied`) are captured at the producer, in
   `addOverloadCandidatesForCallToGeneric`, into
-  `context.constraintFailedGenericCandidates` (lines 3200-3203), because
+  `context.constraintFailedGenericCandidates` (lines 3224-3227), because
   status-based pruning usually drops them from `bestCandidates`. The
   reporting path prints them *before* the `bestCandidates` loop, sorted
   by declaration location and deduplicated by full `DeclRef` (an
@@ -1176,7 +1205,7 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   conformance, or
   `Diagnostics::OverloadCandidateGenericConstraintNotSatisfied` plus
   `Diagnostics::SeeGenericConstraintDeclaration` for any other
-  constraint (lines 3104-3155 and 3705-3731). Both loops share the
+  constraint (lines 3128-3179 and 3826-3852). Both loops share the
   ten-candidate budget, one `printedCount`, and one `seenCandidates`
   set, so a generic that also survived into `bestCandidates` is not
   printed twice. The other inference-failure kinds are not listed this
@@ -1186,14 +1215,14 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   `candidate.genericInferenceFailure` selects the diagnostic
   `CompleteOverloadCandidate` emits
   ([slang-check-overload.cpp lines
-  1510-1625](../../../../source/slang/semantic-checking/slang-check-overload.cpp)):
+  1542-1657](../../../../source/slang/semantic-checking/slang-check-overload.cpp)):
 
   | `GenericArgumentInferenceFailure::Kind` | Diagnostic |
   | --- | --- |
   | `VariadicPackCountMismatch` | `Diagnostics::VariadicPackCountDoesNotMatch` — "expected N elements, but pack argument has M" |
   | `GenericArityMismatch` | `Diagnostics::GenericSpecializationArityMismatch` — "wrong number of arguments in call to generic function" |
   | `OrdinaryGenericParamNotInferred` | `Diagnostics::GenericParameterCouldNotBeInferred` — names the parameter that stayed undetermined |
-  | `GenericConstraintNotSatisfied` | `Diagnostics::GenericArgumentDoesNotSatisfyConstraint`, plus a `SeeGenericConstraintDeclaration` note. The fallback for every witness-solver constraint kind *except* interface conformance — equality (`where T == X`), type coercion (`where U(T)`), and non-empty pack (`where nonempty(P)`), as the header comment lists them. The solver asks for the coercion witness with `shouldEmitError` false ([slang-check-constraint.cpp lines 3162-3187](../../../../source/slang/semantic-checking/slang-check-constraint.cpp)), so an unsatisfied coercion constraint reaches this row rather than the `E38043` (`type-coerce-constraint-missing-conversion`) diagnostic that `findTypeCoercionWitnessForSubstitutedConstraint` emits only for callers that request errors (line 510); whether the `ForReal` re-check can reach that diagnostic by another route was not traced. An unsatisfied `T : IFoo` is recorded as `InterfaceConformanceNotSatisfied` instead ([slang-check-impl.h lines 281-291](../../../../source/slang/semantic-checking/slang-check-impl.h)) |
+  | `GenericConstraintNotSatisfied` | `Diagnostics::GenericArgumentDoesNotSatisfyConstraint`, plus a `SeeGenericConstraintDeclaration` note. The fallback for every witness-solver constraint kind *except* interface conformance — equality (`where T == X`), type coercion (`where U(T)`), and non-empty pack (`where nonempty(P)`), as the header comment lists them. The solver asks for the coercion witness with `shouldEmitError` false ([slang-check-constraint.cpp lines 3185-3210](../../../../source/slang/semantic-checking/slang-check-constraint.cpp)), so an unsatisfied coercion constraint reaches this row rather than the `E38043` (`type-coerce-constraint-missing-conversion`) diagnostic that `findTypeCoercionWitnessForSubstitutedConstraint` emits only for callers that request errors (line 531); whether the `ForReal` re-check can reach that diagnostic by another route was not traced. An unsatisfied `T : IFoo` is recorded as `InterfaceConformanceNotSatisfied` instead ([slang-check-impl.h lines 291-301](../../../../source/slang/semantic-checking/slang-check-impl.h)) |
   | `GenericParamUnificationConflict` | `Diagnostics::GenericParameterUnificationConflict` — reports both conflicting deductions |
   | `InterfaceConformanceNotSatisfied` | `Diagnostics::TypeArgumentDoesNotConformToInterface` |
   | `None` (nothing recorded) | fallback `Diagnostics::GenericArgumentInferenceFailed` — "could not specialize generic for arguments of type ..." |
@@ -1217,7 +1246,7 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   `VisibilityChecked` with `Diagnostics::InvisibleOverloadCandidate`
   rather than as an ordinary candidate
   ([slang-check-overload.cpp lines
-  3857-3860](../../../../source/slang/semantic-checking/slang-check-overload.cpp)); that
+  3978-3981](../../../../source/slang/semantic-checking/slang-check-overload.cpp)); that
   listing is reached only when every tied candidate is `Applicable`,
   and the `bestCandidates` listing under the "no applicable overload"
   error prints every entry as `Diagnostics::OverloadCandidate`.
@@ -1226,11 +1255,11 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   arg.argExpr, &cost)` and adds the reported `cost` directly into the
   candidate's `conversionCostSum` for ranking
   ([slang-check-overload.cpp lines
-  914-920](../../../../source/slang/semantic-checking/slang-check-overload.cpp)); the
+  934-940](../../../../source/slang/semantic-checking/slang-check-overload.cpp)); the
   candidate is dropped only when `canCoerce` itself reports that no
   coercion exists, and the accumulated sum has no ceiling either.
   `canConvertImplicitly` ([slang-check-conversion.cpp lines
-  3464-3470](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)),
+  3527-3533](../../../../source/slang/semantic-checking/slang-check-conversion.cpp)),
   which rejects anything at or above
   `kConversionCost_GeneralConversion` (900), is a separate predicate
   serving its own callers (generic constraint solving); it is never
@@ -1240,7 +1269,7 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   overload-rank tie-breaking are *skipped* when at least one candidate
   is `Generic` or `UnspecializedGeneric`
   ([slang-check-overload.cpp lines
-  2397-2403](../../../../source/slang/semantic-checking/slang-check-overload.cpp)). Other
+  2429-2435](../../../../source/slang/semantic-checking/slang-check-overload.cpp)). Other
   steps (cost, specificity) still apply; if they tie, the candidates
   are reported ambiguous.
 - **A builtin operator that "has no overload".** Because the fast path
@@ -1255,11 +1284,31 @@ mode `doesParamPassingModeIndicateWritableStorage` accepts (lines
   [The builtin-operator fast path](#the-builtin-operator-fast-path)
   for the exact conditions under which the fast path declines and
   normal resolution resumes.
+- **A compound assignment whose `operator op=` does not apply.**
+  Slang does not derive `x -= y` from `x - y`, so `x -= y` can fail
+  overload resolution even though `x - y` would type-check. When that
+  happens, `ResolveInvoke` calls
+  `SemanticsVisitor::findBinaryOperatorForCompoundAssignment`
+  ([slang-check-overload.cpp](../../../../source/slang/semantic-checking/slang-check-overload.cpp)
+  line 3534) and, if it succeeds, adds
+  `Diagnostics::CompoundAssignmentBinaryOperatorApplies` (a note,
+  `compound-assignment-binary-operator-applies`, code 40026,
+  [slang-diagnostics.lua](../../../../source/slang/slang-diagnostics.lua)
+  lines 4533-4539) after the "no applicable overload" error (lines 3764-3770)
+  or after the errors of the single closest candidate (lines
+  4073-4090). The probe is conservative. It requires an
+  `InfixExpr` whose operator name is one of the ten compound operators
+  (`getBinaryOperatorOfCompoundAssignment`, line 3512), a left operand that
+  is an l-value, and a binary expression `x op y`, checked against a
+  temporary `DiagnosticSink` in the scope where `x op= y` was written, that
+  resolves without error to the type of `x`. A closest candidate that
+  failed only on visibility does not get the note, because the compound
+  operator exists there.
 - **`[NoDiscard]` does not affect resolution.** The attribute is
   checked after a call has already been resolved, by
   `maybeDiagnoseDiscardedNoDiscardResult`
   ([slang-check-impl.h line
-  4673](../../../../source/slang/semantic-checking/slang-check-impl.h)) from statement
+  4797](../../../../source/slang/semantic-checking/slang-check-impl.h)) from statement
   checking. It never makes a candidate more or less viable and it
   contributes no conversion cost.
 - **`PartiallyAppliedGenericExpr` left unresolved.** Overload

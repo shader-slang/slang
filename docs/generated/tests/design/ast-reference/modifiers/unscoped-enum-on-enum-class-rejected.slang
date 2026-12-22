@@ -17,7 +17,7 @@
 // modifier it conflicts with; a compiler that simply let one spelling win
 // would emit nothing here.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [UnscopedEnum]
 /*CHECK:

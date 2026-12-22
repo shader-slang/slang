@@ -14,7 +14,7 @@
 // An initializer must contain an expression. Omitting it leaves the parser with
 // no expression to build, and the CHECK pins the generic syntax-error code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = ; }
 
 //CHECK: E20002

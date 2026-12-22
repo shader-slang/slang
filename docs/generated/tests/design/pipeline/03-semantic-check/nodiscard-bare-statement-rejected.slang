@@ -13,7 +13,7 @@
 // statement, so its value has nowhere to go. CHECK pins E30059, whose message
 // names the callee and the attribute.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [NoDiscard]
 int f()
