@@ -1991,12 +1991,16 @@ static void addRuntimeTypeIdentityDecoration(
 
 static void addLinkageDecoration(IRGenContext* context, IRInst* inst, Decl* decl)
 {
-    const String mangledName = getMangledName(context->astBuilder, decl);
+    String runtimeIdentity;
+    const bool isAggregate = as<AggTypeDecl>(decl) != nullptr;
+    const String mangledName =
+        getMangledName(context->astBuilder, decl, isAggregate ? &runtimeIdentity : nullptr);
 
-    if (as<AggTypeDecl>(decl))
-    {
-        addRuntimeTypeIdentityDecoration(context->irBuilder, inst, mangledName.getUnownedSlice());
-    }
+    if (isAggregate)
+        addRuntimeTypeIdentityDecoration(
+            context->irBuilder,
+            inst,
+            runtimeIdentity.getUnownedSlice());
 
     // Obfuscate the mangled names if necessary.
     if (isLinkageNameObfuscated(context, decl))
@@ -12616,27 +12620,33 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         {
             // Construct the mangled name for the witness table, which depends
             // on the type that is conforming, and the type that it conforms to.
+            String runtimeIdentity;
             String mangledName;
             if (isGenericExtension)
             {
-                mangledName =
-                    getMangledNameForConformanceWitness(context->astBuilder, parentDecl, superType);
+                mangledName = getMangledNameForConformanceWitness(
+                    context->astBuilder,
+                    parentDecl,
+                    superType,
+                    &runtimeIdentity);
             }
             else
             {
-                mangledName =
-                    getMangledNameForConformanceWitness(context->astBuilder, subType, superType);
+                mangledName = getMangledNameForConformanceWitness(
+                    context->astBuilder,
+                    subType,
+                    superType,
+                    &runtimeIdentity);
             }
 
             // TODO(JS):
             // Should the mangled name take part in obfuscation if enabled?
 
-            // A constrained generic's witness is an identity operand too. Keep the nominal
-            // conformance and its specialization operands, rather than its hashed linker name.
+            // A constrained generic's identity also includes the conformance witness.
             addRuntimeTypeIdentityDecoration(
                 subBuilder,
                 irWitnessTable,
-                mangledName.getUnownedSlice());
+                runtimeIdentity.getUnownedSlice());
             addLinkageDecoration(
                 context,
                 irWitnessTable,

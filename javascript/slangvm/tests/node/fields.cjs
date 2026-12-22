@@ -99,6 +99,32 @@ function checkOwnership({ Controls, Panel }) {
     assert.equal(panel.controls.offset, 7);
 }
 
+function checkModuleIdentity(vm) {
+    const alpha = vm.load(path.join(__dirname, "identity_alpha.slang"));
+    const beta = vm.load(path.join(__dirname, "identity_beta.slang"));
+    const consumer = vm.load(path.join(__dirname, "identity_consumer.slang"));
+
+    // Both programs export Sample. Each constructor and field belongs to its own definition.
+    const a = alpha.Sample(3);
+    const b = beta.Sample(4, 5);
+    assert.equal(alpha.readSample(a), 3);
+    assert.equal(beta.readSample(b), 20);
+    assert.throws(() => alpha.readSample(b));
+    assert.throws(() => beta.readSample(a));
+    assert.throws(() => beta.Sample.value(a));
+    assert.throws(() => alpha.Sample.value(b));
+
+    // Equal layouts still describe distinct declarations. An import of alpha is the same type.
+    const tag = alpha.Tag(7);
+    assert.equal(alpha.readTag(tag), 7);
+    assert.equal(beta.readTag(beta.Tag(8)), 8);
+    assert.throws(() => beta.readTag(tag));
+    assert.throws(() => beta.Tag.id(tag));
+    alpha.Sample.value(a).value = 6;
+    assert.equal(consumer.readImported(a), 6);
+    assert.throws(() => consumer.readImported(b));
+}
+
 function checkForeignVM(scene) {
     const foreign = createVM();
     try {
@@ -386,6 +412,7 @@ try {
     checkScalars(library);
     checkOwnership(library);
     checkForeignVM(scene);
+    checkModuleIdentity(vm);
     checkPresentation(vm);
     assert(lines.includes("resized"));
 

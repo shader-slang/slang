@@ -12,13 +12,18 @@ struct IRSpecialize;
 
 void emitNameForLinkage(StringBuilder& sb, UnownedStringSlice str);
 
-String getMangledName(ASTBuilder* astBuilder, Decl* decl);
+/// Returns the linkage name. IR lowering can also request the module-qualified runtime name.
+String getMangledName(ASTBuilder* astBuilder, Decl* decl, String* outRuntimeIdentity = nullptr);
 String getMangledName(ASTBuilder* astBuilder, DeclRefBase* declRef);
 String getMangledNameFromNameString(const UnownedStringSlice& name);
 
 String getHashedName(const UnownedStringSlice& mangledName);
 
-String getMangledNameForConformanceWitness(ASTBuilder* astBuilder, Type* sub, Type* sup);
+String getMangledNameForConformanceWitness(
+    ASTBuilder* astBuilder,
+    Type* sub,
+    Type* sup,
+    String* outRuntimeIdentity = nullptr);
 String getMangledNameForConformanceWitness(
     ASTBuilder* astBuilder,
     Type* sub,
@@ -28,7 +33,11 @@ String getMangledNameForConformanceWitness(
     ASTBuilder* astBuilder,
     DeclRef<Decl> sub,
     DeclRef<Decl> sup);
-String getMangledNameForConformanceWitness(ASTBuilder* astBuilder, DeclRef<Decl> sub, Type* sup);
+String getMangledNameForConformanceWitness(
+    ASTBuilder* astBuilder,
+    DeclRef<Decl> sub,
+    Type* sup,
+    String* outRuntimeIdentity = nullptr);
 String getMangledTypeName(ASTBuilder* astBuilder, Type* type);
 } // namespace Slang
 

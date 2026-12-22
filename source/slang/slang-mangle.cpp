@@ -16,6 +16,8 @@ struct ManglingContext
     StringBuilder sb;
     Decl* targetDecl = nullptr; // The decl we are mangling name for.
     bool isEmittingTarget = false;
+    bool forRuntimeIdentity = false;
+    bool omittedExportModule = false;
 };
 
 void emitRaw(ManglingContext* context, char const* text)
@@ -581,8 +583,14 @@ void emitQualifiedName(ManglingContext* context, DeclRef<Decl> declRef, bool inc
     {
         for (auto modifier : declRef.getDecl()->modifiers)
         {
-            if (as<ExternModifier>(modifier) || as<HLSLExportModifier>(modifier))
+            if (as<ExternModifier>(modifier))
             {
+                includeModuleName = false;
+                break;
+            }
+            if (as<HLSLExportModifier>(modifier) && !context->forRuntimeIdentity)
+            {
+                context->omittedExportModule = true;
                 includeModuleName = false;
                 break;
             }
@@ -1025,12 +1033,41 @@ void mangleName(ManglingContext* context, DeclRef<Decl> declRef)
     emitQualifiedName(context, declRef, true);
 }
 
-static String getMangledName(ASTBuilder* astBuilder, DeclRef<Decl> const& declRef)
+/// An 'extern struct Item' can link to 'export struct Item' in any module. Two independent
+/// programs can also each export their own Item. HGVM needs the defining module to tell those
+/// types apart, including when Item occurs inside a generic argument or conformance witness.
+/// Reuse the linkage name unless the mangler actually omitted an export's module.
+template<typename F>
+static String mangleWithRuntimeIdentity(ASTBuilder* astBuilder, String* outRuntimeIdentity, F emit)
+{
+    ManglingContext linkage(astBuilder);
+    emit(&linkage);
+    auto name = linkage.sb.produceString();
+    if (outRuntimeIdentity)
+    {
+        if (linkage.omittedExportModule)
+        {
+            ManglingContext runtime(astBuilder);
+            runtime.forRuntimeIdentity = true;
+            emit(&runtime);
+            *outRuntimeIdentity = runtime.sb.produceString();
+        }
+        else
+            *outRuntimeIdentity = name;
+    }
+    return name;
+}
+
+static String getMangledName(
+    ASTBuilder* astBuilder,
+    DeclRef<Decl> const& declRef,
+    String* outRuntimeIdentity = nullptr)
 {
     SLANG_AST_BUILDER_RAII(astBuilder);
-    ManglingContext context(astBuilder);
-    mangleName(&context, declRef);
-    return context.sb.produceString();
+    return mangleWithRuntimeIdentity(
+        astBuilder,
+        outRuntimeIdentity,
+        [&](ManglingContext* context) { mangleName(context, declRef); });
 }
 
 String getMangledName(ASTBuilder* astBuilder, DeclRefBase* declRef)
@@ -1040,11 +1077,11 @@ String getMangledName(ASTBuilder* astBuilder, DeclRefBase* declRef)
     return getMangledName(astBuilder, DeclRef<Decl>(declRef));
 }
 
-String getMangledName(ASTBuilder* astBuilder, Decl* decl)
+String getMangledName(ASTBuilder* astBuilder, Decl* decl, String* outRuntimeIdentity)
 {
     SLANG_AST_BUILDER_RAII(astBuilder);
 
-    return getMangledName(astBuilder, makeDeclRef(decl));
+    return getMangledName(astBuilder, makeDeclRef(decl), outRuntimeIdentity);
 }
 
 String getMangledNameForConformanceWitness(
@@ -1060,34 +1097,40 @@ String getMangledNameForConformanceWitness(
     return context.sb.produceString();
 }
 
-String getMangledNameForConformanceWitness(ASTBuilder* astBuilder, DeclRef<Decl> sub, Type* sup)
+String getMangledNameForConformanceWitness(
+    ASTBuilder* astBuilder,
+    DeclRef<Decl> sub,
+    Type* sup,
+    String* outRuntimeIdentity)
 {
     SLANG_AST_BUILDER_RAII(astBuilder);
-    // The mangled form for a witness that `sub`
-    // conforms to `sup` will be named:
-    //
-    //     {Conforms(sub,sup)} => _SW{sub}{sup}
-    //
-    ManglingContext context(astBuilder);
-    emitRaw(&context, "_SW");
-    emitQualifiedName(&context, sub, true);
-    emitType(&context, sup);
-    return context.sb.produceString();
+    return mangleWithRuntimeIdentity(
+        astBuilder,
+        outRuntimeIdentity,
+        [&](ManglingContext* context)
+        {
+            emitRaw(context, "_SW");
+            emitQualifiedName(context, sub, true);
+            emitType(context, sup);
+        });
 }
 
-String getMangledNameForConformanceWitness(ASTBuilder* astBuilder, Type* sub, Type* sup)
+String getMangledNameForConformanceWitness(
+    ASTBuilder* astBuilder,
+    Type* sub,
+    Type* sup,
+    String* outRuntimeIdentity)
 {
     SLANG_AST_BUILDER_RAII(astBuilder);
-    // The mangled form for a witness that `sub`
-    // conforms to `sup` will be named:
-    //
-    //     {Conforms(sub,sup)} => _SW{sub}{sup}
-    //
-    ManglingContext context(astBuilder);
-    emitRaw(&context, "_SW");
-    emitType(&context, sub);
-    emitType(&context, sup);
-    return context.sb.produceString();
+    return mangleWithRuntimeIdentity(
+        astBuilder,
+        outRuntimeIdentity,
+        [&](ManglingContext* context)
+        {
+            emitRaw(context, "_SW");
+            emitType(context, sub);
+            emitType(context, sup);
+        });
 }
 
 // This function takes an additional parameter to get a simplified
