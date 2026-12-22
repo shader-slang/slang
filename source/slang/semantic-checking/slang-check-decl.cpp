@@ -21192,7 +21192,12 @@ void checkDerivativeAttributeImpl(
         attr->funcExpr,
         genericSignatureResolutionStatus);
 
-    auto checkedDerivativeExpr = visitor->dispatchExpr(derivativeExprToCheck, ctx);
+    // Derivative attribute arguments may name members without a receiver, just like
+    // `[ForwardDerivativeOf(...)]` and `[DerivativeMember(...)]`. Check them under the same
+    // allowance so interface requirement references reach this function's own checks instead of
+    // being rejected as static member accesses.
+    auto checkedDerivativeExpr =
+        visitor->dispatchExpr(derivativeExprToCheck, ctx.allowStaticReferenceToNonStaticMember());
     attr->funcExpr = checkedDerivativeExpr;
     if (attr->args.getCount())
         attr->args[0] = attr->funcExpr;
