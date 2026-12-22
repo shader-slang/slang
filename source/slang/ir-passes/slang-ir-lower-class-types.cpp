@@ -991,7 +991,9 @@ struct ClassTypeLoweringContext
 
         // `lowerComInterfaces` has given each method the types that native code passes. The
         // first parameter is `this`, which a function of a virtual table receives as the
-        // address of the pointer to the table, whatever the object behind it is.
+        // address of the pointer to the table, whatever the object behind it is. Every method
+        // has that parameter: the front end rejects a static method in a COM interface, and
+        // the check of native signatures rejects an initializer, whose result is the class.
         auto memberFuncAttr = builder.getAttr(kIROp_NativeMemberFuncAttr);
         for (UInt i = 0; i < interfaceType->getOperandCount(); i++)
         {

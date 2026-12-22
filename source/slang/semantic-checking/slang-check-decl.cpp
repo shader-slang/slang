@@ -13582,6 +13582,18 @@ void SemanticsDeclBasesVisitor::visitInterfaceDecl(InterfaceDecl* decl)
             getSink()->diagnose(
                 Diagnostics::AssociatedTypeNotAllowedInComInterface{.decl = associatedType});
         }
+
+        // A method of a COM interface is an entry of the virtual table of an object, and a
+        // call passes that object as `this`, so the table has no entry for a static method.
+        for (auto member : decl->getDirectMemberDecls())
+        {
+            auto callable = as<CallableDecl>(maybeGetInner(member));
+            if (callable && callable->hasModifier<HLSLStaticModifier>())
+            {
+                getSink()->diagnose(
+                    Diagnostics::StaticMethodNotAllowedInComInterface{.decl = callable});
+            }
+        }
     }
 }
 

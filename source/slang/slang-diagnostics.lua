@@ -3191,6 +3191,13 @@ err(
     span { loc = "decl:Decl", message = "an interface type that inherits from a [COM] interface must itself be a [COM] interface" }
 )
 
+err(
+    "static-method-not-allowed-in-com-interface",
+    31129,
+    "static method not allowed in [COM] interface",
+    span { loc = "decl:Decl", message = "static method not allowed in a [COM] interface" }
+)
+
 --
 -- 3113x - DerivativeMember Attribute
 --
