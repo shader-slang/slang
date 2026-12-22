@@ -328,6 +328,19 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
                 }
                 break;
             }
+        case CompilerOptionName::SPIRVInlineMode:
+            {
+                for (auto v : option.value)
+                {
+                    SLANG_RELEASE_ASSERT(v.kind == CompilerOptionValueKind::Int);
+                    const auto modeName = NameValueUtil::findName(
+                        TypeTextUtil::getSPIRVInlineModeInfos(),
+                        v.intValue);
+                    SLANG_RELEASE_ASSERT(modeName.getLength() != 0);
+                    sb << " " << name << " " << modeName;
+                }
+                break;
+            }
         case CompilerOptionName::GLSLForceScalarLayout:
         case CompilerOptionName::ForceDXLayout:
         case CompilerOptionName::ForceCLayout:

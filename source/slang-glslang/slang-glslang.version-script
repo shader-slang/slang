@@ -15,6 +15,7 @@
         glslang_compile_1_1;
         glslang_compile_1_2;
         glslang_compile_1_3;
+        glslang_compile_1_4;
         glslang_disassembleSPIRV;
         glslang_disassembleSPIRVWithResult;
         glslang_freeDisassembly;

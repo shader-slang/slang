@@ -216,6 +216,19 @@ static const NamesDescriptionValue s_bitfieldPackingRules[] = {
      "required. This bit order differs from MSVC on little-endian platforms."},
 };
 
+static const NamesDescriptionValue s_spirvInlineModes[] = {
+    {ValueInt(slang::SPIRVInlineMode::Exhaustive),
+     "exhaustive",
+     "Inline every function call (default). Each call site gets its own copy of the callee."},
+    {ValueInt(slang::SPIRVInlineMode::Opaque),
+     "opaque",
+     "Inline only calls that pass or return an image, a sampler or a sampled image."},
+    {ValueInt(slang::SPIRVInlineMode::None),
+     "none",
+     "Don't run an inlining pass; functions stay functions. Slang still inlines the functions it "
+     "always inlines, such as [ForceInline] functions."},
+};
+
 static const NamesDescriptionValue s_optimizationLevels[] = {
     {SLANG_OPTIMIZATION_LEVEL_NONE, "0,none", "Disable all optimizations"},
     {SLANG_OPTIMIZATION_LEVEL_DEFAULT,
@@ -309,6 +322,11 @@ static const NamesDescriptionValue s_fileSystemTypes[] = {
 /* static */ ConstArrayView<NamesDescriptionValue> TypeTextUtil::getBitfieldPackingRulesInfos()
 {
     return makeConstArrayView(s_bitfieldPackingRules);
+}
+
+/* static */ ConstArrayView<NamesDescriptionValue> TypeTextUtil::getSPIRVInlineModeInfos()
+{
+    return makeConstArrayView(s_spirvInlineModes);
 }
 
 /* static */ ConstArrayView<NamesDescriptionValue> TypeTextUtil::getOptimizationLevelInfos()
