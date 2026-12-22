@@ -52,8 +52,9 @@ private:
     bool refusesSlangRuntime;
 };
 
-// A shared library that gives every symbol of `library` except `createLLVMBuilder_V4`, which is
-// what the compiler sees of the `slang-llvm` library of a release before that function.
+// A shared library that gives every symbol of `library` except `createLLVMBuilder_V4` and
+// `getLLVMTargetCCallingConvention_V1`, which came with it. The rest is what the compiler sees
+// of the `slang-llvm` library of a release before these functions.
 class LibraryWithoutBuilderVersion4 : public ComBaseObject, public ISlangSharedLibrary
 {
 public:
@@ -71,7 +72,9 @@ public:
 
     SLANG_NO_THROW void* SLANG_MCALL findSymbolAddressByName(char const* name) SLANG_OVERRIDE
     {
-        if (UnownedStringSlice(name) == UnownedStringSlice("createLLVMBuilder_V4"))
+        const UnownedStringSlice nameSlice(name);
+        if (nameSlice == UnownedStringSlice("createLLVMBuilder_V4") ||
+            nameSlice == UnownedStringSlice("getLLVMTargetCCallingConvention_V1"))
             return nullptr;
         return library->findSymbolAddressByName(name);
     }
@@ -384,6 +387,35 @@ SLANG_UNIT_TEST(llvmLibraryWithoutBuilderVersion4, NoRenderApi)
             diagnosticText.indexOf(
                 UnownedStringSlice("has no function 'createLLVMBuilder_V4', which an atomic "
                                    "operation needs")) >= 0);
+        SLANG_CHECK(diagnosticText.indexOf(UnownedStringSlice("internal error")) < 0);
+    }
+
+    // A function that native code calls takes a vector as C passes a struct of its elements,
+    // which depends on the calling convention of the target. The library tells the convention
+    // from the release with version 4 on, so the compilation fails with the same error.
+    {
+        const char* vectorSource = R"(
+            export __extern_cpp float sumOf(float2 v)
+            {
+                return v.x + v.y;
+            }
+            )";
+
+        ComPtr<ISlangSharedLibrary> sharedLibrary;
+        ComPtr<slang::IBlob> diagnostics;
+        const SlangResult loadResult =
+            loadHostCallableViaLLVM(globalSession, vectorSource, sharedLibrary, diagnostics);
+        SLANG_CHECK(SLANG_FAILED(loadResult));
+        SLANG_CHECK(sharedLibrary == nullptr);
+
+        SLANG_CHECK_ABORT(diagnostics != nullptr);
+        const UnownedStringSlice diagnosticText(
+            (const char*)diagnostics->getBufferPointer(),
+            diagnostics->getBufferSize());
+        SLANG_CHECK(
+            diagnosticText.indexOf(
+                UnownedStringSlice("has no function 'getLLVMTargetCCallingConvention_V1', which "
+                                   "the C calling convention of this function needs")) >= 0);
         SLANG_CHECK(diagnosticText.indexOf(UnownedStringSlice("internal error")) < 0);
     }
 }

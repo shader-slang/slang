@@ -818,12 +818,13 @@ struct NativeCallingConventionContext
     {
         if (!hasConventionQuery)
         {
-            // The library cannot tell the convention of the target, and its builder cannot
-            // emit what a convention needs. The diagnostic is an internal error, which ends
-            // the compilation.
-            sink->diagnose(Diagnostics::Unimplemented{
-                .feature = "the C calling convention with a `slang-llvm` library that is older "
-                           "than the compiler",
+            // The library of an older release cannot tell the convention of the target, and its
+            // builder cannot emit what a convention needs. An older library is a state of the
+            // installation, not a defect of the compiler, so we report the error that the back
+            // end reports for code that needs a newer builder.
+            sink->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
+                .functionName = "getLLVMTargetCCallingConvention_V1",
+                .neededBy = "the C calling convention of this function",
                 .location = func->sourceLoc});
             return;
         }
