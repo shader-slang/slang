@@ -46,6 +46,21 @@ static float halfBitsAsRegister(uint16_t halfBits)
     return IntAsFloat(int32_t(halfBits));
 }
 
+// Returns the bits of the `half` nearest to `value`. A NaN gives a quiet NaN with the sign and the
+// highest payload bits of `value`.
+static uint16_t narrowFloatToHalf(float value)
+{
+    // `FloatToHalf` gives every NaN the same signaling encoding, and an operation on a signaling
+    // NaN raises the invalid exception, so a NaN does not go through it.
+    if (!Math::IsNaN(value))
+        return FloatToHalf(value);
+
+    // The highest of the 10 fraction bits of a `half` is the quiet bit. The other 9 take the
+    // payload bits that follow the quiet bit of the `float`.
+    const uint32_t bits = uint32_t(FloatAsInt(value));
+    return uint16_t(((bits >> 16) & 0x8000u) | 0x7e00u | ((bits >> 13) & 0x01ffu));
+}
+
 // Parses the command line of the process into `__argc` and `__argv`, on the first call only.
 //
 // The startup code of a C runtime library does this before it calls `main`. A freestanding image
@@ -114,14 +129,19 @@ extern "C"
 
     // The C library of Visual Studio has no `roundeven`. A value that is halfway between two
     // integers rounds to the even one, which is twice the rounding of half the value; `round`
-    // is right for every other value.
+    // is right for every other value. An infinity is returned first, because the difference
+    // that finds a halfway value is not defined for it and would raise the invalid exception.
     SLANG_RT_API float _slang_rt_roundevenf(float x)
     {
+        if (Math::IsInf(x))
+            return x;
         return fabsf(x - truncf(x)) == 0.5f ? 2.0f * roundf(x * 0.5f) : roundf(x);
     }
 
     SLANG_RT_API double _slang_rt_roundeven(double x)
     {
+        if (Math::IsInf(x))
+            return x;
         return fabs(x - trunc(x)) == 0.5 ? 2.0 * round(x * 0.5) : round(x);
     }
 
@@ -201,12 +221,12 @@ extern "C"
 
     SLANG_RT_API float _slang_rt_truncsfhf2(float value)
     {
-        return halfBitsAsRegister(FloatToHalf(value));
+        return halfBitsAsRegister(narrowFloatToHalf(value));
     }
 
     SLANG_RT_API float _slang_rt_truncdfhf2(double value)
     {
-        return halfBitsAsRegister(FloatToHalf(roundDoubleToOddFloat(value)));
+        return halfBitsAsRegister(narrowFloatToHalf(roundDoubleToOddFloat(value)));
     }
 }
 
