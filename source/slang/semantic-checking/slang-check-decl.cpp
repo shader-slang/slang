@@ -24080,9 +24080,9 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
 
     // visit the body of our funcDecl, propagate capabilities.
     //
-    // A `__target_switch` in the body is checked against the capabilities that `funcDecl`
-    // declares to require, which include those of the declarations that enclose it. Consider
-    // this example:
+    // A `__target_switch` or `__stage_switch` in the body is checked against the capabilities
+    // that `funcDecl` declares to require, which include those of the declarations that enclose
+    // it and, for an entry point with a `[require]` attribute, its stage. Consider this example:
     //
     //     class Box
     //     {
