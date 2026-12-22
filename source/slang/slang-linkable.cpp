@@ -820,6 +820,13 @@ IArtifact* ComponentType::getTargetArtifact(Int targetIndex, slang::IBlob** outD
             {
                 for (auto entryPoint : module->getEntryPoints())
                 {
+                    // An HGBC library may export only constructors. Its imports can
+                    // contain generic host helpers with no specialization arguments
+                    // here. Leave those helpers available to their callers without
+                    // trying to link an IRGeneric as a concrete entry point.
+                    if (linkage->targets[targetIndex]->getTarget() == CodeGenTarget::HGBC &&
+                        entryPoint->getSpecializationParamCount() != 0)
+                        continue;
                     components.add(entryPoint);
                     entryPointsDiscovered = true;
                 }
