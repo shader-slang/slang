@@ -4,7 +4,7 @@
 // interpretation. The builtin-operator fast path now emits a dedicated error instead of letting it
 // fall through to a confusing `ambiguous call`/`no overload` (#11648, regression of #11493).
 // Front-end error, target-independent; `non-exhaustive` ignores the cascading errors.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void test(
     float a,

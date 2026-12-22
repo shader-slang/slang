@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -profile cs_5_0 -entry computeMain -line-directive-mode none
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -profile cs_5_0 -entry computeMain -line-directive-mode none
 
 // Check that user code can declare and use a generic
 // `struct` type.

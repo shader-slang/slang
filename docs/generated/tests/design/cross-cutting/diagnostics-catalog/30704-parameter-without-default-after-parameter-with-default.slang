@@ -11,7 +11,7 @@
 //META: catalog_name=parameter-without-default-after-parameter-with-default
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void f(int a = 5, int b) {}
 [shader("compute")][numthreads(1,1,1)]

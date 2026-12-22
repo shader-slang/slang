@@ -11,7 +11,7 @@
 //META: catalog_name=set-accessor-may-not-have-more-than-one-param
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S {
     int x;

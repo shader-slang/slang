@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Verify recursive differentiable-type registration reports the shared
 // nesting diagnostic instead of recursing indefinitely.

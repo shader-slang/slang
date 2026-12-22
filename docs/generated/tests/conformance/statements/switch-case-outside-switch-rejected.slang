@@ -13,7 +13,7 @@
 // with E39999. The test puts `case 1:` directly inside a function body;
 // CHECK asserts E39999 under the `case` token, proving the placement
 // restriction is enforced.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

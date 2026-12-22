@@ -13,7 +13,7 @@
 
 // A namespace declaration nested inside a function body is not allowed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

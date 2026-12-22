@@ -145,6 +145,61 @@ interface __IMinMax : IComparable
         return this;
     }
 }
+
+// `IHashable` of the module `slang.collections` is an alias of `__IHashable`, and that module
+// states what a conformance has to meet. We declare the interface here because the compiler
+// provides the two methods for a struct that does not declare them, and `__builtin_requirement`,
+// which marks such a method, belongs to the core module. The functions after the interface are
+// what the provided methods call, so a struct can conform wherever the interface is visible.
+[ValueTypeOnly]
+interface __IHashable
+{
+    /// Return whether `this` and `other` are identical.
+    __builtin_requirement($((int)BuiltinRequirementKind::HashableIsIdenticalTo))
+    bool isIdenticalTo(This other);
+
+    /// Return a hash code that is the same for any two identical values. Which hash code it
+    /// is, is unspecified: it can differ between targets and between versions of Slang.
+    __builtin_requirement($((int)BuiltinRequirementKind::HashableGetHashCode))
+    uint getHashCode();
+}
+
+/// Return a hash code for the bits of `value`.
+uint __hashBits(uint64_t value)
+{
+    // The table of a dictionary uses the low bits of a hash code, so values that differ only
+    // in their high bits, or only by a multiple of the table size, need hash codes that differ
+    // in the low bits. We mix the bits with the finalizer of MurmurHash3.
+    uint64_t bits = value;
+    bits ^= bits >> 33;
+    bits *= 0xff51afd7ed558ccdULL;
+    bits ^= bits >> 33;
+    bits *= 0xc4ceb9fe1a85ec53ULL;
+    bits ^= bits >> 33;
+    return uint(bits);
+}
+
+/// Return a hash code that is computed from two hash codes and that depends on their order.
+uint __combineHash(uint first, uint second)
+{
+    return __hashBits((uint64_t(first) << 32) | uint64_t(second));
+}
+
+/// Return whether `first` and `second` are identical by the conformance of `T` to `__IHashable`.
+/// The `isIdenticalTo` that the compiler provides for a struct compares each field with this
+/// function, so that a method of the same name that the type of a field declares apart from
+/// its conformance is not called.
+bool __isIdenticalByConformance<T : __IHashable>(T first, T second)
+{
+    return first.isIdenticalTo(second);
+}
+
+/// Return the hash code of `value` by the conformance of `T` to `__IHashable`. The `getHashCode`
+/// that the compiler provides for a struct hashes each field with this function.
+uint __hashCodeByConformance<T : __IHashable>(T value)
+{
+    return value.getHashCode();
+}
 //@public:
 
 /// Represents types that has a defined range of values.
@@ -991,6 +1046,15 @@ interface __EnumType : ILogical
     __init(__Tag value);
 };
 
+// A type resulting from a `class` declaration.
+//
+// The parser makes every `class` declaration conform to this interface, so an
+// `extension<T : __ClassType> T` applies to all class types and to no other type.
+[builtin]
+interface __ClassType
+{
+};
+
 
 //@public:
 
@@ -1088,6 +1152,83 @@ interface IRWArray<T> : IArray<T>
         get;
         set;
     }
+}
+
+/// Represents types whose elements a loop of the form `for (x in sequence)` can visit.
+/// @param T The type of the elements.
+/// @remarks This interface is implemented by `Array`.
+///
+/// A sequence hands out its elements through a *cursor*, a value that records how far a
+/// traversal of the sequence has come. The sequence keeps the elements and a cursor keeps only
+/// a position, so a traversal does not copy the sequence.
+///
+/// The loop `for (x in sequence) body`, which is part of Slang 202c, requires that the type of
+/// `sequence` conforms to this interface for one type `T`. The loop evaluates `sequence` once,
+/// calls `makeCursor()` once, and then calls `readAndMoveNext` before each iteration. The loop
+/// runs `body` with the returned element as `x`, which `body` cannot assign to, and ends when
+/// `readAndMoveNext` returns `none`.
+///
+/// A cursor is valid for the value of the sequence that `makeCursor()` was called on, and for
+/// the copies of that value. A write to a sequence leaves a value that the cursor is not valid
+/// for, be it an assignment to the sequence or to one of its elements, or an operation that
+/// adds an element or removes one. `readAndMoveNext` has the precondition that its cursor is
+/// valid for the sequence that the method is called on.
+///
+/// A loop reads its sequence until the loop ends, and nothing may write to the sequence
+/// meanwhile: the behavior of a program is undefined when the body of a loop assigns to the
+/// sequence that the loop visits or to one of its elements, or adds an element to it or
+/// removes one.
+/// @example The following example shows how to define a generic function that computes the sum
+/// of the elements of a sequence, and a type that such a function accepts.
+/// ```csharp
+/// int sum<S : IEnumerable<int>>(S sequence)
+/// {
+///     int result = 0;
+///     for (x in sequence)
+///         result += x;
+///     return result;
+/// }
+///
+/// // The integers from `first` up to, but not including, `end`.
+/// struct IntRange : IEnumerable<int>
+/// {
+///     int first;
+///     int end;
+///
+///     // A cursor is the next integer that the range hands out.
+///     typealias Cursor = int;
+///
+///     Cursor makeCursor() { return first; }
+///
+///     Optional<int> readAndMoveNext(inout Cursor cursor)
+///     {
+///         if (cursor >= end)
+///             return none;
+///         cursor++;
+///         return cursor - 1;
+///     }
+/// }
+///
+/// int sumOfExamples()
+/// {
+///     int values[3] = { 1, 2, 3 };
+///     return sum(values) + sum(IntRange(0, 4)); // 6 + 6
+/// }
+/// ```
+[KnownBuiltin($((int)KnownBuiltinDeclName::IEnumerable))]
+interface IEnumerable<T>
+{
+    /// The type of a cursor of the sequence.
+    associatedtype Cursor;
+
+    /// Return a cursor at the first element of the sequence.
+    Cursor makeCursor();
+
+    /// Return the element at `cursor` and move `cursor` to the element after it, or return
+    /// `none` when `cursor` is past the last element.
+    ///
+    /// Precondition: `cursor` is valid for this sequence.
+    Optional<T> readAndMoveNext(inout Cursor cursor);
 }
 
 // The "comma operator" is effectively just a generic function that returns its second
@@ -1189,6 +1330,12 @@ struct $(kBaseTypes[tt].name)
     : __BuiltinType
 
 ${
+    // Each base type declares every builtin marker interface it implements, including those
+    // that its other markers already refine. A declared conformance gives a constraint such as
+    // `T : __BuiltinScalarType` a direct witness, which adds no upcast cost in overload ranking.
+    // The scalar-to-vector splat on `vector<ToType,N>` depends on this: with a transitive witness
+    // it would rank below the exact-match, explicit-only `__init(int)` of `vector<float,N>`, and
+    // `float4 v = i;` (as well as `msad4` in the core module) would fail to type-check.
     switch (kBaseTypes[tt].tag)
     {
     case BaseType::Half:
@@ -1199,6 +1346,7 @@ $}
     ,  __BuiltinRealType
     ,  __BuiltinSignedArithmeticType
     ,  __BuiltinArithmeticType
+    ,  __BuiltinScalarType
 ${
         break;
     case BaseType::Int8:
@@ -1231,6 +1379,7 @@ ${
     case BaseType::Bool:
 $}
     ,  __BuiltinLogicalType
+    ,  __BuiltinScalarType
 ${
         break;
 
@@ -1283,8 +1432,14 @@ ${
     case BaseType::Bool:
 $}
         [__unsafeForceInlineEarly] __intrinsic_op($(kIROp_Eql)) bool equals(This other);
-        [__unsafeForceInlineEarly] __intrinsic_op($(kIROp_Less)) bool lessThan(This other);
-        [__unsafeForceInlineEarly] __intrinsic_op($(kIROp_Leq)) bool lessThanOrEquals(This other);
+        // SPIR-V has no ordering comparison for Boolean operands, and GLSL and
+        // WGSL do not allow relational operators on Booleans, so the ordering
+        // `false < true` is defined with the logical operators that every
+        // target supports: `a < b` is `!a && b`, `a <= b` is `!a || b`. The
+        // non-short-circuit `and`/`or` keep both operands evaluated and the
+        // comparison branchless, as ordering comparisons are on other types.
+        [__unsafeForceInlineEarly] bool lessThan(This other) { return and(!this, other); }
+        [__unsafeForceInlineEarly] bool lessThanOrEquals(This other) { return or(!this, other); }
         [__unsafeForceInlineEarly] This shl(int other) { return __intCast<This>(__shl(__intCast<int>(this), other)); }
         [__unsafeForceInlineEarly] This shr(int other) { return __intCast<This>(__shr(__intCast<int>(this), other)); }
         [__unsafeForceInlineEarly] This bitAnd(This other) { return __intCast<This>(__and(__intCast<int>(this), __intCast<int>(other))); }
@@ -1570,10 +1725,15 @@ __intrinsic_op($(kIROp_AlignedAttr))
 internal int __align_attr(int alignment);
 
 __intrinsic_op($(kIROp_Load))
-internal T __load_aligned<T>(T* ptr, int alignmentAttr);
+internal T __load_aligned<T, Access access, AddressSpace addrSpace, L:IBufferDataLayout>(
+    Ptr<T, access, addrSpace, L> ptr,
+    int alignmentAttr);
 
 __intrinsic_op($(kIROp_Store))
-internal void __store_aligned<T>(T* ptr, T value, int alignmentAttr);
+internal void __store_aligned<T, AddressSpace addrSpace, L:IBufferDataLayout>(
+    Ptr<T, Access::ReadWrite, addrSpace, L> ptr,
+    T value,
+    int alignmentAttr);
 
 //@public:
 
@@ -1583,13 +1743,16 @@ internal void __store_aligned<T>(T* ptr, T value, int alignmentAttr);
 /// @param ptr The pointer to load from.
 /// @return The value loaded from the pointer.
 /// @remarks When targeting SPIRV, this function maps to an `OpLoad` instruction with the `Aligned` memory operand.
-/// The functions maps to normal load operation on other targets.
+/// When targeting CUDA, device-pointer loads use aligned wrapper types and immutable
+/// device-pointer loads may use `__ldg`.
+/// The function maps to normal load operation on other targets.
 ///
 [__NoSideEffect]
 [ForceInline]
-T loadAligned<int alignment, T>(T* ptr)
+__generic<int alignment, T, Access access, AddressSpace addrSpace, L:IBufferDataLayout>
+T loadAligned(Ptr<T, access, addrSpace, L> ptr)
 {
-    return __load_aligned(ptr, __align_attr(alignment));
+    return __load_aligned<T, access, addrSpace, L>(ptr, __align_attr(alignment));
 }
 
 /// Store a value to a pointer with a known alignment.
@@ -1598,12 +1761,14 @@ T loadAligned<int alignment, T>(T* ptr)
 /// @param ptr The pointer to store value to.
 /// @param value The value to store.
 /// @remarks When targeting SPIRV, this function maps to an `OpStore` instruction with the `Aligned` memory operand.
-/// The functions maps to normal store operation on other targets.
+/// When targeting CUDA, device-pointer stores use aligned wrapper types.
+/// The function maps to normal store operation on other targets.
 ///
 [ForceInline]
-void storeAligned<int alignment, T>(T* ptr, T value)
+__generic<int alignment, T, AddressSpace addrSpace, L:IBufferDataLayout>
+void storeAligned(Ptr<T, Access::ReadWrite, addrSpace, L> ptr, T value)
 {
-    __store_aligned(ptr, value, __align_attr(alignment));
+    __store_aligned<T, addrSpace, L>(ptr, value, __align_attr(alignment));
 }
 
 //@hidden:
@@ -1848,6 +2013,16 @@ struct BorrowInOutParam<T>
 __magic_type(RefParamType)
 __intrinsic_type($(kIROp_RefParamType))
 struct RefParam<T>
+{};
+
+__magic_type(RefReadOnlyParamType)
+__intrinsic_type($(kIROp_RefParamType))
+struct RefReadOnlyParam<T>
+{};
+
+__magic_type(RefWriteOnlyParamType)
+__intrinsic_type($(kIROp_RefParamType))
+struct RefWriteOnlyParam<T>
 {};
 
 __magic_type(BorrowInParamType)
@@ -2121,60 +2296,30 @@ __magic_type(NativeRefType)
 __intrinsic_type($(kIROp_NativePtrType))
 struct NativeRef
 {
-    __intrinsic_op($(kIROp_GetNativePtr))
+    // A `NativeRef<T>` is the pointer that the reference `val` holds, without a count of its
+    // own, so the conversion changes only the type of the value.
+    __intrinsic_op($(kIROp_BitCast))
     __init(T val);
 };
-
-__generic<T>
-__intrinsic_op($(kIROp_ManagedPtrAttach))
-void __managed_ptr_attach(__ref T val, NativeRef<T> nativeVal);
-
-__generic<T>
-[__unsafeForceInlineEarly]
-T __attachToNativeRef(NativeRef<T> nativeVal)
-{
-    T result;
-    __managed_ptr_attach(result, nativeVal);
-    return result;
-}
 
 //@public:
 
 /// Represents a string.
-/// This type is backed by the Slang core runtime (`Slang::String`), which is
-/// available on host CPU targets (e.g. `-target host-cpp`) and the LLVM-backed
-/// CPU path (`-emit-cpu-via-llvm`). It is explicitly rejected when generating
-/// kernel C++/CUDA output (`-target cpp`, `-target cuda`, `-target ptx`); use
-/// `NativeString` (a null-terminated `const char*`) there instead. On other
+/// A `String` value is available on host CPU targets (e.g. `-target host-cpp`),
+/// where it is a reference to a reference-counted array of bytes, and on the
+/// LLVM-backed CPU path (`-emit-cpu-via-llvm`). It is explicitly rejected when
+/// generating kernel C++/CUDA output (`-target cpp`, `-target cuda`, `-target ptx`);
+/// use `NativeString` (a null-terminated `const char*`) there instead. On other
 /// GPU/shader targets `String` is not a supported value type.
 __magic_type(StringType)
 __intrinsic_type($(kIROp_StringType))
 struct String
 {
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(int val);
+    /// Makes the empty string, which is also the value of a `String` variable
+    /// that is declared without an initial value.
+    __init() { this = ""; }
 
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(uint val);
-
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(int64_t val);
-
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(uint64_t val);
-
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(float val);
-
-    [require(cpp)]
-    __intrinsic_op($(kIROp_MakeString))
-    __init(double val);
-
+    /// Makes a string with a copy of the bytes of `value` up to its first zero byte.
     [require(cpp)]
     __implicit_conversion($(kConversionCost_None))
     __intrinsic_op($(kIROp_MakeString))
@@ -2182,6 +2327,7 @@ struct String
 
     /// Returns the length of the string.
     [require(cpp)]
+    __intrinsic_op($(kIROp_GetStringLength))
     int64_t getLength();
 
     /// Returns the length of the string.
@@ -2315,10 +2461,34 @@ extension int16_t : IRangedValue
 
 __generic<T, let N:int>
 __magic_type(ArrayExpressionType)
-struct Array : IRWArray<T>
+struct Array : IRWArray<T>, IEnumerable<T>
 {
     __intrinsic_op($(kIROp_GetArrayLength))
     int getCount();
+
+    /// The cursor of an array is the index of the element that `readAndMoveNext` returns, or
+    /// `N` when no element is left.
+    typealias Cursor = int;
+
+    [ForceInline]
+    Cursor makeCursor() { return 0; }
+
+    /// Return the element at the index `cursor` and add one to `cursor`, or return `none` when
+    /// `cursor` is `N`.
+    [ForceInline]
+    Optional<T> readAndMoveNext(inout Cursor cursor)
+    {
+        // We inline the two methods, so that a loop over an array reads each element where
+        // the array is stored: a call would pass the whole array by value. The method has one
+        // `return`, because inlining a function with several wraps its body in a loop.
+        Optional<T> element = none;
+        if (cursor < N)
+        {
+            element = this[cursor];
+            cursor++;
+        }
+        return element;
+    }
 }
 
 /// @category math_types Math types
@@ -2975,13 +3145,41 @@ __generic<ToType, let N : int> extension vector<ToType,N>
     __intrinsic_op(BuiltinCast)
     __init<FromType>(vector<FromType,N> value) where ToType(FromType) implicit;
 
+    // The scalar-to-vector splats build `vector<FromType,N>` and convert it with `__builtin_cast`
+    // instead of calling the coercion witness, so a source must be a valid vector element whose
+    // conversion `BuiltinCast` performs: a builtin scalar or an enum. The `where` clause still
+    // decides which element types a source can splat into, and supplies the `constraint+` cost.
+    // A user-defined conversion such as `float.__init(float3)` therefore does not make `float3`
+    // implicitly convertible to `float4`, and an enum source always splats its tag value. The enum
+    // splat is a separate overload because `__EnumType` does not refine `__BuiltinScalarType`.
     __implicit_conversion(constraint+)
     [__unsafeForceInlineEarly]
     [__readNone]
     [TreatAsDifferentiable]
-    __init<FromType>(FromType value) where ToType(FromType) implicit
+    __init<FromType : __BuiltinScalarType>(FromType value) where ToType(FromType) implicit
     {
         this = __builtin_cast<vector<ToType,N>>(vector<FromType,N>(value));
+    }
+
+    __implicit_conversion(constraint+)
+    [__unsafeForceInlineEarly]
+    [__readNone]
+    [TreatAsDifferentiable]
+    __init<FromType : __EnumType>(FromType value) where ToType(FromType) implicit
+    {
+        this = __builtin_cast<vector<ToType,N>>(vector<FromType,N>(value));
+    }
+
+    // A one-element vector of the element type splats through its own overload, because the
+    // splats above accept only scalar and enum sources. Its cost equals that of the
+    // `vector<T,1>` -> `T` -> `vector<T,N>` path, so overload ranking does not change.
+    __implicit_conversion($(kConversionCost_OneVectorToScalar + kConversionCost_ScalarToVector))
+    [__unsafeForceInlineEarly]
+    [__readNone]
+    [TreatAsDifferentiable]
+    __init(vector<ToType,1> value)
+    {
+        this = vector<ToType,N>(value[0]);
     }
 }
 
@@ -4002,8 +4200,8 @@ bool __isInt()
 }
 
 __generic<T>
-__intrinsic_op($(kIROp_IsFloat))
-bool __isFloat_impl(T t);
+__intrinsic_op($(kIROp_IsFloatingPoint))
+bool __isFloatingPoint_impl(T t);
 
 __generic<T>
 __intrinsic_op($(kIROp_IsCoopFloat))
@@ -4015,10 +4213,20 @@ __intrinsic_op($(kIROp_IsHalf))
 bool __isHalf_impl(T t);
 
 __generic<T>
+__intrinsic_op($(kIROp_IsFloat))
+bool __isFloat_impl(T t);
+
+__generic<T>
+__intrinsic_op($(kIROp_IsDouble))
+bool __isDouble_impl(T t);
+
+// Returns true when `T` is any floating-point type (`half`, `float` or `double`), or a vector or
+// matrix of one. `__isHalf`, `__isFloat` and `__isDouble` each test for exactly one of those types.
+__generic<T>
 [__unsafeForceInlineEarly]
-bool __isFloat()
+bool __isFloatingPoint()
 {
-    return __isFloat_impl(__declVal<T>());
+    return __isFloatingPoint_impl(__declVal<T>());
 }
 
 __generic<T>
@@ -4033,6 +4241,23 @@ __generic<T>
 bool __isHalf()
 {
     return __isHalf_impl(__declVal<T>());
+}
+
+// Returns true only when `T` is `float`, or a vector or matrix of `float`. The result is false for
+// `half` and `double`; `__isFloatingPoint` is the test for any floating-point type.
+__generic<T>
+[__unsafeForceInlineEarly]
+bool __isFloat()
+{
+    return __isFloat_impl(__declVal<T>());
+}
+
+// Returns true only when `T` is `double`, or a vector or matrix of `double`.
+__generic<T>
+[__unsafeForceInlineEarly]
+bool __isDouble()
+{
+    return __isDouble_impl(__declVal<T>());
 }
 
 __generic<T>
@@ -4497,6 +4722,11 @@ attribute_syntax[vk_constant_id(location: int)] : VkConstantIdAttribute;
 __attributeTarget(VarDeclBase)
 attribute_syntax [vk_location(location : int)] : GLSLLocationAttribute;
 
+/// Mark a shader output, such as `SV_Position`, as invariant. Emits the SPIR-V `Invariant`
+/// decoration, like GLSL's `invariant gl_Position;`.
+__attributeTarget(VarDeclBase)
+attribute_syntax [vk_invariant] : VkInvariantAttribute;
+
 /// Declare the Vulkan binding index of a global variable.
 __attributeTarget(VarDeclBase)
 attribute_syntax [vk_index(index : int)] : GLSLIndexAttribute;
@@ -4705,6 +4935,14 @@ __attributeTarget(FuncDecl)
 attribute_syntax [NumThreads(x: int, y: int = 1, z: int = 1)]   : NumThreadsAttribute;
 
 /// Indicate a compute shader entry point is only compatible with the specified wave size.
+/// On HLSL this is emitted as `[WaveSize(N)]`, and on WGSL as `@subgroup_size(N)` (with the
+/// `subgroups` and `subgroup_size_control` extensions). SPIR-V and GLSL have no in-shader form,
+/// and Slang does not enforce the size in the generated shader: the application must request it
+/// when it creates the pipeline (`VK_EXT_subgroup_size_control`), using the value that
+/// reflection reports through `EntryPointReflection::getComputeWaveSize`. Without that request
+/// the shader can run at a different wave size. Metal cannot request
+/// a SIMD-group width, so the attribute is ignored there with a warning. CUDA warps are always 32
+/// lanes wide: `[WaveSize(32)]` needs nothing emitted, and any other size is ignored with a warning.
 /// @param numLanes The wave size this shader entrypoint is compatible with. Must be one of 4, 8, 16, 32, 64, 128.
 __attributeTarget(FuncDecl)
 attribute_syntax [WaveSize(numLanes: int)]   : WaveSizeAttribute;
@@ -4783,7 +5021,7 @@ attribute_syntax [mutating] : MutatingAttribute;
 /// it to be called with a non-mutating value of `S`.
 /// @see `[mutating]`.
 ///
-__attributeTarget(AccessorDecl)
+__attributeTarget(FunctionDeclBase)
 attribute_syntax [nonmutating] : NonmutatingAttribute;
 
 /// Marks a function whose return value should not be discarded. When a call to a
@@ -4841,6 +5079,25 @@ enum _AttributeTargets
 /// @param target The type of declarations to which the attribute can be applied.
 __attributeTarget(StructDecl)
 attribute_syntax [__AttributeUsage(target : _AttributeTargets)] : AttributeUsageAttribute;
+
+/// Associate a root signature with a function declaration.
+///
+/// @param value A string that defines the root signature.
+///
+/// This attribute is allowed on any function declaration, but is intended
+/// for use with function declarations used as entry points.
+///
+/// This attribute is currently only intended for use when compiling for D3D12,
+/// in which case the string argument is expected to define a root signature
+/// using the root-signature DSL syntax introduced by HLSL.
+///
+/// An application can query for a root signature attribute and inspect
+/// its argument using the reflection API for user-defined attributes.
+[__AttributeUsage(_AttributeTargets.Function)]
+struct RootSignatureAttribute
+{
+    String value;
+};
 
 /// Specify the storage format of a read-write texture. Can only be used on a texture typed struct field or global parameter.
 /// @param format The storage format of the texture.
@@ -4968,6 +5225,13 @@ attribute_syntax [anyValueSize(size:int)] : AnyValueSizeAttribute;
 __attributeTarget(InterfaceDecl)
 attribute_syntax [Specialize] : SpecializeAttribute;
 
+/// @experimental
+/// Mark an interface that a class cannot declare a conformance to: neither the declaration of
+/// a class nor an extension of a class type can list the interface, or an interface that
+/// inherits from it.
+__attributeTarget(InterfaceDecl)
+attribute_syntax [ValueTypeOnly] : ValueTypeOnlyAttribute;
+
 /// @internal
 /// Marks a declaration as a builtin declaration.
 __attributeTarget(DeclBase)
@@ -5051,7 +5315,7 @@ attribute_syntax [PreferCheckpoint] : PreferCheckpointAttribute;
 
 // @hidden:
 __attributeTarget(DeclBase)
-attribute_syntax [KnownBuiltin(name : int)] : KnownBuiltinAttribute;
+attribute_syntax [KnownBuiltin(name)] : KnownBuiltinAttribute;
 
 __attributeTarget(FunctionDeclBase)
 attribute_syntax [__GLSLRequireShaderInputParameter(parameterNumber:int)] : GLSLRequireShaderInputParameterAttribute;
@@ -5066,14 +5330,16 @@ __attributeTarget(FunctionDeclBase)
 attribute_syntax [NonUniformReturn] : NonDynamicUniformAttribute;
 
 /// Mark a compute shader entry point to allow it to use implicit derivatives.
-/// @remarks This attributes causes Slang to emit `DerivativeGroupQuadsNV` execution mode when producing SPIR-V. The attribute has no
-/// effect on other targets.
+/// @remarks This attribute emits the `DerivativeGroupQuadsKHR` execution mode for SPIR-V
+/// and the `derivative_group_quadsNV` layout qualifier for GLSL.
+/// It has no effect on other targets.
 __attributeTarget(FuncDecl)
 attribute_syntax [DerivativeGroupQuad] : DerivativeGroupQuadAttribute;
 
 /// Mark a compute shader entry point to allow it to use implicit derivatives.
-/// @remarks This attributes causes Slang to emit `DerivativeGroupLinearNV` execution mode when producing SPIR-V. The attribute has no
-/// effect on other targets.
+/// @remarks This attribute emits the `DerivativeGroupLinearKHR` execution mode for SPIR-V
+/// and the `derivative_group_linearNV` layout qualifier for GLSL.
+/// It has no effect on other targets.
 __attributeTarget(FuncDecl)
 attribute_syntax [DerivativeGroupLinear] : DerivativeGroupLinearAttribute;
 

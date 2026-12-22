@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // A generic whose trailing parameter has a default value accepts an explicit
 // argument list shorter than the full parameter count: the missing trailing

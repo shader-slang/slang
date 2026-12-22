@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Tests around interface/generics
 
@@ -21,11 +21,11 @@ struct X : IThing<int>
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
 
     X x;
     IThing<int> i = x;
-    
+
 	outputBuffer[index] = i.get();
 }

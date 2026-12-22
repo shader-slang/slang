@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 // A `[ForceUnroll]` loop bounded by a value that is not compile-time constant can never be
 // unrolled, no matter what else the unroller does first. Deferring nested loops whose bound

@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/pipeline/04b-pre-link-passes.md#phase-d-non-essential-validation-stripping-and-finalization
-//META: doc_section_digest=e3c7922976a98da21daee6faebad4ef0647c4f9a2febd876436b3aaff10a665f
+//META: doc_section_digest=e7c210e2cea55bd2d83ae7a0ea9cf43217c586ddb37974a6331e3f9f13ae57e5
 //META: purpose=Phase D's checkForMissingReturns (D5) warns when a non-void function has a control-flow path that reaches the end of the body without returning.
 //META: intent=negative
 //META: pipeline_stage=ir-pass
@@ -15,7 +15,9 @@
 // because that is where the diagnostic is reported, and the code CHECK
 // pins the warning identity.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+// `no-downstream-validation` is permanent here: FXC rejects a function that does not
+// return a value on all paths (X3507), and this test makes that function on purpose.
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation):-target hlsl -stage compute -entry main
 
 uniform int a;
 uniform RWStructuredBuffer<int> buf;

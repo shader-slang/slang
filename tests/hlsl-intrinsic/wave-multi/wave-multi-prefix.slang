@@ -1,7 +1,8 @@
 //TEST:SIMPLE(filecheck=CHECK_SPIRV): -stage compute -entry computeMain -target spirv -DNO_INTEGER_MATRIX
 //TEST:SIMPLE(filecheck=CHECK_GLSL): -stage compute -entry computeMain -target glsl -DNO_INTEGER_MATRIX
 //TEST:SIMPLE(filecheck=CHECK_CUDA): -stage compute -entry computeMain -target cuda
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -stage compute -entry computeMain -target hlsl
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveMultiPrefixBitXor'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -stage compute -entry computeMain -target hlsl
 
 //
 // Tests all variants and overloads of WaveMultiPrefix* arithmetic intrinsics.
@@ -35,7 +36,7 @@ struct OutputData
 RWStructuredBuffer<OutputData> outputBuffer;
 
 // CHECK_SPIRV: OpCapability GroupNonUniformPartitioned
-// CHECK_SPIRV: OpExtension "SPV_NV_shader_subgroup_partitioned"
+// CHECK_SPIRV: OpExtension "SPV_EXT_shader_subgroup_partitioned"
 // CHECK_SPIRV: OpGroupNonUniformIAdd{{.*}}PartitionedExclusiveScan
 // CHECK_SPIRV: OpGroupNonUniformIMul{{.*}}PartitionedExclusiveScan
 // CHECK_SPIRV: OpGroupNonUniformBitwiseAnd{{.*}}PartitionedExclusiveScan

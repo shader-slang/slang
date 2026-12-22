@@ -222,10 +222,10 @@ You may look at these to confirm an opcode spelling (the exact name
 as it appears in `-dump-ir` output). You may **not** mine them for
 behavioral claims the doc does not make.
 
-- `source/slang/slang-ir-insts.lua` — canonical opcode list.
-- `source/slang/slang-ir-insts.h` — C++ wrapper structs.
-- `source/slang/slang-ir.h`, `slang-ir.cpp` — `IRInst` + builder.
-- `source/slang/slang-lower-to-ir.cpp` — AST-type to IR-type
+- `source/slang/ir/slang-ir-insts.lua` — canonical opcode list.
+- `source/slang/ir/slang-ir-insts.h` — C++ wrapper structs.
+- `source/slang/ir/slang-ir.h`, `slang-ir.cpp` — `IRInst` + builder.
+- `source/slang/lower-to-ir/slang-lower-to-ir.cpp` — AST-type to IR-type
   lowering.
 
 The opcode spelling in the IR dump is generally the lowercase Lua
@@ -271,7 +271,7 @@ Type-opcode claims are best observed through one of two mechanisms.
    emit rendering across all targets; the test asserts the per-
    target text individually.
 
-3. **`DIAGNOSTIC_TEST`** for the small set of negative claims (e.g.
+3. **`TEST`** for the small set of negative claims (e.g.
    type-mismatch on assigning a `vector<int,3>` to a `vector<int,4>`,
    error code `E30019`). Use the suggested-annotations form per
    `_common.md`. Keep negative tests rare — most type-opcode claims

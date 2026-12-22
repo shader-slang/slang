@@ -2,20 +2,23 @@
 #include "slang-session.h"
 
 #include "compiler-core/slang-artifact-util.h"
+#include "core/slang-blob.h"
+#include "core/slang-lz4-compression-system.h"
 #include "core/slang-shared-library.h"
-#include "slang-check-impl.h"
 #include "slang-compiler.h"
-#include "slang-lower-to-ir.h"
 #include "slang-mangle.h"
 #include "slang-markdown.h"
 #include "slang-options.h"
-#include "slang-parser.h"
-#include "slang-preprocessor.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-serialize-ast.h"
-#include "slang-serialize-container.h"
-#include "slang-serialize-ir.h"
 #include "slang-standard-module-config.h"
+#include "slang-tag-version.h"
+#include "slang/lower-to-ir/slang-lower-to-ir.h"
+#include "slang/parser/slang-parser.h"
+#include "slang/preprocessor/slang-preprocessor.h"
+#include "slang/semantic-checking/slang-check-impl.h"
+#include "slang/serialization/slang-serialize-ast.h"
+#include "slang/serialization/slang-serialize-container.h"
+#include "slang/serialization/slang-serialize-ir.h"
 
 namespace Slang
 {
@@ -49,6 +52,101 @@ static String findStandardModulePath(String const& stdModuleDirPath, String cons
         return stdModulePath;
 
     return String();
+}
+
+// Optional alternative to the loose standard-module files: if the monolithic
+// slang-standard-modules shared library (built with SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY)
+// is deployed beside slang.dll, obtain a serialized module from it by import
+// path. Returns the module's IR bytes, or null if the library is absent or does
+// not contain the requested module.
+//
+// The library filename is versioned on Mac/Linux and unversioned on Windows, and
+// its build tag is matched against slang.dll before use. The standard modules
+// stay ordinary on-demand imports -- only their *storage* moves from a directory
+// of files into one library. The experimental-feature gate is unaffected, since
+// it is enforced during import resolution regardless of where the bytes come
+// from.
+static ComPtr<ISlangBlob> tryLoadStandardModuleFromMonolithicLibrary(String const& moduleName)
+{
+    typedef const char*(GetBuildTagFunc)();
+    // (importPath, &compressedData, &compressedSize, &uncompressedSize) -> found?
+    typedef int(GetModuleFunc)(const char*, const void**, size_t*, size_t*);
+
+    // Resolve the lookup entry point once (thread-safe static init). The library
+    // handle is intentionally left loaded for the lifetime of the process.
+    static GetModuleFunc* s_getModule = []() -> GetModuleFunc*
+    {
+    // Undecorated library name: versioned off-Windows, matching the filename
+    // slang_add_target produces (see source/slang-monolithic-standard-module-library).
+#if SLANG_WINDOWS_FAMILY
+        String libBaseName = "slang-standard-modules";
+#else
+        String libBaseName = String("slang-standard-modules-") + SLANG_VERSION_NUMERIC;
+#endif
+        SharedLibrary::Handle handle = nullptr;
+
+        // Resolve beside the loaded slang library, the same way the loose
+        // standard-module directory is resolved (getStandardModuleDirPath), so a
+        // Slang loaded by absolute path from a separate SDK directory still finds
+        // its monolithic library -- this library is advertised as a drop-in
+        // replacement for that directory. SharedLibrary::load() applies the
+        // platform prefix/suffix (lib..., .so/.dylib/.dll) to the final path
+        // component while keeping the directory.
+        String libslangPath =
+            SharedLibraryUtils::getSharedLibraryFileName((void*)slang_createGlobalSession);
+        if (libslangPath.getLength())
+        {
+            String besidePath = Path::combine(Path::getParentDirectory(libslangPath), libBaseName);
+            SharedLibrary::load(besidePath.getBuffer(), handle);
+        }
+
+        // Fall back to the OS search path when the beside-slang lookup did not
+        // find it (e.g. slang itself was resolved via the loader search path).
+        if (!handle)
+            SharedLibrary::load(libBaseName.getBuffer(), handle);
+
+        if (!handle)
+            return nullptr;
+
+        auto getTag = (GetBuildTagFunc*)SharedLibrary::findSymbolAddressByName(
+            handle,
+            "slang_getEmbeddedModuleBuildTagString");
+        auto getModule = (GetModuleFunc*)SharedLibrary::findSymbolAddressByName(
+            handle,
+            "slang_getStandardModuleFromMonolithicLibrary");
+
+        // Reject a standard-modules library that does not match this slang build.
+        if (!getTag || !getModule || strcmp(getTag(), SLANG_TAG_VERSION) != 0)
+        {
+            SharedLibrary::unload(handle);
+            return nullptr;
+        }
+        return getModule;
+    }();
+
+    if (!s_getModule)
+        return ComPtr<ISlangBlob>();
+
+    const void* compressed = nullptr;
+    size_t compressedSize = 0;
+    size_t uncompressedSize = 0;
+    if (!s_getModule(moduleName.getBuffer(), &compressed, &compressedSize, &uncompressedSize) ||
+        !compressed || uncompressedSize == 0)
+        return ComPtr<ISlangBlob>();
+
+    // The embedded modules are LZ4-compressed (see
+    // slang-generate-monolithic-standard-module-library); inflate with the same compression system
+    // into a managed blob.
+    List<unsigned char> decompressed;
+    decompressed.setCount(Index(uncompressedSize));
+    if (SLANG_FAILED(LZ4CompressionSystem::getSingleton()->decompress(
+            compressed,
+            compressedSize,
+            uncompressedSize,
+            decompressed.getBuffer())))
+        return ComPtr<ISlangBlob>();
+
+    return RawBlob::create(decompressed.getBuffer(), uncompressedSize);
 }
 
 static SHA1::Digest computeSourceBlobDigest(ISlangBlob* blob)
@@ -187,12 +285,25 @@ void Linkage::addTarget(slang::TargetDesc const& desc)
     auto& optionSet = target->getOptionSet();
     optionSet.inheritFrom(m_optionSet);
 
-    optionSet.set(CompilerOptionName::FloatingPointMode, FloatingPointMode(desc.floatingPointMode));
+    // The floating-point mode, line-directive mode and scalar-layout fields of the target
+    // description override the session's options only when they are not at their defaults, so a
+    // target that leaves them alone inherits the session's values, as it inherits every other
+    // session option. (`forceGLSLScalarBufferLayout` has no "unset" value: `false` inherits, and
+    // a target turns the layout off through its `compilerOptionEntries`, applied last below.)
+    // `profile` and `flags` are not covered by this rule and are applied as they always were.
+    if (desc.floatingPointMode != SLANG_FLOATING_POINT_MODE_DEFAULT)
+        optionSet.set(
+            CompilerOptionName::FloatingPointMode,
+            FloatingPointMode(desc.floatingPointMode));
     optionSet.addTargetFlags(desc.flags);
     optionSet.setProfile(Profile(desc.profile));
 
-    optionSet.set(CompilerOptionName::LineDirectiveMode, LineDirectiveMode(desc.lineDirectiveMode));
-    optionSet.set(CompilerOptionName::GLSLForceScalarLayout, desc.forceGLSLScalarBufferLayout);
+    if (desc.lineDirectiveMode != SLANG_LINE_DIRECTIVE_MODE_DEFAULT)
+        optionSet.set(
+            CompilerOptionName::LineDirectiveMode,
+            LineDirectiveMode(desc.lineDirectiveMode));
+    if (desc.forceGLSLScalarBufferLayout)
+        optionSet.set(CompilerOptionName::GLSLForceScalarLayout, true);
 
     CompilerOptionSet targetOptions;
     targetOptions.load(desc.compilerOptionEntryCount, desc.compilerOptionEntries);
@@ -1104,6 +1215,7 @@ Expr* Linkage::parseTermString(String typeStr, Scope* scope)
         nullptr,
         Dictionary<String, String>(),
         this,
+        getASTBuilder()->getTokenPool(),
         ignoredSourceLanguageDirective,
         languageVersion);
 
@@ -1949,7 +2061,30 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
     }
 
     // Fallback: If the normal search failed, we will just search the whatever modules
-    // from our standard module search path
+    // from our standard module search path.
+    //
+    // First, if the optional slang-standard-modules library is deployed beside
+    // slang.dll, load the module from it. When that library is not deployed this
+    // is a cheap miss and we fall through to the loose-file search below.
+    if (ComPtr<ISlangBlob> embeddedModule =
+            tryLoadStandardModuleFromMonolithicLibrary(moduleName->text))
+    {
+        auto pathInfo = PathInfo::makeFromString(moduleName->text);
+        RefPtr<Module> module = loadModuleImpl(
+            moduleName,
+            pathInfo,
+            embeddedModule,
+            requestingLoc,
+            sink,
+            nullptr,
+            ModuleBlobType::IR,
+            /*isSpeculativeLoad*/ true);
+        if (module)
+        {
+            return module;
+        }
+    }
+
     auto standardModuleDirPath = getStandardModuleDirPath();
     if (standardModuleDirPath.getLength() > 0)
     {
@@ -2010,15 +2145,42 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
     return nullptr;
 }
 
-SourceFile* Linkage::loadSourceFile(String pathFrom, String path)
+// encodeModuleDependencyPaths records each include relative to the primary source file. Once
+// that source is located, searching other directories could select a different file.
+static SourceFile* loadSerializedModuleDependency(
+    IncludeSystem& includeSystem,
+    const String& searchFrom,
+    const String& moduleSourcePath,
+    const String& dependencyPath,
+    PathInfo& pathInfo)
 {
-    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
-    ComPtr<slang::IBlob> blob;
-    PathInfo pathInfo;
-    SLANG_RETURN_NULL_ON_FAIL(includeSystem.findFile(path, pathFrom, pathInfo));
+    if (moduleSourcePath.getLength())
+    {
+        SLANG_RETURN_NULL_ON_FAIL(includeSystem.findFile(
+            SLANG_PATH_TYPE_FILE,
+            moduleSourcePath,
+            dependencyPath,
+            pathInfo));
+    }
+    else
+    {
+        SLANG_RETURN_NULL_ON_FAIL(includeSystem.findFile(dependencyPath, searchFrom, pathInfo));
+    }
+
+    ComPtr<ISlangBlob> blob;
     SourceFile* sourceFile = nullptr;
     SLANG_RETURN_NULL_ON_FAIL(includeSystem.loadFile(pathInfo, blob, sourceFile));
     return sourceFile;
+}
+
+// The writer computes relative paths from the canonical source directory on disk. A virtual
+// file system can use paths that have no corresponding host file.
+static String getSerializedModuleSourcePath(IncludeSystem& includeSystem, const PathInfo& pathInfo)
+{
+    String path = pathInfo.foundPath;
+    if (includeSystem.getFileSystem()->getOSPathKind() == OSPathKind::Direct)
+        Path::getCanonical(path, path);
+    return path;
 }
 
 // Check if a serialized module is up-to-date with current compiler options and source files.
@@ -2035,59 +2197,43 @@ bool Linkage::isBinaryModuleUpToDate(String fromPath, RIFF::ListChunk const* bas
     digestBuilder.append(version);
     m_optionSet.buildHash(digestBuilder);
 
-    // Find the canonical path of the directory containing the module source file.
-    String moduleSrcPath = "";
-
-    auto dependencyChunks = moduleChunk->getFileDependencies();
-    // The first dependency is the module's own source file. We still check it like the rest of
-    // the dependencies, but if that primary source is unavailable we accept the standalone
-    // precompiled module instead of treating it as stale. Missing later dependencies still
-    // indicate a stale source-backed module cache.
-    auto firstDependencyChunk = dependencyChunks.getFirst();
-    if (firstDependencyChunk)
+    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
+    String moduleSourcePath;
+    auto dependencies = moduleChunk->getFileDependencies();
+    for (auto dependency : dependencies)
     {
-        moduleSrcPath = firstDependencyChunk->getValue();
-
-        IncludeSystem includeSystem(
-            &getSearchDirectories(),
-            getFileSystemExt(),
-            getSourceManager());
-        PathInfo modulePathInfo;
-        if (SLANG_SUCCEEDED(includeSystem.findFile(moduleSrcPath, fromPath, modulePathInfo)))
+        String path = dependency->getValue();
+        PathInfo pathInfo;
+        auto sourceFile = loadSerializedModuleDependency(
+            includeSystem,
+            fromPath,
+            moduleSourcePath,
+            path,
+            pathInfo);
+        if (dependency == dependencies.getFirst())
         {
-            moduleSrcPath = modulePathInfo.foundPath;
-            Path::getCanonical(moduleSrcPath, moduleSrcPath);
-        }
-    }
-
-    Index dependencyIndex = 0;
-    for (auto dependencyChunk : dependencyChunks)
-    {
-        auto file = dependencyChunk->getValue();
-        auto sourceFile = loadSourceFile(fromPath, file);
-        if (!sourceFile)
-        {
-            // If we cannot find the source file from `fromPath`,
-            // try again from the module's source file path.
-            if (dependencyChunks.getFirst())
-                sourceFile = loadSourceFile(moduleSrcPath, file);
-        }
-        if (!sourceFile)
-        {
-            if (dependencyIndex == 0)
+            if (!sourceFile)
             {
-                // If the module's own source file is unavailable, we can't prove staleness, so
-                // fall back to accepting the standalone precompiled module. Missing later
-                // dependencies still indicate a stale source-backed module cache.
-                return true;
+                // Preserve the freshness check's retry relative to the primary source entry.
+                // For a bare filename this can find a source in the working directory.
+                String retryFrom = pathInfo.hasFoundPath()
+                                       ? getSerializedModuleSourcePath(includeSystem, pathInfo)
+                                       : path;
+                sourceFile = loadSerializedModuleDependency(
+                    includeSystem,
+                    retryFrom,
+                    moduleSourcePath,
+                    path,
+                    pathInfo);
             }
-            else
-            {
-                return false;
-            }
+            if (!sourceFile)
+                return true; // Standalone binaries can be shipped without their source.
+            moduleSourcePath = getSerializedModuleSourcePath(includeSystem, pathInfo);
         }
+        else if (!sourceFile)
+            return false;
+
         digestBuilder.append(sourceFile->getDigest());
-        dependencyIndex++;
     }
     return digestBuilder.finalize() == existingDigest;
 }
@@ -2234,6 +2380,7 @@ Linkage::IncludeResult Linkage::findAndIncludeFile(
         &includeSystem,
         combinedPreprocessorDefinitions,
         this,
+        module->getASTBuilder()->getTokenPool(),
         &preprocessorHandler);
 
     for (auto& segment : preprocessed)
@@ -2468,38 +2615,22 @@ SlangResult Linkage::loadSerializedModuleContents(
     SLANG_RETURN_ON_FAIL(readSerializedModuleIR(irChunk, session, sourceLocReader, irModule));
     module->setIRModule(irModule);
 
-    // The handling of file dependencies is complicated, because of
-    // the way that the encoding logic tried to make all of the
-    // paths be relative to the primary source file for the module.
-    //
-    // We end up needing to undo some amount of that work here.
-    //
-
     module->clearFileDependency();
-    String moduleSourcePath = moduleFilePathInfo.foundPath;
-    bool isFirst = true;
-    for (auto depenencyFileChunk : moduleChunk->getFileDependencies())
+    IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());
+    String moduleSourcePath;
+    auto dependencies = moduleChunk->getFileDependencies();
+    for (auto dependency : dependencies)
     {
-        auto encodedDependencyFilePath = depenencyFileChunk->getValue();
-
-        auto sourceFile = loadSourceFile(moduleFilePathInfo.foundPath, encodedDependencyFilePath);
-        if (isFirst)
+        PathInfo pathInfo;
+        if (auto sourceFile = loadSerializedModuleDependency(
+                includeSystem,
+                moduleFilePathInfo.foundPath,
+                moduleSourcePath,
+                dependency->getValue(),
+                pathInfo))
         {
-            // The first file is the source for the main module file.
-            // We store the module path as the basis for finding the remaining
-            // dependent files.
-            if (sourceFile)
-                moduleSourcePath = sourceFile->getPathInfo().foundPath;
-            isFirst = false;
-        }
-        // If we cannot find the dependent file directly, try to find
-        // it relative to the module source path.
-        if (!sourceFile)
-        {
-            sourceFile = loadSourceFile(moduleSourcePath, encodedDependencyFilePath);
-        }
-        if (sourceFile)
-        {
+            if (dependency == dependencies.getFirst())
+                moduleSourcePath = getSerializedModuleSourcePath(includeSystem, pathInfo);
             module->addFileDependency(sourceFile);
         }
     }

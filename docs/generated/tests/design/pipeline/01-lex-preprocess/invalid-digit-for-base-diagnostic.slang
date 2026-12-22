@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/pipeline/01-lex-preprocess.md#literal-scanning-and-value-extraction
-//META: doc_section_digest=60402c8d086f96269e6fe5211e0043b74eb989c5d25aea5312e6a4ba5d5f8bf4
+//META: doc_section_digest=6c5b24137d8a00d45340c81231f003fe2cc4825dcc7a3203d181feeb7da8b977
 //META: purpose=Negative probe of the purely syntactic scan-time checks: a digit outside the literal's base is rejected while scanning (E10003).
 //META: intent=negative
 //META: pipeline_stage=lex
@@ -16,7 +16,7 @@
 // rather than on the whole token, and it is pinned to E10003 with the
 // offending digit and base in the message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 static const int bad = 0b102;
 //CHECK:                   ^ invalid digit for base-2 literal: '2'

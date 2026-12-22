@@ -125,14 +125,14 @@ void myVertexShader(
 ## Behavior of `discard` after SPIR-V 1.6
 
 `discard` is translated to OpKill in SPIR-V 1.5 and earlier. But it is translated to OpDemoteToHelperInvocation in SPIR-V 1.6.
-You can use OpDemoteToHelperInvocation by explicitly specifying the capability, "SPV_EXT_demote_to_helper_invocation".
+You can use OpDemoteToHelperInvocation by explicitly specifying the capability, "spvDemoteToHelperInvocationEXT".
 
 As an example, the following command-line arguments can control the behavior of `discard` when targeting SPIR-V.
 
 ```
 slangc.exe test.slang -target spirv -profile spirv_1_5 # emits OpKill
 slangc.exe test.slang -target spirv -profile spirv_1_6 # emits OpDemoteToHelperInvocation
-slangc.exe test.slang -target spirv -capability SPV_EXT_demote_to_helper_invocation -profile spirv_1_5 # emits OpDemoteToHelperInvocation
+slangc.exe test.slang -target spirv -capability spvDemoteToHelperInvocationEXT -profile spirv_1_5 # emits OpDemoteToHelperInvocation
 ```
 
 ## Supported HLSL features when targeting SPIR-V
@@ -207,6 +207,12 @@ By default, a `uniform` parameter defined in the parameter list of an entrypoint
 All `uniform` parameters defined in global scope are grouped together and placed in a default constant buffer. You can make a global uniform parameter laid out as a push constant by using the `[vk::push_constant]` attribute
 on the uniform parameter. All push constants follow the std430 layout by default.
 
+Vulkan allows an entry point to statically use at most one push-constant block.
+The compiler reports error 39033 when an entry point uses more than one, for example when a compute or rasterization entry point reads both a global `[vk::push_constant]` parameter and its own `uniform` parameters.
+The check applies to SPIR-V and to GLSL output, including `-emit-spirv-via-glsl`.
+A block counts as used when the entry point, or a function it calls, refers to it in code that Slang's own dead-code elimination keeps. A read inside a branch that a constant condition removes does not count, but a read in a function called with an argument that makes the read unreachable still counts. With `-g`, an entry point's `uniform` parameters count even when the code never reads them, because Slang loads their values so that a debugger can show them.
+For GLSL output with `-preserve-params`, a module with two or more push-constant blocks omits the blocks that no code uses, because glslang counts every declared block; a module with a single push-constant block keeps it.
+
 ## Specialization Constants
 
 You can specify a global constant to translate into a SPIR-V specialization constant with the `[SpecializationConstant]` attribute.
@@ -228,6 +234,23 @@ Alternatively, the GLSL `layout` syntax is also supported by Slang:
 
 ```glsl
 layout(constant_id = 1) const int MyConst = 1;
+```
+
+SPIR-V stores the default value of a specialization constant as a literal, so the default value must be a compile-time constant.
+The compiler reports error 57008 when the default value depends on another specialization constant or on a call to a function.
+The check applies to SPIR-V and to GLSL output, including `-emit-spirv-via-glsl`.
+A value that is computed from specialization constants can be a `static const` instead:
+
+```csharp
+[SpecializationConstant]
+const bool useHighQuality = true;
+
+// error 57008: the default value depends on `useHighQuality`.
+// [SpecializationConstant]
+// const int sampleCount = useHighQuality ? 16 : 4;
+
+// Computed from the value that `useHighQuality` is specialized to.
+static const int sampleCount = useHighQuality ? 16 : 4;
 ```
 
 ## SPIR-V specific Attributes

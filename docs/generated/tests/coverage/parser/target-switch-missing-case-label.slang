@@ -15,7 +15,7 @@
 // the token it actually found against the literal expectation
 // "'case' or 'default'" and enters recovery.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main()

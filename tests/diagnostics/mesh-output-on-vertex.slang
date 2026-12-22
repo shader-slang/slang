@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target spirv -skip-spirv-validation
+//TEST:SIMPLE(diag=diag): -target spirv
 
 // Regression test for #9430 (companion to stream-output-on-vertex).
 //

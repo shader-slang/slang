@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Test here is to try and associate a value with a type
 
@@ -9,7 +9,7 @@ Doesn't work because ...
 
 .slang(29): error 30027: 'Type' is not a member of '.This'.
     return e::Type::kE;
-    
+
 */
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
@@ -22,7 +22,7 @@ enum class Enum
 
 interface IHasType
 {
-    associatedtype Type;   
+    associatedtype Type;
 };
 
 // This is a little perverse, because I'm defining as an associated type that is
@@ -46,11 +46,11 @@ Enum getType(IHasType e)
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
-   
+
     B b;
     let e = getType(b);
-    
+
     outputBuffer[dispatchThreadID.x] = int(e);
 }

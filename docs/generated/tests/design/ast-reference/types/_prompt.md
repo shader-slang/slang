@@ -144,7 +144,7 @@ emitted text per target:
   the documented surface form" claim.
 
 Pre-backend type claims do not need multi-target directives. Test
-each claim once with `INTERPRET` or once with `DIAGNOSTIC_TEST`.
+each claim once with `INTERPRET` or once with `TEST`.
 
 ### Not testable through slangc (record under `## Untested claims`)
 
@@ -282,9 +282,9 @@ in `README.md`.
 
 ## Source files you may consult for verification only
 
-- `source/slang/slang-ast-type.h`
-- `source/slang/slang-ast-base.h`
-- `source/slang/slang-ast-val.h`
+- `source/slang/ast/slang-ast-type.h`
+- `source/slang/ast/slang-ast-base.h`
+- `source/slang/ast/slang-ast-val.h`
 
 You may look at these files to confirm a type class is reachable
 through a particular surface form (e.g. that `T*` produces a
@@ -310,7 +310,7 @@ regardless of backend):
 - `//TEST:INTERPRET(filecheck=CHECK):` — **primary** directive.
   Use `printf` to observe the value, the field, or the result of a
   method dispatched through a type.
-- `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):` — for negative claims:
+- `//TEST:SIMPLE(diag=CHECK):` — for negative claims:
   type-mismatch, conformance-missing, const-violation,
   cascading-suppressed (ErrorType), out-parameter not assigned.
 - Multi-target `//TEST:SIMPLE` is appropriate only when **type
@@ -337,7 +337,7 @@ regardless of backend):
   unreliable; copy from suggested annotations.
 - Caret `^` placement in `//CHECK:` requires column `>= 10`. For
   earlier columns, use the `/*CHECK: ... */` block-comment form.
-- For `DIAGNOSTIC_TEST`, the `non-exhaustive` flag goes **inside**
+- For `TEST`, the `non-exhaustive` flag goes **inside**
   the parens: `(diag=CHECK,non-exhaustive)`. Omit it when all
   diagnostics are matched.
 

@@ -3,7 +3,7 @@
 // module-scope only. Selecting a resource through control flow into a local must
 // therefore be rejected for `-target wgsl` too (not just SPIR-V/GLSL).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target wgsl
+//TEST:SIMPLE(diag=CHECK):-target wgsl
 
 Texture2D<float> t0, t1;
 SamplerState s;
