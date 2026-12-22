@@ -50,15 +50,57 @@ const char* getCstr(Name* name);
 //
 struct NamePool
 {
-    // Find or create the `Name` that represents the given `text`.
+    /// Finds or creates the `Name` for the bytes in `text`.
+    ///
+    /// The caller supplies a buffer that only needs to remain valid during
+    /// the call. The pool owns the returned `Name` and its spelling.
     Name* getName(UnownedStringSlice text);
     Name* getName(String const& text);
     // Try find the `Name` that represents the given `text`.
     // If the name does not exist, return nullptr
     Name* tryGetName(String const& text);
 
-    // The mapping from text strings to the corresponding name.
-    Dictionary<String, RefPtr<Name>> names;
+private:
+    // `Dictionary` stores owning `String` keys. A lexer already has an
+    // `UnownedStringSlice` of the identifier's spelling in the input buffer.
+    // Declaring `is_transparent` on both policies lets the dictionary use
+    // the slice for lookup without constructing a temporary `String`.
+
+    /// Hashes the same spelling identically in a `String` and an `UnownedStringSlice`.
+    ///
+    /// `String::getHashCode` hashes the counted slice of bytes, so both overloads
+    /// include any NUL bytes within the spelling.
+    struct NameTextHash : Hash<String>
+    {
+        using is_transparent = void;
+        using Hash<String>::operator();
+        HashCode operator()(UnownedStringSlice spelling) const { return spelling.getHashCode(); }
+    };
+
+    /// An equality function that compares the length and bytes of two name spellings.
+    ///
+    /// When `Dictionary` calls `unordered_dense::map::find` with a slice,
+    /// the map passes the slice first and the stored `String` key second.
+    /// An insertion supplies an owning `String` as its key.
+    struct NameTextEqual
+    {
+        using is_transparent = void;
+
+        bool operator()(const String& left, const String& right) const
+        {
+            // Compare the same counted bytes used for hashing. The slice
+            // comparison includes bytes after an embedded NUL.
+            return left.getUnownedSlice() == right.getUnownedSlice();
+        }
+
+        bool operator()(UnownedStringSlice spelling, const String& storedKey) const
+        {
+            return spelling == storedKey.getUnownedSlice();
+        }
+    };
+
+    // The keys own their spelling bytes. The values keep the interned `Name` objects alive.
+    Dictionary<String, RefPtr<Name>, NameTextHash, NameTextEqual> names;
 };
 
 } // namespace Slang
