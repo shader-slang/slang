@@ -171,8 +171,9 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
     lexer.initialize(view, &sink, nullptr, &pool);
 
     // Newlines within a comment or escaped within an identifier are part of
-    // those lexemes. The lexer reports a marker for each newline it recognizes
-    // as trivia, whether that trivia precedes or follows an identifier.
+    // those lexemes. The lexer reports an `EndOfDirective` token for each
+    // newline it recognizes as trivia, whether that trivia precedes or follows
+    // an identifier.
     struct Expected
     {
         TokenType kind;
@@ -206,15 +207,15 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
     }
 }
 
-SLANG_UNIT_TEST(lexerSharesZeroWidthDirectiveMarkers, NoRenderApi)
+SLANG_UNIT_TEST(lexerSharesZeroWidthEndOfDirectiveTokens, NoRenderApi)
 {
     TokenPool pool;
     SourceManager sources;
     sources.initialize(nullptr, nullptr);
 
-    // The lexer reports the same marker kind for each newline spelling. The
-    // escaped LF in the last case belongs to the following newline's physical
-    // spelling, which we recover from the identifier's trivia.
+    // The lexer reports an `EndOfDirective` token for each newline spelling.
+    // The escaped LF in the last case belongs to the following newline's
+    // physical spelling, which we recover from the identifier's trivia.
     struct Newline
     {
         const char* physical;
@@ -248,19 +249,20 @@ SLANG_UNIT_TEST(lexerSharesZeroWidthDirectiveMarkers, NoRenderApi)
 
         const auto canonical = pool.createToken(TokenType::EndOfDirective, UnownedStringSlice());
 
-        // The marker is zero-width at the first byte consumed for the
-        // newline. The location and flags can vary even when the record is shared.
-        const Token markers[] = {before, after};
-        for (auto marker : markers)
+        // Each `EndOfDirective` token is zero-width at the first byte consumed
+        // for the newline. The location and flags can vary even when the record
+        // is shared.
+        const Token endOfDirectiveTokens[] = {before, after};
+        for (auto token : endOfDirectiveTokens)
         {
-            SLANG_CHECK(marker.is<EndOfDirectiveToken>());
-            SLANG_CHECK(marker.getObject() == canonical.getObject());
-            SLANG_CHECK(marker.getSpellingRange().begin == marker.getLoc());
-            SLANG_CHECK(marker.getSpellingRange().end == marker.getLoc());
-            SLANG_CHECK(marker.getPhysicalSpellingLength() == 0);
-            SLANG_CHECK(marker.getLogicalSpellingLength() == 0);
-            SLANG_CHECK(marker.getLeadingTrivia().getCount() == 0);
-            SLANG_CHECK(marker.getTrailingTrivia().getCount() == 0);
+            SLANG_CHECK(token.is<EndOfDirectiveToken>());
+            SLANG_CHECK(token.getObject() == canonical.getObject());
+            SLANG_CHECK(token.getSpellingRange().begin == token.getLoc());
+            SLANG_CHECK(token.getSpellingRange().end == token.getLoc());
+            SLANG_CHECK(token.getPhysicalSpellingLength() == 0);
+            SLANG_CHECK(token.getLogicalSpellingLength() == 0);
+            SLANG_CHECK(token.getLeadingTrivia().getCount() == 0);
+            SLANG_CHECK(token.getTrailingTrivia().getCount() == 0);
         }
         SLANG_CHECK(before.getLoc() == view->getRange().begin);
         SLANG_CHECK(after.getLoc() == view->getRange().begin + physical.getLength() + 1);

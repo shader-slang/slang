@@ -193,9 +193,9 @@ struct Lexer
     /// token, which can be EOF.
     Token readToken();
 
-    /// Reads tokens in input order and reports newline trivia as `EndOfDirective`.
+    /// Reads tokens in input order and reports newline trivia as `EndOfDirective` tokens.
     ///
-    /// Each marker has empty spelling and the location and flags of the newline.
+    /// Each `EndOfDirective` token has empty spelling and the location and flags of the newline.
     /// The newline bytes remain in the leading or trailing trivia of the adjacent raw token.
     Token readTokenWithNewlines();
 

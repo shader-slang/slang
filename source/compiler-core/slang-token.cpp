@@ -207,17 +207,17 @@ Token TokenPool::createToken(TokenType kind, Name* name, SourceLoc loc, TokenFla
 
 Token TokenPool::createDirectiveEnd(SourceLoc loc, TokenFlags flags)
 {
-    // The preprocessor uses `EndOfDirective` to recognize the end of a line.
-    // The lexer keeps the newline bytes in trivia, so the marker has an empty
-    // spelling. We intern its record once when a lexer first requests it.
+    // The preprocessor uses an `EndOfDirective` token to recognize the end of a line.
+    // The lexer keeps the newline bytes in trivia, so the `EndOfDirective` token has
+    // an empty spelling. We intern its record once when a lexer first requests it.
     if (!m_impl->directiveEnd)
         m_impl->directiveEnd = createToken(TokenType::EndOfDirective, UnownedStringSlice());
 
     // The record is shared. Each occurrence has the location and flags of
     // the newline that prompted it.
-    auto marker = m_impl->directiveEnd.withFlags(flags);
-    marker.m_loc = loc;
-    return marker;
+    auto token = m_impl->directiveEnd.withFlags(flags);
+    token.m_loc = loc;
+    return token;
 }
 
 EndOfFileToken TokenPool::createEndOfFile(SourceLoc loc, TokenFlags flags)
