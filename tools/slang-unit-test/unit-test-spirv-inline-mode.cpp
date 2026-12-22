@@ -299,6 +299,7 @@ SLANG_UNIT_TEST(spirvInlineModeReachesOptimizer, NoRenderApi)
 SLANG_UNIT_TEST(spirvInlineModeNeedsCompile_1_4, NoRenderApi)
 {
     const CompileOutcome outcome = compileToSpirv(false, int(slang::SPIRVInlineMode::None));
+    SLANG_CHECK(SLANG_FAILED(outcome.result));
     SLANG_CHECK(!gFakeOptimizerWasCalled);
     SLANG_CHECK(diagnosticsContain(outcome, "-spirv-inline requires a newer slang-glslang"));
 }
