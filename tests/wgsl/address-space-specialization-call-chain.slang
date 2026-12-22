@@ -10,10 +10,10 @@
 
 // WGSL-COUNT-1: fn chain0_{{[0-9]+}}(
 // WGSL-COUNT-1: fn chain24_{{[0-9]+}}(
-// METAL: chain0_{{[0-9]+}}(
-// METAL: chain24_{{[0-9]+}}(
-// GLSL: chain0_{{[0-9]+}}(
-// GLSL: chain24_{{[0-9]+}}(
+// METAL-COUNT-1: {{^}}uint chain0_{{[0-9]+}}(
+// METAL-COUNT-1: {{^}}uint chain24_{{[0-9]+}}(
+// GLSL-COUNT-1: {{^}}uint chain0_{{[0-9]+}}(
+// GLSL-COUNT-1: {{^}}uint chain24_{{[0-9]+}}(
 
 RWStructuredBuffer<uint> outputBuffer;
 groupshared uint gDepth;
