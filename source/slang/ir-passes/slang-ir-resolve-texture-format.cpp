@@ -1,5 +1,5 @@
-// This pass gives each global texture, or one-level array of textures, the storage format it
-// needs in its IR type. A nested array such as `RWTexture2D<uint4> t[2][2]` is not unwrapped.
+// This pass gives each global texture, or array of textures (nested arrays included), the storage
+// format it needs in its IR type.
 // A texture field of a generic struct (for example inside a `ParameterBlock`) reaches this pass
 // as its own global: specialization makes its element type concrete, and type legalization splits
 // the struct's resources out into globals.
@@ -186,23 +186,12 @@ void resolveTextureFormat(IRModule* module, bool inferFormat)
 {
     for (auto globalInst : module->getGlobalInsts())
     {
-        if (as<IRTextureTypeBase>(globalInst->getDataType()))
-        {
-            resolveTextureFormatForGlobal(
-                globalInst,
-                (IRTextureTypeBase*)globalInst->getDataType(),
-                inferFormat);
-        }
-        else if (auto arrayType = as<IRArrayTypeBase>(globalInst->getDataType()))
-        {
-            if (as<IRTextureTypeBase>(arrayType->getElementType()))
-            {
-                resolveTextureFormatForGlobal(
-                    globalInst,
-                    (IRTextureTypeBase*)arrayType->getElementType(),
-                    inferFormat);
-            }
-        }
+        // Unwrap every array level, so a nested array such as `t[2][4]` reaches its texture.
+        IRType* type = globalInst->getDataType();
+        while (auto arrayType = as<IRArrayTypeBase>(type))
+            type = arrayType->getElementType();
+        if (auto textureType = as<IRTextureTypeBase>(type))
+            resolveTextureFormatForGlobal(globalInst, textureType, inferFormat);
     }
 }
 } // namespace Slang
