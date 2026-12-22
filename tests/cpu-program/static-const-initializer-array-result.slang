@@ -8,9 +8,10 @@
 // its array.
 //
 // The expected output checks the values, which are the same whichever way a function takes and
-// returns an array. The `CPP` lines therefore check the signatures in the generated C++: a
-// function that a constant calls takes and returns `FixedArray` values, and `reverse`, which no
-// constant calls, takes pointers.
+// returns an array. The `CPP` lines therefore check the signatures in the generated C++: an array
+// parameter or result of a function that a constant calls is a `FixedArray` value, and `reverse`,
+// which no constant calls, takes a pointer to its argument and a pointer to the variable that
+// receives its result.
 
 // `makeRamp` returns the three values `base`, `base + 1` and `base + 2`. The global constant
 // `kGlobalRamp` calls it, so it is marked `[__readNone]`: the initializer of a global constant can
