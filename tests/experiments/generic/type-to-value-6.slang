@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Test here is to try and associate a value with a type
 
@@ -21,7 +21,7 @@ enum class Enum
 
 interface IHasType
 {
-    associatedtype Type;   
+    associatedtype Type;
 };
 
 // This is a little perverse, because I'm defining as an associated type that is
@@ -40,10 +40,10 @@ struct B : IHasType
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
-    
+
     let e = B::Type::kE;
-    
+
     outputBuffer[dispatchThreadID.x] = int(e);
 }

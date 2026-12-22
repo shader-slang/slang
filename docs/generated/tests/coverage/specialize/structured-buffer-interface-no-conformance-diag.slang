@@ -31,7 +31,7 @@
 // cleanly, which is what tells you the diagnostic is about the linkage and
 // not about the source.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cuda -entry computeMain -stage compute
 
 interface IFoo { int get(); }
 

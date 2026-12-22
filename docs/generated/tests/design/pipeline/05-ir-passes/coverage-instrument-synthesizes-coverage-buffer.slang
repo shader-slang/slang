@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-13T00:00:00+00:00
 //META: source_commit=c0e5ca5c55ff5ea6b210ac9418bac04728cc45e0
 //META: doc_ref=docs/generated/design/pipeline/05-ir-passes.md#instrumentation
-//META: doc_section_digest=2aa52c361c9d1b3b72037f432655f171020b93e4992095bf03506278a5c87ff4
+//META: doc_section_digest=371849956d0b8eb3538253c2691f9c31a3721e74a7635f908f0458807aee9ced
 //META: purpose=Coverage instrumentation synthesizes a __slang_coverage buffer that is an RWStructuredBuffer<uint64_t> by default and rewrites marker ops into atomic adds.
 //META: intent=functional
 //META: pipeline_stage=ir-pass
@@ -17,7 +17,8 @@
 // 64-bit element type and the atomic add that replaced the marker op.
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -stage compute -entry main -trace-coverage
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main -trace-coverage
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token 'uint64_t'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main -trace-coverage
 
 RWStructuredBuffer<int> outBuf;
 

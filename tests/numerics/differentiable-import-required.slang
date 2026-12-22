@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
 
 import slang.numerics;
 

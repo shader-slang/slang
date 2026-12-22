@@ -1,0 +1,16 @@
+# Tests that require a GPU with SM 8.0 or newer.
+# These directories contain cooperative-matrix / neural MMA coverage that a
+# Tesla T4 cannot execute safely once CUDA coopmat uses mma.sync PTX.
+#
+# The T4 jobs leave these tests out with `-exclude-list`, and the SM80Plus jobs
+# run only these tests, with `-include-list`. Each line is a path prefix.
+
+tests/cooperative-matrix/
+tests/neural/
+
+# Tests that use `-render-features fp8`. The T4 GPU does not have the fp8 feature,
+# so the harness ignores these tests there. Only a GPU with the fp8 feature can run them.
+tests/compute/dynamic-dispatch-substandard-float.slang
+tests/cuda/float8-finite-literals.slang
+tests/hlsl-intrinsic/scalar-fp8.slang
+tests/hlsl-intrinsic/substandard-fp-folding.slang

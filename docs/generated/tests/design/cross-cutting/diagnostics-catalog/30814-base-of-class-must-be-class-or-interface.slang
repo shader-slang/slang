@@ -11,7 +11,7 @@
 //META: catalog_name=base-of-class-must-be-class-or-interface
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 class C : int {}
 

@@ -14,7 +14,7 @@
 // A `[require(...)]` listing a name that is not a known
 // capability triggers E36105.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [require(bogus_capability_name)]
 void helper() {}

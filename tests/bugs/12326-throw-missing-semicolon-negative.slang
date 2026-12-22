@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 //
 // Negative regression test for https://github.com/shader-slang/slang/issues/12326
 

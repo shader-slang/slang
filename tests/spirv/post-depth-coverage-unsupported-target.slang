@@ -8,8 +8,8 @@
 // Here `-target hlsl` (a non-Khronos target) must emit the warning; `-target spirv` (supported)
 // must not.
 
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry main -stage fragment
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry main -stage fragment
+//TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry main -stage fragment
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry main -stage fragment
 
 // HLSL: warning{{.*}}50062
 // HLSL-SAME: postdepthcoverage

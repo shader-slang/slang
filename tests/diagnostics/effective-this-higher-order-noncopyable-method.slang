@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -Wno-38109
+//TEST:SIMPLE(diag=CHECK): -Wno-38109
 
 // Translating the receiver witness for a second forward derivative must form the nested pair from
 // the receiver's value type. Its effective BorrowIn wrapper controls parameter passing only; it is

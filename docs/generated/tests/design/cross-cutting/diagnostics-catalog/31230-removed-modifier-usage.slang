@@ -13,7 +13,7 @@
 
 // 'volatile' is removed in Slang 2026; using it triggers E31230.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2026
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-std 2026
 
 static volatile int b;
 

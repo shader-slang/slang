@@ -20,7 +20,7 @@ evidence:
       [Doubling(3)] int helper() { return 4; }
       void main() { printf("%d\n", helper()); }
 
-    No test was shipped for this: expressing the observation as a DIAGNOSTIC_TEST would have to
+    No test was shipped for this: expressing the observation as a TEST would have to
     pin the internal-error text, which would codify the bug. The bundle README records the
     surrounding doc gap instead.
   exit_code: 1

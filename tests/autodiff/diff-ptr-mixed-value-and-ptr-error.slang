@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
 
 // Test that mixing IDifferentiable value types with IDifferentiablePtrType outputs
 // in a differentiable function produces an error diagnostic.

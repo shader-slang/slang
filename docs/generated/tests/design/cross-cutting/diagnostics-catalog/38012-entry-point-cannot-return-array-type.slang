@@ -13,7 +13,7 @@
 
 // An entry point that returns a fixed-size array triggers E38012.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main -profile sm_5_0
 
 typedef float ArrType[4];
 

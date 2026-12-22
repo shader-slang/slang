@@ -19,7 +19,7 @@
 // Here the alias is written without its `;`, so the `void` that opens the next
 // declaration is what gets named.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct MyAlias = int
 

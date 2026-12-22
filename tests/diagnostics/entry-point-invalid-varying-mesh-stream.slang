@@ -2,8 +2,8 @@
 // stream output wrappers and mesh-shader output wrappers, rather than treating
 // them as opaque zero-field structs.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=STREAM,non-exhaustive):-target spirv -entry geomMain -stage geometry
-//DIAGNOSTIC_TEST:SIMPLE(diag=VERTICES,non-exhaustive):-target spirv -entry meshMain -stage mesh
+//TEST:SIMPLE(diag=STREAM,non-exhaustive):-target spirv -entry geomMain -stage geometry
+//TEST:SIMPLE(diag=VERTICES,non-exhaustive):-target spirv -entry meshMain -stage mesh
 
 // A struct containing a type banned as a varying, reached through a
 // `TriangleStream<...>` parameter.

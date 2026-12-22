@@ -10,7 +10,7 @@
 // `defaultVal->sourceLoc = inst->sourceLoc` propagation in the Optional lowering;
 // without it the location would fall back to a synthesized inst's use.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 struct TextureArray<T>
 {

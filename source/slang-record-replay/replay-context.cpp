@@ -5,9 +5,9 @@
 #include "core/slang-io.h"
 #include "core/slang-platform.h"
 #include "proxy/proxy-component-type.h"
-#include "slang/slang-ast-type.h"
+#include "slang/ast/slang-ast-type.h"
+#include "slang/ast/slang-syntax.h"
 #include "slang/slang-compiler-api.h"
-#include "slang/slang-syntax.h"
 
 #include <chrono>
 #include <cinttypes>
@@ -161,8 +161,9 @@ void ReplayContext::destroySingleton()
         // so a concurrent destroySingleton() sees null and does not drain or
         // delete the same context a second time.
         //
-        // Teardown is single-threaded: the context's own maps take no locks, so
-        // concurrent use of one context is already outside this code's model.
+        // Teardown is single-threaded, so the map mutations it triggers (e.g.
+        // unregisterProxy, which self-locks m_mutex) run uncontended; concurrent
+        // use of one context is already outside this code's model.
         // Only the caller that actually claims the instance may touch
         // s_contextDraining; guarding the write on `toDelete` keeps a stray
         // concurrent no-op caller from clobbering the owner's draining pointer
@@ -207,8 +208,10 @@ ReplayContext::ReplayContext()
     , m_mode(Mode::Idle)
     , m_ttyLogging(isRecordLogRequested())
 {
-    // Don't call setMode() here - CharEncoding may not be initialized yet.
-    // The deferred setup will happen on first use via ensureInitialized().
+    // The singleton is created during static initialization, by the handler registration in
+    // replay-handlers.cpp, so the mode stays idle here. `ensureInitialized()` starts the
+    // recording on first use, which keeps the file I/O of `setMode(Record)` out of static
+    // initialization.
 }
 
 ReplayContext::ReplayContext(const void* data, size_t size)
@@ -249,16 +252,18 @@ ReplayContext::~ReplayContext()
 
 void ReplayContext::ensureInitialized()
 {
-    // Guard against re-entry and multiple initialization
-    if (m_initialized)
-        return;
-    m_initialized = true;
-
-    // Now it's safe to use file system operations (CharEncoding is initialized)
-    if (m_mode == Mode::Idle && isRecordLayerRequested())
-    {
-        setMode(Mode::Record);
-    }
+    // Deferred out of the constructor because the constructor of the singleton runs
+    // during static initialization and setMode(Record) does file I/O.
+    // call_once so the resolution is thread-safe on the mutex-free idle fast path.
+    std::call_once(
+        m_initFlag,
+        [this]()
+        {
+            if (m_mode == Mode::Idle && isRecordLayerRequested())
+            {
+                setMode(Mode::Record);
+            }
+        });
 }
 
 void ReplayContext::reset()
@@ -845,6 +850,24 @@ void ReplayContext::notePlaybackOrphanedProxy(ISlangUnknown* proxy)
         ++(*existing);
     else
         m_playbackOrphanedProxies[proxy] = 1;
+}
+
+void ReplayContext::unnotePlaybackOrphanedProxyImpl(ISlangUnknown* proxy)
+{
+    uint32_t* existing = m_playbackOrphanedProxies.tryGetValue(proxy);
+    if (!existing)
+        return;
+    if (*existing > 1)
+        --(*existing);
+    else
+        m_playbackOrphanedProxies.remove(proxy);
+}
+
+void ReplayContext::playbackUserAddRefImpl(ISlangUnknown* proxy)
+{
+    uint32_t* existing = m_playbackOrphanedProxies.tryGetValue(proxy);
+    if (existing)
+        ++(*existing);
 }
 
 uint32_t ReplayContext::testOnlyGetOrphanedRefCountImpl(ISlangUnknown* proxy) const

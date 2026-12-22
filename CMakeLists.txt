@@ -157,12 +157,9 @@ option(
 option(SLANG_ENABLE_IR_BREAK_ALLOC "Enable _debugUID on IR allocation")
 option(
     SLANG_IGNORE_ABORT_MSG
-    "Ignore the system modal assert dialog while running build tools to help LLM workflow."
-    OFF
+    "On Windows, report CRT assertions, abort() and crashes on stderr instead of in modal dialogs, so unattended runs (CI, LLM workflows) never block."
+    ON
 )
-if(SLANG_IGNORE_ABORT_MSG)
-    add_compile_definitions(SLANG_IGNORE_ABORT_MSG=1)
-endif()
 option(
     SLANG_ENABLE_ASAN
     "Enable AddressSanitizer (ASan), and UndefinedBehaviorSanitizer (UBSan) if available as well"
@@ -189,6 +186,18 @@ if(SLANG_ENABLE_TSAN AND WIN32)
     message(FATAL_ERROR "SLANG_ENABLE_TSAN is not supported on Windows.")
 endif()
 option(SLANG_ENABLE_COVERAGE "Enable code coverage instrumentation")
+# We pass MSVC the /d1trimfile flag so that __FILE__ does not contain the build
+# machine's source path (see cmake/CompilerFlags.cmake). sccache does not
+# understand that flag: it reports "multiple input files" and skips the cache
+# for every compile that carries it, which on Windows is all of Slang's own
+# sources. CI builds that use sccache turn this internal option OFF to leave the
+# flag out, so __FILE__ then keeps the full path on MSVC. It is not meant for
+# release builds or for local use.
+advanced_option(
+    SLANG_INTERNAL_ALLOW_MSVC_TRIMFILE
+    "Internal CI workaround: pass /d1trimfile to MSVC; CI turns it OFF so that sccache can cache MSVC compiles"
+    ON
+)
 option(
     SLANG_ENABLE_TIME_TRACE
     "Enable Clang time trace profiling for build analysis"
@@ -207,6 +216,11 @@ set(SLANG_DISABLE_NOTE_IDS
 )
 
 option(SLANG_ENABLE_GFX "Enable gfx targets" ON)
+option(
+    SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY
+    "Build and install all standard modules in one shared library separate from the compiler, instead of loose module files"
+    OFF
+)
 option(SLANG_ENABLE_SLANGD "Enable language server target" ON)
 option(SLANG_ENABLE_SLANGC "Enable standalone compiler target" ON)
 option(SLANG_ENABLE_SLANGI "Enable Slang interpreter target" ON)
@@ -718,10 +732,31 @@ endif()
 
 fetch_or_build_slang_llvm()
 
+# slang-glslang gets mimalloc only through SPIRV-Tools-opt, and an overridden or system
+# SPIRV-Tools-opt may not link it, so we decide from SPIRV-Tools-opt's actual link dependencies.
+# We read INTERFACE_LINK_LIBRARIES because it is what slang-glslang inherits, and an imported
+# SPIRV-Tools-opt has no LINK_LIBRARIES. A static SPIRV-Tools-opt records its private mimalloc
+# dependency there as $<LINK_ONLY:mimalloc-static>; a shared one keeps mimalloc inside its own DLL.
+set(SLANG_GLSLANG_USES_MIMALLOC OFF)
+if(WIN32 AND TARGET SPIRV-Tools-opt AND TARGET mimalloc-static)
+    get_target_property(
+        _spirv_tools_opt_interface
+        SPIRV-Tools-opt
+        INTERFACE_LINK_LIBRARIES
+    )
+    if(
+        mimalloc-static IN_LIST _spirv_tools_opt_interface
+        OR "$<LINK_ONLY:mimalloc-static>" IN_LIST _spirv_tools_opt_interface
+    )
+        set(SLANG_GLSLANG_USES_MIMALLOC ON)
+    endif()
+endif()
+
 #
 # Our targets
 #
 
+add_subdirectory(source/slang-unattended-error-reporting)
 add_subdirectory(source/core)
 add_subdirectory(source/slang-rt)
 add_subdirectory(source/compiler-core)
@@ -743,6 +778,12 @@ if(TARGET slangc)
 endif()
 add_subdirectory(source/slang-dispatcher)
 add_subdirectory(source/standard-modules)
+if(SLANG_BUILD_MONOLITHIC_STANDARD_MODULE_LIBRARY)
+    # Optional single-library packaging of the standard modules. Added after
+    # standard-modules so the SLANG_STANDARD_MODULE_FILES manifest it depends on
+    # is already populated.
+    add_subdirectory(source/slang-monolithic-standard-module-library)
+endif()
 add_subdirectory(examples)
 
 #
@@ -877,11 +918,6 @@ install(
     DESTINATION share/doc/slang
     PATTERN ".*" EXCLUDE
 )
-install(
-    DIRECTORY "${slang_SOURCE_DIR}/include"
-    DESTINATION .
-    PATTERN ".*" EXCLUDE
-)
 include(SlangUserSkills)
 slang_install_user_skills()
 include(CPack)
@@ -941,6 +977,21 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     # unresolved-symbol errors at link time. Static consumers should use
     # find_package(slang) instead, which the export above now supports.
     if(UNIX AND NOT ${SLANG_LIB_TYPE} STREQUAL "STATIC")
+        # Keep a relative includedir relative to the .pc file's relocatable
+        # prefix, but use an absolute one as is. pkg-config splits Cflags on
+        # unescaped spaces, so escape them.
+        string(
+            REPLACE
+            " "
+            "\\ "
+            slang_pc_includedir
+            "${CMAKE_INSTALL_INCLUDEDIR}"
+        )
+        if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+            set(SLANG_PC_INCLUDEDIR "${slang_pc_includedir}")
+        else()
+            set(SLANG_PC_INCLUDEDIR "\${prefix}/${slang_pc_includedir}")
+        endif()
         configure_file(
             "${PROJECT_SOURCE_DIR}/extras/pkgconfig/slang-compiler.pc.in"
             "${PROJECT_BINARY_DIR}/slang-compiler.pc"
