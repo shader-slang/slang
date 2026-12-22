@@ -16,16 +16,17 @@
 #include "slang-hgvm/slang-hgvm-texture-blitter.h"
 #include "slang-hgvm/slang-hgvm.h"
 #include "slang-standard-module-config.h"
+#include "slangvm-node-reflection.h"
 #if defined(SLANG_NODE_SHARED_TEXTURES)
 #include "slangvm-node-textures.h"
-
-#include <memory>
 #endif
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <node_api.h>
+#include <unordered_map>
 
 #ifdef _WIN32
 // Resolve Node-API in the embedding executable, even when it has a different name.
@@ -46,6 +47,7 @@ using namespace Slang::HGVM;
 // Tag each wrapped object before unwrapping. Other addons may use napi_wrap too.
 constexpr napi_type_tag kFrame = {0x2dc99b60bd3a48ba, 0xb136602576896a11};
 constexpr napi_type_tag kWindow = {0x148eeccd4873f375, 0xaa749e76b861d265};
+constexpr napi_type_tag kModule = {0x241cc59896ae4504, 0x8b24b18f641cb159};
 constexpr napi_type_tag kVM = {0x96616cc62e381d91, 0xa4a5e1485805c05f};
 constexpr napi_type_tag kValue = {0x3d39969dccb8fa96, 0xb21a7885d11edbf8};
 constexpr napi_type_tag kRef = {0x046fe21bb517bbb9, 0x83a937efe74d13b5};
@@ -227,6 +229,9 @@ struct Session : RefObject
     DebugMessageLog debug;
     ComPtr<slang::IGlobalSession> global;
     RefPtr<HGBCCompiler> compiler;
+    // The compiler owns its sessions until close. Give observers VM-local IDs,
+    // never the addresses of native objects.
+    Dictionary<slang::ISession*, uint32_t> compilerSessionIds;
     ComPtr<rhi::IDevice> device;
     RefPtr<WindowHost> host;
     RefPtr<PrintSink> sink;
@@ -286,6 +291,7 @@ struct Session : RefObject
         host = nullptr;
         sink = nullptr;
         device = nullptr;
+        compilerSessionIds.clear();
         compiler = nullptr;
         global = nullptr;
     }
@@ -798,9 +804,18 @@ napi_value encode(napi_env env, Module* module, HGBCId type, const Value& value)
     return result;
 }
 
+#include "slangvm-node-types.inl"
+
 /// Bind the actual constructor and member export IDs. A type with no exported
 /// constructor still exposes projections for objects returned from other functions.
-void exportType(napi_env env, napi_value target, Module* module, const char* name, HGBCId id)
+void exportType(
+    napi_env env,
+    napi_value target,
+    Module* module,
+    const char* name,
+    HGBCId id,
+    napi_value key,
+    napi_value types)
 {
     const auto& api = module->program->getIndex();
     RefPtr<Type> type = new Type;
@@ -814,6 +829,9 @@ void exportType(napi_env env, napi_value target, Module* module, const char* nam
             ctor->overloads.add(module->bind(function));
     auto factory = makeCallable(env, name, ctor);
     define(env, target, name, factory);
+    napi_value info;
+    check(napi_get_named_property(env, types, name, &info));
+    TypeInfo::attach(env, factory, key, info);
 
     // Returned instances are also constructed by Slang functions and field reads.
     // Branding must not require calling a Slang constructor again.
@@ -901,21 +919,132 @@ String standardModulePath()
     return {};
 }
 
+void requireFunction(napi_env env, napi_value value)
+{
+    napi_valuetype kind;
+    check(napi_typeof(env, value, &kind));
+    require(kind == napi_function, "Expected a synchronous callback");
+}
+
+// Snapshot names and paths for JavaScript. Native observers can also inspect
+// the original declarations while the caller holds the VM's operation guard.
+void observeModule(
+    napi_env env,
+    Session* session,
+    napi_value observer,
+    const HGBCCompiler::Reflection& reflection,
+    napi_value types,
+    napi_value entry)
+{
+    auto module = reflection.module.get();
+    auto compilerSession = module->getSession();
+    auto id = session->compilerSessionIds.tryGetValue(compilerSession);
+    if (!id)
+    {
+        session->compilerSessionIds.add(
+            compilerSession,
+            uint32_t(session->compilerSessionIds.getCount() + 1));
+        id = session->compilerSessionIds.tryGetValue(compilerSession);
+    }
+
+    auto info = object(env);
+    napi_value number;
+    check(napi_create_uint32(env, *id, &number));
+    define(env, info, "sessionId", number);
+    define(env, info, "types", types);
+    define(env, info, "entry", entry);
+    auto strings = [&](const char* name, SlangInt count, auto get)
+    {
+        napi_value items;
+        check(napi_create_array(env, &items));
+        uint32_t index = 0;
+        for (SlangInt i = 0; i < count; ++i)
+        {
+            if (auto text = get(i))
+            {
+                napi_value item;
+                check(napi_create_string_utf8(env, text, NAPI_AUTO_LENGTH, &item));
+                check(napi_set_element(env, items, index++, item));
+            }
+        }
+        check(napi_object_freeze(env, items));
+        define(env, info, name, items);
+    };
+    strings(
+        "dependencies",
+        module->getDependencyFileCount(),
+        [&](SlangInt i) { return module->getDependencyFilePath(SlangInt32(i)); });
+    strings(
+        "loadedModules",
+        compilerSession->getLoadedModuleCount(),
+        [&](SlangInt i) { return compilerSession->getLoadedModule(i)->getName(); });
+
+    auto owner = std::make_unique<Node::ModuleReflection>();
+    check(napi_type_tag_object(env, info, &Node::kModuleReflectionV1));
+    check(napi_wrap(
+        env,
+        info,
+        owner.get(),
+        [](napi_env, void* data, void*) { delete static_cast<Node::ModuleReflection*>(data); },
+        nullptr,
+        nullptr));
+    auto view = owner.release();
+    check(napi_object_freeze(env, info));
+    *view = {module, reflection.entryPoint.get()};
+    SLANG_DEFER(*view = {});
+    napi_value result;
+    check(napi_call_function(env, undefined(env), observer, 1, &info, &result));
+    bool async = false;
+    check(napi_is_promise(env, result, &async));
+    require(!async, "The module reflection callback must be synchronous");
+}
+
+napi_value exportModule(napi_env env, Module* module, napi_value types, napi_value entry)
+{
+    auto result = object(env);
+    wrap(env, result, kModule, module);
+    TypeInfo::attach(env, result, TypeInfo::symbol(env, "slangvm.types"), types);
+    TypeInfo::attach(env, result, TypeInfo::symbol(env, "slangvm.entry"), entry);
+    auto key = TypeInfo::symbol(env, "slangvm.type");
+    const auto& api = module->program->getIndex();
+    for (const auto& [name, id] : api.typeExports)
+        exportType(env, result, module, name.c_str(), id, key, types);
+    for (const auto& [name, id] : api.exports)
+    {
+        if (!module->program->findFunctionExport(name))
+            continue;
+        RefPtr<Callable> fn = new Callable;
+        fn->module = module;
+        fn->overloads.add(module->bind(id));
+        define(env, result, name.c_str(), makeCallable(env, name.c_str(), fn));
+    }
+    check(napi_object_freeze(env, result));
+    return result;
+}
+
 napi_value load(Call& call)
 {
     auto session = call.receiver<Session>(kVM);
     Operation operation(session);
     require(
-        call.args.getCount() >= 1 && call.args.getCount() <= 3,
-        "Expected a Slang path, optional search paths and optional entry point");
+        call.args.getCount() >= 1 && call.args.getCount() <= 4,
+        "Expected a Slang path, optional search paths, entry point and reflection callback");
+    napi_value observer = call.args.getCount() == 4 ? call.args[3] : nullptr;
+    if (observer)
+        requireFunction(call.env, observer);
     auto file = readPath(call.env, call.args[0]);
     List<String> paths;
     List<const char*> searchPaths;
     // A program may contain generic [host] helpers that cannot themselves
     // be exported without specialization. Compile the requested root alone.
     String entry;
-    if (call.args.getCount() == 3)
-        entry = readPath(call.env, call.args[2]);
+    if (call.args.getCount() >= 3)
+    {
+        napi_valuetype kind;
+        check(napi_typeof(call.env, call.args[2], &kind));
+        if (kind != napi_undefined)
+            entry = readPath(call.env, call.args[2]);
+    }
     if (call.args.getCount() >= 2)
     {
         auto count = arrayLength(call.env, call.args[1]);
@@ -936,6 +1065,7 @@ napi_value load(Call& call)
     RefPtr<Module> module = new Module;
     module->session = session;
     ComPtr<slang::IBlob> code;
+    HGBCCompiler::Reflection reflection;
     String error;
     check(
         session->compiler->compile(
@@ -946,7 +1076,10 @@ napi_value load(Call& call)
             SLANG_DEBUG_INFO_LEVEL_MINIMAL,
             SLANG_DIAGNOSTIC_COLOR_NEVER,
             code,
-            error),
+            error,
+            false,
+            false,
+            &reflection),
         error);
     check(
         Program::load(
@@ -959,20 +1092,11 @@ napi_value load(Call& call)
     uint64_t stage = 0;
     check(session->vm->prepareProgram(module->program, stage, error), error);
 
-    auto result = object(call.env);
-    const auto& api = module->program->getIndex();
-    for (const auto& [name, id] : api.typeExports)
-        exportType(call.env, result, module, name.c_str(), id);
-    for (const auto& [name, id] : api.exports)
-    {
-        if (!module->program->findFunctionExport(name))
-            continue;
-        RefPtr<Callable> fn = new Callable;
-        fn->module = module;
-        fn->overloads.add(module->bind(id));
-        define(call.env, result, name.c_str(), makeCallable(call.env, name.c_str(), fn));
-    }
-    check(napi_object_freeze(call.env, result));
+    auto types = TypeInfo::snapshot(call.env, module->program, reflection.module);
+    auto selected = TypeInfo::entrySnapshot(call.env, reflection);
+    auto result = exportModule(call.env, module, types, selected);
+    if (observer)
+        observeModule(call.env, session, observer, reflection, types, selected);
     return result;
 }
 
@@ -1032,13 +1156,6 @@ napi_value closeVM(Call& call)
 {
     call.receiver<Session>(kVM)->close();
     return undefined(call.env);
-}
-
-void requireFunction(napi_env env, napi_value value)
-{
-    napi_valuetype kind;
-    check(napi_typeof(env, value, &kind));
-    require(kind == napi_function, "Expected a synchronous callback");
 }
 
 napi_value createOffscreenWindow(Call& call)
@@ -1183,6 +1300,9 @@ NAPI_MODULE_INIT()
 #endif
     napi_value version, supported;
     if (napi_create_uint32(env, 1, &version) != napi_ok ||
+        napi_set_named_property(env, exports, "moduleReflectionVersion", version) != napi_ok ||
+        napi_set_named_property(env, exports, "typeReflectionVersion", version) != napi_ok ||
+        napi_set_named_property(env, exports, "entryReflectionVersion", version) != napi_ok ||
         napi_set_named_property(env, exports, "windowFrameVersion", version) != napi_ok ||
         napi_get_boolean(env, shared, &supported) != napi_ok ||
         napi_set_named_property(env, exports, "supportsSharedTextures", supported) != napi_ok)

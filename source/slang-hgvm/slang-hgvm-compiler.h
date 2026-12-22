@@ -24,7 +24,15 @@ public:
     HGBCCompiler(const HGBCCompiler&) = delete;
     HGBCCompiler& operator=(const HGBCCompiler&) = delete;
 
-    /// Compiles `sourcePath` to HGBC, appending compiler messages to `outDiagnostics`.
+    /// Reflection from the same compiler session that emitted the bytecode.
+    /// A compile without a named entry point returns just the source module.
+    struct Reflection
+    {
+        Slang::ComPtr<slang::IModule> module;
+        Slang::ComPtr<slang::IEntryPoint> entryPoint;
+    };
+
+    /// Compiles the source to HGBC and optionally returns the checked declarations.
     ///
     /// `richDiagnostics` selects the rich diagnostic layout, which quotes the source line under an
     /// `error[E…]` header and points at it with ` --> path:line:column`. Without it, diagnostics
@@ -40,7 +48,8 @@ public:
         Slang::ComPtr<slang::IBlob>& outCode,
         Slang::String& outDiagnostics,
         bool reportCheckpointIntermediates = false,
-        bool richDiagnostics = false);
+        bool richDiagnostics = false,
+        Reflection* outReflection = nullptr);
 
 private:
     struct Impl;

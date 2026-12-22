@@ -120,13 +120,15 @@ endif()
 if(SLANG_ENABLE_TESTS)
     find_program(SLANG_NODE_EXECUTABLE node)
     if(SLANG_NODE_EXECUTABLE)
-        add_test(
-            NAME slangvm-node-fields
-            COMMAND
-                "${SLANG_NODE_EXECUTABLE}" --expose-gc
-                "${slang_SOURCE_DIR}/javascript/slangvm/tests/node/fields.cjs"
-                $<TARGET_FILE:slangvm-node>
-            WORKING_DIRECTORY "${slang_SOURCE_DIR}"
-        )
+        foreach(suite fields types)
+            add_test(
+                NAME slangvm-node-${suite}
+                COMMAND
+                    "${SLANG_NODE_EXECUTABLE}" --expose-gc
+                    "${slang_SOURCE_DIR}/javascript/slangvm/tests/node/${suite}.cjs"
+                    $<TARGET_FILE:slangvm-node>
+                WORKING_DIRECTORY "${slang_SOURCE_DIR}"
+            )
+        endforeach()
     endif()
 endif()

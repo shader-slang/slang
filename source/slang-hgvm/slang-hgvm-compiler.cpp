@@ -53,8 +53,11 @@ SlangResult HGBCCompiler::compile(
     ComPtr<slang::IBlob>& outCode,
     String& outDiagnostics,
     bool reportCheckpointIntermediates,
-    bool richDiagnostics)
+    bool richDiagnostics,
+    Reflection* outReflection)
 {
+    if (outReflection)
+        *outReflection = {};
     outCode = nullptr;
     outDiagnostics = "";
     if (!m_impl->globalSession || !sourcePath || !sourcePath[0] ||
@@ -227,6 +230,12 @@ SlangResult HGBCCompiler::compile(
     diagnostics = nullptr;
     result = linkedProgram->getTargetCode(0, outCode.writeRef(), diagnostics.writeRef());
     appendDiagnostics(diagnostics, outDiagnostics);
+    if (SLANG_SUCCEEDED(result) && outReflection)
+    {
+        outReflection->module = module;
+        if (entryPointName)
+            outReflection->entryPoint = entries[0];
+    }
     return result;
 }
 

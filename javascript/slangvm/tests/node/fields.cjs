@@ -5,6 +5,7 @@ const path = require("node:path");
 const native = require(path.resolve(process.argv[2]));
 const { createVM } = native;
 assert.equal(native.windowFrameVersion, 1);
+assert.equal(native.moduleReflectionVersion, 1);
 assert.equal(typeof native.supportsSharedTextures, "boolean");
 const widgetPath = path.resolve(__dirname, "../../../../examples/slangvm/node/widget.slang");
 
@@ -403,7 +404,26 @@ const lines = [];
 const vm = createVM(line => lines.push(line));
 let scene, saved;
 try {
-    const selected = vm.load(widgetPath, [], "shade");
+    let snapshot;
+    assert.throws(() => vm.load(widgetPath, [], "shade", {}), /synchronous callback/);
+    const selected = vm.load(widgetPath, [], "shade", info => {
+        assert.equal(snapshot, undefined);
+        snapshot = info;
+        assert.ok(Number.isInteger(info.sessionId) && info.sessionId > 0);
+        assert.ok(info.dependencies.some(file => path.basename(file) === "widget.slang"));
+        assert.ok(info.loadedModules.includes("widget"));
+        assert.ok(Object.isFrozen(info) && Object.isFrozen(info.dependencies));
+        assert.throws(() => vm.close(), /active/);
+        assert.throws(() => vm.load(widgetPath), /reentrant/);
+    });
+    global.gc?.();
+    assert.ok(snapshot.dependencies.length);
+    const failure = Error("observer failed");
+    assert.throws(() => vm.load(widgetPath, [], "shade", () => { throw failure; }),
+        error => error === failure);
+    assert.throws(() => vm.load(widgetPath, [], "shade", async () => {}), /synchronous/);
+    vm.load(widgetPath, [], "shade", info => assert.equal(info.sessionId, snapshot.sessionId));
+    vm.load(widgetPath, [__dirname], "shade", info => assert.notEqual(info.sessionId, snapshot.sessionId));
     assert.equal(typeof selected.shade, "function");
     assert.throws(() => vm.load(widgetPath, [], "missingEntry"));
     scene = vm.load(widgetPath);

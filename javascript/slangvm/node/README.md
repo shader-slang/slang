@@ -84,6 +84,84 @@ export public class Material
   Pass a synchronous line callback to `createVM(onPrint)` to receive Slang `print` output.
   Retain the VM wrapper until you call `vm.close()` so its print callback stays live.
 
+## Reflecting a compiled module
+
+When `moduleReflectionVersion === 1`, pass a synchronous observer as the fourth
+argument to `vm.load`. It runs once after a successful load, while the VM is busy.
+The usual return value still contains the callable exports.
+
+```js
+const scene = vm.load("./widget.slang", [], "shade", (info) => {
+  console.log(info.sessionId, info.dependencies, info.loadedModules);
+});
+```
+
+`dependencies` lists the source module's file dependencies, including transitive
+imports. `loadedModules` lists the module names known to this compiler session.
+The VM-local `sessionId` identifies the shared import cache. The source directory
+and ordered search paths must match to share a session. Start a new VM after
+changing a loaded source file.
+
+When `entryReflectionVersion === 1`, the selected host function has a frozen
+signature. The module's `Symbol.for("slangvm.entry")` property and the observer's
+`info.entry` share this object. Both are `undefined` when no entry was selected.
+
+```js
+const entry = scene[Symbol.for("slangvm.entry")];
+console.log(entry.name, entry.returnTypeName);
+for (const parameter of entry.parameters) {
+  console.log(parameter.name, parameter.typeName, parameter.attributes);
+}
+```
+
+Parameters follow declaration order, including repeated uses of the same type.
+A zero-argument entry has an empty `parameters` array.
+Selecting another function from the same source produces a separate signature.
+
+When `typeReflectionVersion === 1`, each exported class or struct also has a
+frozen description. The same description is available with or without a load
+observer, including for types unused by a selected entry point. Pass
+`undefined` as the third argument to observe a constructor-only library or
+load every concrete entry in a module with no generic host entries.
+
+```js
+const library = vm.load("./controls.slang", [], undefined, (info) => {
+  console.log(Object.keys(info.types));
+});
+const description = library.Controls[Symbol.for("slangvm.type")];
+for (const field of description.fields) {
+  if (field.public && field.writable) console.log(field.name, field.typeName);
+}
+```
+
+The module's `Symbol.for("slangvm.types")` property and `info.types` share
+the same frozen map, keyed by export name. A description has `name`, `kind`
+(`"class"` or `"struct"`), `attributes` and ordered instance `fields`. Each
+field records its `name`, `typeName`, `public` and `writable` flags, and
+`attributes`. A scalar or short vector may also have a constant `defaultValue`
+from its declaration. A constructor can set a different initial value.
+Nonpublic fields have no field projection. With `entryReflectionVersion === 1`,
+reflected array fields also carry `elementTypeName` and, when the outer size is
+known and finite, `elementCount`. A field declared as `float3 values[4]` has
+`elementTypeName === "float3"` and `elementCount === 4`.
+
+User attributes carry their `name` and ordered literal `args`. A slot whose
+value cannot be reflected is `undefined`. When available, `parameters` names
+the attribute's fields and `attributes` describes its own annotations to one
+level. These snapshots are independent of the lifetime of the VM.
+Keep metadata keyed by
+the actual module or constructor because different modules can use the same
+export name.
+
+Native Node-API addons can include [slangvm-node-reflection.h](slangvm-node-reflection.h)
+and call `Slang::HGVM::Node::getModuleReflection(env, info)` inside the callback.
+This borrows the original Slang module from the same compilation. The native
+`entryPoint` is null when the third argument to `vm.load` is `undefined`.
+Use the same Slang library as the VM. Copy the data you need before
+returning. The native view expires even if the observer throws, while JavaScript
+can retain the frozen names and dependency paths. Reentering or closing the VM
+inside the callback is rejected.
+
 ## Updating a running program
 
 Pass an offscreen window to a long-running Slang entry point. Slang controls the
@@ -232,7 +310,7 @@ also work. No Node library or npm package is required at runtime.
 ```sh
 cmake -S . -B build -DSLANG_ENABLE_SLANGVM_NODE=ON -DSLANG_NODE_API_HEADERS=/path/to/node-api-headers
 cmake --build build --config Release --target slangvm-node
-ctest --test-dir build -C Release -R slangvm-node-fields --output-on-failure
+ctest --test-dir build -C Release -R "slangvm-node-(fields|types)" --output-on-failure
 ```
 
 The tests cover private targets, snapshot lifetimes, row padding and resizing.
@@ -250,4 +328,5 @@ For example, with the Windows `vs2022-dev` preset, run the following from the re
 ```sh
 node examples/slangvm/node/widget.cjs build/windows-vs2022-dev/Release/bin/slangvm.node
 node --expose-gc javascript/slangvm/tests/node/fields.cjs build/windows-vs2022-dev/Release/bin/slangvm.node
+node --expose-gc javascript/slangvm/tests/node/types.cjs build/windows-vs2022-dev/Release/bin/slangvm.node
 ```
