@@ -329,8 +329,10 @@ public:
         if (!m_library)
         {
             // Without the library, the generator defines nothing, and the JIT names the
-            // functions that it could not resolve. We report once, through the same channel,
-            // that the library is missing.
+            // functions that it could not resolve. A lookup reaches this generator for a name
+            // that nothing else defines, and `slang-rt` is where such a function would have
+            // come from, so we report to the execution session of the JIT that the library is
+            // missing. One report covers every lookup of the JIT.
             if (!m_hasReportedMissingLibrary)
             {
                 m_hasReportedMissingLibrary = true;
@@ -347,6 +349,8 @@ public:
         {
             // The JIT asks for the name that the linker of the platform uses, and the library
             // knows a function by its name in C, which is that name without the global prefix.
+            // A name without the prefix is not the name of a C function, so the library does
+            // not define it.
             llvm::StringRef name = *symbol.first;
             if (m_globalPrefix != '\0')
             {
