@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Test to control altering of an algorithm via generic compile time values.
 
@@ -27,7 +27,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     int index = dispatchThreadID.x;
 
     int r = reduce<1, 2>(index);
-    
+
 	outputBuffer[index] = r;
 }
 

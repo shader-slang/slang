@@ -14,7 +14,7 @@
 // A struct without the required interface is passed as a
 // generic type argument.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IFoo { int f(); }
 struct S {}

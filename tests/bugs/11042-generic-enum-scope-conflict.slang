@@ -1,6 +1,6 @@
 // Dedicated diagnostic test for enumeration scope conflict
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // test the generic enums for completeness, even if they're not
 // quite yet fully supported

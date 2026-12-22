@@ -1,9 +1,9 @@
 ---
 generated: true
-model: claude-opus-5[1m]
-generated_at: 2026-09-11T00:00:00Z
-source_commit: 48c746dc1eda1c6e2aa98c17bbdb7a645c24a048
-watched_paths_digest: 068f9d82ffea81ef7eb8f39d8eeafe61acfc014329bee9f4e8206d02f37891c9
+model: claude-sonnet-5-5
+generated_at: 2026-12-14T23:59:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: e15ae2e33f0c1311daa66c0bf15d706c375dc9bcba221a165bb1c31b57874eaf
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -32,7 +32,7 @@ also the target of the `Grammar` column on every family page.
 ## Family taxonomy
 
 The diagram below is the root hierarchy declared in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h); the
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h); the
 per-family pages cover the concrete leaves under each root.
 
 ```mermaid
@@ -54,7 +54,7 @@ Three properties of this hierarchy are worth fixing in mind before
 reading a family page:
 
 - **Every root in the diagram is declared in
-  [slang-ast-base.h](../../../../source/slang/slang-ast-base.h)** — including
+  [slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h)** — including
   `Decl`, `Expr`, `Stmt`, `Type`, `Modifier`, and `Val`. No family page
   owns its own root class; the per-family header declares only the
   descendants. `Decl` itself is `FIDDLE(abstract)`, and the abstract
@@ -101,13 +101,13 @@ Where each root is documented:
 
 | Page | Family root | Owning header | Approx. concrete classes |
 | --- | --- | --- | --- |
-| [base.md](base.md) | the abstract roots above | [slang-ast-base.h](../../../../source/slang/slang-ast-base.h) | (roots and support types only) |
-| [declarations.md](declarations.md) | `Decl`, `DeclBase` | [slang-ast-decl.h](../../../../source/slang/slang-ast-decl.h) | ~65 |
-| [expressions.md](expressions.md) | `Expr` | [slang-ast-expr.h](../../../../source/slang/slang-ast-expr.h) | ~95 |
-| [statements.md](statements.md) | `Stmt` | [slang-ast-stmt.h](../../../../source/slang/slang-ast-stmt.h) | ~30 |
-| [types.md](types.md) | `Type` (itself a `Val`) | [slang-ast-type.h](../../../../source/slang/slang-ast-type.h) | ~120 |
-| [values.md](values.md) | `Val` (non-`Type`) | [slang-ast-val.h](../../../../source/slang/slang-ast-val.h) | ~65 |
-| [modifiers.md](modifiers.md) | `Modifier` (incl. `AttributeBase`) | [slang-ast-modifier.h](../../../../source/slang/slang-ast-modifier.h) | ~265 |
+| [base.md](base.md) | the abstract roots above | [slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h) | (roots and support types only) |
+| [declarations.md](declarations.md) | `Decl`, `DeclBase` | [slang-ast-decl.h](../../../../source/slang/ast/slang-ast-decl.h) | ~65 |
+| [expressions.md](expressions.md) | `Expr` | [slang-ast-expr.h](../../../../source/slang/ast/slang-ast-expr.h) | ~95 |
+| [statements.md](statements.md) | `Stmt` | [slang-ast-stmt.h](../../../../source/slang/ast/slang-ast-stmt.h) | ~30 |
+| [types.md](types.md) | `Type` (itself a `Val`) | [slang-ast-type.h](../../../../source/slang/ast/slang-ast-type.h) | ~135 |
+| [values.md](values.md) | `Val` (non-`Type`) | [slang-ast-val.h](../../../../source/slang/ast/slang-ast-val.h) | ~60 |
+| [modifiers.md](modifiers.md) | `Modifier` (incl. `AttributeBase`) | [slang-ast-modifier.h](../../../../source/slang/ast/slang-ast-modifier.h) | ~275 |
 
 Each count is the number of `FIDDLE()`-declared concrete classes in that
 owning header at the `source_commit` in this file's front-matter, rounded
@@ -125,7 +125,7 @@ table is the authoritative list.
 Two scope boundaries explain most "why is my node not on the page I
 expected?" surprises:
 
-- A Slang type declared in the core module with `__intrinsic_type` alone
+- A Slang type declared with `__intrinsic_type` alone
   has **no** C++ `Type` subclass — it is an ordinary `DeclRefType` — so it
   does not appear in [types.md](types.md). Only a `__magic_type`
   declaration binds a dedicated C++ class. The work-graph record types
@@ -134,7 +134,9 @@ expected?" surprises:
   [../ir-reference/types.md](../ir-reference/types.md) instead.
 - The *surface spelling* of an attribute or modifier is not in the C++
   header either: it comes from `attribute_syntax` declarations in
-  [core.meta.slang](../../../../source/slang/core.meta.slang) and, for the
+  [core.meta.slang](../../../../source/slang/core.meta.slang) and its
+  siblings [diff.meta.slang](../../../../source/slang/diff.meta.slang) and
+  [hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) and, for the
   work-graph attributes, in
   [workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang).
   [modifiers.md](modifiers.md) quotes those spellings, and they do not

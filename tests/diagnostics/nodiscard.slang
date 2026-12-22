@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG):
+//TEST:SIMPLE(diag=DIAG):
 
 // Test the `[NoDiscard]` attribute: calling a function marked `[NoDiscard]`
 // and discarding its result produces an error.

@@ -1,6 +1,6 @@
 // GH Issue #7412: Capabilities of `extension` should be a subset of the target type's capabilities.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [require(glsl)]
 struct Bar

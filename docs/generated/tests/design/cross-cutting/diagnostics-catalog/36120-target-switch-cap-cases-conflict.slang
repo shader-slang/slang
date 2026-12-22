@@ -14,7 +14,7 @@
 // Two `__target_switch` cases that target the same target but
 // neither capability set is a superset of the other trigger E36120.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry main -stage compute
 
 void someFunc()
 {

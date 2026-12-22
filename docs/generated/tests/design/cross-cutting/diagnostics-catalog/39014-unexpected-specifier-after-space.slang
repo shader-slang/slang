@@ -14,7 +14,7 @@
 // Putting a space specifier after a `register(space0)` (whole
 // descriptor set) parameter triggers E39014.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_5_0
 
 struct GS { int a; }
 ParameterBlock<GS> g : register(space0, foo);

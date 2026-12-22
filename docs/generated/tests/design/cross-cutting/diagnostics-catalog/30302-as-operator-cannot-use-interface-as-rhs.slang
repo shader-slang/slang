@@ -13,7 +13,7 @@
 
 // `as` with an interface type RHS is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IA {}
 interface IB {}

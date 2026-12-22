@@ -106,8 +106,8 @@ realizable (e.g. the exact spelling of a production, the diagnostic
 code emitted for a parse error). You may **not** mine them for
 behavioral claims that the doc does not make.
 
-- `source/slang/slang-parser.h`
-- `source/slang/slang-parser.cpp`
+- `source/slang/parser/slang-parser.h`
+- `source/slang/parser/slang-parser.cpp`
 - `source/compiler-core/slang-lexer.cpp`
 
 If you find yourself thinking "this would cover the branch at
@@ -122,7 +122,7 @@ all backends see the same shape. So:
   print an observable value distinguishing one bracketing from
   another. Use the smallest body that prints `ok` or a small integer.
 - For "is rejected" claims, use
-  `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`. When the caret lands in
+  `//TEST:SIMPLE(diag=CHECK):`. When the caret lands in
   columns 1–9, use the `/*CHECK*/` block-comment form documented in
   `_common.md` rather than a `//CHECK` line.
 - **Do not** add multi-target `//TEST:SIMPLE` directives for

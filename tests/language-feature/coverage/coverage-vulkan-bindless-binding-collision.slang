@@ -4,7 +4,7 @@
 // must remain the highest binding in their set, so pinning coverage
 // after one is still a collision.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -trace-coverage-binding 5 0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -trace-coverage-binding 5 0
 
 [allow("overlapping-bindings")]
 [[vk::binding(0, 0)]]

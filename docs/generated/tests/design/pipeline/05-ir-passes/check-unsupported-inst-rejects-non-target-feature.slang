@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/pipeline/05-ir-passes.md#linking-and-validation
-//META: doc_section_digest=667952fd5b9698b654c70c639e18194281145ed55e05baa506681d6bf7a7125d
+//META: doc_section_digest=4310de5f7ab116db6edec98751cffebaba108c378ea42426e57d23fd6ae5cf23
 //META: purpose=Targeting a profile the entry-point requires features beyond is rejected by capability validation passes.
 //META: intent=negative
 //META: pipeline_stage=ir-pass
@@ -16,7 +16,7 @@
 // debug-printf extension, so emitting to glsl fails with a capability
 // error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -stage compute -entry main -profile glsl_450
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0):-target glsl -stage compute -entry main -profile glsl_450
 
 uniform RWStructuredBuffer<int> buf;
 

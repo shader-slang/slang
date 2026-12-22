@@ -1,14 +1,9 @@
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -compute -cpu
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -vk -compute
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -cuda -compute
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu+llvm, filecheck-buffer=CHK):
 //TODO: metal is currently failing even with emulation, investigate.
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -mtl -compute -profile metallib_2_4
 // No support for uint16_t on fxc - we need SM6.2 and dxil to use uint16_t with d3d12
 // https://docs.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-shader-model-6-0-features-for-direct3d-12
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -compute -dx12 -profile cs_6_2 -shaderobj -render-feature hardware-device
+//TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHK):-profile cs_6_2 -render-feature hardware-device
 // wgpu only has 32-bit support, so we do not try and test it here
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -vk -compute -emit-spirv-via-glsl
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -llvm -compute
 
 //CHK:1
 
@@ -28,8 +23,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint3 r7 = countbits(int16_t3(int16_t(0b0) << 8, int16_t(0b1) << 8, int16_t(0b11) << 8));
     uint4 r8 = countbits(int16_t4(int16_t(0b0) << 8, int16_t(0b1) << 8, int16_t(0b11) << 8, int16_t(0b111) << 8));
 
-    uint16_t smallShiftU16 = uint16_t(0b111) << 16;
-    int16_t smallShiftI16 = int16_t(0b1111) << 16;
+    uint16_t smallShiftU16 = uint16_t(0b1110) << 15;
+    int16_t smallShiftI16 = int16_t(0b11110) << 15;
 
     uint bitCountBigShiftU16 = countbits(smallShiftU16);
     uint bitCountBigShiftI16 = countbits(smallShiftI16);

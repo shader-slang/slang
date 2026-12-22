@@ -14,7 +14,7 @@
 // `vector<bool>` as varying for SPIR-V vertex stage is rejected
 // per per-target rule.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage vertex
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage vertex
 
 [shader("vertex")]
 float4 main(vector<bool, 4> flags : A) : SV_Position
