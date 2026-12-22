@@ -115,8 +115,9 @@ for (const parameter of entry.parameters) {
 ```
 
 Parameters follow declaration order, including repeated uses of the same type.
-A zero-argument entry has an empty `parameters` array.
-Selecting another function from the same source produces a separate signature.
+A zero-argument entry has an empty `parameters` array. Binding the module to a
+new memory scope reuses the signature. Selecting another function from the
+same source produces a separate signature.
 
 When `typeReflectionVersion === 1`, each exported class or struct also has a
 frozen description. The same description is available with or without a load
@@ -149,7 +150,7 @@ User attributes carry their `name` and ordered literal `args`. A slot whose
 value cannot be reflected is `undefined`. When available, `parameters` names
 the attribute's fields and `attributes` describes its own annotations to one
 level. These snapshots are independent of the lifetime of the VM.
-Keep metadata keyed by
+`scope.bind` reuses them with fresh callable wrappers. Keep metadata keyed by
 the actual module or constructor because different modules can use the same
 export name.
 
@@ -210,6 +211,58 @@ try {
 For trusted programs, pass `{ workingDirectory: process.cwd() }` as the second argument to
 `createVM(onPrint, options)` to enable native runtime file access. Relative paths start
 there. This is a working directory, not a sandbox. Omit it to leave file services disabled.
+
+## Reusing a VM across runs
+
+When `memoryScopeVersion === 1`, the host can keep a loaded module and give each
+run its own revocable wrappers. The host owns the VM and the original module.
+Keep both private. Only one scope can be active on a VM at a time.
+
+```js
+const cached = vm.load("./window.slang");
+function run() {
+  const scope = vm.createScope();
+  try {
+    const graph = scope.bind(cached);
+    const mixer = graph.Mixer();
+    const gain = graph.Mixer.gain(mixer);
+    const window = vm.createWindow(640, 480, {
+      onEvents: () =>
+        scope.obtainMemoryLock(() => {
+          if (mixer.frames === 2) return false;
+          gain.value = mixer.frames === 0 ? 2 : 5;
+          return true;
+        }),
+      onPresent() {},
+    });
+    scope.requireLock();
+    return graph.main(window, mixer);
+  } finally {
+    scope.close();
+  }
+}
+console.log(run(), run()); // 7 7
+```
+
+Use `scope.bind` on modules from the same VM. While the scope is active, use
+its wrappers for constructors, methods and entry points. Windows created by
+`vm.createWindow` during the run belong to the active scope. After all calls
+return, `scope.close()` invalidates scoped functions, objects, references and
+windows. A subsequent run can bind the original module again. Close the VM
+only after closing the last scope.
+
+Setup can read and initialize fields directly. Call `scope.requireLock()`
+to require a memory lock for subsequent field access even while idle.
+Inside `onEvents` a scoped field always requires a lock. This includes field
+projection, direct member access, `.value` and implicit reads of reference
+arguments. Read the value under the lock before passing it to a function.
+
+`scope.obtainMemoryLock(fn)` calls `fn` synchronously on the VM thread when
+idle or paused in `onEvents`. Finish reading or writing before returning.
+Nested locks, invoking Slang, loading a module and closing the scope or VM
+are forbidden inside the callback. A thrown exception releases the lock and
+propagates to the caller. Writes already made persist. Promises and thenables
+are rejected. The lock covers host fields and provides no GPU synchronization.
 
 ## Presenting window frames
 
@@ -310,7 +363,7 @@ also work. No Node library or npm package is required at runtime.
 ```sh
 cmake -S . -B build -DSLANG_ENABLE_SLANGVM_NODE=ON -DSLANG_NODE_API_HEADERS=/path/to/node-api-headers
 cmake --build build --config Release --target slangvm-node
-ctest --test-dir build -C Release -R "slangvm-node-(fields|types)" --output-on-failure
+ctest --test-dir build -C Release -R "slangvm-node-(fields|types|scopes)" --output-on-failure
 ```
 
 The tests cover private targets, snapshot lifetimes, row padding and resizing.
@@ -329,4 +382,5 @@ For example, with the Windows `vs2022-dev` preset, run the following from the re
 node examples/slangvm/node/widget.cjs build/windows-vs2022-dev/Release/bin/slangvm.node
 node --expose-gc javascript/slangvm/tests/node/fields.cjs build/windows-vs2022-dev/Release/bin/slangvm.node
 node --expose-gc javascript/slangvm/tests/node/types.cjs build/windows-vs2022-dev/Release/bin/slangvm.node
+node --expose-gc javascript/slangvm/tests/node/scopes.cjs build/windows-vs2022-dev/Release/bin/slangvm.node
 ```

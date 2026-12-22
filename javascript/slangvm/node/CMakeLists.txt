@@ -120,7 +120,7 @@ endif()
 if(SLANG_ENABLE_TESTS)
     find_program(SLANG_NODE_EXECUTABLE node)
     if(SLANG_NODE_EXECUTABLE)
-        foreach(suite fields types)
+        foreach(suite fields scopes types)
             add_test(
                 NAME slangvm-node-${suite}
                 COMMAND

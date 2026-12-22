@@ -70,6 +70,18 @@ function checkTypes(vm) {
     assert.equal(module.Album[typeKey].fields[1].typeName, "Detail");
     assert.equal(module.Detail[typeKey].fields[0].defaultValue, 2);
     assert.equal(module.Album().detail.weight, 2);
+    for (let i = 0; i < 2; ++i) {
+        const scope = vm.createScope();
+        try {
+            const bound = scope.bind(module);
+            assert.notEqual(bound.Spectrum, module.Spectrum);
+            assert.equal(bound.Spectrum[typeKey], snapshot.Spectrum);
+            assert.equal(bound[typesKey], snapshot);
+            assert.equal(bound.Spectrum().pitch, 25);
+        } finally {
+            scope.close();
+        }
+    }
     return snapshot;
 }
 
@@ -94,6 +106,14 @@ function checkEntry(vm) {
         ["values", "float3", 4], ["indices", "uint", 8],
     ]);
     assert.equal(fields[0].typeName, module.Samples.values(module.Samples()).typeName);
+    const scope = vm.createScope();
+    try {
+        const bound = scope.bind(module);
+        assert.equal(bound[entryKey], snapshot);
+        assert.throws(() => { bound[entryKey] = null; }, TypeError);
+    } finally {
+        scope.close();
+    }
     // Selecting a second function in the same source keeps both declarations intact.
     const second = vm.load(source, [], "reset");
     assert.deepEqual(second[entryKey], { name: "reset", returnTypeName: "void", parameters: [] });

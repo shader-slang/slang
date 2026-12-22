@@ -124,6 +124,9 @@ public:
         m_callbacks.add(cb);
     }
 
+    // Only the event hook suspends the interpreter at a field-safe instruction.
+    bool inEvents = false;
+
     void detachAll() { m_callbacks.clear(); }
 
     SlangResult processWindowEvents(Object* object, bool& open, String&) override
@@ -136,6 +139,9 @@ public:
         HandleScope scope(cb.env);
         napi_value receiver, result;
         check(napi_get_undefined(cb.env, &receiver));
+        // Reading the returned event array can also invoke JavaScript getters.
+        inEvents = true;
+        SLANG_DEFER(inEvents = false);
         check(napi_call_function(cb.env, receiver, cb.events, 0, nullptr, &result));
         napi_valuetype kind;
         check(napi_typeof(cb.env, result, &kind));

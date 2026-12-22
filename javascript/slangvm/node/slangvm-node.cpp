@@ -22,6 +22,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -47,6 +48,7 @@ using namespace Slang::HGVM;
 // Tag each wrapped object before unwrapping. Other addons may use napi_wrap too.
 constexpr napi_type_tag kFrame = {0x2dc99b60bd3a48ba, 0xb136602576896a11};
 constexpr napi_type_tag kWindow = {0x148eeccd4873f375, 0xaa749e76b861d265};
+constexpr napi_type_tag kScope = {0x939071a4595c47b1, 0x95a0127667eddbad};
 constexpr napi_type_tag kModule = {0x241cc59896ae4504, 0x8b24b18f641cb159};
 constexpr napi_type_tag kVM = {0x96616cc62e381d91, 0xa4a5e1485805c05f};
 constexpr napi_type_tag kValue = {0x3d39969dccb8fa96, 0xb21a7885d11edbf8};
@@ -239,6 +241,20 @@ struct Session : RefObject
     RefPtr<Interpreter> vm;
     bool busy = false;
 
+    // Zero is reserved for the original, unscoped API. Each lifetime gets a
+    // fresh identity even when reusing the same prepared Program.
+    uint64_t lastScope = 0;
+    uint64_t scope = 0;
+    bool lockRequired = false;
+    bool locked = false;
+
+    void checkScope(uint64_t id, bool field = false) const
+    {
+        require(id == scope, "Expired or inactive HGVM scope");
+        if (field && id && (lockRequired || host->inEvents))
+            require(locked, "Field access requires a memory lock");
+    }
+
     Session(napi_env env, napi_value onPrint, bool track, const String& workingDirectory)
     {
         require(
@@ -283,6 +299,7 @@ struct Session : RefObject
     void close()
     {
         require(!busy, "Cannot close an active HGVM VM");
+        require(!scope, "Close the active HGVM scope before closing the VM");
         if (!vm)
             return;
         String error;
@@ -307,6 +324,7 @@ struct Operation
     {
         require(session->vm.Ptr(), "The HGVM VM is closed");
         require(!session->busy, "HGVM does not support reentrant invocation");
+        require(!session->locked, "Cannot enter HGVM inside a memory lock");
         session->busy = true;
     }
     ~Operation()
@@ -318,6 +336,7 @@ struct Operation
 
 struct WindowHandle : RefObject
 {
+    uint64_t scope = 0;
     RefPtr<Session> session;
     RefPtr<WindowHost::Window> window;
 };
@@ -328,8 +347,22 @@ struct Function
     HGBCId result = 0;
 };
 
+// A detached JS accessor can outlive every native reference to its field.
+// An allocator may reuse an address, so compare opaque IDs, never pointers.
+void* newAccessorId()
+{
+    static std::atomic<uintptr_t> next{1};
+    auto id = next.load(std::memory_order_relaxed);
+    do
+    {
+        require(id != 0, "Exhausted Slang accessor IDs");
+    } while (!next.compare_exchange_weak(id, id + 1, std::memory_order_relaxed));
+    return reinterpret_cast<void*>(id);
+}
+
 struct Field
 {
+    void* accessorId = nullptr;
     RefPtr<BoundField> binding;
     HGBCId type = 0;
 };
@@ -350,6 +383,7 @@ struct Type : RefObject
 // export the same display name. Only HGVM checks canonical identity across them.
 struct Module : RefObject
 {
+    uint64_t scope = 0;
     RefPtr<Session> session;
     RefPtr<Program> program;
     Dictionary<HGBCId, RefPtr<Type>> types;
@@ -372,6 +406,7 @@ struct Instance : RefObject
     HGBCId type = 0;
     Value value;
     FieldReference reference;
+    void* accessorId = nullptr;
 };
 
 // Functions may be detached from the module, so each callback owns its bindings.
@@ -428,6 +463,7 @@ struct Input
                 if (auto handle = unwrap<WindowHandle>(env, arg, kWindow))
                 {
                     require(handle->session.Ptr() == session, "The window belongs to another VM");
+                    session->checkScope(handle->scope);
                     window = handle->window;
                     break;
                 }
@@ -437,6 +473,7 @@ struct Input
                 require(
                     instance && instance->module->session.Ptr() == session,
                     "Expected a Slang value or reference from this VM");
+                session->checkScope(instance->module->scope, instance->value.isVoid());
                 if (instance->value.isVoid())
                 {
                     String error;
@@ -610,10 +647,15 @@ template<bool write, bool explicitReference>
 napi_value accessField(Call& call)
 {
     auto instance = call.receiver<Instance>(explicitReference ? kRef : kValue);
+    auto module = instance->module;
+    module->session->checkScope(module->scope, true);
     FieldReference ref;
     HGBCId type = instance->type;
     if constexpr (explicitReference)
+    {
         ref = instance->reference;
+        require(instance->accessorId == call.data, "Incorrect receiver for Slang reference");
+    }
     else
     {
         auto owner = instance->module->types.tryGetValue(instance->type);
@@ -621,7 +663,7 @@ napi_value accessField(Call& call)
         String error;
         for (const auto& field : (*owner)->fields)
         {
-            if (field.binding.Ptr() != call.data)
+            if (field.accessorId != call.data)
                 continue;
             check(field.binding->project(instance->value, ref, error), error);
             type = field.type;
@@ -635,6 +677,8 @@ napi_value accessField(Call& call)
         Input input(call.env, instance->module->session, call.single());
         Argument arg;
         require(input.convert(ref.getField()->getType(), arg), "Invalid Slang field argument");
+        // Array element getters can synchronously return control to JS.
+        module->session->checkScope(module->scope, true);
         check(ref.write(arg, error), error);
         return undefined(call.env);
     }
@@ -658,14 +702,14 @@ napi_value accessField(Call& call)
 }
 
 template<bool explicitReference>
-void defineField(napi_env env, napi_value target, const char* name, BoundField* field)
+void defineField(napi_env env, napi_value target, const char* name, const Field& field)
 {
     napi_property_descriptor prop = {};
     prop.utf8name = name;
     prop.getter = callback<accessField<false, explicitReference>>;
     prop.setter = callback<accessField<true, explicitReference>>;
     prop.attributes = napi_enumerable;
-    prop.data = field;
+    prop.data = field.accessorId;
     check(napi_define_properties(env, target, 1, &prop));
 }
 
@@ -688,14 +732,17 @@ napi_value project(Call& call)
     auto fn = static_cast<Callable*>(call.data);
     auto owner = unwrap<Instance>(call.env, call.single(), kValue);
     require(owner, "Expected a Slang field receiver");
+    fn->module->session->checkScope(fn->module->scope, true);
+    owner->module->session->checkScope(owner->module->scope, true);
     RefPtr<Instance> ref = new Instance;
     ref->module = fn->module;
     ref->type = fn->projection.type;
+    ref->accessorId = fn->projection.accessorId;
     String error;
     check(fn->projection.binding->project(owner->value, ref->reference, error), error);
     auto result = object(call.env);
     wrap(call.env, result, kRef, ref);
-    defineField<true>(call.env, result, "value", fn->projection.binding);
+    defineField<true>(call.env, result, "value", fn->projection);
     describeField(call.env, result, fn->projection.binding);
     check(napi_object_freeze(call.env, result));
     return result;
@@ -704,6 +751,7 @@ napi_value project(Call& call)
 napi_value invoke(Call& call)
 {
     auto fn = static_cast<Callable*>(call.data);
+    fn->module->session->checkScope(fn->module->scope);
     Operation operation(fn->module->session);
     List<Input> inputs;
     for (auto arg : call.args)
@@ -750,6 +798,7 @@ napi_value invoke(Call& call)
 napi_value hasInstance(Call& call)
 {
     auto ctor = static_cast<Callable*>(call.data);
+    ctor->module->session->checkScope(ctor->module->scope);
     auto value = unwrap<Instance>(call.env, call.single(), kValue);
     napi_value result;
     check(napi_get_boolean(
@@ -789,7 +838,7 @@ napi_value encode(napi_env env, Module* module, HGBCId type, const Value& value)
     if (auto found = module->types.tryGetValue(type))
     {
         for (const auto& field : (*found)->fields)
-            defineField<false>(env, result, field.binding->getName().getBuffer(), field.binding);
+            defineField<false>(env, result, field.binding->getName().getBuffer(), field);
         for (const auto& method : (*found)->methods)
         {
             RefPtr<Callable> fn = new Callable;
@@ -853,6 +902,7 @@ void exportType(
                 continue;
             RefPtr<Callable> projection = new Callable;
             projection->module = module;
+            projection->projection.accessorId = newAccessorId();
             projection->projection.type = field.typeId;
             auto member = field.name.c_str();
             String error;
@@ -1019,6 +1069,126 @@ napi_value exportModule(napi_env env, Module* module, napi_value types, napi_val
         define(env, result, name.c_str(), makeCallable(env, name.c_str(), fn));
     }
     check(napi_object_freeze(env, result));
+    return result;
+}
+
+struct Scope : RefObject
+{
+    RefPtr<Session> session;
+    uint64_t id = 0;
+
+    static Session* active(Call& call)
+    {
+        auto self = call.receiver<Scope>(kScope);
+        self->session->checkScope(self->id);
+        return self->session;
+    }
+};
+
+// Rebind the prepared native program, never the original JS object. Captured
+// constructors, methods, projections and returned values inherit this scope.
+napi_value bindModule(Call& call)
+{
+    auto session = Scope::active(call);
+    Operation operation(session);
+    auto original = unwrap<Module>(call.env, call.single(), kModule);
+    require(
+        original && original->session.Ptr() == session && !original->scope,
+        "Expected an unscoped module loaded by this VM");
+    RefPtr<Module> module = new Module;
+    module->program = original->program;
+    module->session = session;
+    module->scope = session->scope;
+    auto metadata = [&](const char* key)
+    {
+        napi_value value;
+        auto symbol = TypeInfo::symbol(call.env, key);
+        check(napi_get_property(call.env, call.single(), symbol, &value));
+        return value;
+    };
+    return exportModule(call.env, module, metadata("slangvm.types"), metadata("slangvm.entry"));
+}
+
+napi_value requireLock(Call& call)
+{
+    auto session = Scope::active(call);
+    require(!session->busy && !session->locked, "Cannot change an active memory scope");
+    session->lockRequired = true;
+    return undefined(call.env);
+}
+
+napi_value obtainMemoryLock(Call& call)
+{
+    auto session = Scope::active(call);
+    require(!session->locked, "Already inside a memory lock");
+    require(
+        !session->busy || session->host->inEvents,
+        "A memory lock requires an idle VM or a window event callback");
+    auto fn = call.single();
+    requireFunction(call.env, fn);
+    napi_value result;
+    {
+        session->locked = true;
+        SLANG_DEFER(session->locked = false);
+        check(napi_call_function(call.env, undefined(call.env), fn, 0, nullptr, &result));
+    }
+    // Inspect user-defined thenables only after leaving the critical section.
+    napi_valuetype kind;
+    check(napi_typeof(call.env, result, &kind));
+    if (kind == napi_object || kind == napi_function)
+    {
+        bool promise;
+        check(napi_is_promise(call.env, result, &promise));
+        require(!promise, "Memory lock callbacks must be synchronous");
+        napi_value then;
+        check(napi_get_named_property(call.env, result, "then", &then));
+        check(napi_typeof(call.env, then, &kind));
+        require(kind != napi_function, "Memory lock callbacks must be synchronous");
+    }
+    return result;
+}
+
+napi_value closeScope(Call& call)
+{
+    auto session = Scope::active(call);
+    require(!session->busy && !session->locked, "Cannot close an active memory scope");
+    session->scope = 0;
+    session->lockRequired = false;
+    return undefined(call.env);
+}
+
+napi_value createScope(Call& call)
+{
+    auto session = call.receiver<Session>(kVM);
+    Operation operation(session);
+    require(!session->scope, "An HGVM scope is already active");
+    RefPtr<Scope> scope = new Scope;
+    scope->session = session;
+    auto result = object(call.env);
+    wrap(call.env, result, kScope, scope);
+    napi_property_descriptor methods[] = {
+        {"bind", nullptr, callback<bindModule>, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"requireLock",
+         nullptr,
+         callback<requireLock>,
+         nullptr,
+         nullptr,
+         nullptr,
+         napi_default,
+         nullptr},
+        {"obtainMemoryLock",
+         nullptr,
+         callback<obtainMemoryLock>,
+         nullptr,
+         nullptr,
+         nullptr,
+         napi_default,
+         nullptr},
+        {"close", nullptr, callback<closeScope>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    };
+    check(napi_define_properties(call.env, result, SLANG_COUNT_OF(methods), methods));
+    check(napi_object_freeze(call.env, result));
+    scope->id = session->scope = ++session->lastScope;
     return result;
 }
 
@@ -1203,6 +1373,7 @@ napi_value createOffscreenWindow(Call& call)
     requireFunction(call.env, present);
     RefPtr<WindowHandle> handle = new WindowHandle;
     handle->session = session;
+    handle->scope = session->scope;
     handle->window = new WindowHost::Window(session->host, width, height);
     auto result = object(call.env);
     wrap(call.env, result, kWindow, handle);
@@ -1258,6 +1429,14 @@ napi_value createVM(Call& call)
          nullptr,
          napi_default,
          nullptr},
+        {"createScope",
+         nullptr,
+         callback<createScope>,
+         nullptr,
+         nullptr,
+         nullptr,
+         napi_default,
+         nullptr},
         {"load", nullptr, callback<load>, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"takeStats",
          nullptr,
@@ -1300,6 +1479,7 @@ NAPI_MODULE_INIT()
 #endif
     napi_value version, supported;
     if (napi_create_uint32(env, 1, &version) != napi_ok ||
+        napi_set_named_property(env, exports, "memoryScopeVersion", version) != napi_ok ||
         napi_set_named_property(env, exports, "moduleReflectionVersion", version) != napi_ok ||
         napi_set_named_property(env, exports, "typeReflectionVersion", version) != napi_ok ||
         napi_set_named_property(env, exports, "entryReflectionVersion", version) != napi_ok ||
