@@ -23318,7 +23318,10 @@ static void _propagateRequirement(
     }
 };
 
-CapabilitySet getStatementCapabilityUsage(SemanticsVisitor* visitor, Stmt* stmt);
+CapabilitySet getStatementCapabilityUsage(
+    SemanticsVisitor* visitor,
+    Stmt* stmt,
+    const CapabilitySetVal* maybeRequireCapability);
 
 // Return the function declaration that `expr` ultimately references, peeling off the
 // syntactic wrappers that can sit between the surface reference and the underlying
@@ -23373,12 +23376,16 @@ struct CapabilityDeclReferenceVisitor
 
     const ProcessFunc handleProcessFunc;
     const ParentDiagnosticFunc handleParentDiagnosticFunc;
-    RequireCapabilityAttribute* maybeRequireCapability;
+
+    /// The capabilities that the function whose body we visit declares to require, or null when
+    /// it declares none. A `__target_switch` uses them to tell which of its cases the function
+    /// can select.
+    const CapabilitySetVal* maybeRequireCapability;
     SemanticsContext& outerContext;
     CapabilityDeclReferenceVisitor(
         const ProcessFunc& processFunc,
         const ParentDiagnosticFunc& parentDiagnosticFunc,
-        RequireCapabilityAttribute* maybeRequireCapability,
+        const CapabilitySetVal* maybeRequireCapability,
         SemanticsContext& outer)
         : handleProcessFunc(processFunc)
         , handleParentDiagnosticFunc(parentDiagnosticFunc)
@@ -23605,22 +23612,19 @@ struct CapabilityDeclReferenceVisitor
             {
                 if (as<StageSwitchStmt>(stmt))
                 {
-                    if (!maybeRequireCapability || !maybeRequireCapability->capabilitySet)
+                    if (!maybeRequireCapability)
                         targetCap = (CapabilitySet(CapabilityName::any_target)
                                          .getStagesThisHasButOtherDoesNot(set));
                     else
-                        targetCap =
-                            (maybeRequireCapability->capabilitySet->getStagesThisHasButOtherDoesNot(
-                                set));
+                        targetCap = maybeRequireCapability->getStagesThisHasButOtherDoesNot(set);
                 }
                 else
                 {
-                    if (!maybeRequireCapability || !maybeRequireCapability->capabilitySet)
+                    if (!maybeRequireCapability)
                         targetCap = (CapabilitySet(CapabilityName::any_target)
                                          .getTargetsThisHasButOtherDoesNot(set));
                     else
-                        targetCap = (maybeRequireCapability->capabilitySet
-                                         ->getTargetsThisHasButOtherDoesNot(set));
+                        targetCap = maybeRequireCapability->getTargetsThisHasButOtherDoesNot(set);
                 }
             }
             else
@@ -23629,8 +23633,9 @@ struct CapabilityDeclReferenceVisitor
 
                 if (maybeRequireCapability)
                 {
-                    // We ensure that the `case` is valid with the parent `[require(...)]`, and
-                    // we judge it by the capability that the source names. Consider this example:
+                    // We ensure that the `case` is valid with the requirement that the function
+                    // declares, and we judge it by the capability that the source names. Consider
+                    // this example:
                     //
                     //     [require(cpu_host_cpp)]
                     //     int f() { __target_switch { case cpp: return 1; } }
@@ -23654,16 +23659,14 @@ struct CapabilityDeclReferenceVisitor
                     {
                         StringBuilder namedCapSb, reqCapSb;
                         printDiagnosticArg(namedCapSb, namedCap);
-                        printDiagnosticArg(
-                            reqCapSb,
-                            CapabilitySet{maybeRequireCapability->capabilitySet});
+                        printDiagnosticArg(reqCapSb, maybeRequireCapability);
                         maybeDiagnose(
                             Base::getSink(),
                             outerContext.getOptionSet(),
                             DiagnosticCategory::Capability,
                             Diagnostics::ConflictingCapabilityDueToStatement{
                                 .requiredCaps = namedCapSb.produceString(),
-                                .context = String("[require] attribute"),
+                                .context = String("enclosing function"),
                                 .existingCaps = reqCapSb.produceString(),
                                 .location = targetCase->loc});
                         handleParentDiagnosticFunc(DiagnosticCategory::Capability);
@@ -23677,7 +23680,8 @@ struct CapabilityDeclReferenceVisitor
             CapabilitySet bodyCap;
             if (!capabilityUsageOfBodies.tryGetValue(targetCase->body, bodyCap))
             {
-                bodyCap = getStatementCapabilityUsage(this, targetCase->body);
+                bodyCap =
+                    getStatementCapabilityUsage(this, targetCase->body, maybeRequireCapability);
                 capabilityUsageOfBodies.add(targetCase->body, bodyCap);
             }
             targetCap.join(bodyCap);
@@ -23759,11 +23763,11 @@ private:
         return cases;
     }
 
-    /// Return whether the `[require(...)]` of the function that we visit allows code that needs
-    /// `caps`, which is the case when the two have a target and a stage in common.
+    /// Return whether the requirement that the function we visit declares allows code that
+    /// needs `caps`, which is the case when the two have a target and a stage in common.
     bool canRequirementReach(const CapabilitySet& caps)
     {
-        CapabilitySet joined{maybeRequireCapability->capabilitySet};
+        CapabilitySet joined{maybeRequireCapability};
         joined.join(caps);
         return !joined.isInvalid();
     }
@@ -23825,7 +23829,7 @@ void visitReferencedDecls(
     SemanticsContext& context,
     NodeBase* node,
     SourceLoc initialLoc,
-    RequireCapabilityAttribute* maybeRequireCapability,
+    const CapabilitySetVal* maybeRequireCapability,
     const ProcessFunc& processFunc,
     const ParentDiagnosticFunc& parentDiagnosticFunc)
 {
@@ -23875,7 +23879,10 @@ CapabilitySet getDeclRefCapabilityRequirements(
     return requirements;
 }
 
-CapabilitySet getStatementCapabilityUsage(SemanticsVisitor* visitor, Stmt* stmt)
+CapabilitySet getStatementCapabilityUsage(
+    SemanticsVisitor* visitor,
+    Stmt* stmt,
+    const CapabilitySetVal* maybeRequireCapability)
 {
     if (stmt == nullptr)
         return CapabilitySet{};
@@ -23885,7 +23892,7 @@ CapabilitySet getStatementCapabilityUsage(SemanticsVisitor* visitor, Stmt* stmt)
         *visitor,
         stmt,
         stmt->loc,
-        nullptr,
+        maybeRequireCapability,
         [&](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc refLoc)
         { _propagateRequirement(visitor, inferredRequirements, stmt, node, nodeCaps, refLoc); },
         [](DiagnosticCategory category) { SLANG_UNUSED(category); });
@@ -23899,7 +23906,7 @@ void SemanticsDeclCapabilityVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
         *this,
         varDecl->type.type,
         varDecl->loc,
-        varDecl->findModifier<RequireCapabilityAttribute>(),
+        nullptr,
         [this,
          varDecl,
          &mutableCapSet](SyntaxNode* node, const CapabilitySetVal* nodeCaps, SourceLoc refLoc)
@@ -24048,6 +24055,15 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
 {
     setParentFuncOfVisitor(funcDecl);
 
+    // The capabilities that `funcDecl` declares to require include those of the type that
+    // encloses it, so we check that type before we read them.
+    auto parentAggTypeDecl = getParentAggTypeDecl(funcDecl);
+    if (parentAggTypeDecl)
+        ensureDecl(parentAggTypeDecl, DeclCheckState::CapabilityChecked);
+
+    // Get require of decl + add parents
+    auto declaredCaps = getDeclaredCapabilitySet(funcDecl);
+
     CapabilitySet mutableFuncDeclCapSet{funcDecl->inferredCapabilityRequirements};
     // visit the members of our funcDecl
     for (auto member : funcDecl->getDirectMemberDecls())
@@ -24063,11 +24079,24 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
     }
 
     // visit the body of our funcDecl, propagate capabilities.
+    //
+    // A `__target_switch` or `__stage_switch` in the body is checked against the capabilities
+    // that `funcDecl` declares to require, which include those of the declarations that enclose
+    // it and, for an entry point with a `[require]` attribute, its stage. Consider this example:
+    //
+    //     class Box
+    //     {
+    //         int get() { __target_switch { case cpp: return hostOnly(); } }
+    //     }
+    //
+    // Every class requires `cpu_host_cpp`, so `get` is never compiled for `cpu_kernel_cpp`, and
+    // the `case cpp:` arm is only checked for `cpu_host_cpp`, as it is when `get` itself has
+    // `[require(cpu_host_cpp)]`.
     visitReferencedDecls(
         *this,
         funcDecl->body,
         funcDecl->loc,
-        funcDecl->findModifier<RequireCapabilityAttribute>(),
+        declaredCaps.isEmpty() ? nullptr : declaredCaps.freeze(getASTBuilder()),
         [this, funcDecl, &mutableFuncDeclCapSet](
             SyntaxNode* node,
             const CapabilitySetVal* nodeCaps,
@@ -24086,27 +24115,18 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
 
     // non-static function join's capabilities with parent
     // to become a superset of the parent.
-    if (!isEffectivelyStatic(funcDecl))
+    if (parentAggTypeDecl && !isEffectivelyStatic(funcDecl))
     {
-        auto parentAggTypeDecl = getParentAggTypeDecl(funcDecl);
-        if (parentAggTypeDecl)
-        {
-            ensureDecl(parentAggTypeDecl, DeclCheckState::CapabilityChecked);
-
-            _propagateRequirement(
-                this,
-                mutableFuncDeclCapSet,
-                funcDecl,
-                parentAggTypeDecl,
-                parentAggTypeDecl->inferredCapabilityRequirements,
-                funcDecl->loc);
-        }
+        _propagateRequirement(
+            this,
+            mutableFuncDeclCapSet,
+            funcDecl,
+            parentAggTypeDecl,
+            parentAggTypeDecl->inferredCapabilityRequirements,
+            funcDecl->loc);
     }
 
     funcDecl->inferredCapabilityRequirements = mutableFuncDeclCapSet.freeze(getASTBuilder());
-
-    // Get require of decl + add parents
-    auto declaredCaps = getDeclaredCapabilitySet(funcDecl);
 
     // If 0 capabilities were annotated on this function,
     // keep the capabilities inferred from the children.

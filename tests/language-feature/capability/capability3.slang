@@ -19,7 +19,6 @@ public void use1()
     __target_switch
     {
     case glsl:
-//CHECK: ^^^^ conflicting capability requirement
         return;
     }
 }
