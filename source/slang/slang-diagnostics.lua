@@ -6003,6 +6003,14 @@ err(
     span { loc = "location", message = "unresolved external symbol '~symbol:IRInst'." }
 )
 
+err(
+    "dll-export-name-conflict",
+    45002,
+    "exported name is used by more than one function",
+    span { loc = "location", message = "another [DllExport] function is already exported as '~name'; native code finds an exported function by its name alone, so each [DllExport] function needs a name of its own" },
+    note { message = "see the other [DllExport] function named '~name'", span { loc = "otherLocation" } }
+)
+
 -- 451xx - Coverage instrumentation (-trace-coverage)
 
 err(

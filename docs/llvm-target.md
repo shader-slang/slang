@@ -367,6 +367,10 @@ under its name. The image can be a shared library, and it can be an executable:
 a library that the executable loads finds the function there, and so does an
 import of the executable itself whose library name is empty.
 
+The exported name is the name of the declaration alone, without its parameter
+types or the namespace around it. Two `[DllExport]` functions with the same
+name, such as two overloads, are an error.
+
 * On Windows, the function is in the export table of the image. An executable
 exports only its `[DllExport]` functions.
 * On Linux and macOS, the function is among the dynamic symbols of the image.

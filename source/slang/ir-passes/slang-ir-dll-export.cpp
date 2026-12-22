@@ -5,6 +5,7 @@
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
+#include "slang/slang-rich-diagnostics.h"
 
 namespace Slang
 {
@@ -55,8 +56,25 @@ struct DllExportContext
             }
         }
 
+        // Native code finds an exported function by its name alone, and that name is the name of
+        // the declaration, without its parameter types or the namespace around it. Two overloads,
+        // or two functions of different namespaces, would be exported under one name, so we
+        // report the second one instead of exporting it under a name that the program does not
+        // show.
+        Dictionary<UnownedStringSlice, IRFunc*> exportedFuncs;
         for (auto candidate : candidates)
         {
+            const auto exportName = candidate.exportDecoration->getFunctionName();
+            if (auto otherFunc = exportedFuncs.tryGetValue(exportName))
+            {
+                diagnosticSink->diagnose(Diagnostics::DllExportNameConflict{
+                    .name = exportName,
+                    .location = candidate.func->sourceLoc,
+                    .otherLocation = (*otherFunc)->sourceLoc});
+                continue;
+            }
+            exportedFuncs.add(exportName, candidate.func);
+
             processFunc(candidate.func, candidate.exportDecoration);
         }
     }
