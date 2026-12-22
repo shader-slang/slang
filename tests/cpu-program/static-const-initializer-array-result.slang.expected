@@ -1,0 +1,14 @@
+result code = 0
+standard error = {
+}
+standard output = {
+global 10 12
+ramp 1 3
+bumped 2 4
+sum 15
+table 9 3
+pair 3 4
+expanded 7 9
+grid 2 4
+function 516
+}
