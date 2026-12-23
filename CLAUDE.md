@@ -19,6 +19,19 @@ User-specific instructions for Slang (optional, may not exist):
 
 - @~/.claude/slang-instructions.md
 
+## Authoring and Self-Review
+
+When authoring or revising Slang code, tests, comments, or documentation, follow the [authoring and self-review procedure](.claude/skills/slang-review-clarity-workflow/SKILL.md#authoring-and-self-review).
+Apply both clarity review perspectives from the outset and examine every in-scope declaration, name, expression, condition, and sentence in comments and documentation.
+Review the complete cumulative change, including earlier commits and review fixes, and keep a compact record of coverage tied to the reviewed revision.
+These are acceptance requirements for authored work; passing tests or filtering review candidates does not establish that they are satisfied.
+
+Review feedback about clarity, quality, or style reopens the application of the relevant expectation throughout the assigned change before the concern is accepted or dismissed.
+A demonstrated violation of an already applicable requirement means the previous self-review was insufficient and requires correcting all applicable violations, followed by fresh high-level and fine-grained reviews of the cumulative change.
+Apply a genuinely new requirement throughout the current assignment without treating it as evidence of prior noncompliance.
+Complete that reassessment before reporting the feedback addressed or the work ready.
+Preserve the original responsibility boundary; exhaustive review does not authorize cleanup of unrelated existing code.
+
 ## Build System and Common Commands
 
 ### Building the Project
@@ -113,10 +126,9 @@ representation that is robust by construction, even when that means a larger rew
 - **Fix root causes, not symptoms.** When a bug appears in emit/codegen, the cause is usually
   upstream (an IR pass, type legalization, specialization, lowering, or the AST/IR representation
   itself). Trace it there and fix it there.
-- **Question every change.** Before keeping a change, answer: _Why is this change necessary? What
-  test fails without it? Is this the right fix, or is the problem telling me the
-  direction/representation is flawed?_ If you cannot name a test that fails without a change, the
-  change probably should not exist.
+- **Question every change.** Before keeping a change, explain why it is necessary and whether the problem calls for a different direction or representation.
+  For a behavioral implementation change, identify a test that fails without it; otherwise, the change probably should not exist.
+  For a correction that preserves behavior, identify the clarity requirement that the existing name, contract, decomposition, or explanation fails to meet.
 - **Do not mask.** A guard, null-check, or special case that papers over a malformed
   AST/IR/witness-table is a band-aid that hides a representation bug. A guard that is never hit
   under correct input is dead code. Prefer making the representation correct so consumers stay
@@ -173,10 +185,9 @@ you can prove they are the right layer:
   shape hides bugs. Assert impossible shapes; handle a shape only when you can explain why it is
   valid input.
 
-Begin the review with a "suspect helpers" inventory: list every new helper/fallback/special case,
-what existing mechanism it overlaps with, the test that fails without it, and whether it survived,
-was reverted, or was replaced by a producer-side fix. For every flagged change, run this audit
-before keeping it:
+Begin the review by listing each new helper, fallback, and special case alongside any existing mechanism it overlaps with.
+Record the justification described in step 5 for each entry and whether it remains, was reverted, or was replaced by a producer-side fix.
+Run the full audit for every flagged entry before keeping it.
 
 1. Name the exact input shape, the producing function, and a concrete source or IR example.
 2. Decide whether that shape is canonical and intentionally allowed, or an accidental alternative
@@ -186,9 +197,9 @@ before keeping it:
 4. Name the semantic source of truth that already exists. If the change rebuilds syntax or a
    parallel structural form from that source of truth, justify why the stored representation cannot
    be fixed instead.
-5. Name the test that fails without the change and explain why that test proves this layer owns the
-   logic. When practical, do the revert drill: remove the helper/special case, run the smallest
-   failing test, and use the failure to trace the real producer-consumer break.
+5. For a behavioral change, name the test that fails without it and trace the failure to the layer that owns the behavior.
+   When practical, remove the helper or special case and run the smallest failing test to check the producer-to-consumer trace.
+   For a clarity-only change, identify the requirement the change satisfies and explain how it preserves behavior.
 6. Prefer replacing the special case with an assertion plus a producer fix, or with an existing
    helper that already encodes the invariant.
 
