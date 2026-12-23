@@ -325,7 +325,7 @@ Type* MatrixExpressionType::getRowType()
     return rowType;
 }
 
-static Type* getEffectiveDiffPairType(Type* primalType, SubtypeWitness* diffWitness)
+Type* getEffectiveDiffPairType(Type* primalType, SubtypeWitness* diffWitness)
 {
     auto astBuilder = getCurrentASTBuilder();
 

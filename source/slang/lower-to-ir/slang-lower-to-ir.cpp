@@ -2010,6 +2010,25 @@ static IROp getTargetDefinedConstexprOp(BuiltinOperationKind op)
     }
 }
 
+// Return the packs that determine how many elements an expansion produces.
+// For example, forwarding a pack T constrained by T == float can repeat the same
+// witness for every element. The witness does not mention T, so the expansion must
+// capture the pack itself to preserve its length, including when T is empty.
+static List<IRInst*> getExpansionCaptures(IRInst* packType)
+{
+    List<IRInst*> captures;
+    if (auto expansion = as<IRExpandTypeOrVal>(packType))
+    {
+        for (UInt i = 0; i < expansion->getCaptureCount(); ++i)
+            captures.add(expansion->getCaptureType(i));
+    }
+    else
+    {
+        captures.add(packType);
+    }
+    return captures;
+}
+
 struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, LoweredValInfo>
 {
     IRGenContext* context;
@@ -2441,18 +2460,11 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         auto subType = lowerType(context, witness->getSub());
         auto supType = lowerType(context, witness->getSup());
         auto witnessTableType = irBuilder->getWitnessTableType(supType);
-        ShortList<IRInst*> captures;
-        if (auto expandType = as<IRExpandTypeOrVal>(subType))
-        {
-            for (UInt i = 0; i < expandType->getCaptureCount(); i++)
-            {
-                captures.add(expandType->getCaptureType(i));
-            }
-        }
+        auto captures = getExpansionCaptures(subType);
         return LoweredValInfo::simple(irBuilder->getExpandTypeOrVal(
             witnessTableType,
             patternWitnessVal.val,
-            captures.getArrayView().arrayView));
+            captures.getArrayView()));
     }
 
     LoweredValInfo visitEachSubtypeWitness(EachSubtypeWitness* witness)
@@ -6546,19 +6558,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
     {
         auto irBuilder = getBuilder();
         auto irType = lowerType(context, expr->type);
-        List<IRInst*> irCapturedPacks;
-
-        if (auto expandTypeOrVal = as<IRExpandTypeOrVal>(irType))
-        {
-            for (UInt i = 0; i < expandTypeOrVal->getCaptureCount(); i++)
-            {
-                irCapturedPacks.add(expandTypeOrVal->getCaptureType(i));
-            }
-        }
-        else
-        {
-            irCapturedPacks.add(irType);
-        }
+        auto irCapturedPacks = getExpansionCaptures(irType);
         auto expandInst = irBuilder->emitExpandInst(
             irType,
             (UInt)irCapturedPacks.getCount(),

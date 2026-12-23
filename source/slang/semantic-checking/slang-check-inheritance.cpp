@@ -1814,7 +1814,20 @@ void SharedSemanticsContext::_mergeFacetLists(
             }
             else if (isTypeEqualityWitness(selfIsSubtypeOfBase))
             {
-                indirectFacet->setSubtypeWitness(_getASTBuilder(), baseIsSubtypeOfFacet);
+                // For a constraint such as "where T == float" on a type pack, each
+                // element shares the same scalar conformance. Represent it as an expansion
+                // so requesting the witness for "each T" recovers the scalar witness.
+                // Otherwise lowering tries to index the witness table for float as a pack.
+                // A concrete base-class conversion still projects a field of the selected value.
+                if (isTypePack(selfType) && !isTypePack(baseType) &&
+                    isDeclRefTypeOf<InterfaceDecl>(facetType))
+                {
+                    baseIsSubtypeOfFacet = astBuilder->getExpandSubtypeWitness(
+                        selfType,
+                        facetType,
+                        baseIsSubtypeOfFacet);
+                }
+                indirectFacet->setSubtypeWitness(astBuilder, baseIsSubtypeOfFacet);
                 ioMergedFacets.add(indirectFacet);
             }
             else if (
