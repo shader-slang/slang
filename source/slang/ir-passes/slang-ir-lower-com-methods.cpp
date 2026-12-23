@@ -11,21 +11,44 @@
 namespace Slang
 {
 
+/// Gives the methods of `[COM]` interfaces their native signatures: the calls, the interfaces
+/// and the implementations in witness tables. A call is rewritten against the declared type of
+/// its callee, so a callee gets its native type once every call has been rewritten.
 struct ComMethodLoweringContext : public InstPassBase
 {
     DiagnosticSink* diagnosticSink = nullptr;
 
-    NativeCallMarshallingContext marshal;
+    /// Whether a call keeps what its converted arguments need alive until it has returned (see
+    /// `NativeCallMarshallingContext::pinsConvertedArguments`).
+    bool pinsConvertedArguments = false;
 
-    OrderedHashSet<IRLookupWitnessMethod*> comCallees;
+    /// The callee of each COM call, with the native function type that it gets once every
+    /// call of it has been rewritten. Every call of one callee computes the same type, because
+    /// the witness table that the callee is looked up in fixes the interface that declares the
+    /// method.
+    OrderedDictionary<IRLookupWitnessMethod*, IRFuncType*> comCallees;
 
     ComMethodLoweringContext(IRModule* inModule)
         : InstPassBase(inModule)
     {
     }
 
-    void processComCall(IRCall* comCall)
+    /// Returns a context that marshals the signatures of the methods that `interfaceType`
+    /// declares.
+    NativeCallMarshallingContext getMarshalContext(IRInst* interfaceType)
     {
+        NativeCallMarshallingContext marshal;
+        marshal.diagnosticSink = diagnosticSink;
+        marshal.signatureDecl = interfaceType;
+        marshal.pinsConvertedArguments = pinsConvertedArguments;
+        return marshal;
+    }
+
+    /// Rewrite `comCall`, a call of a method that the `[COM]` interface `interfaceType`
+    /// declares, to pass native values.
+    void processComCall(IRCall* comCall, IRInst* interfaceType)
+    {
+        auto marshal = getMarshalContext(interfaceType);
         IRBuilder builder(module);
         builder.setInsertBefore(comCall);
         auto callee = as<IRLookupWitnessMethod>(comCall->getCallee());
@@ -43,12 +66,11 @@ struct ComMethodLoweringContext : public InstPassBase
                 innerMostCallee->getWitnessTable(),
                 callee->getRequirementKey());
         }
-        comCallees.add(callee);
-
         auto calleeType = as<IRFuncType>(callee->getDataType());
         SLANG_ASSERT(calleeType);
 
         auto nativeFuncType = marshal.getNativeFuncType(builder, calleeType);
+        comCallees.addIfNotExists(callee, nativeFuncType);
         ShortList<IRInst*> args;
         for (UInt i = 0; i < comCall->getArgCount(); i++)
             args.add(comCall->getArg(i));
@@ -89,9 +111,13 @@ struct ComMethodLoweringContext : public InstPassBase
             const auto operand0TypeOp = funcValue->getOperand(0)->getDataType();
             if (auto tableType = as<IRWitnessTableTypeBase>(operand0TypeOp))
             {
-                if (tableType->getConformanceType()->findDecoration<IRComInterfaceDecoration>())
+                // The method is looked up in a witness table of the interface that declares
+                // it, also when the object is used through an interface that inherits from
+                // that one. The declaring interface names the conversions of the signature.
+                auto interfaceType = tableType->getConformanceType();
+                if (interfaceType->findDecoration<IRComInterfaceDecoration>())
                 {
-                    processComCall(inst);
+                    processComCall(inst, interfaceType);
                     return;
                 }
             }
@@ -102,6 +128,7 @@ struct ComMethodLoweringContext : public InstPassBase
     {
         if (!interfaceType->findDecoration<IRComInterfaceDecoration>())
             return;
+        auto marshal = getMarshalContext(interfaceType);
         IRBuilder builder(module);
         for (UInt i = 0; i < interfaceType->getOperandCount(); i++)
         {
@@ -126,8 +153,7 @@ struct ComMethodLoweringContext : public InstPassBase
         auto interfaceReqDict = buildInterfaceRequirementDict(interfaceType);
 
         IRBuilder builder(module);
-        NativeCallMarshallingContext marshalContext;
-        marshalContext.diagnosticSink = diagnosticSink;
+        auto marshalContext = getMarshalContext(interfaceType);
         for (auto entry : witnessTable->getEntries())
         {
             IRInst* interfaceRequirement = nullptr;
@@ -164,14 +190,8 @@ struct ComMethodLoweringContext : public InstPassBase
         processInstsOfType<IRCall>(kIROp_Call, [this](IRCall* inst) { processCall(inst); });
 
         // Update functypes of com callees.
-        for (auto callee : comCallees)
-        {
-            IRBuilder builder(module);
-            builder.setInsertBefore(callee);
-            auto nativeType =
-                marshal.getNativeFuncType(builder, as<IRFuncType>(callee->getDataType()));
-            callee->setFullType(nativeType);
-        }
+        for (auto& callee : comCallees)
+            callee.key->setFullType(callee.value);
 
         // Update func types of COM interfaces.
         processInstsOfType<IRInterfaceType>(
@@ -190,10 +210,9 @@ void lowerComMethods(IRModule* module, ArtifactStyle artifactStyle, DiagnosticSi
 {
     ComMethodLoweringContext context(module);
     context.diagnosticSink = sink;
-    context.marshal.diagnosticSink = sink;
-    // Only a host target counts references (see `lowerComInterfaces`), and a `String` that a
-    // call passes to native code is a counted array of bytes there.
-    context.marshal.pinsStringArguments = (artifactStyle == ArtifactStyle::Host);
+    // Only a host target counts references (see `lowerComInterfaces`), and an argument that a
+    // call converts for native code, such as a `String`, can own counted memory there.
+    context.pinsConvertedArguments = (artifactStyle == ArtifactStyle::Host);
 
     return context.processModule();
 }

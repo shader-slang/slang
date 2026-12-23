@@ -24,6 +24,14 @@ bool DebugValueStoreContext::isDebuggableType(IRType* type)
     if (bool* result = m_mapTypeToDebugability.tryGetValue(type))
         return *result;
 
+    // We record the type as not debuggable before we look into it, so that reaching the type
+    // again ends the walk with that answer instead of repeating the walk without end. Lowering
+    // asks about types whose walk comes back to them: `struct TA { TB tb; }` with
+    // `struct TB { TA ta[2]; }` holds itself, which is an error that a later pass reports, and
+    // the walk of `Chain<int>` for `struct Chain<T> { Marked<Chain<Chain<T>>> marked; }` looks
+    // into the generic and into its type arguments, where it finds `Chain` again.
+    m_mapTypeToDebugability[type] = false;
+
     bool debuggable = false;
     switch (type->getOp())
     {

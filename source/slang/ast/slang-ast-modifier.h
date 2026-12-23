@@ -1849,6 +1849,20 @@ class DllExportAttribute : public Attribute
     FIDDLE(...)
 };
 
+/// Records that `type` conforms to `__INativeMarshal` by `witness`, where `type` is a parameter
+/// type or the result type of the function that the modifier is on, or a type that a value of
+/// one of them holds. Semantic checking adds the modifier to a function whose signature native
+/// code sees, and lowering passes it on to the IR, where the passes that marshal native calls
+/// read the conversions of a parameter of `type` from the witness and reject a type that holds
+/// a value of `type`.
+FIDDLE()
+class NativeMarshalWitnessModifier : public Modifier
+{
+    FIDDLE(...)
+    FIDDLE() Type* type = nullptr;
+    FIDDLE() SubtypeWitness* witness = nullptr;
+};
+
 FIDDLE()
 class TorchEntryPointAttribute : public Attribute
 {

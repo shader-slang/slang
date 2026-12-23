@@ -115,11 +115,22 @@ int readLength()
     return kLength;
 }
 
+// The call of `nativeText` takes and gives no `String`, so it runs once, and the string is made
+// from the pointer that the call gives. `getLength` is an instruction and not a call.
+int readNativeLength()
+{
+    static const int64_t kNativeLength = String(nativeText()).getLength();
+//COMPUTED:                                    ^ a static const variable cannot hold a String or be computed from one
+//COMPUTED:                                    ^ Declare the variable 'static' without 'const'
+    return int(kNativeLength);
+}
+
 [numthreads(1, 1, 1)]
 void computeMain()
 {
     int index = outputBuffer[2];
     outputBuffer[0] = gNames[index].length + readLength() + Registry<String>.first.length;
+    outputBuffer[1] = readNativeLength();
 }
 
 #endif
