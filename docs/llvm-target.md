@@ -222,11 +222,11 @@ calls the function before it unloads the library:
 static Optional<Log> gLog = none;
 
 [DllExport]
-export void log_open() { gLog = new Log(); }
+void log_open() { gLog = new Log(); }
 
 // Destroys the objects that the global variables of the library refer to.
 [DllExport]
-export void log_shutdown() { gLog = none; }
+void log_shutdown() { gLog = none; }
 ```
 
 The host calls `log_shutdown` before `FreeLibrary` or `dlclose`. The host of

@@ -78,12 +78,14 @@ const char* kLibrarySource = R"(
     }
     static String gText = makeText();
 
-    export __extern_cpp void setHostLog(HostLog* log)
+    [DllExport]
+    void setHostLog(HostLog* log)
     {
         gHostLog = log;
     }
 
-    export __extern_cpp int sumIds()
+    [DllExport]
+    int sumIds()
     {
         return gFirst.value.id + gSecond.value.id + gPair.tracker.value.id + gPair.tag +
                gArray[0].value.id + gArray[1].value.id + Registry.sShared.value.id +
@@ -92,7 +94,8 @@ const char* kLibrarySource = R"(
 
     // Destroys the objects that the global variables refer to, in the order that the library
     // chooses. The object of `gFirst` lives until `gAlias` gives up its reference as well.
-    export __extern_cpp void shutdown()
+    [DllExport]
+    void shutdown()
     {
         gSecond = none;
         gFirst = none;
@@ -110,7 +113,8 @@ const char* kLibrarySource = R"(
 const char* kLiveObjectCountSource = R"(
     __extern_cpp int64_t _slang_rt_get_live_object_count();
 
-    export __extern_cpp int64_t liveObjectCount()
+    [DllExport]
+    int64_t liveObjectCount()
     {
         return _slang_rt_get_live_object_count();
     }
@@ -133,13 +137,13 @@ const char* kImportedLibrarySource = R"(
     static Optional<Loud> gSecond = new Loud(3);
 
     [DllExport]
-    export void libraryUseGlobals()
+    void libraryUseGlobals()
     {
         printf("ids: %d %d %d\n", gKept.id, gFirst.value.id, gSecond.value.id);
     }
 
     [DllExport]
-    export void libraryShutdown()
+    void libraryShutdown()
     {
         printf("shutdown\n");
         gSecond = none;
@@ -182,7 +186,8 @@ ComPtr<ISlangSharedLibrary> loadLibrary(
 {
     slang::TargetDesc targetDesc = {};
     targetDesc.format = format;
-    // The C++ back end exports the `export` functions of a whole program only.
+    // The C++ back end marks the `[DllExport]` functions of a library as exports only when it
+    // generates the whole program.
     if (emitMethod == SLANG_EMIT_CPU_VIA_CPP)
         targetDesc.flags = SLANG_TARGET_FLAG_GENERATE_WHOLE_PROGRAM;
 
