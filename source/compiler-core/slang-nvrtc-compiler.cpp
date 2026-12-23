@@ -1350,6 +1350,19 @@ SlangResult NVRTCDownstreamCompiler::compile(
         // Add the found include path
         cmdLine.addArg("-I");
         cmdLine.addArg(includePath);
+
+        // Since CUDA 13.0 the CCCL headers (`cuda/std`, `cub`, `thrust`) are in `include/cccl`
+        // instead of `include`. nvcc searches that directory by itself, NVRTC only if it is
+        // passed, so without it CUDA headers that use CCCL, such as `<cooperative_groups.h>`,
+        // fail to compile. Toolkits before 13.0 have no such directory.
+        const String ccclIncludePath = Path::combine(includePath, "cccl");
+        SlangPathType pathType;
+        if (SLANG_SUCCEEDED(Path::getPathType(ccclIncludePath, &pathType)) &&
+            pathType == SLANG_PATH_TYPE_DIRECTORY)
+        {
+            cmdLine.addArg("-I");
+            cmdLine.addArg(ccclIncludePath);
+        }
     }
 
 
