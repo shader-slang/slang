@@ -301,7 +301,7 @@ In terms of reflection `__global` variables are not visible.
 
 Slang supports a `String` type when using the [host style](#compile-style). For C++ targets a `String` is a reference to a reference-counted array that holds the bytes of the string and a zero byte behind them, and the empty string is the null reference. The generated code counts the references to a string the way it counts the references to an instance of a `class`.
 
-A `String` parameter of a [COM interface](#com-interface) method, or of a function with `[DllImport]` or `[DllExport]`, is passed as `const char*`.
+A `String` parameter that is passed by value to a [COM interface](#com-interface) method, or to a function with `[DllImport]` or `[DllExport]`, is passed as `const char*`. A `String` result and a `String` parameter that is passed by reference are described below.
 
 Converting a `String` to a `NativeString` does not copy the string. The `NativeString` is a pointer to the bytes that the string holds, and it does not count as a reference to the string. The generated code keeps the string alive until the full expression that contains the conversion has been evaluated, and can release it right after that, even when the variable that the string was read from is still in scope. The pointer must not be used after that point. A full expression is an expression that is not an operand of another expression, such as the expression of an expression statement or the initial value of a variable; C++ destroys a temporary object at the same point. In the following function the first use of the pointer is valid and the second is not:
 
@@ -325,6 +325,12 @@ void show(String text)
 ```
 
 A function that receives a `NativeString` and needs the text after it has returned copies the bytes, for example by converting the `NativeString` to a `String`.
+
+A call from Slang code to native code, which is a call of a `[DllImport]` function or of a method of a COM interface, also converts what the native function gives back. A `String` result is a copy of the bytes that the returned `const char*` points to. An `out`, `inout` or `__constref` parameter of the type `String` is passed as `const char**`: the call passes the address of a temporary `const char*`, and when the native function has returned, the argument becomes a copy of the bytes that the temporary then points to. The temporary starts with the pointer to the bytes of the argument, or with a null pointer for an `out` parameter, and a null pointer gives the empty string. Nothing is written back to the argument of a `__constref` parameter. The call only copies the bytes that it is given back and frees nothing, so that memory stays with its owner. A pointer that the call passed to native code points to the bytes of a string of the caller and is valid until the native function returns: native code can give it back, and must neither keep nor free it. A `ref` parameter cannot have the type `String`, because the temporary is a copy and not the variable of the caller.
+
+Code that native code calls, which is a function with `[DllExport]` or a method of a COM interface that a Slang `class` implements, cannot have a `String` result or a by-reference `String` parameter, because the `const char*` would point into a string that is released when the function returns. Such code can hand out what it allocates as a COM interface.
+
+The compiler checks a method of a COM interface where the interface declares it, by the rules of a call from Slang code to native code, because native code can implement the interface. A method whose parameters or result such a call cannot pass is an error also when the program does not call it.
 
 Some limited String-like support is available via `NativeString` type which for C/C++ CPU targets is equivalent to `const char*`. For GPU targets this will use the same hash mechanism as normally available. 
 

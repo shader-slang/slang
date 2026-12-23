@@ -108,6 +108,7 @@
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
 #include "slang/ir-passes/slang-ir-lower-string-type.h"
 #include "slang/ir-passes/slang-ir-lower-tuple-types.h"
+#include "slang/ir-passes/slang-ir-marshal-native-call.h"
 #include "slang/ir-passes/slang-ir-metadata.h"
 #include "slang/ir-passes/slang-ir-metal-legalize.h"
 #include "slang/ir-passes/slang-ir-missing-return.h"
@@ -1112,6 +1113,21 @@ void removeWeakUseInsts(IRModule* module)
     }
 }
 
+/// Returns whether code generation for `target` runs the passes that marshal native calls:
+/// `lowerComInterfaces`, `generateDllImportFuncs` and `generateDllExportFuncs`.
+static bool doesTargetMarshalNativeCalls(CodeGenTarget target)
+{
+    switch (target)
+    {
+    case CodeGenTarget::CPPSource:
+    case CodeGenTarget::CPPHeader:
+    case CodeGenTarget::HostCPPSource:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Result linkAndOptimizeIR(
     CodeGenContext* codeGenContext,
     LinkingAndOptimizationOptions const& options,
@@ -1187,6 +1203,14 @@ Result linkAndOptimizeIR(
     // them here, before any other pass sees them.
     if (!doesTargetSupportClassInstances(targetRequest))
         SLANG_PASS(removeLifetimeMarkers);
+
+    // A function or a `[COM]` interface whose signature native code sees names the witness
+    // table of each `__INativeMarshal` conformance in that signature, for the passes that
+    // marshal native calls. A target without those passes has no use for the table, and the
+    // conversions in it can be code that the target does not support, so we drop the reference
+    // here and the table is removed as dead code.
+    if (!doesTargetMarshalNativeCalls(target))
+        SLANG_PASS(removeNativeMarshalDecorations);
 
     // Scan the IR module and determine which lowering/legalization passes are needed.
     RequiredLoweringPassSet& requiredLoweringPassSet = codeGenContext->getRequiredLoweringPassSet();
@@ -1786,6 +1810,17 @@ Result linkAndOptimizeIR(
     if (targetProgram->getOptionSet().shouldRunNonEssentialValidation())
         SLANG_PASS(checkForOptionalNoneUsage, sink);
 
+    // An `Optional` of a type that a native signature converts is an error, because the
+    // conversion has no native value for `none`. We report it here, where `Optional<C>` is
+    // still distinct from a class `C`: `lowerOptionalType` below makes the two the same type,
+    // and the passes that marshal native calls would then convert a null reference.
+    if (requiredLoweringPassSet.optionalType && doesTargetMarshalNativeCalls(target))
+    {
+        SLANG_PASS(checkOptionalsInNativeSignatures, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
     if (requiredLoweringPassSet.optionalType)
         SLANG_PASS(lowerOptionalType, sink);
 
@@ -1816,19 +1851,11 @@ Result linkAndOptimizeIR(
         }
     }
 
-    switch (target)
+    if (doesTargetMarshalNativeCalls(target))
     {
-    case CodeGenTarget::CPPSource:
-    case CodeGenTarget::CPPHeader:
-    case CodeGenTarget::HostCPPSource:
-        {
-            SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
-            SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
-            SLANG_PASS(generateDllExportFuncs, sink);
-            break;
-        }
-    default:
-        break;
+        SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
+        SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
+        SLANG_PASS(generateDllExportFuncs, sink);
     }
 
     // A target that counts references represents a `String` as a reference to an array object
