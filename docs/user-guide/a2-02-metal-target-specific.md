@@ -48,7 +48,7 @@ The system-value semantics are translated to the following Metal attributes:
 | `SV_RenderTargetArrayIndex` | `[[render_target_array_index]]`                      |
 | `SV_SampleIndex`            | `[[sample_id]]`                                      |
 | `SV_Target<N>`              | `[[color(N)]]`                                       |
-| `SV_VertexID`               | `[[vertex_id]]`                                      |
+| `SV_VertexID`               | `[[vertex_id]] - [[base_vertex]]`                    |
 | `SV_ViewportArrayIndex`     | `[[viewport_array_index]]`                           |
 | `SV_StartVertexLocation`    | `[[base_vertex]]`                                    |
 | `SV_StartInstanceLocation`  | `[[base_instance]]`                                  |
@@ -59,6 +59,12 @@ The system-value semantics are translated to the following Metal attributes:
 _Note_ that `SV_InstanceID` counts from zero within a draw call, as in D3D, while Metal's
 `[[instance_id]]` includes the base instance, so the two are not the same value. Use
 `SV_VulkanInstanceID` for direct access to `[[instance_id]]`.
+Likewise, `SV_VertexID` counts from zero within a draw call, while Metal's `[[vertex_id]]`
+includes the base vertex; use `SV_VulkanVertexID` for direct access to `[[vertex_id]]`.
+The subtraction uses Metal's `[[base_vertex]]`, which the Metal Shading Language defines only
+for indexed draws (`drawIndexedPrimitives` with a `baseVertex` argument); for non-indexed
+draws with a `vertexStart` offset, `SV_VertexID` must be assumed to still include the offset
+there.
 
 Custom semantics are mapped to user attributes:
 
