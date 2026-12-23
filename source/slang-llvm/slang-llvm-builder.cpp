@@ -420,6 +420,9 @@ public:
     SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) override;
 
+    SLANG_NO_THROW void SLANG_MCALL
+    addSymbolAlias(CharSlice name, CharSlice alternativeName) override;
+
     SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicLoad(
         LLVMType* type,
         LLVMInst* ptr,
@@ -2527,6 +2530,23 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
     return SLANG_OK;
 }
 
+void LLVMBuilder::addSymbolAlias(CharSlice name, CharSlice alternativeName)
+{
+    if (!targetMachine->getTargetTriple().isOSBinFormatCOFF())
+        return;
+
+    // LLVM writes each operand of the `llvm.linker.options` metadata into the `.drectve`
+    // section of the object file, and the linker reads that section as options of the link.
+    std::string option = "/alternatename:";
+    option += charSliceToLLVM(name);
+    option += "=";
+    option += charSliceToLLVM(alternativeName);
+
+    llvm::Metadata* operands[] = {llvm::MDString::get(*llvmContext, option)};
+    llvmModule->getOrInsertNamedMetadata("llvm.linker.options")
+        ->addOperand(llvm::MDNode::get(*llvmContext, operands));
+}
+
 static llvm::AtomicOrdering getLLVMAtomicOrdering(LLVMAtomicOrdering ordering)
 {
     switch (ordering)
@@ -2692,8 +2712,8 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
 }
 
 // Creates the same builder as `createLLVMBuilder_V3`. A library that has this function knows
-// `SLANG_LLVM_FUNC_ATTR_EXPORTED` and implements the methods of `ILLVMBuilder` from the atomic
-// operations on, so the compiler looks for the function before it relies on one of them.
+// `SLANG_LLVM_FUNC_ATTR_EXPORTED` and implements the methods of `ILLVMBuilder` from
+// `addSymbolAlias` on, so the compiler looks for the function before it relies on one of them.
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,

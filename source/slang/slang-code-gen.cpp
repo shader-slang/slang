@@ -6,9 +6,8 @@
 #include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-rt/slang-rt-c-library.h"            // for `SLANG_RT_C_LIBRARY_FUNCTIONS`
 #include "slang/emission/slang-emit-cuda.h"         // for `CUDAExtensionTracker`
-#include "slang/emission/slang-emit-llvm.h"         // for `getLLVMFreestandingEntryPointName`
+#include "slang/emission/slang-emit-llvm.h"         // for `doesTargetRequireLinkingWithCRT`
 #include "slang/emission/slang-emit-metal.h"        // for `MetalExtensionTracker`
 #include "slang/emission/slang-extension-tracker.h" // for `ShaderExtensionTracker`
 
@@ -572,15 +571,11 @@ SlangResult CodeGenContext::linkLLVMObjectCodeWithDownstream(
     // that library when it runs.
     input.linkOnlyUsedLibraries = true;
 
-    // This function links only executables and shared libraries. For these targets the LLVM
-    // emitter defines the entry point of the image exactly when the name of that entry point is
-    // not empty (`isFreestandingImageTarget` in slang-emit-llvm.cpp), so the name alone tells the
-    // two kinds of link apart here.
-    const UnownedStringSlice entryPointName = getLLVMFreestandingEntryPointName();
-    if (entryPointName.getLength())
+    if (!doesTargetRequireLinkingWithCRT(target))
     {
-        // The object code defines the entry point of the image, and it takes the functions of
-        // the C library from `slang-rt`, which exports each one with a prefix. We implement this
+        // The image is freestanding: the object code defines its entry point, and it takes the
+        // functions of the C library from `slang-rt` through the symbol aliases that the object
+        // code carries (`addCLibrarySymbolAliases` in slang-emit-llvm.cpp). We implement this
         // link for the Visual Studio toolchain, which is the one that builds `slang-rt` with
         // these exports. `compilerType` can be the generic C++ compiler, so we ask the compiler
         // that was found.
@@ -592,10 +587,14 @@ SlangResult CodeGenContext::linkLLVMObjectCodeWithDownstream(
             return SLANG_FAIL;
         }
 
-        input.freestandingEntryPointName = entryPointName;
-#define SLANG_RT_C_FUNCTION(cName, rtName) input.symbolAliases.add(#cName, #rtName);
-        SLANG_RT_C_LIBRARY_FUNCTIONS
-#undef SLANG_RT_C_FUNCTION
+        input.disableCRT = true;
+        input.entryPointName = getLLVMFreestandingImageEntryPointName();
+
+        // An executable of the LLVM backend is a console program, as the one that the C++ route
+        // builds from the same code is. The link names the subsystem, and does not leave it to
+        // the linker to derive it from the `main` that the image defines.
+        if (target == CodeGenTarget::HostExecutable)
+            input.subsystem = DownstreamCompileOptions::Subsystem::Console;
     }
     else
     {
@@ -885,16 +884,10 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
     if (input.linkOnlyUsedLibraries)
         options.flags |= CompileOptions::Flag::LinkOnlyUsedLibraries;
 
-    List<DownstreamCompileOptions::SymbolAlias> symbolAliases;
-    for (const auto& [name, aliasTarget] : input.symbolAliases)
-    {
-        symbolAliases.add(DownstreamCompileOptions::SymbolAlias{
-            allocator.allocate(name),
-            allocator.allocate(aliasTarget)});
-    }
-    options.symbolAliases = SliceUtil::asSlice(symbolAliases);
-    if (input.freestandingEntryPointName.getLength())
-        options.freestandingEntryPointName = allocator.allocate(input.freestandingEntryPointName);
+    options.disableCRT = input.disableCRT;
+    options.subsystem = input.subsystem;
+    if (input.entryPointName.getLength())
+        options.entryPointName = allocator.allocate(input.entryPointName);
 
     options.targetType = (SlangCompileTarget)target;
 
