@@ -72,6 +72,13 @@ struct TokenPool::Impl
     Dictionary<TokenKey, const TokenObj*> tokens;
     List<RefPtr<Name>> names;
 
+    /// An `EndOfDirective` token with an empty spelling, no trivia, no location, and no flags.
+    ///
+    /// The constructor of the pool creates this token, and each call to `createEndOfDirective`
+    /// returns a copy of it that has the location and the flags that the caller passes.
+    ///
+    EndOfDirectiveToken endOfDirective;
+
     UnownedStringSlice copySpelling(UnownedStringSlice spelling)
     {
         return UnownedStringSlice(
@@ -88,6 +95,10 @@ char const* TokenTypeToString(TokenType type)
 TokenPool::TokenPool()
     : m_impl(new Impl())
 {
+    // While we construct the pool, we create the token that `createEndOfDirective` copies,
+    // so that `createEndOfDirective` does not need to test whether the token exists yet.
+    m_impl->endOfDirective =
+        createToken(TokenType::EndOfDirective, UnownedStringSlice()).as<EndOfDirectiveToken>();
 }
 
 TokenPool::~TokenPool()
@@ -202,6 +213,21 @@ Token TokenPool::createToken(TokenType kind, Name* name, SourceLoc loc, TokenFla
     SLANG_RELEASE_ASSERT(name);
     const auto spelling = name->text.getUnownedSlice();
     return createToken(createLexeme(kind, spelling, spelling, loc, flags, name).as<RawToken>());
+}
+
+EndOfDirectiveToken TokenPool::createEndOfDirective(SourceLoc loc, TokenFlags flags)
+{
+    // Every token that this function creates has the same kind, the same empty spelling,
+    // and no trivia, so two of these tokens can differ only in location and flags.
+    // A call to `createToken` would search the table of lexemes and the table of tokens
+    // to find the `TokenObj` that all of them share. A client can request one `EndOfDirective`
+    // token for every line of the input that it reads, so we avoid both searches by
+    // copying the token that the constructor created.
+    //
+    auto token = m_impl->endOfDirective;
+    token.m_loc = loc;
+    token.m_flags = flags;
+    return token;
 }
 
 EndOfFileToken TokenPool::createEndOfFile(SourceLoc loc, TokenFlags flags)

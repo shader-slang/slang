@@ -1295,7 +1295,14 @@ static void reportMacroDefinitionForContentAssist(Preprocessor* preprocessor, Ma
     MacroDefinitionContentAssistInfo info;
     info.name = def->getName();
     info.loc = def->getLoc();
-    info.tokenList = def->tokens.m_tokens;
+
+    // The `TokenList` in `def->tokens` holds the tokens of the macro body, followed by
+    // the EOF token that ends every `TokenList`. We report only the tokens of the macro
+    // body, which are the tokens that iteration over a `TokenList` yields.
+    //
+    for (auto token : def->tokens)
+        info.tokenList.add(token);
+
     for (auto param : def->params)
     {
         MacroDefinitionContentAssistInfo::Param p;
@@ -3557,8 +3564,7 @@ static void HandleIncludeDirective(PreprocessorDirectiveContext* context)
     {
         StringBuilder pathSB;
         Expect(context, TokenType::OpLess, PreprocessorExpectDiag::TokenInDirective, &pathToken);
-        while (PeekRawTokenType(context) != TokenType::OpGreater &&
-               PeekRawTokenType(context) != TokenType::EndOfFile)
+        while (!IsEndOfLine(context) && PeekRawTokenType(context) != TokenType::OpGreater)
         {
             pathSB << AdvanceRawToken(context).getLogicalSpelling();
         }
@@ -4346,7 +4352,7 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 else
                 {
                     GetSink(context)->diagnose(Diagnostics::UnexpectedToken{
-                        .tokenType = end.getLogicalSpelling(),
+                        .tokenType = TokenTypeToString(end.getTypeTag()),
                         .location = endLoc});
                     return finish();
                 }

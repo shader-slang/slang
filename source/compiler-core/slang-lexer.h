@@ -193,11 +193,25 @@ struct Lexer
     /// token, which can be EOF.
     Token readToken();
 
-    /// Reads a token with trivia, or reports the next newline as `EndOfDirective`.
+    /// Read the next token, or the `EndOfDirective` token for a newline that precedes it.
     ///
-    /// The caller sees each unescaped newline outside a comment before the next
-    /// raw token. The same newline remains in the trivia preceding or following
-    /// an adjacent raw token.
+    /// Successive calls return one `EndOfDirective` token for each `NewLine` trivia lexeme of the
+    /// input, at the position of that lexeme among the raw tokens. The lexer reads a newline as a
+    /// `NewLine` trivia lexeme unless the newline is escaped or is part of another lexeme, such as
+    /// a block comment or a raw string literal. For a raw token, a call returns a token with the
+    /// same trivia as the token that `readToken()` returns for it.
+    ///
+    /// The physical spellings and the trivia of the tokens that those calls return account for
+    /// each byte of the input exactly once. A `NewLine` trivia lexeme is in the trivia of a raw
+    /// token, so the `EndOfDirective` token for that lexeme has an empty spelling and no trivia.
+    /// The `NewLine` trivia lexeme is the last lexeme in the trailing trivia of the preceding raw
+    /// token when it is the first `NewLine` trivia lexeme after that raw token, and is otherwise
+    /// in the leading trivia of the following raw token.
+    ///
+    /// An `EndOfDirective` token has the location of its `NewLine` trivia lexeme. Its flags
+    /// describe what precedes that lexeme, as the flags of any other token describe what precedes
+    /// that token.
+    ///
     Token readTokenWithNewlines();
 
     /// Reads the remaining tokens with trivia, including EOF.
@@ -251,7 +265,6 @@ private:
 
     Lexeme _readLexeme(LexemeReadMode mode);
     Token _readToken(bool shouldReturnNewlines);
-    Token _makeDirectiveEnd(NewLineTrivia newline);
 
     /// Removes escaped newlines from `physical`.
     ///

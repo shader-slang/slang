@@ -48,7 +48,9 @@ Once the reader reaches the end of its range, `advanceToken()` returns the same 
 
 The preprocessor uses the lexer entry point that also returns line delimiters.
 The lexer reports a newline in stream order so the preprocessor can apply directive logic at the same point as it does when reading separate newline lexemes.
-The same newline also remains in the adjacent token's trivia.
+Each line delimiter is an `EndOfDirective` token, which the lexer returns for a `NewLine` trivia lexeme.
+A line delimiter has an empty spelling, because the bytes of its `NewLine` trivia lexeme are in the trivia of an adjacent raw token.
+All of the line delimiters that the lexer creates in one token pool share one `TokenObj`, and each of them has the location of its `NewLine` trivia lexeme and flags that describe what precedes that lexeme.
 
 Compiled modules store a token's kind, location, flags, and logical spelling.
 A loaded token uses that spelling for both forms and has empty trivia.

@@ -372,6 +372,13 @@ public:
     /// Requires a raw token kind and a non-null name.
     Token createToken(TokenType kind, Name* name, SourceLoc loc = {}, TokenFlags flags = 0);
 
+    /// Create an `EndOfDirective` token with an empty spelling and no trivia.
+    ///
+    /// The token has the location `loc` and the flags `flags`. All of the tokens that
+    /// this function creates in one pool share one `TokenObj`.
+    ///
+    EndOfDirectiveToken createEndOfDirective(SourceLoc loc, TokenFlags flags);
+
     /// Creates an EOF occurrence with no trivia.
     EndOfFileToken createEndOfFile(SourceLoc loc = {}, TokenFlags flags = 0);
 
