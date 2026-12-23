@@ -106,6 +106,11 @@ FIDDLE() namespace Slang
         kConversionCost_GetRef = 5,
         kConversionCost_ImplicitDereference = 10,
         kConversionCost_InRangeIntLitConversion = 23,
+        // Conversion between `StaticString` and another string type. A string literal that is
+        // used as a string type other than its own has this cost as well, which is the cost of
+        // an integer literal that is used as another integer type: a generic parameter takes
+        // the literal as it is before a parameter of another type converts it.
+        kConversionCost_StaticStringConversion = 23,
         kConversionCost_InRangeIntLitSignedToUnsignedConversion = 32,
         kConversionCost_InRangeIntLitUnsignedToSignedConversion = 81,
 
@@ -2061,7 +2066,11 @@ FIDDLE() namespace Slang
 
     void printDiagnosticArg(StringBuilder & sb, ParamPassingMode direction);
 
-    /// The kind of a builtin interface requirement that can be automatically synthesized.
+    /// Identifies a requirement of a builtin interface by its role, so that the compiler finds
+    /// the requirement and what satisfies it without relying on a name or a position. The
+    /// compiler synthesizes some of them for a conforming type, such as the requirements of
+    /// `IDifferentiable`, and a type supplies the others itself, such as those of
+    /// `__INativeMarshal`.
     enum class BuiltinRequirementKind
     {
         DefaultInitializableConstructor, ///< The `IDefaultInitializable.__init()` method
@@ -2108,6 +2117,12 @@ FIDDLE() namespace Slang
 
         HashableIsIdenticalTo, ///< The `__IHashable.isIdenticalTo` method
         HashableGetHashCode,   ///< The `__IHashable.getHashCode` method
+
+        NativeMarshalNativeType,      ///< The `__INativeMarshal.NativeType` associated type
+        NativeMarshalNativeOwner,     ///< The `__INativeMarshal.NativeOwner` associated type
+        NativeMarshalGetNativeOwner,  ///< The `__INativeMarshal.getNativeOwner` method
+        NativeMarshalGetNativeValue,  ///< The `__INativeMarshal.getNativeValue` static method
+        NativeMarshalFromNativeValue, ///< The `__INativeMarshal.fromNativeValue` static method
     };
 
     enum class FunctionDifferentiableLevel

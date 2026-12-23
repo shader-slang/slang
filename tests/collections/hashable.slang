@@ -402,8 +402,10 @@ void testKeys()
     byCell[Cell(1, "a", 0.5)] = 12;
     Dictionary<Pair<Size>, int> byPair;
     byPair[Pair<Size>(Size(1, 2), Size(3, 4))] = 13;
+    // `makeTuple` puts no constraint on its type parameters, so a string literal would make
+    // the key a `Tuple<int, StaticString>`. The keys name `String`, the type in the dictionary.
     Dictionary<Tuple<int, String>, int> byTuple;
-    byTuple[makeTuple(1, "one")] = 14;
+    byTuple[makeTuple(1, String("one"))] = 14;
     Dictionary<Optional<int>, int> byOptional;
     byOptional[none] = 15;
     byOptional[3] = 16;
@@ -419,7 +421,8 @@ void testKeys()
         byCell[Cell(1, "a", 0.5)].value, byCell[Cell(1, "b", 0.5)].value,
         byPair[Pair<Size>(Size(1, 2), Size(3, 4))].value,
         int(byPair.containsKey(Pair<Size>(Size(1, 2), Size(4, 3)))),
-        byTuple[makeTuple(1, "one")].value, int(byTuple.containsKey(makeTuple(1, "two"))),
+        byTuple[makeTuple(1, String("one"))].value,
+        int(byTuple.containsKey(makeTuple(1, String("two")))),
         byOptional[none].value, byOptional[3].value, int(byOptional.containsKey(4)));
     printf(", list: count %d, %d %d\n", byList.count, byList[one].value, byList[key].value);
 }

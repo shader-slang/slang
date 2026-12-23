@@ -421,6 +421,21 @@ bool isComInterfaceType(IRType* type)
     return false;
 }
 
+IRInst* findNativeMarshalWitness(IRInst* signatureDecl, IRType* type)
+{
+    // Comparing instructions compares types here. A type with a conformance is a struct or the
+    // reference type of a class in a specialized program, and a module has one instruction for
+    // either. The decoration is a use of that instruction, so a pass that replaces the type in
+    // the signature replaces it in the decoration as well.
+    for (auto decoration : signatureDecl->getDecorations())
+    {
+        auto witnessDecoration = as<IRNativeMarshalWitnessDecoration>(decoration);
+        if (witnessDecoration && witnessDecoration->getConvertedType() == type)
+            return witnessDecoration->getWitness();
+    }
+    return nullptr;
+}
+
 IROp getTypeStyle(IROp op)
 {
     switch (op)
@@ -931,6 +946,12 @@ void getTypeNameHint(StringBuilder& sb, IRInst* type)
         break;
     case kIROp_StringType:
         sb << "string";
+        break;
+    case kIROp_NativeStringType:
+        sb << "NativeString";
+        break;
+    case kIROp_StaticStringType:
+        sb << "StaticString";
         break;
     case kIROp_ArrayType:
         sb << "array<";

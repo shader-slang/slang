@@ -1,0 +1,23 @@
+//TEST:INTERPRET(filecheck=CHECK,exit-code=1):
+
+// An array whose element type has no HostVM layout (`HitObject[N]`) is itself
+// unrepresentable, so a runtime value of it must be diagnosed rather than allocated a 0-byte
+// slot (issue #13017). This mirrors interpreter-no-layout-struct.slang but pins the array
+// type's `~type:IRInst` rendering, which nothing else covers.
+
+bool cmpF(float a, float b)
+{
+    return a < b;
+}
+
+void main()
+{
+    HitObject a[2];
+    HitObject b[2];
+    HitObject r[2] = cmpF(1.0, 2.0) ? a : b;
+    //CHECK-DAG: error[E52014]
+    //CHECK-DAG: 'array<HitObject,2>' has no HostVM layout
+    //CHECK-NOT: error[E99999]
+    //CHECK-NOT: error[E99997]
+    printf("%d\n", r[0]);
+}

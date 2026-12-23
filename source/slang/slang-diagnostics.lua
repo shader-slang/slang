@@ -2127,6 +2127,16 @@ warning(
     span { loc = "expr:Expr", message = "casting literal 0 to a struct type becomes a conversion in Slang 202c. To keep the current semantics, switch to a constructor with no parameters." }
 )
 
+-- Reported before Slang 202c where a `StaticString`, such as a string literal, converts to a type
+-- through an initializer of that type that converts a `String` implicitly. From Slang 202c on
+-- the same code is a type mismatch (30019).
+warning(
+    "deprecated-static-string-conversion-through-string-initializer",
+    30124,
+    "deprecated conversion of 'StaticString' through an implicit conversion from 'String'",
+    span { loc = "expr:Expr", message = "'~toType:Type' declares an implicit conversion from 'String', and this 'StaticString' is passed to it as a 'String'; this conversion is removed in Slang 202c. Write '~toType:Type(...)', or declare an initializer of '~toType:Type' that takes a 'StaticString'" }
+)
+
 -- try/throw diagnostics
 
 err(
@@ -5846,7 +5856,7 @@ err(
     "constant-uses-string",
     41052,
     "a static const variable cannot hold a String or be computed from one",
-    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Declare the variable 'static' without 'const'" }
+    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Give the variable the type 'StaticString' if its text is a string literal, or declare it 'static' without 'const' if its value is computed when the program runs" }
 )
 
 err(
@@ -5937,6 +5947,20 @@ err(
     41023,
     "getStringHash requires string literal",
     span { loc = "location", message = "getStringHash can only be called when argument is statically resolvable to a string literal" }
+)
+
+err(
+    "static-string-text-not-known",
+    41050,
+    "'StaticString' does not lead back to a string literal",
+    span { loc = "location", message = "this target has no form for a 'StaticString' that is selected when the program runs, so this conversion has to read the text of one string literal, and the compiler cannot trace the value back to one; a value leads back to a literal through a 'static const' variable, a local variable that is assigned once, a parameter and the result of a function with a single 'return' statement" }
+)
+
+err(
+    "string-to-static-string-conversion-of-computed-string",
+    41051,
+    "cannot convert 'String' to 'StaticString'",
+    span { loc = "location", message = "a 'String' that the program computes cannot be converted to 'StaticString', whose value is always the text of a string literal" }
 )
 
 warning(
@@ -6368,7 +6392,7 @@ err(
 err(
     "type-not-representable-by-interpreter",
     52014,
-    "type has no HostVM layout; use 'NativeString' for a null-terminated string, or compile for a host target",
+    "type has no HostVM layout",
     span { loc = "location", message = "'~type:IRInst' has no HostVM layout and cannot be used at runtime" }
 )
 
@@ -6449,10 +6473,10 @@ err(
 )
 
 err(
-    "string-type-not-supported-on-kernel-target",
+    "string-at-run-time-not-supported-on-kernel-target",
     55213,
-    "'String' is not supported on this target",
-    span { loc = "location", message = "the 'String' type and its operations are not supported when generating kernel code for this target; use 'NativeString' for a null-terminated string, or compile for a host target" }
+    "operation needs a string that the program computes",
+    span { loc = "location", message = "this operation works on a 'String' that the program computes, and a 'String' in kernel code for this target is the text of a string literal; use 'NativeString' for a null-terminated string, or compile for a host target" }
 )
 
 err(

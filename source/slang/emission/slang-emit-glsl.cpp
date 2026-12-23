@@ -3714,6 +3714,7 @@ void GLSLSourceEmitter::emitSimpleTypeImpl(IRType* type)
         }
     case kIROp_NativeStringType:
     case kIROp_StringType:
+    case kIROp_StaticStringType:
         {
             m_writer->emit("int");
             return;
