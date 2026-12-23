@@ -4585,6 +4585,35 @@ vector<T.Element,4> __texture_gather(
         __glsl_requireCubeMapArray<Shape, isArray>();
         __intrinsic_asm "textureGather($p, $2, $3)";
     case metal:
+        if (isShadow == 1)
+        {
+            // If depth texture, Metal `gather` doesn't take a channel value (`$3`):
+            // `depth2d`/`depth2d_array`/`depthcube`/`depthcube_array` are single-channel. These
+            // paths mirror the color paths below with the trailing `metal::component($3)`
+            // dropped. The generated Gather methods static-assert `Shape.flavor` to 2D or CUBE,
+            // so only array-2D, array-cube, cube, and 2D can reach this block; they are served
+            // in that priority order, and the `switch` has no `default:` by design, matching
+            // the color path below.
+            if (isArray == 1)
+            {
+                switch (Shape.flavor)
+                {
+                case $(SLANG_TEXTURE_2D):
+                    // Tv gather(sampler s, float2 coord, uint array, int2 offset = int2(0)) const
+                    __intrinsic_asm "$0.gather($1, ($2).xy, uint(($2).z), int2(0))";
+                case $(SLANG_TEXTURE_CUBE):
+                    // Tv gather(sampler s, float3 coord, uint array) const
+                    __intrinsic_asm "$0.gather($1, ($2).xyz, uint(($2).w))";
+                }
+            }
+            if (Shape.flavor == $(SLANG_TEXTURE_CUBE))
+            {
+                // Tv gather(sampler s, float3 coord) const
+                __intrinsic_asm "$0.gather($1, $2)";
+            }
+            // Tv gather(sampler s, float2 coord, int2 offset = int2(0)) const
+            __intrinsic_asm "$0.gather($1, $2, int2(0))";
+        }
         if (isArray == 1)
         {
             switch (Shape.flavor)
@@ -4688,6 +4717,21 @@ vector<T.Element,4> __texture_gather_offset(
         static_assert(Shape.flavor == $(SLANG_TEXTURE_2D),
             "Metal supports offset variant of Gather only for 2D textures");
 
+        if (isShadow == 1)
+        {
+            // If depth texture, Metal `gather` doesn't take a channel value (`$4`):
+            // `depth2d`/`depth2d_array` are single-channel. These paths mirror the color paths
+            // below with the trailing `metal::component($4)` dropped. Metal supports the offset
+            // variant only for 2D (the `static_assert` above), so only array-2D and 2D appear
+            // here.
+            if (isArray == 1)
+            {
+                // Tv gather(sampler s, float2 coord, uint array, int2 offset = int2(0)) const
+                __intrinsic_asm "$0.gather($1, ($2).xy, uint(($2).z), $3)";
+            }
+            // Tv gather(sampler s, float2 coord, int2 offset = int2(0)) const
+            __intrinsic_asm "$0.gather($1, $2, $3)";
+        }
         if (isArray == 1)
         {
             // Tv gather(sampler s, float2 coord, uint array, int2 offset = int2(0), component c = component::x) const
