@@ -293,7 +293,7 @@ Comments and Documentation
 --------------------------
 
 You probably know the drill: comments are good, but an out-of-date comment can be worse than no comment at all.
-Try to write comments that explain the "why" of your code more than the "what."
+The Code craft section of [CLAUDE.md](../../CLAUDE.md) gives the rules for comments, names, diagnostics and design that reviewers apply to every contributor.
 When implementing a textbook algorithm or technique, it may help to imagine giving the reviewer of your code a brief tutorial on the topic.
 
 In cases where comments would benefit from formatting, use Markdown syntax.
