@@ -58,6 +58,28 @@ int readBoolVector(__borrow bool3 v);
     ^^^^^^^^^^^^^^ 'readBoolVector' passes a value of type 'vector<bool,3>' to or from native code
 */
 
+// A `ref` parameter is the address of the argument itself, so native code uses that memory as
+// well, also when the vector of `bool` is a field of the argument.
+struct IntAndBoolVector
+{
+    int count;
+    bool3 bits;
+}
+
+[DllImport("native-library", "writeBoolVector")]
+void writeBoolVector(__ref bool3 v);
+/*CHECK:
+     ^^^^^^^^^^^^^^^ type cannot be passed to or from native code
+     ^^^^^^^^^^^^^^^ 'writeBoolVector' passes a value of type 'vector<bool,3>' to or from native code
+*/
+
+[DllImport("native-library", "writeBoolVectorField")]
+void writeBoolVectorField(__ref IntAndBoolVector v);
+/*CHECK:
+     ^^^^^^^^^^^^^^^^^^^^ type cannot be passed to or from native code
+     ^^^^^^^^^^^^^^^^^^^^ 'writeBoolVectorField' passes a value of type 'vector<bool,3>' to or from native code
+*/
+
 // The compiler inlines these imports, so the call through the address of the native function
 // is in the code that calls the import. The diagnostic points at the call of the import, and
 // names the function or the global variable whose code the call is in.
@@ -89,6 +111,12 @@ export __extern_cpp float caller(float x)
     bool3 flags = bool3(true, false, true);
     updateBoolVector(flags);
     r += float(readBoolVector(flags));
+    writeBoolVector(flags);
+    IntAndBoolVector counted;
+    counted.count = 1;
+    counted.bits = flags;
+    writeBoolVectorField(counted);
+    r += float(counted.count);
 #ifdef MANAGED
     r += float(makeName(1).length);
 #endif

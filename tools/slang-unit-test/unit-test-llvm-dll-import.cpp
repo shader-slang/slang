@@ -9,6 +9,7 @@
 #include "core/slang-string-escape-util.h"
 #include "core/slang-string-util.h"
 #include "core/slang-string.h"
+#include "slang-com-ptr.h"
 #include "slang.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -27,6 +28,11 @@ using namespace Slang;
 // functions that make a value of each type from a seed, and of the functions that reduce a
 // value to a checksum. The program compares the checksum of what an import returned or
 // received with the checksum of the value that it makes from the same seed.
+//
+// An import is also called by the two other kinds of code that the LLVM back end produces. The
+// program loads a shared library that the LLVM back end builds from the same imports and the
+// same checks, and `llvmDllImportHostCallable` runs imports of the C library in JIT compiled
+// code.
 
 namespace LLVMDllImportTest
 {
@@ -304,6 +310,13 @@ export void libraryFill(
 }
 
 [DllExport]
+export void libraryScale(__ref Double2 value, double factor)
+{
+    value.x = value.x * factor;
+    value.y = value.y * factor;
+}
+
+[DllExport]
 export int librarySumNarrow(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e)
 {
     return checksum_narrowValues(a, b, c, d, e);
@@ -365,11 +378,51 @@ static const char kLibraryTypeFuncs[] =
     SLANG_DLL_IMPORT_TAKEN_TYPES(SLANG_DLL_IMPORT_LIBRARY_SUM_FUNC_TEXT)
         SLANG_DLL_IMPORT_RETURNED_TYPES(SLANG_DLL_IMPORT_LIBRARY_MAKE_FUNC_TEXT);
 
-// ## The program
+// ## The code that calls the imports
 //
-// The text in front of `kProgramFuncs` defines `LIBRARY`, the path of the library without the
-// prefix and the extension that the platform gives to the file, and `C_LIBRARY`, the name of
-// the C library of the host.
+// The program and the shared library that it loads call the same imports and make the same
+// checks, so they share the text of this section. The text in front of it defines `LIBRARY`,
+// the path of the library without the prefix and the extension that the platform gives to the
+// file, `C_LIBRARY`, the name of the C library of the host, and `IMAGE`, the name of the image
+// in the line that a failed check prints.
+
+// The imports of the C library of the host, which the JIT compiled code calls as well.
+static const char kCLibraryFuncs[] = R"(
+// `div` returns a struct in one register, and `lldiv` a struct of 16 bytes.
+struct DivResult { int quot; int rem; }
+struct LongDivResult { int64_t quot; int64_t rem; }
+
+[DllImport(C_LIBRARY, "atoi")]
+int parseInt(String text);
+
+[DllImport(C_LIBRARY, "div")]
+DivResult divide(int numerator, int denominator);
+
+[DllImport(C_LIBRARY, "lldiv")]
+LongDivResult divideLong(int64_t numerator, int64_t denominator);
+
+// The initializer of a global variable calls an import while the code is loaded.
+static int gParsedAtModuleScope = parseInt("77");
+
+// Calls the imports above, and returns the number of the first check that failed, or 0. The
+// C library reads the bytes of a string, and returns a struct in a register and a struct of
+// 16 bytes.
+int checkCLibrary(int seed)
+{
+    if (parseInt("1234") != 1234)
+        return 1;
+    let quotient = divide(47 + seed, 7);
+    if (quotient.quot != (47 + seed) / 7 || quotient.rem != (47 + seed) % 7)
+        return 2;
+    let wideNumerator = int64_t(seed) * int64_t(65536) * int64_t(65536) + 5;
+    let longQuotient = divideLong(wideNumerator, 3);
+    if (longQuotient.quot != wideNumerator / 3 || longQuotient.rem != wideNumerator % 3)
+        return 3;
+    if (gParsedAtModuleScope != 77)
+        return 4;
+    return 0;
+}
+)";
 
 static const char kProgramFuncs[] = R"(
 // An import that takes a `T`, and the check that the library received the value.
@@ -395,6 +448,9 @@ double librarySumManyValues(
 
 [DllImport(LIBRARY, "libraryFill")]
 void libraryFill(int seed, out Small small, inout float3 vector, out Nested nested, inout Big big);
+
+[DllImport(LIBRARY, "libraryScale")]
+void libraryScale(__ref Double2 value, double factor);
 
 [DllImport(LIBRARY, "librarySumNarrow")]
 int librarySumNarrow(int8_t a, uint8_t b, int16_t c, uint16_t d, bool e);
@@ -435,9 +491,8 @@ int librarySumList(ListNode* head);
 [DllImport(LIBRARY, "libraryCallProgram")]
 double libraryCallProgram(int seed);
 
-// The function that the library imports from the program.
-[DllExport]
-export double programSum(String text, FloatIntFloat value, int seed)
+// What `programSum` returns, the function that the library imports from the program.
+double checksum_programSum(String text, FloatIntFloat value, int seed)
 {
     return double(checksum_text(text)) + checksum_FloatIntFloat(value) * 3.0 + double(seed) * 5.0;
 }
@@ -448,20 +503,8 @@ export double programSum(String text, FloatIntFloat value, int seed)
 [DllImport(LIBRARY, "librarySum_Double2")]
 double librarySumInlined(Double2 value);
 
-// The functions of the C library of the host. `div` returns a struct in one register, and
-// `lldiv` a struct of 16 bytes.
-struct DivResult { int quot; int rem; }
-struct LongDivResult { int64_t quot; int64_t rem; }
-
-[DllImport(C_LIBRARY, "atoi")]
-int parseInt(String text);
-
-[DllImport(C_LIBRARY, "div")]
-DivResult divide(int numerator, int denominator);
-
-[DllImport(C_LIBRARY, "lldiv")]
-LongDivResult divideLong(int64_t numerator, int64_t denominator);
-
+// The functions of the C library of the host that allocate the nodes of a list and the bytes
+// of a string.
 [DllImport(C_LIBRARY, "malloc")]
 ListNode* allocateNode(size_t size);
 
@@ -561,18 +604,14 @@ int checkOther(int seed)
     if (gInlinedSumAtModuleScope != checksum_IntPair(pairAtModuleScope))
         return 15;
 
-    // The C library reads the bytes of a string, returns a struct in a register and a struct
-    // of 16 bytes, and allocates the nodes of a list that the library reads.
-    if (parseInt("1234") != 1234)
+    // A `ref` parameter is the address of the variable of the caller, which the library
+    // writes to.
+    Double2 scaled = make_Double2(seed);
+    libraryScale(scaled, 3.0);
+    if (scaled.x != make_Double2(seed).x * 3.0 || scaled.y != make_Double2(seed).y * 3.0)
         return 16;
-    let quotient = divide(47 + seed, 7);
-    if (quotient.quot != (47 + seed) / 7 || quotient.rem != (47 + seed) % 7)
-        return 17;
-    let wideNumerator = int64_t(seed) * int64_t(65536) * int64_t(65536) + 5;
-    let longQuotient = divideLong(wideNumerator, 3);
-    if (longQuotient.quot != wideNumerator / 3 || longQuotient.rem != wideNumerator % 3)
-        return 18;
 
+    // The C library allocates the nodes of a list that the library reads.
     ListNode* second = allocateNode(size_t(sizeof(ListNode)));
     second.value = seed + 5;
     second.next = nullptr;
@@ -583,15 +622,15 @@ int checkOther(int seed)
     freeNode(first);
     freeNode(second);
     if (listSum != seed + 8)
-        return 19;
+        return 17;
 
     // The library reads the bytes of a string that it made from the bytes that it received,
     // and the string does not change when those bytes do.
     if (libraryTextChecksum("checksum") != checksum_text("checksum"))
-        return 20;
+        return 18;
     let text = makeText(seed);
     if (libraryTextChecksum(text) != checksum_text(text))
-        return 21;
+        return 19;
     uint8_t* bytes = allocateBytes(size_t(3));
     bytes[0] = uint8_t(97);
     bytes[1] = uint8_t(98 + seed);
@@ -600,18 +639,24 @@ int checkOther(int seed)
     let firstByte = int(bytes[0]);
     freeBytes(bytes);
     if (firstByteOfCopy != 97 || firstByte != 88)
-        return 22;
+        return 20;
     if (checksum_text(String(libraryEchoText(text))) != checksum_text(text))
-        return 23;
+        return 21;
 
-    // The library calls a function that the program exports.
-    if (libraryCallProgram(seed) != programSum("from the library", make_FloatIntFloat(seed), seed))
-        return 24;
+    // The library calls the function that the program exports.
+    if (libraryCallProgram(seed) !=
+        checksum_programSum("from the library", make_FloatIntFloat(seed), seed))
+        return 22;
 
     float values[4] = { float(seed), 0.5f, float(seed) * 2.0f, -1.0f };
     if (librarySumArray(values, seed + 1) !=
         double(values[0] + values[1] * 2.0f + values[2] * 3.0f + values[3] * 4.0f) * double(seed + 1))
-        return 25;
+        return 23;
+
+    // The checks of the other imports of the C library have the numbers from 24 on.
+    let cLibraryCheck = checkCLibrary(seed);
+    if (cLibraryCheck != 0)
+        return 23 + cLibraryCheck;
     return 0;
 }
 
@@ -620,7 +665,7 @@ int report(NativeString name, int seed, int failedCheck)
 {
     if (failedCheck == 0)
         return 0;
-    printf("%s: check %d failed for seed %d\n", name, failedCheck, seed);
+    printf("%s: %s: check %d failed for seed %d\n", IMAGE, name, failedCheck, seed);
     return 1;
 }
 )";
@@ -632,29 +677,79 @@ static const char kProgramTypeFuncs[] =
         SLANG_DLL_IMPORT_RETURNED_TYPES(SLANG_DLL_IMPORT_PROGRAM_MAKE_FUNCS_TEXT);
 
 #define SLANG_DLL_IMPORT_PROGRAM_SUM_CHECK_TEXT(T) \
-    "        failures += report(\"librarySum_" #T "\", seed, checkSum_" #T "(seed));\n"
+    "    failures += report(\"librarySum_" #T "\", seed, checkSum_" #T "(seed));\n"
 #define SLANG_DLL_IMPORT_PROGRAM_MAKE_CHECK_TEXT(T) \
-    "        failures += report(\"libraryMake_" #T "\", seed, checkMake_" #T "(seed));\n"
-// The loop ends after the first seed for which a check failed, so that the program prints at
-// most one line for each check, which is less than a pipe holds.
-static const char kProgramMainStart[] =
-    "export __extern_cpp int main()\n"
-    "{\n"
-    "    int failures = 0;\n"
-    "    for (int seed = 1; seed <= 3 && failures == 0; seed++)\n"
-    "    {\n";
+    "    failures += report(\"libraryMake_" #T "\", seed, checkMake_" #T "(seed));\n"
+static const char kCheckAllStart[] = R"(
+// Calls every import for `seed`, and returns the number of the checks that failed.
+int checkAll(int seed)
+{
+    int failures = 0;
+)";
 static const char kProgramTypeChecks[] =
     SLANG_DLL_IMPORT_TAKEN_TYPES(SLANG_DLL_IMPORT_PROGRAM_SUM_CHECK_TEXT)
         SLANG_DLL_IMPORT_RETURNED_TYPES(SLANG_DLL_IMPORT_PROGRAM_MAKE_CHECK_TEXT);
-static const char kProgramMainEnd[] =
-    "        failures += report(\"other\", seed, checkOther(seed));\n"
-    "    }\n"
-    "    printf(\"%d checks failed\\n\", failures);\n"
-    "    return failures;\n"
-    "}\n";
+static const char kCheckAllEnd[] = R"(    failures += report("other", seed, checkOther(seed));
+    return failures;
+}
+)";
+
+// The program exports the function that the library imports. It calls the imports itself, and
+// then asks the shared library to call them. The text in front of `kProgramMain` defines
+// `CONSUMER_LIBRARY`, the path of the shared library. The loop ends after the first seed for
+// which a check failed, and the shared library runs only for a seed that the program passed,
+// so that the program prints at most one line for each check, which is less than a pipe holds.
+static const char kProgramMain[] = R"(
+[DllExport]
+export double programSum(String text, FloatIntFloat value, int seed)
+{
+    return checksum_programSum(text, value, seed);
+}
+
+[DllImport(CONSUMER_LIBRARY, "consumerCheckAll")]
+int consumerCheckAll(int seed);
+
+export __extern_cpp int main()
+{
+    int failures = 0;
+    for (int seed = 1; seed <= 3 && failures == 0; seed++)
+    {
+        failures += checkAll(seed);
+        if (failures == 0)
+            failures += consumerCheckAll(seed);
+    }
+    printf("%d checks failed\n", failures);
+    return failures;
+}
+)";
+
+// The shared library exports the function that the program calls once for each seed. The
+// first call loads the address of each native function, and the later calls go through the
+// addresses that the first one stored.
+static const char kConsumerLibraryFuncs[] = R"(
+export __extern_cpp int consumerCheckAll(int seed)
+{
+    return checkAll(seed);
+}
+)";
 
 // What the program prints when every import passed its values.
 static const char kExpectedOutput[] = "0 checks failed\n";
+
+// The function that the test calls in JIT compiled code. It returns the number of the first
+// check that failed, or 0, and -1 when another back end than LLVM emitted the code.
+static const char kHostCallableFuncs[] = R"(
+export __extern_cpp int checkCLibraryImports(int seed)
+{
+    __target_switch
+    {
+    case llvm:
+        return checkCLibrary(seed);
+    case cpp:
+        return -1;
+    }
+}
+)";
 
 // The name by which `_slang_rt_load_dll` finds the C library of the host.
 #if SLANG_WINDOWS_FAMILY
@@ -664,6 +759,15 @@ static const char kCLibraryName[] = "System";
 #else
 static const char kCLibraryName[] = "libc.so.6";
 #endif
+
+// Appends `path` to `builder` as a string literal of Slang.
+static void appendQuotedPath(const String& path, StringBuilder& builder)
+{
+    StringEscapeUtil::appendQuoted(
+        StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp),
+        path.getUnownedSlice(),
+        builder);
+}
 
 // Removes the files of the test when the test ends.
 struct TemporaryFiles
@@ -787,6 +891,7 @@ void testProgramAndLibrary(
     ImageFromLLVM imageFromLLVM,
     const String& librarySource,
     const String& programSource,
+    const String& consumerSource,
     const char* expectedOutput)
 {
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
@@ -815,23 +920,44 @@ void testProgramAndLibrary(
     const String programSourcePath = stem + "-program.slang";
     const String programPath = stem + "-program" + Process::getExecutableSuffix();
 
+    // The shared library that the program loads, in a test that has a source for it. The LLVM
+    // back end builds it whatever builds the program, so that the code of that library is code
+    // of the LLVM back end in each test.
+    const bool hasConsumer = consumerSource.getLength() != 0;
+    const String consumerImportPath = stem + "-consumer";
+    const String consumerPath =
+        SharedLibrary::calcPlatformPath(consumerImportPath.getUnownedSlice());
+    const String consumerSourcePath = stem + "-consumer.slang";
+
     TemporaryFiles temporaryFiles;
     temporaryFiles.paths.add(librarySourcePath);
     temporaryFiles.paths.add(libraryPath);
     temporaryFiles.paths.add(programSourcePath);
     temporaryFiles.paths.add(programPath);
+    temporaryFiles.paths.add(consumerSourcePath);
+    temporaryFiles.paths.add(consumerPath);
 
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(librarySourcePath, librarySource)));
 
+    // The definitions that the source of the program and the source of the shared library
+    // follow.
+    StringBuilder definitions;
+    definitions << "#define LIBRARY ";
+    appendQuotedPath(libraryImportPath, definitions);
+    definitions << "\n#define C_LIBRARY \"" << kCLibraryName << "\"\n#define CONSUMER_LIBRARY ";
+    appendQuotedPath(consumerImportPath, definitions);
+    definitions << "\n";
+
     StringBuilder programText;
-    programText << "#define LIBRARY ";
-    StringEscapeUtil::appendQuoted(
-        StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp),
-        libraryImportPath.getUnownedSlice(),
-        programText);
-    programText << "\n#define C_LIBRARY \"" << kCLibraryName << "\"\n";
-    programText << programSource;
+    programText << definitions << programSource;
     SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(programSourcePath, programText)));
+
+    if (hasConsumer)
+    {
+        StringBuilder consumerText;
+        consumerText << definitions << consumerSource;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(File::writeAllText(consumerSourcePath, consumerText)));
+    }
 
     // The C++ back end builds its image once.
     if (imageFromLLVM == ImageFromLLVM::Program)
@@ -852,8 +978,17 @@ void testProgramAndLibrary(
     static const char* const kOptimizationLevels[] = {"-O0", "-O2"};
     for (const char* optimizationLevel : kOptimizationLevels)
     {
-        // The image of each level replaces the one of the level before, which no program uses
-        // any more.
+        // The images of each level replace the ones of the level before. The program of that
+        // level has ended by then, so nothing has the files open.
+        if (hasConsumer)
+        {
+            SLANG_CHECK_ABORT(buildImage(
+                unitTestContext,
+                consumerSourcePath,
+                "sharedlib",
+                optimizationLevel,
+                consumerPath));
+        }
         if (imageFromLLVM == ImageFromLLVM::Program)
         {
             SLANG_CHECK_ABORT(buildImage(
@@ -899,8 +1034,8 @@ void testProgramAndLibrary(
     }
 }
 
-// Builds the library and the program of these tests, and checks that every call between the
-// two passed its values.
+// Builds the library, the program and the shared library that the program loads, and checks
+// that every call between them passed its values.
 static void testImports(
     UnitTestContext* unitTestContext,
     const char* name,
@@ -909,9 +1044,17 @@ static void testImports(
     StringBuilder librarySource;
     librarySource << kSharedSource << kLibraryFuncs << kLibraryTypeFuncs;
 
+    // The text that the program and the shared library have in common.
+    StringBuilder importingSource;
+    importingSource << kSharedSource << kCLibraryFuncs << kProgramFuncs << kProgramTypeFuncs
+                    << kCheckAllStart << kProgramTypeChecks << kCheckAllEnd;
+
     StringBuilder programSource;
-    programSource << kSharedSource << kProgramFuncs << kProgramTypeFuncs << kProgramMainStart
-                  << kProgramTypeChecks << kProgramMainEnd;
+    programSource << "#define IMAGE \"program\"\n" << importingSource << kProgramMain;
+
+    StringBuilder consumerSource;
+    consumerSource << "#define IMAGE \"shared library\"\n"
+                   << importingSource << kConsumerLibraryFuncs;
 
     testProgramAndLibrary(
         unitTestContext,
@@ -919,6 +1062,7 @@ static void testImports(
         imageFromLLVM,
         librarySource.produceString(),
         programSource.produceString(),
+        consumerSource.produceString(),
         kExpectedOutput);
 }
 
@@ -938,4 +1082,92 @@ SLANG_UNIT_TEST(llvmDllExport, NoRenderApi)
 {
     using namespace LLVMDllImportTest;
     testImports(unitTestContext, "llvm-dll-export", ImageFromLLVM::Library);
+}
+
+// JIT compiled code calls an import as a program does: it takes the two functions of `slang-rt`
+// that load a library and find a function from the `slang-rt` that the compiler has loaded.
+// The code runs in the process of the test, and `slang-rt` keeps a library that an import has
+// loaded until the process ends, so the code imports only functions of the C library of the
+// host, which the process has loaded anyway. A library that the test builds, as the tests above
+// do, would be a file that the test cannot remove on Windows.
+SLANG_UNIT_TEST(llvmDllImportHostCallable, NoRenderApi)
+{
+    using namespace LLVMDllImportTest;
+
+    slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
+    if (SLANG_FAILED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM)))
+    {
+        SLANG_IGNORE_TEST;
+    }
+
+    slang::TargetDesc targetDesc = {};
+    targetDesc.format = SLANG_HOST_HOST_CALLABLE;
+
+    // The code is compiled without optimization, so that each import keeps its own function,
+    // and these functions are in front of `checkCLibraryImports` in the code. The function
+    // check of UBSan reads the bytes in front of a function that is called through a pointer,
+    // where the JIT does not have to map memory for the first function of the code.
+    slang::CompilerOptionEntry options[2] = {};
+    options[0].name = slang::CompilerOptionName::EmitCPUMethod;
+    options[0].value.kind = slang::CompilerOptionValueKind::Int;
+    options[0].value.intValue0 = int(SLANG_EMIT_CPU_VIA_LLVM);
+    options[1].name = slang::CompilerOptionName::Optimization;
+    options[1].value.kind = slang::CompilerOptionValueKind::Int;
+    options[1].value.intValue0 = int(SLANG_OPTIMIZATION_LEVEL_NONE);
+
+    slang::SessionDesc sessionDesc = {};
+    sessionDesc.targetCount = 1;
+    sessionDesc.targets = &targetDesc;
+    sessionDesc.compilerOptionEntries = options;
+    sessionDesc.compilerOptionEntryCount = SLANG_COUNT_OF(options);
+
+    ComPtr<slang::ISession> session;
+    SLANG_CHECK_ABORT(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
+
+    StringBuilder source;
+    source << "#define C_LIBRARY \"" << kCLibraryName << "\"\n"
+           << kCLibraryFuncs << kHostCallableFuncs;
+
+    ComPtr<slang::IBlob> diagnostics;
+    ComPtr<slang::IModule> module(session->loadModuleFromSourceString(
+        "llvmDllImportHostCallable",
+        "llvmDllImportHostCallable.slang",
+        source.getBuffer(),
+        diagnostics.writeRef()));
+    if (!module && diagnostics)
+    {
+        getTestReporter()->message(
+            TestMessageType::TestFailure,
+            (const char*)diagnostics->getBufferPointer());
+    }
+    SLANG_CHECK_ABORT(module != nullptr);
+
+    ComPtr<slang::IComponentType> linked;
+    SLANG_CHECK_ABORT(module->link(linked.writeRef(), diagnostics.writeRef()) == SLANG_OK);
+
+    ComPtr<slang::IComponentType2> linked2;
+    SLANG_CHECK_ABORT(linked->queryInterface(SLANG_IID_PPV_ARGS(linked2.writeRef())) == SLANG_OK);
+
+    // The JIT runs the initializer of the global variable while it loads the code, so the
+    // load itself calls an import.
+    ComPtr<ISlangSharedLibrary> sharedLibrary;
+    const SlangResult loadResult =
+        linked2->getTargetHostCallable(0, sharedLibrary.writeRef(), diagnostics.writeRef());
+    if (SLANG_FAILED(loadResult) && diagnostics)
+    {
+        getTestReporter()->message(
+            TestMessageType::TestFailure,
+            (const char*)diagnostics->getBufferPointer());
+    }
+    SLANG_CHECK_ABORT(loadResult == SLANG_OK);
+
+    typedef int (*CheckCLibraryImportsFunc)(int);
+    auto checkCLibraryImports =
+        (CheckCLibraryImportsFunc)sharedLibrary->findFuncByName("checkCLibraryImports");
+    SLANG_CHECK_ABORT(checkCLibraryImports != nullptr);
+
+    // The first call loads the address of each native function, and the second call goes
+    // through the addresses that the first one stored.
+    SLANG_CHECK(checkCLibraryImports(1) == 0);
+    SLANG_CHECK(checkCLibraryImports(2) == 0);
 }

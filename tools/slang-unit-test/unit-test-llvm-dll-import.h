@@ -23,15 +23,18 @@ enum class ImageFromLLVM
 // Builds a library from `librarySource` and a program from `programSource`, runs the program,
 // and checks that it returns 0 and prints `expectedOutput`. The LLVM back end builds
 // `imageFromLLVM` once without and once with optimization, and the program runs with each.
-// `name` starts the names of the files. The program source follows the definitions of
-// `LIBRARY`, the path of the library that a `[DllImport]` names, and of `C_LIBRARY`, the name
-// of the C library of the host.
+// When `consumerSource` is not empty, the LLVM back end also builds a shared library from it
+// for each run, which the program loads. `name` starts the names of the files. The program
+// source and the consumer source follow the definitions of `LIBRARY`, the path of the library
+// that a `[DllImport]` names, of `C_LIBRARY`, the name of the C library of the host, and of
+// `CONSUMER_LIBRARY`, the path of the shared library that the program loads.
 void testProgramAndLibrary(
     UnitTestContext* unitTestContext,
     const char* name,
     ImageFromLLVM imageFromLLVM,
     const Slang::String& librarySource,
     const Slang::String& programSource,
+    const Slang::String& consumerSource,
     const char* expectedOutput);
 
 } // namespace LLVMDllImportTest

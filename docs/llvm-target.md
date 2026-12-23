@@ -123,7 +123,19 @@ field is 12 bytes behind it.
 
 The generated code counts references inline. It calls `slang-rt` to allocate,
 destroy and free an instance, so an image that uses a class depends on
-`slang-rt` on every platform. JIT compiled code takes these functions from the
+`slang-rt` on every platform.
+
+An instance has to be destroyed by code of the backend that created it. The
+code that gives up the last reference destroys and frees the instance with the
+functions of its own backend: those of `slang-rt` here, and `new` and `delete`
+on the C++ based target. A reference to an instance therefore must not pass
+between an image of this target and an image of the C++ based target. A
+reference to a [COM interface](#com-interfaces) that the class implements may
+pass between them: `addRef` and `release` are functions of the virtual table of
+the instance, so the image that created the instance counts the references and
+destroys it, whichever image gives up the last one.
+
+JIT compiled code takes the functions of `slang-rt` from the
 process if it provides them, and otherwise from the `slang-rt` library, which
 the compiler loads with the shared library loader of the global session
 (`IGlobalSession::setSharedLibraryLoader`), as it loads `slang-llvm`.
@@ -229,9 +241,12 @@ will follow those layout rules. The memory behind a pointer whose type names a
 layout, such as `LayoutPtr<T, CDataLayout>`, keeps that layout.
 
 A field with an explicit offset, such as `[[vk::offset(8)]]`, is at that offset
-in each of these layouts, and the bytes that it leaves unused are padding. The
-C++ based CPU target does not apply the attribute, so the two targets lay such
-a struct out differently.
+in each of these layouts when the offset is a multiple of the alignment that
+the type of the field has in the layout. Otherwise the field is at the next
+multiple of that alignment: a `float3` field with `[[vk::offset(8)]]` is at
+offset 8 in the C layout and at offset 16 in the layout of LLVM. The bytes that
+the field leaves unused are padding. The C++ based CPU target does not apply
+the attribute, so it lays such a struct out differently from the LLVM targets.
 
 ### Types and resources
 
@@ -262,6 +277,7 @@ where each Slang type stands for this C type:
 | `struct`                                         | a struct with the same fields                        |
 | `T[N]`                                           | `struct { T elements[N]; }`                          |
 | `out`, `inout` and `__borrow` parameter of a `T` | a pointer to the C type of `T`                       |
+| `ref` parameter of a `T`                         | a pointer to the C type of `T`, the argument itself  |
 
 Consider these two functions:
 
@@ -301,7 +317,7 @@ vector, a matrix or an array is passed depends on its size and its fields:
 | Platform                                | An aggregate that is passed by value                                                                                                                                                          |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | x86-64 Linux and macOS (System V)       | At most 16 bytes: in up to two registers, a general-purpose one for each 8 bytes that hold an integer and a vector one for 8 bytes of floating-point values. Larger, or when the registers that are left do not hold all of it: copied to the stack. A larger result is written through a hidden pointer. |
-| x86-64 Windows                          | 1, 2, 4 or 8 bytes: as an integer of that size. Otherwise the caller passes the address of a copy, and a result is written through a hidden pointer.                                          |
+| x86-64 Windows                          | 1, 2, 4 or 8 bytes: as an integer of that size. Otherwise the caller passes the address of a copy that is aligned to 16 bytes, and a result is written through a hidden pointer.               |
 | AArch64 Linux, macOS and Windows        | One to four floating-point values of one type: in as many vector registers. Otherwise at most 16 bytes: in up to two general-purpose registers. Larger: the caller passes the address of a copy, and a result is written through a hidden pointer. |
 
 A `bool` and an integer narrower than `int` are extended to 32 bits where the
@@ -317,11 +333,15 @@ every target.
 Values cross the boundary in the C layout. Where the layout of the target
 differs from it, on a SHADER target or with one of the layout flags above, the
 generated code converts each value that is passed or returned by value, and
-each `out`, `inout` and `__borrow` parameter, between the two layouts. The
-memory behind a pointer (`T*`) is not converted: native code that shares
-memory with the code of a SHADER target through a pointer sees the layout of
-that target. A struct that has a field with an explicit offset is passed as
-the C struct that has the field at that offset.
+each `out`, `inout` and `__borrow` parameter, between the two layouts. A `ref`
+parameter is the address of the argument itself, which a converted copy cannot
+stand for, so the compiler reports an error for a function at this boundary
+that has a `ref` parameter of a type whose two layouts differ. The memory
+behind a pointer (`T*`) is not converted: native code that shares memory with
+the code of a SHADER target through a pointer sees the layout of that target.
+A struct that has a field with an explicit offset crosses the boundary with
+the size, the alignment and the field offsets of its C layout, and the
+convention treats the bytes that no field occupies as padding.
 
 The following values have no C representation that the compiler can pass, and
 it reports an error for a function at this boundary that passes one by value:
@@ -333,11 +353,11 @@ it reports an error for a function at this boundary that passes one by value:
 A vector of `bool` cannot cross the boundary in memory either: LLVM generated
 code does not keep one in memory as C does, with one byte for each element, and
 a store of the whole vector writes packed bits. The compiler also reports a
-function at this boundary that has an `out`, `inout` or `__borrow` parameter of
-such a vector, or of a struct or an array that holds one, and a function of the
-Slang module that takes such a struct or array by address. It does not report a
-pointer (`T*`) to such a vector, and native code cannot read the memory behind
-one as an array of `bool`.
+function at this boundary that has an `out`, `inout`, `__borrow` or `ref`
+parameter of such a vector, or of a struct or an array that holds one, and a
+function of the Slang module that takes such a struct or array by address. It
+does not report a pointer (`T*`) to such a vector, and native code cannot read
+the memory behind one as an array of `bool`.
 
 The Microsoft C++ compiler returns a class that has a constructor through a
 hidden pointer, also where it returns a plain struct of the same size in a
@@ -426,6 +446,10 @@ The image that the code of the module becomes a part of exports the function
 under its name. The image can be a shared library, and it can be an executable:
 a library that the executable loads finds the function there, and so does an
 import of the executable itself whose library name is empty.
+
+The exported name is the name of the declaration alone, without its parameter
+types or the namespace around it. Two `[DllExport]` functions with the same
+name, such as two overloads, are an error.
 
 * On Windows, the function is in the export table of the image. An executable
 exports only its `[DllExport]` functions.
