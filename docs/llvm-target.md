@@ -266,7 +266,7 @@ CPU target gives to the same function: it takes a struct or an array parameter
 by address and a vector or a matrix parameter by value, and it returns an array
 through an additional pointer parameter at the end of the parameter list and
 any other result by value. A `[DllExport]` function differs in one point, as it
-does on the C++ based target: it takes a struct parameter by value.
+does on the C++ based target: it takes a struct or an array parameter by value.
 
 The compiler implements the convention of these platforms. How a struct, a
 vector, a matrix or an array is passed depends on its size and its fields:

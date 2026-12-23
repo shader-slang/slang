@@ -299,6 +299,17 @@ Float3 exported(Float3 s, float scale)
     return r;
 }
 
+// A `[DllExport]` function takes an array by value as well, as the struct of its elements that
+// stands for the array in C. `exportedArray` returns the sum of the elements of `values`.
+[DllExport]
+float exportedArray(float values[3])
+// SYSV-DAG: define float @exportedArray(double %0, float %1)
+// WIN64-DAG: define {{(dllexport )?}}float @exportedArray(ptr %0)
+// AARCH64-DAG: define {{(dllexport )?}}float @exportedArray([3 x float] %0)
+{
+    return values[0] + values[1] + values[2];
+}
+
 // Calls every function that native code defines above, so that the module holds a call of each
 // of them, and returns the sum of their results.
 export __extern_cpp float callAll(Long2 l2, Double2 d2, LongDouble ld, Float2 f2, Int1 i1)
