@@ -217,8 +217,10 @@ struct Lexer
     /// view. Token accessors can read the spellings directly. To read individual
     /// trivia lexemes, callers use the owning pool's trivia materialization methods.
     ///
-    /// Use this method for the entire scan. It keeps a pending marker and
-    /// the start of the next token's leading trivia between calls.
+    /// Use this method for the entire scan. After consuming a trailing newline, the lexer
+    /// saves where the newline starts and the flags from before it. On the next call, the lexer
+    /// uses those values to return an `EndOfDirective` token. It also keeps the start of the
+    /// next raw token's leading trivia across calls.
     Token readTokenWithNewlines();
 
     /// Reads the remaining tokens with trivia, including EOF.
