@@ -6,7 +6,8 @@
 // runtime library, and `slang-rt` is its only dependency. The object code still refers to
 // functions of the C library by name: the ones that the Slang code calls (`printf`), and the ones
 // that LLVM calls on its own to implement an operation (`sinf` for `sin(x)`, `memcpy` for a large
-// copy, `strlen` for a loop that looks for a zero byte, `__chkstk` for a large stack frame).
+// copy, `memcmp` for a chain of comparisons of adjacent fields, `strlen` for a loop that looks
+// for a zero byte, `__chkstk` for a large stack frame).
 //
 // This file lists those functions, so that `slang-rt` and the compiler agree on them. `slang-rt`
 // exports each function `name` as `_slang_rt_name`, and the compiler tells the linker to use that
@@ -70,6 +71,7 @@
     X(memcpy, _slang_rt_memcpy)             \
     X(memmove, _slang_rt_memmove)           \
     X(memset, _slang_rt_memset)             \
+    X(memcmp, _slang_rt_memcmp)             \
     X(strlen, _slang_rt_strlen)             \
     X(__chkstk, _slang_rt_chkstk)           \
     X(__extendhfsf2, _slang_rt_extendhfsf2) \

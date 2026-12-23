@@ -106,13 +106,28 @@ static bool maybeGetName(CharSlice* linkageNameOut, CharSlice* prettyNameOut, IR
     return true;
 }
 
-UnownedStringSlice getLLVMFreestandingEntryPointName()
+bool doesTargetRequireLinkingWithCRT(CodeGenTarget target)
 {
-#if SLANG_RT_HAS_C_LIBRARY
+    switch (target)
+    {
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
+        // The compiler links these images itself. Where `slang-rt` provides the functions of
+        // the C library, it links a freestanding image, whose object code defines the entry
+        // point. On the other platforms, the C library of the system starts the image.
+        return !SLANG_RT_HAS_C_LIBRARY;
+    default:
+        // The compiler does not link the code of any other target: object code goes into a
+        // link of the user, and the JIT loads its code into the running process. That code
+        // refers to the functions of the C library by name, and it registers its global
+        // constructors for the startup code of a CRT or for the JIT to run.
+        return true;
+    }
+}
+
+UnownedStringSlice getLLVMFreestandingImageEntryPointName()
+{
     return toSlice("__slang_image_entry");
-#else
-    return UnownedStringSlice();
-#endif
 }
 
 static bool isPtrVolatile(IRInst* value)
@@ -796,23 +811,25 @@ struct LLVMEmitter
             Slang::LLVMBuilderOptions options,
             Slang::IArtifact** outErrorArtifact);
 
-        // A shared library needs a builder that exports functions, which `slang-llvm` has from
-        // version 4 on. A developer build can run with the prebuilt library of an older release,
-        // and that library serves every other target. We require version 4 only where a target
-        // cannot do without a capability of the builder. A fix inside the builder, such as a
-        // global variable that is zero until its initializer has run, comes with the library for
-        // all of its targets alike, so an executable does not require the version for it.
-        const bool isSharedLibrary =
-            codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
+        // The object code of two kinds of image carries options for the linker, which the
+        // builder of `slang-llvm` writes from version 4 on: the exports of a shared library, and
+        // the symbol aliases of a freestanding image. A developer build can run with the prebuilt
+        // library of an older release, and that library serves every other target. We ask for a
+        // new version only where a target cannot do without a capability of the builder. A fix
+        // inside the builder, such as a global variable that is zero until its initializer has
+        // run, comes with the library for all of its targets alike, so no target asks for it.
+        const CodeGenTarget target = codeGenContext->getTargetFormat();
+        const bool needsVersion4 =
+            target == CodeGenTarget::HostSharedLibrary || !doesTargetRequireLinkingWithCRT(target);
         const char* builderFuncName =
-            isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
+            needsVersion4 ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
 
         // Every version creates the same builder. A library without version 4 still serves the
         // code that needs none of the methods of that version; `checkBuilderVersion` reports the
         // code that needs one before we emit it.
         auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
         builderHasVersion4 = builderFunc != nullptr;
-        if (!builderFunc && !isSharedLibrary)
+        if (!builderFunc && !needsVersion4)
             builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
         {
@@ -2734,6 +2751,13 @@ struct LLVMEmitter
         return sp;
     }
 
+    // Returns whether `func` is a `[DllExport]` function that the module defines, which a
+    // shared library exports.
+    static bool isDllExportDefinition(IRFunc* func)
+    {
+        return isDefinition(func) && func->findDecoration<IRDllExportDecoration>();
+    }
+
     LLVMInst* ensureFuncDecl(IRFunc* func)
     {
         if (mapInstToLLVM.containsKey(func))
@@ -2759,9 +2783,11 @@ struct LLVMEmitter
         {
             funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE;
 
-            // A shared library exports the externally visible functions that it defines.
+            // A shared library exports only its `[DllExport]` functions. `export` and
+            // `__extern_cpp` decide the linkage and the name of a function, not whether the code
+            // that loads the library can see it, and an entry point is no export either.
             if (codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary &&
-                isDefinition(func))
+                isDllExportDefinition(func))
                 funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXPORTED;
         }
 
@@ -3289,7 +3315,7 @@ struct LLVMEmitter
     {
         // The startup code of a C runtime library runs the functions that a module registers
         // as global constructors (llvm.global_ctors).
-        if (!isFreestandingImageTarget())
+        if (doesTargetRequireLinkingWithCRT(codeGenContext->getTargetFormat()))
             return builder->declareGlobalConstructor();
 
         // A freestanding image has no such code, so its entry point calls the function, and
@@ -3400,25 +3426,9 @@ struct LLVMEmitter
     // image, which calls the global constructor and, in an executable, calls `main` and ends
     // the process. Such a module does not register the constructor
     // (`declareGlobalInitializerFunc`). The link names the entry point to the linker
-    // (`CodeGenContext::linkLLVMObjectCodeWithDownstream`). docs/llvm-target.md describes the
-    // images of each platform.
-
-    // Returns true if the target is an executable or a shared library that is linked without
-    // the startup code of a C runtime library, so that the module defines its own entry point.
-    bool isFreestandingImageTarget()
-    {
-        if (getLLVMFreestandingEntryPointName().getLength() == 0)
-            return false;
-
-        switch (codeGenContext->getTargetFormat())
-        {
-        case CodeGenTarget::HostExecutable:
-        case CodeGenTarget::HostSharedLibrary:
-            return true;
-        default:
-            return false;
-        }
-    }
+    // (`CodeGenContext::linkLLVMObjectCodeWithDownstream`). `doesTargetRequireLinkingWithCRT`
+    // tells the two kinds of image apart, and docs/llvm-target.md describes the images of each
+    // platform.
 
     // Returns the function of the module whose linkage name is `main`, which is the name that
     // `export __extern_cpp int main(...)` gets, or null if the module does not define one.
@@ -3481,14 +3491,14 @@ struct LLVMEmitter
 
     // Begins the function at which a freestanding image starts, and returns it. The caller
     // emits its code into `outFirstBlock`.
-    LLVMInst* beginFreestandingEntryPoint(
+    LLVMInst* beginFreestandingImageEntryPoint(
         LLVMType* resultType,
         Slice<LLVMType*> paramTypes,
         LLVMInst*& outFirstBlock)
     {
         LLVMInst* entryPoint = builder->declareFunction(
             builder->getFunctionType(resultType, paramTypes),
-            asCharSlice(getLLVMFreestandingEntryPointName()),
+            asCharSlice(getLLVMFreestandingImageEntryPointName()),
             SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE);
         builder->beginFunction(entryPoint, nullptr);
         outFirstBlock = builder->emitBlock(entryPoint);
@@ -3523,7 +3533,7 @@ struct LLVMEmitter
             declareExternalFunction("_slang_rt_exit", voidType, Slice<LLVMType*>(&int32Type, 1));
 
         LLVMInst* block = nullptr;
-        LLVMInst* entryPoint = beginFreestandingEntryPoint(voidType, noParams, block);
+        LLVMInst* entryPoint = beginFreestandingImageEntryPoint(voidType, noParams, block);
 
         const Slice<LLVMInst*> noArgs(nullptr, 0);
         if (globalConstructor)
@@ -3560,8 +3570,10 @@ struct LLVMEmitter
         // and it expects a nonzero result for a library that loaded.
         LLVMType* paramTypes[] = {ptrType, int32Type, ptrType};
         LLVMInst* firstBlock = nullptr;
-        LLVMInst* entryPoint =
-            beginFreestandingEntryPoint(int32Type, Slice<LLVMType*>(paramTypes, 3), firstBlock);
+        LLVMInst* entryPoint = beginFreestandingImageEntryPoint(
+            int32Type,
+            Slice<LLVMType*>(paramTypes, 3),
+            firstBlock);
 
         if (globalConstructor)
         {
@@ -3601,6 +3613,20 @@ struct LLVMEmitter
         builder->setName(fltused, CharSlice("_fltused"));
     }
 
+    // Adds the symbol aliases with which a freestanding image takes the functions of the C
+    // library from `slang-rt`, which exports each function `name` as `_slang_rt_name`
+    // (slang-rt-c-library.h).
+    void addCLibrarySymbolAliases()
+    {
+        // The aliases travel in the object code, as options that the linker reads from it. The
+        // command line of the link has a length limit, 8191 characters when `cmd.exe` starts
+        // the compiler, which a list that grows would exceed.
+#define SLANG_RT_C_FUNCTION(cName, rtName) \
+    builder->addSymbolAlias(CharSlice(#cName), CharSlice(#rtName));
+        SLANG_RT_C_LIBRARY_FUNCTIONS
+#undef SLANG_RT_C_FUNCTION
+    }
+
     // Checks the `main` of an executable on every platform, and fails if the startup code
     // cannot call it. For a freestanding image, the function then emits the entry point. It
     // emits nothing for an image that the C library of the system starts, and nothing for a
@@ -3617,10 +3643,11 @@ struct LLVMEmitter
         if (mainFunc)
             SLANG_RETURN_ON_FAIL(checkMainFuncSignature(mainFunc, mainTakesArguments));
 
-        if (!isFreestandingImageTarget())
+        if (doesTargetRequireLinkingWithCRT(codeGenContext->getTargetFormat()))
             return SLANG_OK;
 
         defineFltused();
+        addCLibrarySymbolAliases();
         if (isExecutable)
             emitFreestandingExecutableEntryPoint(mainFunc, mainTakesArguments);
         else

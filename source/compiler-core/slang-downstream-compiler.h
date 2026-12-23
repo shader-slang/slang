@@ -238,12 +238,15 @@ struct DownstreamCompileOptions
         SemanticVersion version;
     };
 
-    /// A name that the linker binds to another symbol: where no input of the link defines
-    /// `name`, a reference to `name` uses `target`.
-    struct SymbolAlias
+    /// The subsystem of an executable for Windows, which decides whether the system gives the
+    /// process a console window. Its values are 32 bits wide, so that `subsystem`, the first
+    /// member after the ones of the earlier version of this struct, starts past the padding at
+    /// the end of that version.
+    enum class Subsystem : uint32_t
     {
-        TerminatedCharSlice name;
-        TerminatedCharSlice target;
+        Default, ///< The linker chooses the subsystem from the functions that the image defines.
+        Console, ///< A character-mode program, which gets a console window.
+        Windows, ///< A program with a graphical interface, which gets no console window.
     };
 
     // These members must be the first members of the struct!
@@ -279,7 +282,9 @@ struct DownstreamCompileOptions
 
     Slice<CapabilityVersion> requiredCapabilityVersions;
 
-    /// For compilers/compiles that require an entry point name, else can be empty
+    /// For compilers/compiles that require an entry point name, else can be empty. For a link
+    /// of an executable or a shared library, a name that is not empty is the function at which
+    /// the image starts, instead of the entry point that the C runtime library defines.
     TerminatedCharSlice entryPointName;
     /// Profile name to use, only required for compiles that need to compile against a a specific
     /// profiles. Profile names are tied to compilers and targets.
@@ -313,14 +318,12 @@ struct DownstreamCompileOptions
     FloatingPointDenormalMode denormalModeFp32 = FloatingPointDenormalMode::Any;
     FloatingPointDenormalMode denormalModeFp64 = FloatingPointDenormalMode::Any;
 
-    /// When not empty, the image is freestanding: the compiler links it without the startup code
-    /// of a C runtime library and without the default libraries, and the image starts at the
-    /// function with this name.
-    TerminatedCharSlice freestandingEntryPointName;
+    /// The subsystem of an executable that is linked for Windows.
+    Subsystem subsystem = Subsystem::Default;
 
-    /// The symbol aliases of the link. A freestanding image uses them to take the functions of
-    /// the C library from another library.
-    Slice<SymbolAlias> symbolAliases;
+    /// If set, the image is linked without a C runtime library: it gets neither the startup code
+    /// nor the default libraries, so `entryPointName` names the function at which it starts.
+    bool disableCRT = false;
 };
 static_assert(std::is_trivially_copyable_v<DownstreamCompileOptions>);
 
