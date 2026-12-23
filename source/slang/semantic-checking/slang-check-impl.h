@@ -1164,10 +1164,12 @@ public:
             return m_linkage->isInLanguageServer();
         return false;
     }
-    /// Get the list of extension declarations that appear to apply to `decl` in this context
+    /// Return the extensions visible for `decl`. Collect them on the first lookup
+    /// for that type. During reflection, also include modules loaded since the last lookup.
     List<ExtensionDecl*> const& getCandidateExtensionsForTypeDecl(Decl* decl);
 
-    /// Register a candidate extension `extDecl` for `typeDecl` encountered during checking.
+    /// Record `extDecl` in its defining module and append it to the extensions
+    /// visible for `typeDecl` in this context.
     void registerCandidateExtension(Decl* typeDecl, ExtensionDecl* extDecl);
 
     /// Invalidate inheritance info for `type`
@@ -1185,8 +1187,17 @@ public:
     /// then defers the constraint and records it as an in-progress skip).
     bool tryResolveConstraintTypes(DeclRef<GenericTypeConstraintDecl> constraintDeclRef);
 
-    void registerAssociatedDecl(Decl* original, DeclAssociationKind assoc, Decl* declaration);
+    /// Record an association between `original` and `associated`. For example,
+    /// a user-defined derivative is associated with the function it differentiates.
+    ///
+    /// The association belongs to the module that defines `associated`.
+    /// Registering it invalidates all association lists cached by this context.
+    void registerAssociatedDecl(Decl* original, DeclAssociationKind kind, Decl* associated);
 
+    /// Collect associations from the core modules, the module being checked and its imports.
+    /// During reflection, use all loaded modules in place of the current module and its imports.
+    /// The list is valid until the next call to `registerAssociatedDecl` or the end of this
+    /// context.
     List<RefPtr<DeclAssociation>> const& getAssociatedDeclsForDecl(Decl* decl);
 
     FunctionDifferentiableLevel _getFuncDifferentiableLevelImpl(
@@ -1266,28 +1277,20 @@ public:
     DeclRef<GenericDecl> getDependentGenericParent(DeclRef<Decl> declRef);
 
 private:
-    /// Mapping from type declarations to the known extensions that apply to them
-    Dictionary<Decl*, RefPtr<CandidateExtensionList>> m_mapDeclToCandidateExtensions;
+    /// The extensions visible for one type and how far lookup has progressed for it.
+    struct CachedExtensions : CandidateExtensionList
+    {
+        // Start at -1 until we collect the core modules and any explicit imports.
+        // During reflection, count the entries in loadedModulesList already visited
+        // for this type. When checking a module, the count stays at zero.
+        Index processedModuleCount = -1;
+    };
+    Dictionary<Decl*, RefPtr<CachedExtensions>> m_mapDeclToCandidateExtensions;
+    // Once any type has been queried, later local extensions follow imported ones.
+    bool m_hasStartedExtensionLookup = false;
 
-    /// Is the `m_mapTypeDeclToCandidateExtensions` dictionary valid and up to date?
-    bool m_candidateExtensionListsBuilt = false;
-
-    /// The count of loadedModulesList when the candidate extension cache was last built.
-    /// Used to detect when loadedModulesList has changed and the cache needs updating.
-    Index m_candidateExtensionListsBuiltForModuleCount = 0;
-
-    /// Add candidate extensions declared in `moduleDecl` to `m_mapTypeDeclToCandidateExtensions`.
-    void _addCandidateExtensionsFromModule(ModuleDecl* moduleDecl);
-
-    /// Mapping from a decl to additional declarations of the same decl.
-    /// The additional declarations provide a location to hold extra decorations.
+    /// Associations visible for each declaration, such as its user-defined derivatives.
     OrderedDictionary<Decl*, RefPtr<DeclAssociationList>> m_mapDeclToAssociatedDecls;
-
-    /// Is the `m_mapDeclToAssociatedDecls` dictionary valid and up to date?
-    bool m_associatedDeclListsBuilt = false;
-
-    /// Add associated decls declared in `moduleDecl` to `m_mapDeclToAssociatedDecls`
-    void _addDeclAssociationsFromModule(ModuleDecl* moduleDecl);
 
     ASTBuilder* _getASTBuilder() { return m_linkage->getASTBuilder(); }
 

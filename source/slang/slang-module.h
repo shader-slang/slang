@@ -14,6 +14,9 @@
 namespace Slang
 {
 
+struct IRModuleChunk;
+class SerialSourceLocReader;
+
 /// A module of code that has been compiled through the front-end
 ///
 /// A module comprises all the code from one translation unit (which
@@ -318,7 +321,8 @@ public:
     /// Get the AST for the module (if it has been parsed)
     ModuleDecl* getModuleDecl() { return m_moduleDecl; }
 
-    /// The the IR for the module (if it has been generated)
+    /// Get this module's IR, if available. Call `ensurePrivateIRModule` before
+    /// obtaining a pointer for modification.
     IRModule* getIRModule() { return m_irModule; }
 
     /// Get the list of other modules this module depends on
@@ -349,11 +353,24 @@ public:
 
     void setPathInfo(PathInfo pathInfo) { m_pathInfo = pathInfo; }
 
-    /// Set the IR for this module.
-    ///
-    /// This should only be called once, during creation of the module.
-    ///
+    /// Set the initial IR during module creation.
     void setIRModule(IRModule* irModule) { m_irModule = irModule; }
+
+    /// Remember how to make a private copy if a client later modifies this IR.
+    void setSharedIRModule(
+        IRModule* irModule,
+        IRModuleChunk const* chunk,
+        SerialSourceLocReader* sourceLocReader)
+    {
+        setIRModule(irModule);
+        m_sharedIRChunk = chunk;
+        m_sharedIRSourceLocReader = sourceLocReader;
+    }
+
+    /// If the IR is shared, read a private copy before the first write.
+    /// On success, get the IR again because the pointer may have changed.
+    /// If reading fails, the module still refers to the shared IR.
+    SlangResult ensurePrivateIRModule();
 
     Index getEntryPointCount() SLANG_OVERRIDE { return 0; }
     RefPtr<EntryPoint> getEntryPoint(Index index) SLANG_OVERRIDE
@@ -478,6 +495,11 @@ private:
 
     // The IR for the module
     RefPtr<IRModule> m_irModule = nullptr;
+
+    // A non-null chunk means the IR is shared. To make a private copy we need
+    // the original file and its source location reader. The AST reader retains both.
+    IRModuleChunk const* m_sharedIRChunk = nullptr;
+    SerialSourceLocReader* m_sharedIRSourceLocReader = nullptr;
 
     List<ShaderParamInfo> m_shaderParams;
     SpecializationParams m_specializationParams;
