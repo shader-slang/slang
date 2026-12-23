@@ -2761,6 +2761,13 @@ struct LLVMEmitter
         return sp;
     }
 
+    // Returns whether `func` is a `[DllExport]` function that the module defines, which the
+    // image exports whatever kind of image it is.
+    static bool isDllExportDefinition(IRFunc* func)
+    {
+        return isDefinition(func) && func->findDecoration<IRDllExportDecoration>();
+    }
+
     LLVMInst* ensureFuncDecl(IRFunc* func)
     {
         if (mapInstToLLVM.containsKey(func))
@@ -2792,20 +2799,12 @@ struct LLVMEmitter
             // the function there.
             const bool isSharedLibrary =
                 codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
-            if (isDefinition(func) &&
-                (isSharedLibrary || func->findDecoration<IRDllExportDecoration>()))
+            if ((isSharedLibrary && isDefinition(func)) || isDllExportDefinition(func))
             {
                 // The builder of a library without `createLLVMBuilder_V4` ignores the attribute.
-                // `init` requires that function for a shared library.
-                if (!builderHasVersion4)
-                {
-                    // The diagnostic is an internal error, which ends the compilation, so that
-                    // no image is generated without the export.
-                    getSink()->diagnose(Diagnostics::Unimplemented{
-                        .feature = "a `[DllExport]` function with a `slang-llvm` library that "
-                                   "is older than the compiler",
-                        .location = func->sourceLoc});
-                }
+                // `init` requires that function for a shared library, and `checkBuilderVersion`
+                // has rejected a module with a `[DllExport]` function for it.
+                SLANG_RELEASE_ASSERT(builderHasVersion4);
                 funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXPORTED;
             }
         }
@@ -3688,9 +3687,25 @@ struct LLVMEmitter
             return isCallThroughAddress(cast<IRCall>(inst))
                        ? "a call through the address of a function"
                        : nullptr;
+        case kIROp_Func:
+            // The builder exports a function from an image from version 4 on.
+            return isDllExportDefinition(cast<IRFunc>(inst)) ? "a [DllExport] function" : nullptr;
         default:
             return nullptr;
         }
+    }
+
+    // Reports `inst` if it needs a builder of version 4, and returns whether it does.
+    bool diagnoseIfNeedsBuilderVersion4(IRInst* inst)
+    {
+        auto feature = getFeatureOfBuilderVersion4(inst);
+        if (!feature)
+            return false;
+        getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
+            .functionName = "createLLVMBuilder_V4",
+            .neededBy = feature,
+            .location = inst->sourceLoc});
+        return true;
     }
 
     // Fails, with a diagnostic, if the code of `irModule` needs a builder of version 4 and the
@@ -3706,6 +3721,8 @@ struct LLVMEmitter
         // one of them has the same remedy.
         for (auto globalInst : irModule->getGlobalInsts())
         {
+            if (diagnoseIfNeedsBuilderVersion4(globalInst))
+                return SLANG_FAIL;
             auto code = as<IRGlobalValueWithCode>(globalInst);
             if (!code)
                 continue;
@@ -3713,14 +3730,8 @@ struct LLVMEmitter
             {
                 for (auto inst : block->getChildren())
                 {
-                    auto feature = getFeatureOfBuilderVersion4(inst);
-                    if (!feature)
-                        continue;
-                    getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
-                        .functionName = "createLLVMBuilder_V4",
-                        .neededBy = feature,
-                        .location = inst->sourceLoc});
-                    return SLANG_FAIL;
+                    if (diagnoseIfNeedsBuilderVersion4(inst))
+                        return SLANG_FAIL;
                 }
             }
         }
