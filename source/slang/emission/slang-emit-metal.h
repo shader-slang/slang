@@ -121,7 +121,11 @@ protected:
     bool maybeEmitSystemSemantic(IRInst* inst);
 
     void emitImageOperandWithAccessor(IRInst* imageOperand);
-    void emitAtomicImageCoord(IRImageSubscript* subscript);
+    // Emit the coordinate arguments of a texture atomic on `subscript`: the spatial coordinate and,
+    // for an array texture, the array index as a separate argument. `coordName`, when given,
+    // names a local that already holds `subscript->getCoord()` (same type), so the coordinate is
+    // not evaluated again; when null, the coordinate operand is emitted.
+    void emitAtomicImageCoord(IRImageSubscript* subscript, const char* coordName = nullptr);
     void emitAtomicDestOperand(IRInst* operand);
     void emitAtomicSrcOperand(bool isImage, IRInst* operand);
     void emitAtomicSemanticOperand(IRInst* inst);
