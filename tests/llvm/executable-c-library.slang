@@ -32,6 +32,13 @@ void check(NativeString name, double value, double expected)
         printf(" WRONG %f\n", value);
 }
 
+// Returns 1 if `value` is a quiet NaN, and 0 otherwise. A quiet NaN has every bit of the exponent
+// and the highest bit of the fraction set.
+int isQuietNaN(float value)
+{
+    return (asuint(value) & 0x7fc00000u) == 0x7fc00000u ? 1 : 0;
+}
+
 // Returns the sum of some elements of a table that is larger than a page of the stack, so the
 // function probes the stack on Windows.
 int sumLargeFrame(int seed)
@@ -220,6 +227,19 @@ export __extern_cpp int main(int argc, Ptr<NativeString> argv)
     half hFromDouble = half(d * 0.6);
     // CHECK: half ok
     check("half", float(h) + float(hFromDouble), 0.6001);
+
+    // A quiet NaN converts to a quiet NaN of `half`, which converts back to a quiet NaN. An
+    // operation on a signaling NaN would raise the invalid exception.
+    float quietNaN = asfloat(0x7fc00000u + uint(argc));
+    // CHECK: half nan ok
+    check("half nan", isQuietNaN(float(half(quietNaN))), 1.0);
+    // CHECK: half nan from double ok
+    check("half nan from double", isQuietNaN(float(half(double(quietNaN)))), 1.0);
+    // The NaN keeps its sign and the payload bits that fit in a `half`: 0xffd23456 converts to
+    // the `half` 0xfe91, which converts back to 0xffd22000.
+    float negativeNaN = asfloat(0xffd23455u + uint(argc));
+    // CHECK: half nan payload ok
+    check("half nan payload", double(asuint(float(half(negativeNaN)))), double(0xffd22000u));
 
     // CHECK: stack ok
     check("stack", sumLargeFrame(argc), 14008.0);

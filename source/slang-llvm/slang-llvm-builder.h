@@ -415,7 +415,9 @@ public:
 
     // A library that has `createLLVMBuilder_V4` implements the methods from here to the end of
     // the interface. They follow the methods of version 3, so that the compiler can use an
-    // older library for code that needs none of them.
+    // older library for code that needs none of them. A method that joins the interface after
+    // a release of `slang-llvm` has that function goes to the end as well, and comes with a
+    // new version of the function.
     //
     // `ptr` is the address of the value that the operation is on, and `alignment` is the
     // alignment of that address in bytes.
@@ -448,10 +450,11 @@ public:
     //==========================================================================
 
     // Gives the builder `slang-rt`, the runtime library of the host code that Slang generates,
-    // for `generateJITLibrary` to link the code against. The compiler loads the library, with
-    // the shared library loader of its session, because the JIT has no linker that would find
-    // it. `library` is null when the loader did not load the library; the JIT then fails to
-    // link code that calls a function of the library, and links any other code.
+    // for `generateJITLibrary` to link the code against, so the compiler calls it before that
+    // method. The compiler loads the library with the shared library loader of its session,
+    // which lets the host decide where the library comes from, and the builder holds a
+    // reference to it. `library` is null when the loader did not load the library; the JIT
+    // then fails to link code that calls a function of the library, and links any other code.
     virtual SLANG_NO_THROW void SLANG_MCALL setJITRuntimeLibrary(ISlangSharedLibrary* library) = 0;
 
     //==========================================================================
