@@ -54,6 +54,10 @@ protected:
         return true;
     }
     virtual bool doesTargetSupportPtrTypes() SLANG_OVERRIDE { return true; }
+    /// C++ (and the CUDA/NVRTC dialect built on it) promotes 8/16-bit integer
+    /// operands to `int` in arithmetic, so emitted arithmetic on those types is
+    /// narrowed back to the instruction's result type with an explicit cast.
+    virtual bool doesTargetPromoteSmallIntArithmetic() SLANG_OVERRIDE { return true; }
     virtual void emitParameterGroupImpl(IRGlobalParam* varDecl, IRUniformParameterGroupType* type)
         SLANG_OVERRIDE;
     virtual void emitEntryPointAttributesImpl(
