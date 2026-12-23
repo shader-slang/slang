@@ -5862,24 +5862,43 @@ module dependencies, and all modules in the graph must belong to the
 same session (`ISession`).
 
 A module establishes a namespace for looking up types, functions, etc.
+
+A module's entry points — functions designated with a `[shader("...")]` attribute, or
+discovered implicitly through other attributes such as `[numthreads]` — are defined
+in the module itself, but are not part of a linked program by default: a module
+contributes no entry points to a composite, so an entry point becomes part of a
+program only when it is composed in explicitly as an `IEntryPoint` component, found
+with `findEntryPointByName`, `findAndCheckEntryPoint`, or `getDefinedEntryPoint`.
+One exception applies at code generation: code generated for a linked program that
+has no composed entry points includes every entry point defined in the linked
+modules, imports included — even though its reflection reports none. After explicit
+composition, a linked program's entry points can be enumerated through its
+reflection (see `IComponentType::getLayout` and `ProgramLayout::getEntryPointCount`).
 */
 struct IModule : public IComponentType
 {
     SLANG_COM_INTERFACE(0xc720e64, 0x8722, 0x4d31, {0x89, 0x90, 0x63, 0x8a, 0x98, 0xb1, 0xc2, 0x79})
 
-    /// Find and an entry point by name.
-    /// Note that this does not work in case the function is not explicitly designated as an entry
-    /// point, e.g. using a `[shader("...")]` attribute. In such cases, consider using
-    /// `IModule::findAndCheckEntryPoint` instead.
+    /// Find an entry point defined in this module by name. The search covers only this
+    /// module's own entry points; an entry point defined in a module that this module
+    /// imports is *not* found — look it up on the module that defines it. If `name` is
+    /// not found, the call returns `SLANG_FAIL` and leaves `*outEntryPoint` unchanged.
+    ///
+    /// Note that this does not work in case the function is not designated as an entry point,
+    /// either explicitly with a `[shader("...")]` attribute or implicitly (e.g. `[numthreads]`
+    /// implying a compute shader, unless every target is CUDA or PyTorch). In such cases,
+    /// consider using `IModule::findAndCheckEntryPoint` instead, which applies the same module
+    /// scoping.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     findEntryPointByName(char const* name, IEntryPoint** outEntryPoint) = 0;
 
-    /// Get number of entry points defined in the module. An entry point defined in a module
-    /// is by default not included in the linkage, so calls to `IComponentType::getEntryPointCount`
-    /// on an `IModule` instance will always return 0. However `IModule::getDefinedEntryPointCount`
-    /// will return the number of defined entry points.
+    /// Get the number of entry points defined in the module, counting only this module's own
+    /// entry points and not those of modules it imports. Defined entry points do not join a
+    /// linked program automatically; see the `IModule` overview for the composition rule.
     virtual SLANG_NO_THROW SlangInt32 SLANG_MCALL getDefinedEntryPointCount() = 0;
-    /// Get the name of an entry point defined in the module.
+    /// Get an entry point defined in the module by index. `index` must be in
+    /// `[0, getDefinedEntryPointCount())`; an out-of-range index fails with
+    /// `SLANG_E_INVALID_ARG` and leaves `*outEntryPoint` unchanged.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL
     getDefinedEntryPoint(SlangInt32 index, IEntryPoint** outEntryPoint) = 0;
 
@@ -5899,7 +5918,9 @@ struct IModule : public IComponentType
     virtual SLANG_NO_THROW const char* SLANG_MCALL getUniqueIdentity() = 0;
 
     /// Find and validate an entry point by name, even if the function is
-    /// not marked with the `[shader("...")]` attribute.
+    /// not marked with the `[shader("...")]` attribute. The search is scoped
+    /// to this module's own functions; an entry point defined in a module
+    /// that this module imports is *not* found.
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL findAndCheckEntryPoint(
         char const* name,
         SlangStage stage,

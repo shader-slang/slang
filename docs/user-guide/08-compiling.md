@@ -950,6 +950,10 @@ Slang::ComPtr<IEntryPoint> computeEntryPoint;
 module->findEntryPointByName("myComputeMain", computeEntryPoint.writeRef());
 ```
 
+Entry-point lookup is scoped to the module it is called on: `IModule::findEntryPointByName()` finds only the entry points defined in that module itself — a module's entry-point set is built from its own declarations, and imported modules' entry points are not re-exported.
+Even if `MyShaders` imports other modules, entry points defined in those imported modules will not be found by a `findEntryPointByName()` call on `MyShaders`.
+To look up an imported module's entry point, load that module with `ISession::loadModule()` (it will be loaded from the session's cache if it was already imported) and call `findEntryPointByName()` on it — the module that *defines* an entry point is the module that finds it.
+
 ### Composition
 
 An application might load any number of modules with `loadModule()`, and those modules might contain any number of entry points.
@@ -967,6 +971,11 @@ session->createCompositeComponentType(components, 2, program.writeRef());
 As discussed earlier in this chapter, the composition operation serves two important purposes.
 First, it establishes which code is part of a compiled shader program and which is not.
 Second, it establishes an ordering for the code in a program, which can be used for layout.
+
+A module's entry points do not automatically become part of a program that the module is composed into — composing a module by itself exposes its code and parameters, but not its entry points.
+An entry point becomes part of a program only when it is composed in explicitly, as an `IEntryPoint` component found with `IModule::findEntryPointByName()`, `IModule::findAndCheckEntryPoint()`, or `IModule::getDefinedEntryPoint()`.
+One exception applies when generating code: code generated for a linked program that has no composed entry points includes every entry point defined in the linked modules, imports included — even though the program's reflection reports none.
+After explicit composition, a linked program's entry points can be enumerated through its reflection, for example with `ProgramLayout::getEntryPointCount()` and `ProgramLayout::findEntryPointByName()` (see [Using the Reflection API](reflection)).
 
 ### Layout and Reflection
 
