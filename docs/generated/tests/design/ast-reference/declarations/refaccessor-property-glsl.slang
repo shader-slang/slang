@@ -15,9 +15,10 @@
 // signature, its body, and the call being used as the left side of the
 // assignment, so the accessor is observably still doing the write.
 
+// Note: this `ref` accessor has a body, which user code may only write with `-experimental-feature` (E30136 otherwise), so every directive must pass it.
 // TODO: Remove `no-downstream-validation` when glslang accepts the output. The GLSL assigns to the result of a
 // function call (`Cell_value_ref_0(c_0) = 13;`), which is not an l-value in GLSL.
-//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry main -stage compute -experimental-feature
 
 struct Cell
 {

@@ -16,9 +16,10 @@ void printUsage()
     printf("Compile and interpret Slang code.\n");
     printf("Usage: slangi [options] <filename>\n");
     printf("Options:\n");
-    printf("  -entry <name>   Specify the entry point function name to run. (default: main)\n");
-    printf("  -disasm         Disassemble the bytecode after compilation.\n");
-    printf("  -help           Show this help message\n");
+    printf("  -entry <name>          Specify the entry point function name to run. (default: main)\n");
+    printf("  -disasm                Disassemble the bytecode after compilation.\n");
+    printf("  -experimental-feature  Enable experimental language and module features.\n");
+    printf("  -help                  Show this help message\n");
 }
 
 void maybePrintDiagnostic(const ComPtr<slang::IBlob>& diagnosticBlob)
@@ -30,10 +31,17 @@ void maybePrintDiagnostic(const ComPtr<slang::IBlob>& diagnosticBlob)
     }
 }
 
+// Compiles `fileName` for the host-VM target and executes `entryPointName`.
+// `experimentalFeature` enables CompilerOptionName::ExperimentalFeature for the
+// compilation session, and `argc`/`argv` are forwarded to
+// `main(int argc, char** argv)` when the entry point takes two parameters.
+// Diagnostics are printed to stderr. On success returns the entry point's
+// return value copied into a SlangResult; otherwise returns a failure code.
 SlangResult compileAndInterpret(
     UnownedStringSlice fileName,
     const char* entryPointName,
     bool disasm,
+    bool experimentalFeature,
     int argc,
     const char* const* argv)
 {
@@ -41,10 +49,19 @@ SlangResult compileAndInterpret(
     SLANG_RETURN_ON_FAIL(slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()));
     slang::TargetDesc targetDesc = {};
     targetDesc.format = SLANG_HOST_VM;
+    // `sessionDesc` borrows `compilerOptions` until `createSession` returns.
+    slang::CompilerOptionEntry compilerOptions[1] = {};
     slang::SessionDesc sessionDesc = {};
     sessionDesc.targetCount = 1;
     sessionDesc.targets = &targetDesc;
-    sessionDesc.compilerOptionEntryCount = 0;
+    if (experimentalFeature)
+    {
+        compilerOptions[0].name = slang::CompilerOptionName::ExperimentalFeature;
+        compilerOptions[0].value.kind = slang::CompilerOptionValueKind::Int;
+        compilerOptions[0].value.intValue0 = 1;
+        sessionDesc.compilerOptionEntries = compilerOptions;
+        sessionDesc.compilerOptionEntryCount = 1;
+    }
     String pathName = Path::getParentDirectory(fileName);
     String moduleName = Path::getFileNameWithoutExt(fileName);
     const char* searchPaths[] = {pathName.getBuffer()};
@@ -180,6 +197,7 @@ int main(int argc, const char* const* argv)
     String entryPointName = toSlice("main");
     UnownedStringSlice fileName;
     bool disasm = false;
+    bool experimentalFeature = false;
     int innerArgIndex = 0;
     if (argc < 2)
     {
@@ -201,6 +219,10 @@ int main(int argc, const char* const* argv)
         else if (arg == "-disasm")
         {
             disasm = true;
+        }
+        else if (arg == "-experimental-feature")
+        {
+            experimentalFeature = true;
         }
         else if (arg.startsWith("-"))
         {
@@ -225,6 +247,7 @@ int main(int argc, const char* const* argv)
         fileName,
         entryPointName.getBuffer(),
         disasm,
+        experimentalFeature,
         argc - innerArgIndex,
         argv + innerArgIndex);
     slang::shutdown();

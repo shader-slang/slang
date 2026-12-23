@@ -14,9 +14,10 @@
 // the pointer-returning signature, the field return, and the call used as an
 // assignment target.
 
+// Note: this `ref` accessor has a body, which user code may only write with `-experimental-feature` (E30136 otherwise), so every directive must pass it.
 // TODO: Remove `no-downstream-validation` when the WGSL output is valid.
 // The output assigns to the result of a function call, which is not an l-value in WGSL.
-//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry main -stage compute
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry main -stage compute -experimental-feature
 
 struct Cell
 {

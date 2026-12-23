@@ -1,4 +1,4 @@
-//TEST:INTERPRET(filecheck=CHECK):
+//TEST:INTERPRET(filecheck=CHECK): -experimental-feature
 
 // Checks a `ref` accessor whose body is written in Slang: `return <location>;` returns the
 // location and not a copy of the value that is stored there, so code that writes through the
