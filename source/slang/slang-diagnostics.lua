@@ -5181,6 +5181,13 @@ warning(
 )
 
 err(
+    "entry-point-parameter-cannot-be-varying",
+    38049,
+    "entry point parameter cannot be varying on this stage",
+    span { loc = "param:Decl", message = "entry point parameter '~param' cannot be varying on the '~stage' stage, which cannot exchange varying data with the pipeline; mark the parameter 'uniform' or give it a system value semantic" }
+)
+
+err(
     "entry-point-param-has-reference-mode",
     38054,
     "entry-point parameter cannot use a reference passing mode",
