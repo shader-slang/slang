@@ -186,3 +186,24 @@ jobs:
           cp tests/wasm/smoke/* build.em/Release/bin/smoke/
           cd build.em/Release/bin
           node smoke/smoke-test.js smoke/rand_float.slang computeMain
+
+      # The release also ships the static libraries built with 64-bit memory
+      # (-sMEMORY64). A library built for 32-bit memory, or one missing from
+      # the release archive, fails only when a program links, so the step links
+      # a program against the same libraries that the archive holds and runs it.
+      - name: Build and link the libraries for 64-bit memory
+        if: ${{ !inputs.build-only }}
+        run: |
+          source emsdk/emsdk_env.sh
+          emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten-wasm64 -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
+          cmake --build --preset emscripten-wasm64 --config Release
+          libs=(build.em64/Release/lib/*.a build.em64/external/cmark/src/Release/libcmark-gfm.a)
+          for lib in build.em64/external/lz4/build/cmake/Release/liblz4.a build.em64/external/miniz/Release/libminiz.a; do
+            if [[ -f "$lib" ]]; then
+              libs+=("$lib")
+            fi
+          done
+          em++ -sMEMORY64=1 -fwasm-exceptions -sSTACK_SIZE=1MB -sALLOW_MEMORY_GROWTH \
+            -I build.em64/Release/include tests/wasm/memory64/link-test.cpp "${libs[@]}" \
+            -o build.em64/link-test.js
+          node build.em64/link-test.js
