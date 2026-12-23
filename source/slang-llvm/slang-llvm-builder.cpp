@@ -406,6 +406,9 @@ public:
     SLANG_NO_THROW SlangResult SLANG_MCALL generateAssembly(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) override;
+
+    SLANG_NO_THROW void SLANG_MCALL
+    addSymbolAlias(CharSlice name, CharSlice alternativeName) override;
 };
 
 LLVMBuilder::LLVMBuilder(LLVMBuilderOptions options, IArtifact** outErrorArtifact)
@@ -2428,6 +2431,23 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
     return SLANG_OK;
 }
 
+void LLVMBuilder::addSymbolAlias(CharSlice name, CharSlice alternativeName)
+{
+    if (!targetMachine->getTargetTriple().isOSBinFormatCOFF())
+        return;
+
+    // LLVM writes each operand of the `llvm.linker.options` metadata into the `.drectve`
+    // section of the object file, and the linker reads that section as options of the link.
+    std::string option = "/alternatename:";
+    option += charSliceToLLVM(name);
+    option += "=";
+    option += charSliceToLLVM(alternativeName);
+
+    llvm::Metadata* operands[] = {llvm::MDString::get(*llvmContext, option)};
+    llvmModule->getOrInsertNamedMetadata("llvm.linker.options")
+        ->addOperand(llvm::MDNode::get(*llvmContext, operands));
+}
+
 } // namespace slang_llvm
 
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
@@ -2449,10 +2469,9 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
     return SLANG_E_NO_INTERFACE;
 }
 
-// Creates the same builder as `createLLVMBuilder_V3`. The function was added together with
-// `SLANG_LLVM_FUNC_ATTR_EXPORTED`, so a library that has it implements the attribute. The compiler
-// asks for it when it emits a shared library, because an older library ignores the attribute and
-// would emit a shared library without exports.
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function knows
+// `SLANG_LLVM_FUNC_ATTR_EXPORTED` and implements the methods of `ILLVMBuilder` from
+// `addSymbolAlias` on, so the compiler looks for the function before it relies on one of them.
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
