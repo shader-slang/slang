@@ -2197,6 +2197,31 @@ class NoSideEffectAttribute : public Attribute
     FIDDLE(...)
 };
 
+/// A `[__removableIfUnused]` attribute marks a function whose call can be removed when its result
+/// is unused, but which must not be treated as side-effect free (`[__NoSideEffect]`) or pure
+/// (`[__readNone]`), because the call must not be moved. Wave and subgroup operations are like
+/// this: they have no side effects, but they are convergent, since their result depends on
+/// which invocations execute them together. Moving one into or out of a branch, or merging it
+/// with an identical call elsewhere, changes that set, while removing an unused one changes
+/// nothing. Only dead-code elimination reads this attribute.
+///
+/// A marked function must have no observable effect when its result is unused: dead-code
+/// elimination removes an unused call whose arguments have no side effects. A call with an
+/// argument it may write (an `inout` argument) is kept. Checks inside the body, such as a
+/// `static_assert` on the type, do not run for a removed call, as for any other dead code.
+///
+/// The stdlib marks the functions that emit their own target code for a wave or subgroup
+/// operation. A `[ForceInline]` function that only forwards to a marked one needs no mark, since
+/// the inlined call is marked; marking it anyway (as `subgroupShuffle` is) only removes a dead call
+/// before inlining rather than after. Barriers, `__WaveGetActiveMask` and `QuadAny`/`QuadAll` (see
+/// the comment above them) are not marked. The attribute is not inherited: a dead call through an
+/// unmarked wrapper stays until the wrapper is inlined.
+FIDDLE()
+class RemovableIfUnusedAttribute : public Attribute
+{
+    FIDDLE(...)
+};
+
 /// A `[KnownBuiltin(name)]` attribute allows the compiler to
 /// identify this declaration during compilation, despite obfuscation or
 /// linkage removing optimizations
