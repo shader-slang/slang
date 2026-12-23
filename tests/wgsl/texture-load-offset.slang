@@ -22,22 +22,22 @@ Texture2DMS<float4> t2DMS;
 // coordinate.
 // WGSL: var [[C1:coord_[0-9]+]] : vec2<i32> = vec2<i32>(i_{{[0-9]+}}, i32(0));
 // WGSL-NEXT: [[C1]][i32(0)] = [[C1]][i32(0)] + i32(1);
-// WGSL-NEXT: var [[L1:_S[0-9]+]] : vec2<i32> = [[C1]];
+// WGSL-NEXT: let [[L1:_S[0-9]+]] : vec2<i32> = [[C1]];
 // WGSL-NEXT: textureLoad((t1D_{{[0-9]+}}), (([[L1]])).x, (([[L1]])).y)
 // The mip level (2) is the coordinate's last component, untouched by the offset.
 // WGSL: var [[C2:coord_[0-9]+]] : vec3<i32> = vec3<i32>(i_{{[0-9]+}}, i32(1), i32(2));
 // WGSL-NEXT: [[C2]][i32(0)] = [[C2]][i32(0)] + i32(1);
 // WGSL-NEXT: [[C2]][i32(1)] = [[C2]][i32(1)] + i32(-1);
-// WGSL-NEXT: var [[L2:_S[0-9]+]] : vec3<i32> = [[C2]];
+// WGSL-NEXT: let [[L2:_S[0-9]+]] : vec3<i32> = [[C2]];
 // WGSL-NEXT: textureLoad((t2D_{{[0-9]+}}), (([[L2]])).xy, (([[L2]])).z)
 // WGSL: var [[C3:coord_[0-9]+]] : vec4<i32> = vec4<i32>(i_{{[0-9]+}}, i32(1), i32(1), i32(0));
 // WGSL-NEXT: [[C3]][i32(0)] = [[C3]][i32(0)] + i32(1);
-// WGSL-NEXT: var [[L3:_S[0-9]+]] : vec4<i32> = [[C3]];
+// WGSL-NEXT: let [[L3:_S[0-9]+]] : vec4<i32> = [[C3]];
 // WGSL-NEXT: textureLoad((t2DArray_{{[0-9]+}}), (([[L3]])).xy, i32((([[L3]])).z), (([[L3]])).w)
 // WGSL: var [[C4:coord_[0-9]+]] : vec4<i32> = vec4<i32>(i_{{[0-9]+}}, i32(1), i32(2), i32(1));
 // WGSL-NEXT: [[C4]][i32(0)] = [[C4]][i32(0)] + i32(1);
 // WGSL-NEXT: [[C4]][i32(2)] = [[C4]][i32(2)] + i32(-1);
-// WGSL-NEXT: var [[L4:_S[0-9]+]] : vec4<i32> = [[C4]];
+// WGSL-NEXT: let [[L4:_S[0-9]+]] : vec4<i32> = [[C4]];
 // WGSL-NEXT: textureLoad((t3D_{{[0-9]+}}), (([[L4]])).xyz, (([[L4]])).w)
 // WGSL: var [[C5:coord_[0-9]+]] : vec2<i32> = vec2<i32>(i_{{[0-9]+}}, i32(2));
 // WGSL-NEXT: [[C5]][i32(0)] = [[C5]][i32(0)] + i32(-1);
