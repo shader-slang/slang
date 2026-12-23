@@ -6731,7 +6731,7 @@ warning(
 -- Load semantic checking diagnostics (part 15) - Target code generation and platform-specific diagnostics
 -- (inlined from slang-diagnostics-semantic-checking-15.lua)
 
--- Metal, WGSL or CUDA (56101-56115)
+-- Metal, WGSL or CUDA (56101-56118)
 
 err(
     "resource-types-in-constant-buffer-in-parameter-block-not-allowed-on-metal",
@@ -6829,6 +6829,20 @@ err(
     56116,
     "target-defined value is not supported on this target",
     span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
+)
+
+err(
+    "cuda-surface-format-conversion-unavailable",
+    56117,
+    "CUDA surface access cannot convert this texture's format",
+    span { loc = "location", message = "this write to a texel is lowered to a CUDA surface read that converts between the texture's [format(...)] and its element type, which the CUDA prelude does not do correctly. It converts on read only for a matching format and element pair ('float' on 'r16f', 'float2' on 'rg16f', 'float4' on 'rgba16f'), and has no converting read for array textures." }
+)
+
+err(
+    "cuda-surface-shape-unsupported",
+    56118,
+    "writes through a subscript of this texture shape are not supported on CUDA",
+    span { loc = "location", message = "this write to a texel is lowered to CUDA surface calls, which Slang spells only for 1D, 2D and 3D textures and 1D and 2D array textures." }
 )
 
 -- SPIRV (57001-57008)
