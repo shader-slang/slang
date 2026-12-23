@@ -2898,9 +2898,19 @@ LayoutRulesImpl* WGSLLayoutRulesFamilyImpl::getConstantBufferRules(CompilerOptio
     return &kWGSLConstantBufferLayoutRulesImpl_;
 }
 
+// The contents of a `ParameterBlock` are a `var<uniform>` on WGSL, always std140 whatever
+// `GLSLForceScalarLayout` says. As with `kWGSLConstantBufferLayoutRulesImpl_`, these rules must
+// belong to the WGSL family: a parameter group nested in the block asks the family of its parent's
+// rules for its own, and the GLSL family would give it the forced scalar layout.
+LayoutRulesImpl kWGSLParameterBlockLayoutRulesImpl_ = {
+    &kWGSLLayoutRulesFamilyImpl,
+    &kStd140LayoutRulesImpl,
+    &kWGSLObjectLayoutRulesImpl,
+};
+
 LayoutRulesImpl* WGSLLayoutRulesFamilyImpl::getParameterBlockRules(CompilerOptionSet&)
 {
-    return &kStd140LayoutRulesImpl_;
+    return &kWGSLParameterBlockLayoutRulesImpl_;
 }
 
 LayoutRulesImpl* WGSLLayoutRulesFamilyImpl::getPushConstantBufferRules()
