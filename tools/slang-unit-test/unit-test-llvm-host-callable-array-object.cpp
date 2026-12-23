@@ -78,6 +78,14 @@ SLANG_UNIT_TEST(llvmHostCallableArrayObject, NoRenderApi)
             return copy.length;
         }
 
+        // Native code passes the `String` parameter of a `[DllExport]` function as a pointer
+        // to bytes, and the function gets a string of its own with a copy of these bytes.
+        [DllExport]
+        int lengthOfText(String text)
+        {
+            return text.length;
+        }
+
         export __extern_cpp int liveObjectCount()
         {
             return int(_slang_rt_get_live_object_count());
@@ -117,13 +125,16 @@ SLANG_UNIT_TEST(llvmHostCallableArrayObject, NoRenderApi)
 
     typedef int (*AddToTableFunc)(int, int);
     typedef int (*LengthOfCopyFunc)(const char*);
+    typedef int (*LengthOfTextFunc)(const char*);
     typedef int (*LiveObjectCountFunc)();
 
     auto addToTable = (AddToTableFunc)sharedLibrary->findFuncByName("addToTable");
     auto lengthOfCopy = (LengthOfCopyFunc)sharedLibrary->findFuncByName("lengthOfCopy");
+    auto lengthOfText = (LengthOfTextFunc)sharedLibrary->findFuncByName("lengthOfText");
     auto liveObjectCount = (LiveObjectCountFunc)sharedLibrary->findFuncByName("liveObjectCount");
     SLANG_CHECK_ABORT(addToTable != nullptr);
     SLANG_CHECK_ABORT(lengthOfCopy != nullptr);
+    SLANG_CHECK_ABORT(lengthOfText != nullptr);
     SLANG_CHECK_ABORT(liveObjectCount != nullptr);
 
     // The array of `gTable` is alive from the load on. The lengths of "even", "odd" and "even"
@@ -135,5 +146,7 @@ SLANG_UNIT_TEST(llvmHostCallableArrayObject, NoRenderApi)
     SLANG_CHECK(addToTable(2, 0) == 0);
     SLANG_CHECK(lengthOfCopy("copied") == 6);
     SLANG_CHECK(lengthOfCopy("") == 0);
+    SLANG_CHECK(lengthOfText("passed") == 6);
+    SLANG_CHECK(lengthOfText("") == 0);
     SLANG_CHECK(liveObjectCount() == countAfterLoad);
 }

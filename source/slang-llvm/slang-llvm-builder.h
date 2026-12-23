@@ -98,7 +98,7 @@ enum LLVMFuncAttribute : uint32_t
     SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE = 1 << 2,
     SLANG_LLVM_FUNC_ATTR_READNONE = 1 << 3,
     // The function is exported from the image that the object code becomes a part of, which is
-    // a shared library or an executable with a `[DllExport]` function.
+    // a shared library or an executable.
     // A `slang-llvm` library that has `createLLVMBuilder_V4` knows this attribute; an older
     // `slang-llvm` library ignores it.
     SLANG_LLVM_FUNC_ATTR_EXPORTED = 1 << 4,
@@ -410,7 +410,7 @@ public:
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) = 0;
 
     //==========================================================================
-    // Atomic operations
+    // Options for the linker
     //==========================================================================
 
     // A library that has `createLLVMBuilder_V4` implements the methods from here to the end of
@@ -418,7 +418,19 @@ public:
     // older library for code that needs none of them. A method that joins the interface after
     // a release of `slang-llvm` has that function goes to the end as well, and comes with a
     // new version of the function.
-    //
+
+    // Adds a symbol alias option for the linker to the object code: if no input of the link
+    // defines a symbol named `name`, the linker looks up `alternativeName` and uses that symbol
+    // instead. Only the COFF format carries such an option, in its `.drectve` section; the
+    // builder adds nothing for another format, and the link then reports the names that stay
+    // undefined.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    addSymbolAlias(CharSlice name, CharSlice alternativeName) = 0;
+
+    //==========================================================================
+    // Atomic operations
+    //==========================================================================
+
     // `ptr` is the address of the value that the operation is on, and `alignment` is the
     // alignment of that address in bytes.
 
