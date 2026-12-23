@@ -163,6 +163,9 @@ void* RawBlob::castAs(const SlangUUID& guid)
 
 void* RawBlob::getObject(const Guid& guid)
 {
+    if (guid == getTypeGuid())
+        return this;
+
     // If the data has 0 termination, we can return the pointer
     if (guid == SlangTerminatedChars::getTypeGuid() && m_data.isTerminated())
     {
