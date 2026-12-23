@@ -525,6 +525,11 @@ public:
     void emitDereferenceOperand(IRInst* inst, EmitOpInfo const& outerPrec);
 
     void emitGlobalVar(IRGlobalVar* varDecl);
+
+    /// Emit `initVal`, the value that the initializer of a global variable returns, as the
+    /// expression after the `=` of the variable's declaration.
+    void emitGlobalVarInitVal(IRInst* initVal);
+
     void emitGlobalParam(IRGlobalParam* varDecl);
 
     void emitGlobalInst(IRInst* inst);
