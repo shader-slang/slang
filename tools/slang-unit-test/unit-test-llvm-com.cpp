@@ -431,12 +431,14 @@ static void testProgramAndLibraryObjects(
     StringBuilder programSource;
     programSource << kSharedSource << kProgramFuncs;
 
+    // These tests have no shared library that the program loads.
     LLVMDllImportTest::testProgramAndLibrary(
         unitTestContext,
         name,
         imageFromLLVM,
         librarySource.produceString(),
         programSource.produceString(),
+        String(),
         kExpectedOutput);
 }
 

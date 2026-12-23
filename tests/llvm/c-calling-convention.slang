@@ -3,6 +3,7 @@
 //TEST:SIMPLE(filecheck=AARCH64): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -O0 -llvm-target-triple aarch64-unknown-linux-gnu
 //TEST:SIMPLE(filecheck=AARCH64): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -O0 -llvm-target-triple arm64-apple-macosx14.0
 //TEST:SIMPLE(filecheck=AARCH64): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -O0 -llvm-target-triple aarch64-pc-windows-msvc
+//TEST:SIMPLE(filecheck=ALIGN16): -target llvm-host-ir -emit-cpu-via-llvm -whole-program -O0 -llvm-target-triple x86_64-pc-windows-msvc
 
 // Checks the signatures that the LLVM back end gives to the functions that native code defines
 // or calls. Each of them passes its values in the registers and in the memory where the C
@@ -304,6 +305,21 @@ export __extern_cpp float callAll(Long2 l2, Double2 d2, LongDouble ld, Float2 f2
     resultInMemory(1, 2, 3, 4, 5, l2);
     return r + ModuleScopeConstants.fromNative;
 }
+
+// The Microsoft x64 convention requires the caller to align the copy of an aggregate that it
+// passes by address to 16 bytes, whatever the alignment of its type is. The fields of an `Int3`
+// are aligned to 4 bytes, and the copy that the call passes is aligned to 16.
+export __extern_cpp float passCopy()
+{
+    Int3 v;
+    v.a = 1;
+    v.b = 2;
+    v.c = 3;
+    return take_Int3(v);
+}
+// ALIGN16-LABEL: define float @passCopy()
+// ALIGN16: [[COPY:%[0-9]+]] = alloca i8, i32 16, align 16
+// ALIGN16: call float @take_Int3(ptr [[COPY]])
 
 // A call says how it passes each argument as the declaration of its callee does. LLVM reads
 // `byval` from the call alone when it decides whether the callee reads the stack variables of

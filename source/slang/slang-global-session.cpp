@@ -1306,7 +1306,8 @@ ComPtr<ISlangSharedLibrary> Session::getOrLoadSlangRuntime()
 
     if (!m_slangRuntime)
     {
-        // A failed load leaves the library null, and the next request asks the loader again.
+        // We do not keep what a failed load has written, so the library stays null and the next
+        // request asks the loader again.
         if (SLANG_FAILED(
                 m_sharedLibraryLoader->loadSharedLibrary("slang-rt", m_slangRuntime.writeRef())))
             m_slangRuntime.setNull();

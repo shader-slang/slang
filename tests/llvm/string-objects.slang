@@ -64,12 +64,13 @@ int lengthOf(String text)
     return text.length;
 }
 
-// Returns the first byte of `text`, read through the pointer to its bytes.
+// Returns the byte of `text` at `index`, read through the pointer to its bytes. The index that
+// equals the length of `text` gives the zero byte behind the bytes of the string.
 [noinline]
-int firstByteOf(String text)
+int byteOf(String text, int index)
 {
     let bytes = (uint8_t*)NativeString(text).getBuffer();
-    return int(bytes[0]);
+    return int(bytes[index]);
 }
 
 // A string value has a length, and `printf` reads its bytes. No string is made for a literal
@@ -123,7 +124,40 @@ void testBytes()
 {
     NativeString native = "native";
     String copy = native;
-    printf("%d %d\n", firstByteOf("made"), firstByteOf(copy));
+    printf("%d %d\n", byteOf("made", 0), byteOf(copy, 0));
+
+    // The bytes behind a zero byte of a literal are bytes of the string as well, and the byte
+    // behind the last one is zero. A `NativeString` ends in front of its first zero byte, so
+    // the string made from one has the zero byte that ends it behind the bytes in front.
+    String embedded = "a\0b";
+    NativeString nativeEmbedded = "a\0b";
+    String embeddedCopy = nativeEmbedded;
+    printf(
+        "%d %d %d %d, %d %d\n",
+        byteOf(embedded, 0),
+        byteOf(embedded, 1),
+        byteOf(embedded, 2),
+        byteOf(embedded, 3),
+        byteOf(embeddedCopy, 0),
+        byteOf(embeddedCopy, 1));
+
+    // A character outside ASCII is the bytes of its UTF-8 encoding, and the length of a string
+    // counts bytes: `é` is the two bytes 195 and 169.
+    String accented = "é!";
+    NativeString nativeAccented = "é!";
+    String accentedCopy = nativeAccented;
+    printf(
+        "%d %d %d %d %d, %d %d %d %d %d\n",
+        lengthOf(accented),
+        byteOf(accented, 0),
+        byteOf(accented, 1),
+        byteOf(accented, 2),
+        byteOf(accented, 3),
+        lengthOf(accentedCopy),
+        byteOf(accentedCopy, 0),
+        byteOf(accentedCopy, 1),
+        byteOf(accentedCopy, 2),
+        byteOf(accentedCopy, 3));
 }
 
 // A string in a struct, a class, an array or an `Optional` is counted like any other reference
@@ -220,6 +254,8 @@ export __extern_cpp int main()
     printf("live %d\n", int(liveObjectCount()));
 
     // CHECK-NEXT: 109 110
+    // CHECK-NEXT: 97 0 98 0, 97 0
+    // CHECK-NEXT: 3 195 169 33 0, 3 195 169 33 0
     // CHECK-NEXT: live 0
     testBytes();
     printf("live %d\n", int(liveObjectCount()));
