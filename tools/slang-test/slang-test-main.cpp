@@ -3812,6 +3812,7 @@ static bool _shouldAddDownstreamValidationOption(
     case SLANG_GLSL:
     case SLANG_WGSL:
     case SLANG_HLSL:
+    case SLANG_CPP_SOURCE:
     case SLANG_HOST_LLVM_IR:
     case SLANG_SHADER_LLVM_IR:
         break;

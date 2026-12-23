@@ -18,7 +18,9 @@
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target metal -DTEST_FLOAT=half
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target wgsl -DTEST_FLOAT=half
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cuda -DTEST_FLOAT=half
-//TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target cpp -DTEST_FLOAT=half
+// TODO: Remove `no-downstream-validation` when the C++ output is valid.
+// The `half` type of the C++ prelude has no binary `-` operator.
+//TEST:SIMPLE(filecheck=NATIVE,no-downstream-validation): -entry computeMain -stage compute -target cpp -DTEST_FLOAT=half
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target spirv -DTEST_FLOAT=double
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target hlsl -DTEST_FLOAT=double
 //TEST:SIMPLE(filecheck=NATIVE): -entry computeMain -stage compute -target glsl -DTEST_FLOAT=double
