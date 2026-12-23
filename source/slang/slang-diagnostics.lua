@@ -273,6 +273,13 @@ warning(
     "`-allow-glsl` and `setAllowGLSLInput()` are deprecated and now treat every input translation unit as GLSL; select GLSL for each translation unit instead"
 )
 
+err(
+    "downstream-linking-failed",
+    118,
+    "failed to link the SPIR-V modules of this compile: ~linkMessage",
+    span { loc = "location" }
+)
+
 warning(
     "redundant-glsl-module-import",
     119,

@@ -3937,6 +3937,37 @@ static SlangResult createArtifactFromIR(
 
             if (linkresult != SLANG_OK)
             {
+                // The linker ran and rejected the input modules (a library that could not link
+                // at all reported itself through `DownstreamLinkingUnavailable` above). Report
+                // the failure with the linker's own message, which `link` returns on the
+                // artifact's diagnostics channel. A bare `SLANG_FAIL` here would leave the
+                // sink with zero errors, and the compile's exit status is decided by the
+                // sink's error count, so the failure would stay invisible: exit 0, no
+                // output written.
+                String linkMessage;
+                if (linkedArtifact)
+                {
+                    if (auto diagnostics =
+                            findAssociatedRepresentation<IArtifactDiagnostics>(linkedArtifact))
+                    {
+                        const TerminatedCharSlice raw = diagnostics->getRaw();
+                        // Each delivered chunk ends with a newline, and `trim()` alone strips only
+                        // horizontal whitespace, so strip the framing newlines at both ends; the
+                        // interior newlines that separate multiple linker messages stay.
+                        linkMessage =
+                            String(UnownedStringSlice(raw.data, raw.count).trim('\n').trim());
+                    }
+                }
+                if (linkMessage.getLength() == 0)
+                {
+                    // Empty output is not proof of a stale library -- a current `slang-glslang`
+                    // that fails before its message consumer runs also delivers nothing -- so name
+                    // the likeliest cause without asserting it.
+                    linkMessage = "no linker output is available (the loaded 'slang-glslang' "
+                                  "library may predate link-message capture)";
+                }
+                codeGenContext->getSink()->diagnose(
+                    Diagnostics::DownstreamLinkingFailed{.linkMessage = linkMessage});
                 return SLANG_FAIL;
             }
 
