@@ -389,6 +389,22 @@ public:
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateAssembly(IArtifact** outArtifact) = 0;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) = 0;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) = 0;
+
+    //==========================================================================
+    // Options for the linker
+    //==========================================================================
+
+    // A library that has `createLLVMBuilder_V4` implements the methods from here to the end of
+    // the interface. They follow the methods of version 3, so that the compiler can use an
+    // older library for code that needs none of them.
+
+    // Adds a symbol alias option for the linker to the object code: if no input of the link
+    // defines a symbol named `name`, the linker looks up `alternativeName` and uses that symbol
+    // instead. Only the COFF format carries such an option, in its `.drectve` section; the
+    // builder adds nothing for another format, and the link then reports the names that stay
+    // undefined.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    addSymbolAlias(CharSlice name, CharSlice alternativeName) = 0;
 };
 
 } // namespace Slang

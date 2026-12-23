@@ -83,12 +83,39 @@ loaded. The link requires the Visual Studio toolchain.
 code runs the initializers of the global variables and calls `main`. The image
 depends on `slang-rt` only when it uses one of its functions.
 
-A shared library exports the functions that it defines and that are visible
-outside the module, such as the ones marked `export`. The export of global
-variables is not supported yet. A library for Windows exports none. On Linux and
-macOS, a variable that is visible outside the module and whose initializer is
-not a constant is visible to other images, but only as a side effect of how the
-object code defines such a variable, so code should not depend on it.
+A shared library exports the functions that are marked `[DllExport]`, each
+under the name of its declaration. `export` and `__extern_cpp` decide the
+linkage and the name of a function inside the image, and do not export the
+function. An entry point is not exported either. The C++ targets treat `export`
+and `__extern_cpp` in the same way; they still export an entry point, because
+the code that loads a `shader-sharedlib` library finds its entry points by name.
+
+```slang
+// The code that loads the library finds `scale` by its name.
+[DllExport]
+float scale(float value)
+{
+    return value * 2.0f;
+}
+
+// `helper` keeps its name in the object code, and the library does not export it.
+export __extern_cpp float helper(float value)
+{
+    return value + 1.0f;
+}
+```
+
+On Linux and macOS, a shared library also shows the other functions that are
+visible outside the module to the code that loads it, because the object code
+gives them the default visibility. Code should not depend on that: a library
+for Windows does not show them, and neither does a library that the C++ targets
+build.
+
+The export of global variables is not supported yet. A library for Windows
+exports none. On Linux and macOS, a variable that is visible outside the module
+and whose initializer is not a constant is visible to other images, but only as
+a side effect of how the object code defines such a variable, so code should not
+depend on it.
 
 ## Application Binary Interface
 
