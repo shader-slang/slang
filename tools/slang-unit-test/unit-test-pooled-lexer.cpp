@@ -28,10 +28,13 @@ SLANG_UNIT_TEST(lexerReadsEmptyTokenRangesAsEndOfFile, NoRenderApi)
 
 SLANG_UNIT_TEST(lexerKeepsBothSpellingsOfRangeBoundary, NoRenderApi)
 {
+    // `TokenPool::createEndOfFileAt` creates an EOF token from a token of another kind.
+    // This test checks that the EOF token has the physical spelling, the logical spelling,
+    // the location, and the flags of the token that it was created from.
+
     TokenPool pool;
     const auto loc = SourceLoc::fromRaw(10);
-    // A bounded reader can report EOF at an ordinary token that the caller
-    // still needs to describe by its spelling.
+    // An escaped newline precedes the `>`, so that its physical and logical spellings differ.
     const auto physical = toSlice("\\\n>");
     const auto logical = toSlice(">");
     const auto flags = TokenFlag::AtStartOfLine;
@@ -125,12 +128,16 @@ SLANG_UNIT_TEST(lexerSubrangeReaderSharesEndOfFile, NoRenderApi)
         toSlice(","),
         SourceLoc::fromRaw(10),
         TokenFlag::AfterWhitespace);
-    const auto definitionEnd = pool.createToken(
+
+    // The array of tokens ends with an EOF token of its own. We give that token the
+    // spelling `)`, a location, and a flag, so that the last checks of this test can
+    // tell it apart from `rangeEnd`, which has an empty spelling, no location, and no flags.
+    const auto storedEndOfFile = pool.createToken(
         TokenType::EndOfFile,
-        toSlice("\n"),
+        toSlice(")"),
         SourceLoc::fromRaw(11),
         TokenFlag::AtStartOfLine);
-    const Token tokens[] = {comma, definitionEnd};
+    const Token tokens[] = {comma, storedEndOfFile};
 
     // An empty argument before a comma uses a range with equal start and
     // end pointers. The reader reports the shared EOF at the comma, with
@@ -152,10 +159,10 @@ SLANG_UNIT_TEST(lexerSubrangeReaderSharesEndOfFile, NoRenderApi)
     // with its original spelling, location, and flags.
     TokenReader replacement(tokens, tokens + 1, rangeEnd);
     SLANG_CHECK(bool(replacement.advanceIf<CommaToken>()));
-    SLANG_CHECK(replacement.peekToken().getObject() == definitionEnd.getObject());
-    SLANG_CHECK(replacement.peekToken().getLoc() == definitionEnd.getLoc());
-    SLANG_CHECK(replacement.peekToken().getFlags() == definitionEnd.getFlags());
-    SLANG_CHECK(replacement.peekToken().getLogicalSpelling() == "\n");
+    SLANG_CHECK(replacement.peekToken().getObject() == storedEndOfFile.getObject());
+    SLANG_CHECK(replacement.peekToken().getLoc() == storedEndOfFile.getLoc());
+    SLANG_CHECK(replacement.peekToken().getFlags() == storedEndOfFile.getFlags());
+    SLANG_CHECK(replacement.peekToken().getLogicalSpelling() == ")");
 }
 
 SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
@@ -170,10 +177,11 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
     Lexer lexer;
     lexer.initialize(view, &sink, nullptr, &pool);
 
-    // Newlines within a comment or escaped within an identifier are part of
-    // those lexemes. The lexer reports an `EndOfDirective` token for each
-    // newline it recognizes as trivia, whether that trivia precedes or follows
-    // an identifier.
+    // A newline within a comment and an escaped newline within an identifier are part
+    // of those lexemes. For each of the other newlines, the lexer returns an
+    // `EndOfDirective` token, whether the newline is in the leading trivia or in the
+    // trailing trivia of a token. The lexer returns all of the tokens in input order,
+    // so the location of each token is greater than the location of the one before it.
     struct Expected
     {
         TokenType kind;
@@ -207,33 +215,49 @@ SLANG_UNIT_TEST(lexerPreservesDirectiveNewlineOrder, NoRenderApi)
     }
 }
 
-SLANG_UNIT_TEST(lexerSharesZeroWidthEndOfDirectiveTokens, NoRenderApi)
+SLANG_UNIT_TEST(lexerReturnsEndOfDirectiveTokensForNewLineSpellings, NoRenderApi)
 {
+    // This test checks three properties of the `EndOfDirective` tokens that the lexer
+    // returns, for several spellings of a `NewLine` trivia lexeme:
+    //
+    // - All of the tokens share one `TokenObj`, which has an empty spelling and no trivia.
+    // - Each token has the location of its `NewLine` trivia lexeme, and its flags describe
+    //   what precedes that lexeme.
+    // - The bytes before and after a raw token are the spellings of its `NewLine` trivia lexemes.
+
     TokenPool pool;
     SourceManager sources;
     sources.initialize(nullptr, nullptr);
 
-    // The lexer reports an `EndOfDirective` token for each newline spelling.
-    // The escaped LF in the last case belongs to the following newline's
-    // physical spelling, which we recover from the identifier's trivia.
-    struct Newline
+    // The documentation of `TokenPool::createEndOfDirective` says that all of the tokens
+    // that it creates in one pool share one `TokenObj`. We create one of those tokens here,
+    // and compare its `TokenObj` with that of each `EndOfDirective` token that the lexer returns.
+    const auto endOfDirectiveFromPool = pool.createEndOfDirective(SourceLoc(), 0);
+
+    // The input for each case is an identifier with the same bytes before and after it,
+    // which the lexer reads as one `NewLine` trivia lexeme each time. The fields `physical`
+    // and `logical` are the two spellings that we expect of that lexeme. They differ in the
+    // last case, because the lexer makes an escaped newline part of the physical spelling
+    // of the lexeme that follows it.
+    struct NewLineSpelling
     {
         const char* physical;
         const char* logical;
     };
-    const Newline newlines[] = {
+    const NewLineSpelling newLineSpellings[] = {
         {"\n", "\n"},
         {"\r", "\r"},
         {"\r\n", "\r\n"},
         {"\n\r", "\n\r"},
         {"\\\n\n", "\n"},
     };
-    for (auto newline : newlines)
+    for (auto newLineSpelling : newLineSpellings)
     {
-        const UnownedStringSlice physical(newline.physical);
+        const UnownedStringSlice physical(newLineSpelling.physical);
+        const auto identifierSpelling = toSlice("x");
         StringBuilder input;
         input.append(physical);
-        input.append("x");
+        input.append(identifierSpelling);
         input.append(physical);
         auto file =
             sources.createSourceFileWithString(PathInfo::makeUnknown(), input.getUnownedSlice());
@@ -241,22 +265,20 @@ SLANG_UNIT_TEST(lexerSharesZeroWidthEndOfDirectiveTokens, NoRenderApi)
         Lexer lexer;
         lexer.initialize(view, nullptr, nullptr, &pool);
 
-        const auto before = lexer.readTokenWithNewlines();
+        const auto firstEndOfDirective = lexer.readTokenWithNewlines();
         const auto identifier = lexer.readTokenWithNewlines();
-        const auto after = lexer.readTokenWithNewlines();
+        const auto secondEndOfDirective = lexer.readTokenWithNewlines();
         SLANG_CHECK(identifier.is<IdentifierToken>());
         SLANG_CHECK(lexer.readTokenWithNewlines().is<EndOfFileToken>());
 
-        const auto canonical = pool.createToken(TokenType::EndOfDirective, UnownedStringSlice());
-
-        // Each `EndOfDirective` token is zero-width at the first byte consumed
-        // for the newline. The location and flags can vary even when the record
-        // is shared.
-        const Token endOfDirectiveTokens[] = {before, after};
+        // Each `EndOfDirective` token has the shared `TokenObj`. The spelling of the token
+        // is empty, so the spelling range of the token starts and ends at the location
+        // of the token.
+        const Token endOfDirectiveTokens[] = {firstEndOfDirective, secondEndOfDirective};
         for (auto token : endOfDirectiveTokens)
         {
             SLANG_CHECK(token.is<EndOfDirectiveToken>());
-            SLANG_CHECK(token.getObject() == canonical.getObject());
+            SLANG_CHECK(token.getObject() == endOfDirectiveFromPool.getObject());
             SLANG_CHECK(token.getSpellingRange().begin == token.getLoc());
             SLANG_CHECK(token.getSpellingRange().end == token.getLoc());
             SLANG_CHECK(token.getPhysicalSpellingLength() == 0);
@@ -264,11 +286,21 @@ SLANG_UNIT_TEST(lexerSharesZeroWidthEndOfDirectiveTokens, NoRenderApi)
             SLANG_CHECK(token.getLeadingTrivia().getCount() == 0);
             SLANG_CHECK(token.getTrailingTrivia().getCount() == 0);
         }
-        SLANG_CHECK(before.getLoc() == view->getRange().begin);
-        SLANG_CHECK(after.getLoc() == view->getRange().begin + physical.getLength() + 1);
-        SLANG_CHECK(before.getFlags() == (TokenFlag::AtStartOfLine | TokenFlag::AfterWhitespace));
-        SLANG_CHECK(after.getFlags() == 0);
 
+        // The location of each `EndOfDirective` token is the location of the first byte
+        // of its `NewLine` trivia lexeme. The flags of each token describe what precedes
+        // that lexeme. The lexer treats the start of the input as the start of a line after
+        // whitespace, and the second `NewLine` trivia lexeme directly follows the identifier.
+        const auto secondNewLineOffset = physical.getLength() + identifierSpelling.getLength();
+        const auto flagsAtStartOfInput = TokenFlag::AtStartOfLine | TokenFlag::AfterWhitespace;
+        SLANG_CHECK(firstEndOfDirective.getLoc() == view->getRange().begin);
+        SLANG_CHECK(secondEndOfDirective.getLoc() == view->getRange().begin + secondNewLineOffset);
+        SLANG_CHECK(firstEndOfDirective.getFlags() == flagsAtStartOfInput);
+        SLANG_CHECK(secondEndOfDirective.getFlags() == 0);
+
+        // The leading trivia and the trailing trivia of the identifier each consist of
+        // one `NewLine` trivia lexeme, whose physical spelling is all of the bytes that
+        // the input has on that side of the identifier.
         const TriviaList triviaLists[] = {
             identifier.getLeadingTrivia(),
             identifier.getTrailingTrivia()};
@@ -279,7 +311,7 @@ SLANG_UNIT_TEST(lexerSharesZeroWidthEndOfDirectiveTokens, NoRenderApi)
             {
                 SLANG_CHECK(trivia.is<NewLineTrivia>());
                 SLANG_CHECK(trivia.getPhysicalSpelling() == physical);
-                SLANG_CHECK(trivia.getLogicalSpelling() == newline.logical);
+                SLANG_CHECK(trivia.getLogicalSpelling() == newLineSpelling.logical);
             }
         }
     }
