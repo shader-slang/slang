@@ -1691,6 +1691,12 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
         // For now we will always emit the `Shader` capability,
         // since every Vulkan shader module will use it.
         //
+        // This is the only emitOpCapability call that bypasses
+        // requireSPIRVCapability: it is mandatory front-matter, not a
+        // capability the code requires. New capability requirements must go
+        // through requireSPIRVCapability, which validates them against the
+        // declared target capability set (e.g. the spv_webgpu check).
+        //
         emitOpCapability(
             getSection(SpvLogicalSectionID::Capabilities),
             nullptr,
@@ -7978,6 +7984,7 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 }
                 else if (semanticName == "sv_baseinstanceid")
                 {
+                    requireSPIRVCapability(SpvCapabilityDrawParameters);
                     return getBuiltinGlobalVar(inst->getFullType(), SpvBuiltInBaseInstance, inst);
                 }
                 else if (semanticName == "sv_isfrontface")
@@ -12228,6 +12235,31 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             {
                 ensureExtensionDeclarationBeforeSpv15(
                     UnownedStringSlice("SPV_KHR_physical_storage_buffer"));
+            }
+
+            // A WebGPU consumer (Tint, naga) cannot translate a module that
+            // requires DrawParameters: WebGPU has no base-vertex/base-instance
+            // builtins. When `spv_webgpu` declares the module WebGPU-bound, we
+            // report that conflict here as an error, instead of letting the
+            // consumer reject the module with a capability error of its own.
+            //
+            // Every capability the emitted code requires funnels through this
+            // function — the DrawParameters producers (the BaseVertex and
+            // BaseInstance builtin decorations, and the SV_DrawIndex,
+            // SV_StartVertexLocation, SV_StartInstanceLocation and
+            // SV_BaseInstanceID system-value paths) as well as user
+            // `spirv_asm` OpCapability blocks. Only the mandatory `Shader`
+            // front-matter capability bypasses it, and the `m_capabilities.add`
+            // guard above makes the check fire at most once per module.
+            //
+            // The diagnostic carries no source location because this funnel
+            // sees only the SpvCapability, never the instruction that
+            // required it.
+            if (capability == SpvCapabilityDrawParameters &&
+                m_targetProgram->getTargetReq()->getTargetCaps().implies(
+                    CapabilityAtom::spv_webgpu))
+            {
+                m_sink->diagnose(Diagnostics::WebgpuSpirvDrawParametersUnsupported{});
             }
         }
     }

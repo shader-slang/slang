@@ -1447,6 +1447,32 @@ alias ser_nvapi = raytracing + hlsl_nvapi;
 /// [EXT]
 def ser_hlsl_native : _sm_6_9;
 
+// This atom is appended after the last `def` in the file, not placed with the
+// SPIR-V atoms where it logically belongs: the capability generator assigns
+// `CapabilityAtom` values sequentially in file order, and those integers are
+// persisted in serialized modules, so a mid-file insertion would renumber
+// every later atom and change how existing modules decode. The snake_case
+// spelling is also load-bearing, not just stylistic:
+// `isSpirvExtensionAtom` classifies any name of the form `spv` followed by an
+// uppercase letter as a SPIR-V extension atom, and such atoms are
+// auto-imported from the profile into the target's capability set — a
+// camelCase `spvWebgpu` would be misclassified and behave differently. The
+// spelling follows the other non-extension, non-version atoms (`hlsl_nvapi`,
+// `optix_coopvec`) rather than the camelCase `spv*` SPIR-V capability family.
+/// Declares that the SPIR-V module is destined for a WebGPU consumer (such as
+/// Tint or naga translating to WGSL). WebGPU has no base-vertex/base-instance
+/// builtins, so the `DrawParameters` SPIR-V capability — pulled in by
+/// `SV_VertexID`/`SV_InstanceID` (lowered to `VertexIndex - BaseVertex` /
+/// `InstanceIndex - BaseInstance`), `SV_DrawIndex`, and
+/// `SV_StartVertexLocation`/`SV_StartInstanceLocation` — is rejected while
+/// this atom is declared; other constructs a WebGPU consumer cannot translate
+/// are not yet diagnosed. Use `SV_VulkanVertexID`/`SV_VulkanInstanceID` for
+/// the raw vertex/instance index, which includes the base vertex/instance
+/// that `SV_VertexID`/`SV_InstanceID` subtract. This atom carries no SPIR-V
+/// version; combine it with the version pin from `-profile`.
+/// [Other]
+def spv_webgpu : spirv;
+
 /// Capabilities needed for shader-execution-reordering (native DXR 1.3 path)
 /// [Compound]
 alias ser_dxr = raytracing + ser_hlsl_native;
