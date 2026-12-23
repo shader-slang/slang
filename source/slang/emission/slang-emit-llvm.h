@@ -20,12 +20,15 @@ SlangResult emitLLVMObjectFromIR(
     IRModule* irModule,
     IArtifact** outArtifact);
 
-// Returns the name of the entry point that the LLVM backend defines in the object code of an
-// executable or a shared library, or an empty name where the C library of the system starts the
-// image. The name is not empty in a compiler that is built for Windows with Visual Studio. The
-// image links no C runtime library there, and `slang-rt` provides the functions of the C library
-// in its stead (`SLANG_RT_HAS_C_LIBRARY`).
-UnownedStringSlice getLLVMFreestandingEntryPointName();
+// Returns whether the code that the LLVM backend emits for `target` needs a C runtime library
+// (CRT) in the image that it becomes a part of, to start the image and to provide the functions
+// of the C library. Only a freestanding image does not: an executable or a shared library that
+// a compiler built for Windows with Visual Studio links (`SLANG_RT_HAS_C_LIBRARY`).
+bool doesTargetRequireLinkingWithCRT(CodeGenTarget target);
+
+// Returns the name of the entry point that the LLVM backend defines in the object code of a
+// freestanding image.
+UnownedStringSlice getLLVMFreestandingImageEntryPointName();
 
 // Generates an ISlangSharedLibrary or an error.
 SlangResult emitLLVMJITFromIR(

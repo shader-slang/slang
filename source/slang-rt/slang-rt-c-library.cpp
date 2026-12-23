@@ -209,6 +209,11 @@ extern "C"
         return memset(dst, value, size);
     }
 
+    SLANG_RT_API int _slang_rt_memcmp(const void* left, const void* right, size_t size)
+    {
+        return memcmp(left, right, size);
+    }
+
     SLANG_RT_API size_t _slang_rt_strlen(const char* text)
     {
         return strlen(text);
