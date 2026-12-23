@@ -128,7 +128,11 @@ An instance has to be destroyed by code of the backend that created it. The
 code that gives up the last reference destroys and frees the instance with the
 functions of its own backend: those of `slang-rt` here, and `new` and `delete`
 on the C++ based target. A reference to an instance therefore must not pass
-between an image of this target and an image of the C++ based target.
+between an image of this target and an image of the C++ based target. A
+reference to a [COM interface](#com-interfaces) that the class implements may
+pass between them: `addRef` and `release` are functions of the virtual table of
+the instance, so the image that created the instance counts the references and
+destroys it, whichever image gives up the last one.
 
 JIT compiled code takes the functions of `slang-rt` from the
 process if it provides them, and otherwise from the `slang-rt` library, which
