@@ -4344,14 +4344,9 @@ SLANG_PRAGMA_DIRECTIVE_CALLBACK(handlePragmaWarningDirective)
                 }
                 else
                 {
-                    // The `EndOfDirective` token has no spelling. Use the diagnostic name
-                    // for its kind when the line ends before the closing parenthesis.
-                    const auto unexpected =
-                        end.is<EndOfDirectiveToken>()
-                            ? UnownedStringSlice(TokenTypeToString(TokenType::EndOfDirective))
-                            : end.getLogicalSpelling();
-                    GetSink(context)->diagnose(
-                        Diagnostics::UnexpectedToken{.tokenType = unexpected, .location = endLoc});
+                    GetSink(context)->diagnose(Diagnostics::UnexpectedToken{
+                        .tokenType = TokenTypeToString(end.getTypeTag()),
+                        .location = endLoc});
                     return finish();
                 }
             }
