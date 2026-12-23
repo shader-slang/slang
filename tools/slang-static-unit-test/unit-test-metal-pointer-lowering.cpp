@@ -1,3 +1,4 @@
+#include "compiler-core/slang-diagnostic-sink.h"
 #include "slang/ir-passes/slang-ir-lower-buffer-element-type.h"
 #include "slang/slang-module.h"
 #include "slang/slang-session.h"
@@ -40,10 +41,18 @@ SLANG_UNIT_TEST(metalPointerLoweringUsesEnclosingBuffer, NoRenderApi)
         builder.createGlobalParam(builder.getType(kIROp_HLSLRWStructuredBufferType, params));
     auto records = builder.createGlobalParam(builder.getType(kIROp_ParameterBlockType, record));
 
+    // The pass reports unsupported addressing through a diagnostic sink. This fixture's IR is
+    // all supported, so the sink must receive no diagnostics — pin that, because a misfiring
+    // guard would otherwise record a spurious error and this test would still pass.
+    DiagnosticSink sink;
+
     lowerBufferElementTypeToStorageType(
         module,
         target,
+        &sink,
         {BufferElementTypeLoweringPolicyKind::MetalPointerLowering});
+
+    SLANG_CHECK(sink.getErrorCount() == 0);
 
     // The indirect pointer lives in separate storage. It cannot force a new Params type.
     SLANG_CHECK(
