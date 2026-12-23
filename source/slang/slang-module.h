@@ -280,6 +280,10 @@ public:
     /// Get the path to a file this module depends on.
     virtual SLANG_NO_THROW char const* SLANG_MCALL getDependencyFilePath(SlangInt32 index) override;
 
+    /// Get the kind of a file this module depends on.
+    virtual SLANG_NO_THROW slang::DependencyKind SLANG_MCALL
+    getDependencyKind(SlangInt32 index) override;
+
 
     // IModulePrecompileService_Experimental
     /// Precompile TU to target language
@@ -334,7 +338,7 @@ public:
     void addModuleDependency(Module* module);
 
     /// Register a source file that this module depends on
-    void addFileDependency(SourceFile* sourceFile);
+    void addFileDependency(SourceFile* sourceFile, slang::DependencyKind kind);
 
     void clearFileDependency() { m_fileDependencyList.clear(); }
     /// Set the AST for this module.
@@ -394,6 +398,10 @@ public:
     List<SourceFile*> const& getFileDependencies() SLANG_OVERRIDE
     {
         return m_fileDependencyList.getFileList();
+    }
+    slang::DependencyKind getFileDependencyKind(Index index) SLANG_OVERRIDE
+    {
+        return m_fileDependencyList.getFileDependencyKind(index);
     }
 
     /// Given a mangled name finds the exported NodeBase associated with this module.

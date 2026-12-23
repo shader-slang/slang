@@ -89,6 +89,11 @@ public:
     SHA1::Digest getDigest() const;
 
     RIFF::ChunkList<StringChunk> getFileDependencies() const;
+
+    /// Append the dependency kinds recorded parallel to `getFileDependencies()` to `outKinds`.
+    /// Modules serialized before dependency-kind tracking have no such chunk and contribute
+    /// nothing, so a fresh list stays empty.
+    void getFileDependencyKinds(List<slang::DependencyKind>& outKinds) const;
 };
 
 struct EntryPointChunk : RIFF::ListChunk
