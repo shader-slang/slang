@@ -23,9 +23,10 @@ bool specializeResourceParameters(CodeGenContext* codeGenContext, IRModule* modu
 ///
 /// The operation simplifies the module after each successful specialization or inlining round. If
 /// a resource output cannot be reconstructed at its call sites, it tries to inline direct calls to
-/// the function and retry specialization. On D3D targets, it also tries to inline a call when a
-/// resource input has no IR form that can be emitted directly as HLSL. Returns whether the module
-/// changed.
+/// the function and retry specialization. On D3D targets, and on WGSL with
+/// `wgsl_chromium_experimental_resource_table`, it also tries to inline a call when a resource
+/// input has no IR form that the target can pass directly (on WGSL: a texture or sampler looked up
+/// in the resource table). Returns whether the module changed.
 bool specializeResourceUsage(IRModule* irModule, CodeGenContext* codeGenContext);
 
 /// Convert parameter-passing modes for non-copyable types to ones that are valid for GLSL.
