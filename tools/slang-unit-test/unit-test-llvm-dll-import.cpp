@@ -723,11 +723,13 @@ export __extern_cpp int main()
 }
 )";
 
-// The shared library exports the function that the program calls once for each seed. The
-// first call loads the address of each native function, and the later calls go through the
-// addresses that the first one stored.
+// The shared library exports the function that the program calls once for each seed, so the
+// function is `[DllExport]`: a shared library exports no other function. The first call loads
+// the address of each native function, and the later calls go through the addresses that the
+// first one stored.
 static const char kConsumerLibraryFuncs[] = R"(
-export __extern_cpp int consumerCheckAll(int seed)
+[DllExport]
+int consumerCheckAll(int seed)
 {
     return checkAll(seed);
 }
