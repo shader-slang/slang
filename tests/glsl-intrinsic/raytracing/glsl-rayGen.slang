@@ -1,5 +1,5 @@
-// TODO(#15041): Remove `no-downstream-validation` when #15041 is fixed. The GLSL has the line `#extension GLSL_EXT_buffer_reference_uvec2`, which has a wrong name.
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayGen.slang -stage raygeneration -entry main -target glsl -capability GL_NV_shader_invocation_reorder -capability GL_NV_ray_tracing_motion_blur -warnings-as-errors 41016
+//TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayGen.slang -stage raygeneration -entry main -target glsl -capability GL_NV_shader_invocation_reorder -capability GL_NV_ray_tracing_motion_blur -warnings-as-errors 41016
+// CHECK_GLSL-DAG: #extension GL_EXT_buffer_reference_uvec2 : require
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayGen.slang -emit-spirv-directly -stage raygeneration -entry main -target spirv-assembly -capability spvShaderInvocationReorderNV -capability spvRayTracingMotionBlurNV -warnings-as-errors 41016
 
 layout(binding = 0) uniform accelerationStructureEXT as;
