@@ -3006,6 +3006,14 @@ Result linkAndOptimizeIR(
         validateIRModuleIfEnabled(codeGenContext, irModule);
     }
 
+    // WGSL only accepts a barrier whose control flow it can prove uniform, and a groupshared read
+    // that decides whether a barrier runs (for example, a loop bound) has to be a
+    // `workgroupUniformLoad` for that. This runs after the last SSA simplification and before
+    // `eliminatePhis`, so the pass can follow values through phis. The new op counts as having
+    // side effects, so the CFG simplification that runs later never moves or removes it.
+    if (isWGPUTarget(targetRequest))
+        SLANG_PASS(insertWorkgroupUniformLoadsForWGSL, codeGenContext->getTargetCaps());
+
     // Most targets need block parameters lowered to explicit temporary variables before emission.
     // Direct SPIR-V retains scalar and composite parameters so their incoming values remain
     // explicit.
