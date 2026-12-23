@@ -130,6 +130,34 @@ bool isTargetDefinedConstantIntOp(IRInst* inst, TargetDefinedConstantIntOp& outO
     return true;
 }
 
+/// Return true if `inst` is a constant-composite constructor whose elements are all constant
+/// literals: a `makeVector`/`makeMatrix` of literal elements, or the one-operand
+/// `makeVectorFromScalar`/`makeMatrixFromScalar` splat. Such a tree is itself a constant
+/// value: a constant vector or matrix has no `IRConstant` representation (the `IRConstant`
+/// value union is scalar-only), so a constant composite is one of these make instructions.
+/// The check is deliberately one level deep: a `makeMatrix` built from constant row vectors
+/// is not recognized here (it becomes a lattice constant through the interpreted make-tree
+/// case once its rows have), and `makeArray`/`makeStruct` composites are not covered yet.
+static bool isConstantMakeTree(IRInst* inst)
+{
+    switch (inst->getOp())
+    {
+    case kIROp_MakeVector:
+    case kIROp_MakeMatrix:
+    case kIROp_MakeVectorFromScalar:
+    case kIROp_MakeMatrixFromScalar:
+        break;
+    default:
+        return false;
+    }
+    for (UInt i = 0; i < inst->getOperandCount(); i++)
+    {
+        if (!as<IRConstant>(inst->getOperand(i)))
+            return false;
+    }
+    return true;
+}
+
 // This file implements the Sparse Conditional Constant Propagation (SCCP) optimization.
 //
 // We will apply the optimization over individual functions, so we will start with
@@ -190,6 +218,14 @@ struct SCCPContext
         // If this is a `Constant` lattice value, then this field
         // points to the IR instruction that defines the actual constant value.
         // For all other flavors it should be null.
+        //
+        // That instruction is either a scalar `IRConstant` literal, or a
+        // constant-composite make instruction -- a `makeVector`/`makeMatrix` (or their
+        // `...FromScalar` splat forms) whose elements are all constants -- and for a
+        // constant composite it can be the instruction the lattice value was queried for.
+        // Consumers that read the constant as a scalar must therefore null-check
+        // `as<IRConstant>(value)` and treat a composite constant as not a value they can
+        // consume.
         IRInst* value = nullptr;
 
         // For convenience, we define `static` factory functions to
@@ -230,6 +266,11 @@ struct SCCPContext
         bool operator!=(LatticeVal const& that) { return !(*this == that); }
     };
 
+    // The set of opcodes the global-scope propagation can evaluate. This is a superset of the
+    // free `isEvaluableOpCode` below: the free function serves the translation and
+    // differentiability checks, which fold fewer operations, while the global-scope
+    // propagation folds every constexpr operation and the constant-composite make
+    // instructions.
     static bool isEvaluableOpCode(IROp op)
     {
         switch (op)
@@ -238,6 +279,10 @@ struct SCCPContext
         case kIROp_BoolLit:
         case kIROp_FloatLit:
         case kIROp_StringLit:
+        case kIROp_MakeVector:
+        case kIROp_MakeMatrix:
+        case kIROp_MakeVectorFromScalar:
+        case kIROp_MakeMatrixFromScalar:
         case kIROp_Add:
         case kIROp_Sub:
         case kIROp_Mul:
@@ -389,9 +434,32 @@ struct SCCPContext
             return LatticeVal::getConstant(inst);
             break;
 
-            // TODO: We might want to start having support for constant
-            // values of aggregate types (e.g., a `makeArray` or `makeStruct`
-            // where all the operands are constant is itself a constant).
+            // TODO: extend constant composites to `makeArray`/`makeStruct` (issue
+            // shader-slang/slang#14468 covers only vectors and matrices so far).
+        case kIROp_MakeVector:
+        case kIROp_MakeMatrix:
+        case kIROp_MakeVectorFromScalar:
+        case kIROp_MakeMatrixFromScalar:
+            {
+                // A constant-composite constructor whose every element is a constant literal
+                // is itself a constant, so it resolves as one even in a fresh context (the
+                // shared `tryConstantFoldInst` entry point) or from another scope. A value
+                // already recorded in the map takes precedence, as defense in depth for the
+                // monotone history: the map is the only place a widening (`Constant` met to
+                // `Any`) can be recorded, and a mint must never re-narrow such a value.
+                // Today an all-literal tree never acquires a map entry (its elements mint
+                // `Constant` unconditionally, so the interpreted value never differs from
+                // the mint and nothing is stored), so this lookup only serves trees whose
+                // elements refine -- which `isConstantMakeTree` then rejects -- but keeping
+                // the map authoritative here costs one lookup and keeps the mint safe under
+                // future changes to what gets stored.
+                LatticeVal latticeVal;
+                if (mapInstToLatticeVal.tryGetValue(inst, latticeVal))
+                    return latticeVal;
+                if (isConstantMakeTree(inst))
+                    return LatticeVal::getConstant(inst);
+            }
+            break;
 
         default:
             break;
@@ -455,6 +523,10 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto irConstant = as<IRConstant>(v0.value);
+        // A `Constant` lattice value can also be a composite constant (a make tree), which
+        // has no scalar value to cast; treat it as `Any`.
+        if (!irConstant)
+            return LatticeVal::getAny();
 
         IRInst* resultVal = nullptr;
         if (type->getOp() == irConstant->getOp())
@@ -797,8 +869,10 @@ struct SCCPContext
     ///
     /// @tparam    TIntMathFunc  Integer function type (MathIntOps)
     /// @tparam    TFloatFunc    Floating-point function type
-    /// @param[in] irInst        The IR instruction being evaluated. Used for type
-    ///                          and source location.
+    /// @param[in] inst          The IR instruction being evaluated. Used for diagnostics.
+    /// @param[in] resultType    The result type to fold to: `inst->getDataType()` for a
+    ///                          scalar operation, or the element type when the composite
+    ///                          evaluator folds one element at a time.
     /// @param[in] intMathFunc   MathIntOps evaluation function. See below.
     /// @param[in] floatFunc     Floating-point function. See below.
     /// @param[in] opName        Operation name string. For example: `"+"` for addition.
@@ -822,6 +896,7 @@ struct SCCPContext
     template<typename TIntMathFunc, typename TFloatFunc>
     LatticeVal genEvalImpl(
         IRInst* inst,
+        IRType* resultType,
         const TIntMathFunc& intMathFunc,
         const TFloatFunc& floatFunc,
         const char* opName,
@@ -836,11 +911,17 @@ struct SCCPContext
         { return as<IRConstant>(v.value); };
         auto ctuple = std::make_tuple(toIrConstant(vparams)...);
 
+        // A `Constant` lattice value can also be a composite constant (a make tree), which
+        // has no scalar value this evaluator can consume; treat it as `Any`.
+        const bool everyOperandIsScalarConstant =
+            std::apply([](auto... x) { return (x && ...); }, ctuple);
+        if (!everyOperandIsScalarConstant)
+            return LatticeVal::getAny();
+
         // result
-        IRType* const type = inst->getDataType();
         IRInst* resultVal = nullptr;
 
-        switch (type->getOp())
+        switch (resultType->getOp())
         {
         case kIROp_UInt8Type:
         case kIROp_UInt16Type:
@@ -878,7 +959,7 @@ struct SCCPContext
                 {
                     // intMathFunc(resultType, val1, val2)
 
-                    const MathIntType resType{getMathIntTypeOfIRIntType(type)};
+                    const MathIntType resType{getMathIntTypeOfIRIntType(resultType)};
                     res = std::apply(
                         intMathFunc,
                         std::tuple_cat(std::make_tuple(resType), argsTuple));
@@ -888,7 +969,7 @@ struct SCCPContext
                 // Note that we'll allow regular integer overflows.
                 if ((res.flags & MathIntResult::TargetDefined) == 0U)
                 {
-                    resultVal = getBuilder()->getIntValue(type, res.value.getSignedValue());
+                    resultVal = getBuilder()->getIntValue(resultType, res.value.getSignedValue());
                 }
                 else if (shared->sink && !isTargetDefinedFoldReported(inst))
                 {
@@ -937,7 +1018,7 @@ struct SCCPContext
                     ctuple);
 
                 IRFloatingPointValue floatRes = std::apply(floatFunc, argsTuple);
-                resultVal = getBuilder()->getFloatValue(type, floatRes);
+                resultVal = getBuilder()->getFloatValue(resultType, floatRes);
                 break;
             }
         default:
@@ -958,6 +1039,10 @@ struct SCCPContext
         auto c0 = as<IRConstant>(v0.value);
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v1)
         auto c1 = as<IRConstant>(v1.value);
+        // A composite constant (a make tree) is not a scalar the comparison can read; treat
+        // it as `Any`.
+        if (!c0 || !c1)
+            return LatticeVal::getAny();
         IRInst* resultVal = nullptr;
 
         // Check the operand types, not the result type (which is always bool for comparisons)
@@ -995,30 +1080,33 @@ struct SCCPContext
         return LatticeVal::getConstant(resultVal);
     }
 
-    LatticeVal evalAdd(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalAdd(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
         return genEvalImpl(
             inst,
+            resultType,
             MathIntOps::add,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 + c1; },
             "+",
             v0,
             v1);
     }
-    LatticeVal evalSub(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalSub(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
         return genEvalImpl(
             inst,
+            resultType,
             MathIntOps::sub,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 - c1; },
             "-",
             v0,
             v1);
     }
-    LatticeVal evalMul(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalMul(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
         return genEvalImpl(
             inst,
+            resultType,
             MathIntOps::mul,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 * c1; },
             "*",
@@ -1030,20 +1118,22 @@ struct SCCPContext
     // `idiv` would. Signed `MIN / -1` and `MIN % -1` are target-defined for every width, so they
     // are reported and left unfolded. A division by a zero constant does not reach these functions,
     // because `evalInst` reports it as E30002 first.
-    LatticeVal evalDiv(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalDiv(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
         return genEvalImpl(
             inst,
+            resultType,
             MathIntOps::div,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 / c1; },
             "/",
             v0,
             v1);
     }
-    LatticeVal evalRem(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalRem(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
         return genEvalImpl(
             inst,
+            resultType,
             MathIntOps::rem,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return fmod(c0, c1); },
             "%",
@@ -1098,46 +1188,47 @@ struct SCCPContext
             MathIntOps::compLess,
             [](IRFloatingPointValue c0, IRFloatingPointValue c1) { return c0 < c1; });
     }
-    LatticeVal evalAnd(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalAnd(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
-        return genEvalImpl(inst, MathIntOps::logicalAnd, false, "&&", v0, v1);
+        return genEvalImpl(inst, resultType, MathIntOps::logicalAnd, false, "&&", v0, v1);
     }
-    LatticeVal evalOr(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalOr(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
-        return genEvalImpl(inst, MathIntOps::logicalOr, false, "||", v0, v1);
+        return genEvalImpl(inst, resultType, MathIntOps::logicalOr, false, "||", v0, v1);
     }
-    LatticeVal evalNot(IRInst* inst, LatticeVal v0)
+    LatticeVal evalNot(IRInst* inst, IRType* resultType, LatticeVal v0)
     {
-        return genEvalImpl(inst, MathIntOps::logicalNot, false, "!", v0);
+        return genEvalImpl(inst, resultType, MathIntOps::logicalNot, false, "!", v0);
     }
-    LatticeVal evalBitAnd(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalBitAnd(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
-        return genEvalImpl(inst, MathIntOps::bitwiseAnd, false, "&", v0, v1);
+        return genEvalImpl(inst, resultType, MathIntOps::bitwiseAnd, false, "&", v0, v1);
     }
-    LatticeVal evalBitOr(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalBitOr(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
-        return genEvalImpl(inst, MathIntOps::bitwiseOr, false, "|", v0, v1);
+        return genEvalImpl(inst, resultType, MathIntOps::bitwiseOr, false, "|", v0, v1);
     }
-    LatticeVal evalBitNot(IRInst* inst, LatticeVal v0)
+    LatticeVal evalBitNot(IRInst* inst, IRType* resultType, LatticeVal v0)
     {
-        return genEvalImpl(inst, MathIntOps::bitwiseNot, false, "~", v0);
+        return genEvalImpl(inst, resultType, MathIntOps::bitwiseNot, false, "~", v0);
     }
-    LatticeVal evalBitXor(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalBitXor(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
-        return genEvalImpl(inst, MathIntOps::bitwiseXor, false, "^", v0, v1);
+        return genEvalImpl(inst, resultType, MathIntOps::bitwiseXor, false, "^", v0, v1);
     }
-    LatticeVal evalLsh(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalLsh(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
-        return genEvalImpl(inst, MathIntOps::lsh, false, "<<", v0, v1);
+        return genEvalImpl(inst, resultType, MathIntOps::lsh, false, "<<", v0, v1);
     }
-    LatticeVal evalRsh(IRInst* inst, LatticeVal v0, LatticeVal v1)
+    LatticeVal evalRsh(IRInst* inst, IRType* resultType, LatticeVal v0, LatticeVal v1)
     {
-        return genEvalImpl(inst, MathIntOps::rsh, false, ">>", v0, v1);
+        return genEvalImpl(inst, resultType, MathIntOps::rsh, false, ">>", v0, v1);
     }
-    LatticeVal evalNeg(IRInst* inst, LatticeVal v0)
+    LatticeVal evalNeg(IRInst* inst, IRType* resultType, LatticeVal v0)
     {
         return genEvalImpl(
             inst,
+            resultType,
             MathIntOps::neg,
             [](IRFloatingPointValue c) -> IRFloatingPointValue { return -c; },
             "-",
@@ -1148,6 +1239,12 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto c0 = as<IRConstant>(v0.value);
+        // A composite constant (a make tree) is not a scalar whose bits the bit-cast can
+        // read. This guard is reachable in practice: `bit_cast` accepts vector and matrix
+        // operands, and a vector-to-scalar bit-cast arrives here with a constant make-tree
+        // operand.
+        if (!c0)
+            return LatticeVal::getAny();
 
         uint64_t sourceValueBits = 0;
         switch (c0->getDataType()->getOp())
@@ -1228,6 +1325,10 @@ struct SCCPContext
     {
         SLANG_SCCP_RETURN_IF_NONE_OR_ANY(v0)
         auto c0 = as<IRConstant>(v0.value);
+        // A composite constant (a make tree) is not a condition the select can decide on;
+        // treat it as `Any`.
+        if (!c0)
+            return LatticeVal::getAny();
         return c0->value.intVal != 0 ? v1 : v2;
     }
 
@@ -1247,6 +1348,28 @@ struct SCCPContext
         case kIROp_StringLit:
         case kIROp_BoolLit:
             return LatticeVal::getConstant(inst);
+
+        case kIROp_MakeVector:
+        case kIROp_MakeMatrix:
+        case kIROp_MakeVectorFromScalar:
+        case kIROp_MakeMatrixFromScalar:
+            {
+                // A constant-composite constructor is a constant exactly when every element
+                // is, so its lattice value follows its operand lattice values the same way
+                // the scalar evaluators treat theirs. This case is what re-interprets the
+                // constructor when an element operation refines: consider
+                // `makeVector(x * 2, 3)` in a loop body, where the `x * 2` lattice value
+                // moves from `None` to a constant after the back edge -- the worklist
+                // re-queues the constructor, its value moves from `None` to `Constant`
+                // here, and its users are re-queued in turn, keeping every consumer's
+                // estimate in step with the new element constants.
+                for (UInt i = 0; i < inst->getOperandCount(); i++)
+                {
+                    auto elementVal = getLatticeVal(inst->getOperand(i));
+                    SLANG_SCCP_RETURN_IF_NONE_OR_ANY(elementVal)
+                }
+                return LatticeVal::getConstant(inst);
+            }
 
         // We might also want to special-case certain
         // instructions where we shouldn't bother trying to
@@ -1329,18 +1452,21 @@ struct SCCPContext
         case kIROp_ConstexprAdd:
             return evalAdd(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Sub:
         case kIROp_ConstexprSub:
             return evalSub(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Mul:
         case kIROp_ConstexprMul:
             return evalMul(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Div:
@@ -1356,7 +1482,11 @@ struct SCCPContext
                             PendingFoldReport{.kind = PendingFoldReport::Kind::DivideByZero};
                     return LatticeVal::getAny();
                 }
-                return evalDiv(inst, getLatticeVal(inst->getOperand(0)), divisor);
+                return evalDiv(
+                    inst,
+                    inst->getDataType(),
+                    getLatticeVal(inst->getOperand(0)),
+                    divisor);
             }
         case kIROp_FRem:
         case kIROp_IRem:
@@ -1372,7 +1502,11 @@ struct SCCPContext
                             PendingFoldReport{.kind = PendingFoldReport::Kind::DivideByZero};
                     return LatticeVal::getAny();
                 }
-                return evalRem(inst, getLatticeVal(inst->getOperand(0)), divisor);
+                return evalRem(
+                    inst,
+                    inst->getDataType(),
+                    getLatticeVal(inst->getOperand(0)),
+                    divisor);
             }
         case kIROp_Eql:
         case kIROp_ConstexprEql:
@@ -1398,53 +1532,60 @@ struct SCCPContext
         case kIROp_ConstexprAnd:
             return evalAnd(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Or:
         case kIROp_ConstexprOr:
             return evalOr(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Not:
         case kIROp_ConstexprNot:
-            return evalNot(inst, getLatticeVal(inst->getOperand(0)));
+            return evalNot(inst, inst->getDataType(), getLatticeVal(inst->getOperand(0)));
         case kIROp_BitAnd:
         case kIROp_ConstexprBitAnd:
             return evalBitAnd(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_BitOr:
         case kIROp_ConstexprBitOr:
             return evalBitOr(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_BitNot:
         case kIROp_ConstexprBitNot:
-            return evalBitNot(inst, getLatticeVal(inst->getOperand(0)));
+            return evalBitNot(inst, inst->getDataType(), getLatticeVal(inst->getOperand(0)));
         case kIROp_BitXor:
         case kIROp_ConstexprBitXor:
             return evalBitXor(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_BitCast:
             return evalBitCast(inst->getDataType(), getLatticeVal(inst->getOperand(0)));
         case kIROp_Neg:
         case kIROp_ConstexprNeg:
-            return evalNeg(inst, getLatticeVal(inst->getOperand(0)));
+            return evalNeg(inst, inst->getDataType(), getLatticeVal(inst->getOperand(0)));
         case kIROp_Lsh:
         case kIROp_ConstexprShl:
             return evalLsh(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Rsh:
         case kIROp_ConstexprShr:
             return evalRsh(
                 inst,
+                inst->getDataType(),
                 getLatticeVal(inst->getOperand(0)),
                 getLatticeVal(inst->getOperand(1)));
         case kIROp_Select:
