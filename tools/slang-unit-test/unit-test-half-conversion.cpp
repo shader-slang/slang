@@ -6,6 +6,10 @@
 
 #include <math.h>
 
+#if SLANG_PROCESSOR_X86_64
+#include <xmmintrin.h>
+#endif
+
 using namespace Slang;
 
 // Computes exact values on the positive Half rounding grid, independently of FloatToHalf.
@@ -61,3 +65,39 @@ SLANG_UNIT_TEST(mathHalfPreservesSpecialValueClassification, NoRenderApi)
         }
     }
 }
+
+SLANG_UNIT_TEST(mathHalfWidensEveryEncodingExactly, NoRenderApi)
+{
+    // Every Half value is a Float32 value, so each of the 65536 encodings has one right result.
+    // An infinity and a NaN keep their fraction in the high bits of the Float32 fraction.
+    for (unsigned int code = 0; code < 0x8000; ++code)
+    {
+        const unsigned int expected = code < 0x7c00
+                                          ? unsigned(FloatAsInt(getHalfRoundingGridValue(code)))
+                                          : 0x7f800000u | ((code & 0x03ffu) << 13);
+        for (unsigned int sign : {0u, 0x80000000u})
+        {
+            const unsigned short half = (unsigned short)(code | (sign >> 16));
+            SLANG_CHECK(unsigned(FloatAsInt(HalfToFloat(half))) == (expected | sign));
+        }
+    }
+}
+
+#if SLANG_PROCESSOR_X86_64
+SLANG_UNIT_TEST(mathHalfWidensSubnormalsWhenDenormalsAreZero, NoRenderApi)
+{
+    // A host can set the mode of SSE in which an operation reads a subnormal operand as zero.
+    // A Half subnormal is a normal Float32, so the mode must not change its conversion. We
+    // convert under the mode, and check the results after we restore the mode of the host.
+    const unsigned int kDenormalsAreZero = 0x0040;
+    const unsigned int savedControl = _mm_getcsr();
+    unsigned int results[0x0400];
+    _mm_setcsr(savedControl | kDenormalsAreZero);
+    for (unsigned int code = 0; code < 0x0400; ++code)
+        results[code] = unsigned(FloatAsInt(HalfToFloat((unsigned short)code)));
+    _mm_setcsr(savedControl);
+
+    for (unsigned int code = 0; code < 0x0400; ++code)
+        SLANG_CHECK(results[code] == unsigned(FloatAsInt(getHalfRoundingGridValue(code))));
+}
+#endif

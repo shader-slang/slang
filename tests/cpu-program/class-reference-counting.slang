@@ -436,8 +436,9 @@ Ptr<void> pointerOfScale(IScale reference)
 }
 
 // Calls `queryInterface`, the first function of the virtual table of the COM object at `object`,
-// for the interface `guid`. Returns the pointer that the query yields, which holds a reference
-// to the object, or null if the query fails. The LLVM back end uses it.
+// for the interface `guid`. Returns the pointer that the query stores, which holds a reference
+// to the object, or null if the query returns a failure code, which is a negative value. The
+// LLVM back end uses it.
 Ptr<void> comQuery(Ptr<void> object, Guid guid)
 {
     __intrinsic_asm R"(
@@ -446,7 +447,9 @@ Ptr<void> comQuery(Ptr<void> object, Guid guid)
         %table = load ptr, $0
         %query = load ptr, ptr %table
         %status = call i32 %query($0, $1, ptr %queried)
-        %result = load ptr, ptr %queried)";
+        %pointer = load ptr, ptr %queried
+        %failed = icmp slt i32 %status, 0
+        %result = select i1 %failed, ptr null, ptr %pointer)";
 }
 
 // Calls `release`, the third function of the virtual table of the COM object at `object`. The
