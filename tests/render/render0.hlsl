@@ -1,7 +1,6 @@
 // Starting with a basic test for the ability to render stuff...
 
 //TEST:COMPARE_HLSL_RENDER:
-//DISABLE_TEST:COMPARE_HLSL_RENDER: -mtl
 //DISABLE_TEST:COMPARE_HLSL_RENDER: -llvm
 //DISABLE_TEST:COMPARE_HLSL_RENDER: -vk
 //DISABLE_TEST:COMPARE_HLSL_RENDER: -cpu
