@@ -397,10 +397,10 @@ name at run time with `[DllExport]`:
 struct Size { float width; float height; }
 
 [DllExport]
-export float shapes_area(Size size) { return size.width * size.height; }
+float shapes_area(Size size) { return size.width * size.height; }
 
 [DllExport]
-export bool shapes_find(String name, out Size size) { /* ... */ }
+bool shapes_find(String name, out Size size) { /* ... */ }
 ```
 
 The image that the code of the module becomes a part of exports the function
@@ -412,8 +412,8 @@ The exported name is the name of the declaration alone, without its parameter
 types or the namespace around it. Two `[DllExport]` functions with the same
 name, such as two overloads, are an error.
 
-* On Windows, the function is in the export table of the image. An executable
-exports only its `[DllExport]` functions.
+* On Windows, the function is in the export table of the image, which lists
+only the `[DllExport]` functions.
 * On Linux and macOS, the function is among the dynamic symbols of the image.
 An executable has them because Slang links it with `-rdynamic`, with which it
 exports every function that is visible outside the module.
