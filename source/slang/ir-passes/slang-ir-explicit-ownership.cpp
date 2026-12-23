@@ -1712,6 +1712,24 @@ static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRType*>& visitedClass
         type,
         [&](IRType* candidate)
         {
+            // Consider `void assign<T>(inout T destination, T source) { destination = source; }`.
+            // Until the function is specialized, the type of `destination` is the generic
+            // parameter `%T`, which is not a type instruction, and `assign<Node>` makes it a class
+            // reference. The same holds for the result of a `specialize` or a `lookupWitness`.
+            // An interface type, and the tagged union that the type-flow pass makes of it, stand
+            // for the types of the values that the program stores, until the union is lowered. A
+            // type that is not resolved yet can therefore stand for a class with a deinitializer.
+            if (!as<IRType>(candidate))
+                return true;
+            switch (candidate->getOp())
+            {
+            case kIROp_InterfaceType:
+            case kIROp_TaggedUnionType:
+                return true;
+            default:
+                break;
+            }
+
             // The object behind a COM interface can come from native code, which can run any
             // code when the last reference to the object is released.
             if (candidate->getOp() == kIROp_ComPtrType)
@@ -1728,9 +1746,17 @@ static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRType*>& visitedClass
                 return mayRunUserCodeOnRelease(arrayObjectType->getElementType(), visitedClasses);
             }
 
-            auto classType = getReferencedClassDataType(candidate);
-            if (!classType)
+            auto classRefType = as<IRClassRefType>(candidate);
+            if (!classRefType)
                 return false;
+
+            // The class `Box` of `struct Outer<T> { class Box { T value; } }` is in a generic,
+            // so the class of an `Outer<int>.Box` is the result of a `specialize` until
+            // specialization replaces it with a class, and we cannot tell yet what its fields
+            // hold.
+            auto classType = as<IRClassDataType>(classRefType->getClassDataType());
+            if (!classType)
+                return true;
 
             // A class can refer to itself, as `class Node { Optional<Node> next; }` does. A class
             // that we are already examining adds nothing: the answer for it is the answer for
@@ -1749,16 +1775,23 @@ static bool mayRunUserCodeOnRelease(IRType* type, HashSet<IRType*>& visitedClass
         });
 }
 
+bool canReleaseRunUserCode(IRType* type)
+{
+    HashSet<IRType*> visitedClasses;
+    return mayRunUserCodeOnRelease(type, visitedClasses);
+}
+
 bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type)
 {
     return getOrComputeAnswer(
         context.canReleaseRunUserCodeCache,
         type,
-        [&]()
-        {
-            HashSet<IRType*> visitedClasses;
-            return mayRunUserCodeOnRelease(type, visitedClasses);
-        });
+        [&]() { return canReleaseRunUserCode(type); });
+}
+
+bool canStoreRunUserCode(IRStore* store)
+{
+    return canReleaseRunUserCode(store->getVal()->getDataType());
 }
 
 void removeLifetimeMarkers(IRModule* module)

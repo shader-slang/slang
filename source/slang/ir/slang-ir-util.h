@@ -493,6 +493,11 @@ bool canInstHaveSideEffectAtAddress(
     IRInst* addr,
     Dictionary<IRInst*, bool>* calleeSideEffectCache = nullptr);
 
+/// Return whether the release of the value that `store` overwrites can change the memory at
+/// `addr`. It can when the release runs code of the program (see `canStoreRunUserCode`) and
+/// `func` has no exclusive access to that memory.
+bool canReleaseAtStoreChangeAddress(IRGlobalValueWithCode* func, IRStore* store, IRInst* addr);
+
 // Returns true if `call` may read or write the memory at `addr`. Unlike
 // `canInstHaveSideEffectAtAddress`, which answers whether the call may change that memory, this
 // also accounts for a callee that only reads it, which matters when deciding whether a store

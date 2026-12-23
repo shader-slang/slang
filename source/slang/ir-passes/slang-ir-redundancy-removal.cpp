@@ -1,6 +1,7 @@
 #include "slang-ir-redundancy-removal.h"
 
 #include "slang-ir-dominators.h"
+#include "slang-ir-explicit-ownership.h"
 #include "slang-ir-simplify-cfg.h"
 #include "slang/ir/slang-ir-util.h"
 
@@ -519,6 +520,18 @@ bool tryRemoveRedundantStore(
         return false;
     }
 
+    // A store releases the value that it overwrites, so a store that runs code of the program
+    // that way has an effect even when nothing reads what it wrote. Consider this example, where
+    // `Node` is a class that declares `__deinit`:
+    //
+    //     pair.node = other;
+    //     pair.node = none;
+    //
+    // The first store destroys the object that `pair.node` referred to before. Without it, that
+    // object would stay alive until the second store.
+    if (auto plainStore = as<IRStore>(store); plainStore && canStoreRunUserCode(plainStore))
+        return false;
+
     // A store can be removed if it stores into a local variable
     // that has no other uses than store.
     if (const auto varInst = as<IRVar>(rootVar); varInst)
@@ -720,8 +733,14 @@ bool tryRemoveRedundantLoad(
     {
         if (auto store = as<IRStore>(prev))
         {
+            // A store releases the value that it overwrites after it has written the new one.
+            // Consider `gSlot = none;` where the object that `gSlot` referred to stores a new
+            // object into `gSlot` in its `__deinit`: the memory then holds what the deinitializer
+            // wrote, so the load gets the stored value only if that release cannot change the
+            // memory.
             if (store->getPtr() == load->getPtr() &&
-                isMemoryScopeSubsetOf(memoryScopeOfLoad, getMemoryScopeOfLoadStore(store)))
+                isMemoryScopeSubsetOf(memoryScopeOfLoad, getMemoryScopeOfLoadStore(store)) &&
+                !canReleaseAtStoreChangeAddress(func, store, load->getPtr()))
             {
                 auto value = store->getVal();
                 load->replaceUsesWith(value);
