@@ -284,17 +284,21 @@ SLANG_FORCE_INLINE SLANG_CUDA_CALL bool4 __ldg(const bool4* ptr)
 
 #if SLANG_CUDA_RTC
 
+// These match CCCL's <cuda/std/cstdint>, which NVRTC reaches through CUDA headers such as
+// <cooperative_groups.h>. CCCL declares intptr_t/uintptr_t as int64_t/uint64_t, not as
+// ptrdiff_t/size_t, which are 'long'/'unsigned long' on LP64 Linux; a different type there is an
+// invalid redeclaration once a CCCL header is included.
 typedef signed char int8_t;
 typedef short int16_t;
 typedef int int32_t;
 typedef long long int64_t;
-typedef ptrdiff_t intptr_t;
+typedef int64_t intptr_t;
 
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
 typedef unsigned int uint32_t;
 typedef unsigned long long uint64_t;
-typedef size_t uintptr_t;
+typedef uint64_t uintptr_t;
 
 typedef long long longlong;
 typedef unsigned long long ulonglong;
