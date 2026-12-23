@@ -372,7 +372,7 @@ SLANG_UNIT_TEST(globalVariableShutdownCppHostCallable, NoRenderApi)
 
 // A program imports the library, calls the function that destroys the objects of the library,
 // and ends with the library loaded. The two tests build the library with one back end and the
-// program with the other one.
+// program with the other one, and have no shared library that the program loads.
 
 SLANG_UNIT_TEST(globalVariableShutdownLLVMImportedLibrary, NoRenderApi)
 {
@@ -382,6 +382,7 @@ SLANG_UNIT_TEST(globalVariableShutdownLLVMImportedLibrary, NoRenderApi)
         LLVMDllImportTest::ImageFromLLVM::Library,
         kImportedLibrarySource,
         kImportingProgramSource,
+        String(),
         kImportedLibraryExpectedOutput);
 }
 
@@ -393,5 +394,6 @@ SLANG_UNIT_TEST(globalVariableShutdownCppImportedLibrary, NoRenderApi)
         LLVMDllImportTest::ImageFromLLVM::Program,
         kImportedLibrarySource,
         kImportingProgramSource,
+        String(),
         kImportedLibraryExpectedOutput);
 }
