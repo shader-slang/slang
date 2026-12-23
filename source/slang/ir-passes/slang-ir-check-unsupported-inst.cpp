@@ -594,16 +594,24 @@ void checkUnsupportedInst(TargetRequest* target, IRFunc* func, DiagnosticSink* s
     }
 }
 
-// Return why MSL cannot express the floating-point atomic load, exchange, compare-exchange, min
-// or max `atomic`, or nullptr if it can. Other atomic operations, and atomics whose value is not
-// floating-point, also return nullptr. MSL has `atomic_float` load, exchange and compare-exchange
-// on device memory only (MSL 4.1 spec, section 6.16.4), no floating-point atomic min or max, and
-// integer-only texture atomics (section 6.13). For example, `Atomic<float>.load` through a device
-// pointer fits, but the same load on a `groupshared Atomic<float>` does not. Device memory means
-// the `Global` and `UserPointer` address spaces, which the Metal emitter prints as `device`.
+// Return why MSL cannot express the floating-point atomic `atomic`, or nullptr if it can. Atomics
+// whose value is not floating-point return nullptr. MSL texture atomics are integer-only (MSL 4.1
+// spec, section 6.13), so a floating-point atomic on a texture element (detected by its result
+// type) gets a reason. Off a texture, MSL has `atomic_float` load, exchange and compare-exchange
+// on device memory only (section 6.16.4) and no floating-point atomic min or max; this function
+// does not check the other floating-point operations there (such as add), and returns nullptr
+// for them even where MSL has no such atomic. For example, `Atomic<float>.load` through a device pointer
+// fits, but the same load on a `groupshared Atomic<float>` does not. Device memory means the
+// `Global` and `UserPointer` address spaces, which the Metal emitter prints as `device`.
 static const char* getUnsupportedMetalFloatAtomicReason(IRAtomicOperation* atomic)
 {
-    switch (atomic->getOp())
+    // For example, `texture2d<float>` has no `atomic_fetch_add` member. Min and max get their own
+    // reason below.
+    const auto op = atomic->getOp();
+    if (isFloatingType(atomic->getDataType()) && op != kIROp_AtomicMin &&
+        op != kIROp_AtomicMax && getAtomicImageSubscript(atomic))
+        return "floating point atomic operation on a texture";
+    switch (op)
     {
     case kIROp_AtomicLoad:
     case kIROp_AtomicExchange:
@@ -617,12 +625,10 @@ static const char* getUnsupportedMetalFloatAtomicReason(IRAtomicOperation* atomi
     auto valueType = atomic->getDataType();
     if (!isFloatingType(valueType))
         return nullptr;
-    if (atomic->getOp() == kIROp_AtomicMin || atomic->getOp() == kIROp_AtomicMax)
+    if (op == kIROp_AtomicMin || op == kIROp_AtomicMax)
         return "floating point atomic min or max";
     if (valueType->getOp() != kIROp_FloatType)
         return "floating point atomic operation on a type other than 32-bit float";
-    if (getAtomicImageSubscript(atomic))
-        return "floating point atomic operation on a texture";
     auto destPtrType = cast<IRPtrTypeBase>(atomic->getPtr()->getDataType());
     switch (destPtrType->getAddressSpace())
     {

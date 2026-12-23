@@ -1,11 +1,7 @@
-// gather-texture2darray.slang
-
 //TEST:COMPARE_COMPUTE(targets=vk+cpu+llvm, filecheck-buffer=CHECK):-output-using-type -render-feature hardware-device
 // `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
 //TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -profile cs_6_6 -entry computeMain
-// TODO(#14153): Remove `no-downstream-validation` when #14153 is fixed.
-// `RWTexture2D<float>.InterlockedAddF32` emits `texture2d<float>::atomic_fetch_add`, which MSL does not have.
-//TEST:SIMPLE(filecheck=MTL,no-downstream-validation):-target metal -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=MTL,exit-code=2):-target metal -entry computeMain -stage compute
 
 // Test atomics on a RWTexture2D<float>.
 
@@ -23,7 +19,9 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     float originalValue;
 
     // HLSL: {{.*}}originalValue{{.*}} = NvInterlockedAddFp32({{.*}}t{{.*}}, {{.*}}, {{.*}}1.0{{.*}});
-    // MTL: atomic_fetch_add
+    // MSL texture atomics are integer-only, so Metal diagnoses this.
+    // MTL: error[E55204]
+    // MTL: intrinsic operation 'floating point atomic operation on a texture' is not supported
     t.InterlockedAddF32(uint2(1, 0), 1.0, originalValue);
 
     AllMemoryBarrier();
