@@ -219,10 +219,10 @@ as a struct of its elements; see [C calling convention](#c-calling-convention).
 ### C calling convention
 
 A function that native code defines or calls follows the C calling convention
-of the target platform: a function declared `__extern_cpp` or `export`, other
-than a compute shader entry point. The compiler gives such a function the
-signature that a C compiler gives to the C function with the same parameters,
-where each Slang type stands for this C type:
+of the target platform: a function declared `__extern_cpp`, `export` or
+`[DllExport]`, other than a compute shader entry point. The compiler gives such
+a function the signature that a C compiler gives to the C function with the
+same parameters, where each Slang type stands for this C type:
 
 | Slang type                                       | C type                                               |
 | ------------------------------------------------ | ---------------------------------------------------- |
@@ -263,7 +263,8 @@ A function that the Slang module defines has the signature that the C++ based
 CPU target gives to the same function: it takes a struct or an array parameter
 by address and a vector or a matrix parameter by value, and it returns an array
 through an additional pointer parameter at the end of the parameter list and
-any other result by value.
+any other result by value. A `[DllExport]` function differs in one point, as it
+does on the C++ based target: it takes a struct parameter by value.
 
 The compiler implements the convention of these platforms. How a struct, a
 vector, a matrix or an array is passed depends on its size and its fields:
