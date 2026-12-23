@@ -954,10 +954,10 @@ static SlangResult _parseGCCFamilyLine(
 {
     SLANG_ASSERT(options.modulePath.count);
 
-    // Only the Visual Studio toolchain links a freestanding image. On the platforms of this
-    // compiler family, the C library of the system starts an image and provides its functions,
-    // so a link for them has neither the entry point name nor the symbol aliases of such an image.
-    if (options.freestandingEntryPointName.count || options.symbolAliases.count)
+    // Only the Visual Studio toolchain links an image without a C runtime library or with an
+    // entry point of its own. On the platforms of this compiler family, the C library of the
+    // system starts an image and provides its functions.
+    if (options.disableCRT || options.entryPointName.count)
         return SLANG_E_NOT_IMPLEMENTED;
 
     PlatformKind platformKind = (options.platform == PlatformKind::Unknown)

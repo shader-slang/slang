@@ -282,6 +282,34 @@ export __extern_cpp LongDouble defined(Float3 s, float2 v, Double2 d)
     return r;
 }
 
+// A `[DllExport]` function takes a struct by value, as the same function of the host C++
+// target does, and has the name of its declaration as its symbol. `exported` returns `s`
+// scaled by `scale`. Whether an image for Windows marks the function `dllexport` depends on
+// the kind of image, which this test does not check.
+[DllExport]
+Float3 exported(Float3 s, float scale)
+// SYSV-DAG: define { double, float } @exported(double %0, float %1, float %2)
+// WIN64-DAG: define {{(dllexport )?}}void @exported(ptr sret([12 x i8]) align 4 %0, ptr %1, float %2)
+// AARCH64-DAG: define {{(dllexport )?}}[3 x float] @exported([3 x float] %0, float %1)
+{
+    Float3 r;
+    r.x = s.x * scale;
+    r.y = s.y * scale;
+    r.z = s.z * scale;
+    return r;
+}
+
+// A `[DllExport]` function takes an array by value as well, as the struct of its elements that
+// stands for the array in C. `exportedArray` returns the sum of the elements of `values`.
+[DllExport]
+float exportedArray(float values[3])
+// SYSV-DAG: define float @exportedArray(double %0, float %1)
+// WIN64-DAG: define {{(dllexport )?}}float @exportedArray(ptr %0)
+// AARCH64-DAG: define {{(dllexport )?}}float @exportedArray([3 x float] %0)
+{
+    return values[0] + values[1] + values[2];
+}
+
 // Calls every function that native code defines above, so that the module holds a call of each
 // of them, and returns the sum of their results.
 export __extern_cpp float callAll(Long2 l2, Double2 d2, LongDouble ld, Float2 f2, Int1 i1)

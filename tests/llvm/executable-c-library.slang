@@ -4,11 +4,11 @@
 // The object code that LLVM emits for a host program calls functions of the C library: the math
 // functions that LLVM does not expand inline, the conversions of `half`, the stack probe of a
 // large stack frame, `printf` and the functions that the optimizer replaces it with, and the
-// functions that copy, fill and scan memory, which the optimizer makes from loops. On Windows, an
-// executable that the LLVM backend builds does not link the C runtime library, and `slang-rt`
-// provides these functions, so the link fails if `slang-rt` lacks one of them. This test uses
-// each function and compares the result with the known value. The line with `-O2` covers the
-// functions that only the optimizer introduces.
+// functions that copy, fill, scan and compare memory, which the optimizer makes from loops and
+// from chains of comparisons. On Windows, an executable that the LLVM backend builds does not
+// link the C runtime library, and `slang-rt` provides these functions, so the link fails if
+// `slang-rt` lacks one of them. This test uses each function and compares the result with the
+// known value. The line with `-O2` covers the functions that only the optimizer introduces.
 
 // `main` returns 0, and the process ends with that value.
 // CHECK: result code = 0
@@ -94,6 +94,59 @@ int64_t countBytes(uint8_t* bytes)
     while (bytes[count] != 0)
         count++;
     return count;
+}
+
+struct Block
+{
+    uint64_t a0;
+    uint64_t a1;
+    uint64_t a2;
+    uint64_t a3;
+    uint64_t a4;
+    uint64_t a5;
+    uint64_t a6;
+    uint64_t a7;
+}
+
+// `fillBlock` sets the fields of `block` to multiples of `scale`.
+[noinline]
+void fillBlock(inout Block block, uint64_t scale)
+{
+    block.a0 = scale;
+    block.a1 = scale * 2;
+    block.a2 = scale * 3;
+    block.a3 = scale * 4;
+    block.a4 = scale * 5;
+    block.a5 = scale * 6;
+    block.a6 = scale * 7;
+    block.a7 = scale * 8;
+}
+
+// `sameWhenFilled` returns whether a block that is filled with `leftScale` equals a block that is
+// filled with `rightScale`. The optimizer merges the comparisons of the fields into one `memcmp`,
+// because the blocks are local variables that the calls of `fillBlock` keep in memory.
+[noinline]
+bool sameWhenFilled(uint64_t leftScale, uint64_t rightScale)
+{
+    Block left = {};
+    Block right = {};
+    fillBlock(left, leftScale);
+    fillBlock(right, rightScale);
+    if (left.a0 != right.a0)
+        return false;
+    if (left.a1 != right.a1)
+        return false;
+    if (left.a2 != right.a2)
+        return false;
+    if (left.a3 != right.a3)
+        return false;
+    if (left.a4 != right.a4)
+        return false;
+    if (left.a5 != right.a5)
+        return false;
+    if (left.a6 != right.a6)
+        return false;
+    return left.a7 == right.a7;
 }
 
 export __extern_cpp int main(int argc, Ptr<NativeString> argv)
@@ -261,6 +314,13 @@ export __extern_cpp int main(int argc, Ptr<NativeString> argv)
         gText[i] = i < 39 + argc ? uint8_t(96 + argc) : uint8_t(0);
     // CHECK: strlen ok
     check("strlen", double(countBytes((uint8_t*)__getAddress(gText))), 40.0);
+
+    // The blocks of the first call are equal, and the blocks of the second call differ.
+    uint64_t scale = uint64_t(argc) * 3;
+    double sameCount = (sameWhenFilled(scale, scale) ? 10.0 : 0.0) +
+                       (sameWhenFilled(scale, scale + 2) ? 1.0 : 0.0);
+    // CHECK: memcmp ok
+    check("memcmp", sameCount, 10.0);
 
     // The optimizer replaces a `printf` of a text without a format with `puts` or `putchar`.
     // CHECK: puts
