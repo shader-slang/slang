@@ -238,17 +238,28 @@ static void collectStoredVarsInCase(
     }
 }
 
-/// Collect all IRVar instructions that are loaded from within a case region.
-/// Uses iterative traversal with explicit worklist to avoid stack overflow.
-static void collectLoadedVarsInCase(
-    IRBlock* startBlock,
-    IRBlock* breakLabel,
-    HashSet<IRVar*>& loadedVars,
-    HashSet<IRBlock*>& visited)
+/// Check whether the value that `var` holds on entry to `startBlock` can still be read.
+/// A path stops counting once it overwrites the whole variable. Reads after the switch do count,
+/// because the value still has to get past `startBlock` to reach them.
+///
+/// Consider this example, where `startBlock` is the `default` block:
+///
+///     case 2: value = 1;
+///     default: break;
+///     }
+///     use(value);
+///
+/// Nothing in `default` reads `value`, but SSA promotion would still have to merge the value from
+/// `case 2` with the original one there, so the phi would end up on the `default` block.
+///
+/// Resources are the exception, and for them only reads before `breakLabel` count. Some targets
+/// can't store a resource in a local variable, so a resource that is read after the switch has to
+/// be promoted for later passes to work out which one it is.
+static bool canReadIncomingValue(IRVar* var, IRBlock* startBlock, IRBlock* breakLabel)
 {
-    if (!startBlock)
-        return;
+    bool isResource = isOpaqueType(var->getDataType()->getValueType(), nullptr);
 
+    HashSet<IRBlock*> visited;
     List<IRBlock*> worklist;
     worklist.add(startBlock);
 
@@ -257,38 +268,47 @@ static void collectLoadedVarsInCase(
         auto block = worklist.getLast();
         worklist.removeLast();
 
-        if (!block)
+        if (isResource && block == breakLabel)
             continue;
 
-        if (block == breakLabel)
+        if (!visited.add(block))
             continue;
 
-        if (visited.contains(block))
-            continue;
-        visited.add(block);
-
-        // Scan instructions for loads from IRVar
-        for (auto inst = block->getFirstInst(); inst; inst = inst->getNextInst())
+        bool isOverwritten = false;
+        for (auto inst : block->getChildren())
         {
-            if (auto load = as<IRLoad>(inst))
+            if (auto store = as<IRStore>(inst))
             {
-                if (auto var = as<IRVar>(load->getPtr()))
+                if (store->getPtr() == var)
                 {
-                    loadedVars.add(var);
+                    isOverwritten = true;
+                    break;
                 }
+            }
+
+            // Field and element addresses count as reads, because they are how part of a struct,
+            // vector or array gets loaded.
+            switch (inst->getOp())
+            {
+            case kIROp_Load:
+            case kIROp_FieldAddress:
+            case kIROp_GetElementPtr:
+                if (inst->getOperand(0) == var)
+                    return true;
+                break;
+            default:
+                break;
             }
         }
 
-        // Add successors to worklist
-        auto terminator = block->getTerminator();
-        if (!terminator)
+        if (isOverwritten)
             continue;
 
         for (auto succ : block->getSuccessors())
-        {
             worklist.add(succ);
-        }
     }
+
+    return false;
 }
 
 /// Find the fall-through target for a case block, if any.
@@ -447,45 +467,12 @@ static void detectSwitchFallThroughVars(ConstructSSAContext* context)
             if (storedVars.getCount() == 0)
                 continue; // No stores, nothing to protect
 
-            // Collect loaded vars in target case and any transitively reachable cases
-            HashSet<IRVar*> loadedVars;
-            HashSet<IRBlock*> processedTargets;
-            List<IRBlock*> targetsToProcess;
-            targetsToProcess.add(fallThroughTarget);
-
-            while (targetsToProcess.getCount() > 0)
-            {
-                auto targetLabel = targetsToProcess.getLast();
-                targetsToProcess.removeLast();
-
-                if (processedTargets.contains(targetLabel))
-                    continue;
-                processedTargets.add(targetLabel);
-
-                // Collect loads in this target
-                HashSet<IRBlock*> visitedForLoad;
-                collectLoadedVarsInCase(targetLabel, breakLabel, loadedVars, visitedForLoad);
-
-                // Check if this target also falls through
-                HashSet<IRBlock*> visitedForTargetFallThrough;
-                auto nextTarget = findFallThroughTarget(
-                    targetLabel,
-                    breakLabel,
-                    allCaseLabels,
-                    visitedForTargetFallThrough);
-                if (nextTarget && !processedTargets.contains(nextTarget))
-                {
-                    targetsToProcess.add(nextTarget);
-                }
-            }
-
-            // Variables that are stored in source AND loaded in target need protection
+            // A stored variable needs protection if its value can still be read after control
+            // falls through, whether that's in a later case or after the switch.
             for (auto var : storedVars)
             {
-                if (loadedVars.contains(var))
-                {
+                if (canReadIncomingValue(var, fallThroughTarget, breakLabel))
                     context->switchFallThroughVars.add(var);
-                }
             }
         }
     }
