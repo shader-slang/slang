@@ -424,7 +424,8 @@ err("unable-to-generate-code-for-target", 28, "unable to generate code for targe
 err(
     "slang-llvm-library-lacks-builder",
     29,
-    "the 'slang-llvm' library has no function '~functionName', which target '~target' needs; use the 'slang-llvm' library that comes with this compiler"
+    "the 'slang-llvm' library has no function '~functionName', which ~neededBy needs; use the 'slang-llvm' library that comes with this compiler",
+    span { loc = "location" }
 )
 
 warning(

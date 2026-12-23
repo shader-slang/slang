@@ -120,7 +120,15 @@ field is 12 bytes behind it.
 
 The generated code counts references inline. It calls `slang-rt` to allocate,
 destroy and free an instance, so an image that uses a class depends on
-`slang-rt` on every platform. JIT compiled code takes these functions from the
+`slang-rt` on every platform.
+
+An instance has to be destroyed by code of the backend that created it. The
+code that gives up the last reference destroys and frees the instance with the
+functions of its own backend: those of `slang-rt` here, and `new` and `delete`
+on the C++ based target. A reference to an instance therefore must not pass
+between an image of this target and an image of the C++ based target.
+
+JIT compiled code takes the functions of `slang-rt` from the
 process if it provides them, and otherwise from the `slang-rt` library, which
 the compiler loads with the shared library loader of the global session
 (`IGlobalSession::setSharedLibraryLoader`), as it loads `slang-llvm`.
@@ -168,8 +176,8 @@ layout, such as `LayoutPtr<T, CDataLayout>`, keeps that layout.
 
 A field with an explicit offset, such as `[[vk::offset(8)]]`, is at that offset
 in each of these layouts, and the bytes that it leaves unused are padding. The
-C++ based CPU target does not apply the attribute, so the two targets lay such
-a struct out differently.
+C++ based CPU target does not apply the attribute, so it lays such a struct out
+differently from the LLVM targets.
 
 ### Types and resources
 
@@ -238,7 +246,7 @@ vector, a matrix or an array is passed depends on its size and its fields:
 | Platform                                | An aggregate that is passed by value                                                                                                                                                          |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | x86-64 Linux and macOS (System V)       | At most 16 bytes: in up to two registers, a general-purpose one for each 8 bytes that hold an integer and a vector one for 8 bytes of floating-point values. Larger, or when the registers that are left do not hold all of it: copied to the stack. A larger result is written through a hidden pointer. |
-| x86-64 Windows                          | 1, 2, 4 or 8 bytes: as an integer of that size. Otherwise the caller passes the address of a copy, and a result is written through a hidden pointer.                                          |
+| x86-64 Windows                          | 1, 2, 4 or 8 bytes: as an integer of that size. Otherwise the caller passes the address of a copy that is aligned to 16 bytes, and a result is written through a hidden pointer.               |
 | AArch64 Linux, macOS and Windows        | One to four floating-point values of one type: in as many vector registers. Otherwise at most 16 bytes: in up to two general-purpose registers. Larger: the caller passes the address of a copy, and a result is written through a hidden pointer. |
 
 A `bool` and an integer narrower than `int` are extended to 32 bits where the
@@ -260,8 +268,9 @@ stand for, so the compiler reports an error for a function at this boundary
 that has a `ref` parameter of a type whose two layouts differ. The memory
 behind a pointer (`T*`) is not converted: native code that shares memory with
 the code of a SHADER target through a pointer sees the layout of that target.
-A struct that has a field with an explicit offset is passed as the C struct
-that has the field at that offset.
+A struct that has a field with an explicit offset crosses the boundary with
+the size, the alignment and the field offsets of its C layout, and the
+convention treats the bytes that no field occupies as padding.
 
 The following values have no C representation that the compiler can pass, and
 it reports an error for a function at this boundary that passes one by value:
