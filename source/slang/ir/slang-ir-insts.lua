@@ -3168,6 +3168,12 @@ local insts = {
 	{ IsSignedInt = { operands = { { "value" } } } },
 	{ IsVector = { operands = { { "value" } } } },
 	{ IsBindlessTextureNVEncodable = { operands = { { "value" } } } },
+	-- `IsDebugInfoEnabled()` returns whether the code is being generated with debug information
+	-- (`-g`). Library code guards run-time checks with it. The answer belongs to the target that
+	-- the code is generated for, so the instruction stays in a compiled module, and the peephole
+	-- pass replaces it by a constant once the module is linked for a target, which is before a
+	-- back end emits code.
+	{ IsDebugInfoEnabled = {} },
 	{ GetDynamicResourceHeap = { hoistable = true } },
 	{ TranslateBase = {
 		hoistable = true,

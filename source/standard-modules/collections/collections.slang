@@ -15,8 +15,14 @@ heap, which only host C++ code has today, so every container requires the capabi
 `cpu_host_cpp`.
 
 @remarks A *precondition* of an operation is a condition that has to be true when the operation
-begins. No operation checks its preconditions, and the behavior of a program that performs an
-operation whose precondition is false is undefined. An operation whose comment states no
+begins. A program that is compiled with debug information (`-g`) checks the preconditions of
+the operations of a container, and ends with an error message when one is false. A program
+without debug information checks no precondition. No program checks the preconditions of
+`RuntimeArrayObject<T>`: a container checks before it reaches its array, and a program that
+uses an array object itself gets no check. No program checks the precondition of
+`readAndMoveNext` of a container either, because a container keeps no record of whether it
+was written to since a cursor was made. The behavior of a program is undefined
+when a precondition that is not checked is false. An operation whose comment states no
 precondition has none.
 */
 [ExperimentalModule]
@@ -28,6 +34,18 @@ module collections;
 internal void _fail(NativeString format, int first, int second)
 {
     __intrinsic_asm "slang_endProgramWithError($0, $1, $2)";
+}
+
+/// End the program with an error when `condition` is false and the program is compiled with
+/// debug information, and do nothing otherwise. `format` is the message, in which `%d` stands
+/// for `first` and then for `second`.
+[ForceInline]
+internal void _debugCheck(bool condition, NativeString format, int first = 0, int second = 0)
+{
+    // We inline the check so that the compiler removes it from a program without debug
+    // information, together with the code that computes `condition`.
+    if (__isDebugInfoEnabled() && !condition)
+        _fail(format, first, second);
 }
 
 /// An array on the heap whose number of elements is fixed when it is allocated. Library
@@ -176,7 +194,13 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
     /// Precondition: `index` is an index of the list.
     public __subscript(int index) -> T
     {
-        get { return _buffer.value[index]; }
+        get
+        {
+            _checkIndex(
+                index,
+                "`ArrayList` was read at index %d, which is out of range for count %d");
+            return _buffer.value[index];
+        }
 
         // The subscript has no `set` accessor, because the compiler prefers `set` to `ref`
         // where both exist: `rows[i].append(7)` would then read the row, append to the copy,
@@ -184,6 +208,9 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
         [mutating]
         ref
         {
+            _checkIndex(
+                index,
+                "`ArrayList` was written at index %d, which is out of range for count %d");
             _makeUniqueWithCapacity(_count);
             return _buffer.value[index];
         }
@@ -205,6 +232,11 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
     [mutating]
     public void insert(int index, T value)
     {
+        _debugCheck(
+            index >= 0 && index <= _count,
+            "`ArrayList.insert` was called with index %d, which is out of range for count %d",
+            index,
+            _count);
         _makeUniqueWithCapacity(_count + 1);
         let buffer = _buffer.value;
         // `take` leaves the element that it moves out as all zero bits, so each assignment
@@ -221,6 +253,7 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
     [mutating]
     public T removeLast()
     {
+        _debugCheck(_count > 0, "`ArrayList.removeLast` was called on an empty list");
         _makeUniqueWithCapacity(_count);
         _count--;
         return _buffer.value.take(_count);
@@ -232,6 +265,9 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
     [mutating]
     public T removeAt(int index)
     {
+        _checkIndex(
+            index,
+            "`ArrayList.removeAt` was called with index %d, which is out of range for count %d");
         _makeUniqueWithCapacity(_count);
         let buffer = _buffer.value;
         let removed = buffer.take(index);
@@ -315,6 +351,15 @@ public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
             _count = lentCount;
         }
         return body(pointer, lentCount);
+    }
+
+    /// Check that `index` is an index of the list, in a program that is compiled with debug
+    /// information. `format` is the message of the operation, in which the first `%d` stands
+    /// for `index` and the second for the `count` of the list.
+    [ForceInline]
+    private void _checkIndex(int index, NativeString format)
+    {
+        _debugCheck(index >= 0 && index < _count, format, index, _count);
     }
 
     /// A cursor of a list is the index of the element that `readAndMoveNext` returns, or
@@ -429,14 +474,22 @@ public HashCode combineHash(HashCode first, HashCode second)
 public extension<T : __BuiltinIntegerType> T : IHashable
 {
     public bool isIdenticalTo(T other) { return this == other; }
-    public HashCode getHashCode() { return __hashBits(this.toUInt64()); }
+    public HashCode getHashCode()
+    {
+        // The hash code of an integer of at most 32 bits uses no 64-bit integer, which not
+        // every target has. The compiler evaluates the condition when it specializes the
+        // method for `T`, so the code for one type holds only one of the two calls.
+        if (sizeof(T) > 4)
+            return __hashBits64(this.toUInt64());
+        return __hashBits(this.toUInt());
+    }
 }
 
 /// Two `bool` values are identical when they are equal.
 public extension bool : IHashable
 {
     public bool isIdenticalTo(bool other) { return this == other; }
-    public HashCode getHashCode() { return __hashBits(this ? 1 : 0); }
+    public HashCode getHashCode() { return __hashBits(this ? 1u : 0u); }
 }
 
 /// Two floating-point values are identical when they have the same bits: `0.0` and `-0.0` are
@@ -455,7 +508,7 @@ public extension double : IHashable
     {
         return bit_cast<uint64_t>(this) == bit_cast<uint64_t>(other);
     }
-    public HashCode getHashCode() { return __hashBits(bit_cast<uint64_t>(this)); }
+    public HashCode getHashCode() { return __hashBits64(bit_cast<uint64_t>(this)); }
 }
 
 /// Two `half` values are identical when they have the same bits, as two `float` values are.
@@ -471,8 +524,14 @@ public extension half : IHashable
 /// Two values of an enum type are identical when their underlying integer values are equal.
 public extension<T : __EnumType> T : IHashable
 {
-    public bool isIdenticalTo(T other) { return uint64_t(this) == uint64_t(other); }
-    public HashCode getHashCode() { return __hashBits(uint64_t(this)); }
+    public bool isIdenticalTo(T other) { return this == other; }
+    public HashCode getHashCode()
+    {
+        // The underlying integer is hashed like a value of its own type, by its size.
+        if (sizeof(T) > 4)
+            return __hashBits64(uint64_t(this));
+        return __hashBits(uint(this));
+    }
 }
 
 /// Two vectors are identical when their elements at each index are identical.
@@ -604,7 +663,7 @@ public extension<T, let access : Access, let addrSpace : AddressSpace, L : IBuff
     Ptr<T, access, addrSpace, L> : IHashable
 {
     public bool isIdenticalTo(Ptr<T, access, addrSpace, L> other) { return this == other; }
-    public HashCode getHashCode() { return __hashBits(uint64_t(this)); }
+    public HashCode getHashCode() { return __hashBits64(uint64_t(this)); }
 }
 
 /// Two strings are identical when they hold the same bytes.
@@ -654,7 +713,7 @@ public extension<T : __ClassType> T : IHashable
     {
         return _getObjectAddress(this) == _getObjectAddress(other);
     }
-    public HashCode getHashCode() { return __hashBits(_getObjectAddress(this)); }
+    public HashCode getHashCode() { return __hashBits64(_getObjectAddress(this)); }
 }
 
 /// Two lists are identical when they have the same number of elements and their elements at
