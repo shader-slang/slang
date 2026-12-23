@@ -140,6 +140,16 @@ public:
     DeclRefBase* _getBaseOverride();
 };
 
+// Holds the exported constants and cached results for one resolution pass.
+// For E0 = E1 = 1 and Ei = E(i-1) * E(i-2), subexpressions are shared; caching
+// avoids resolving each occurrence separately. The next pass needs a fresh cache
+// so partially resolved expressions can make further progress.
+struct LinkTimeResolveContext
+{
+    Dictionary<String, IntVal*>& mapMangledNameToVal;
+    Dictionary<IntVal*, Val*> resolvedValues;
+};
+
 // A compile-time integer (may not have a specific concrete value)
 FIDDLE(abstract)
 class IntVal : public Val
@@ -151,8 +161,12 @@ class IntVal : public Val
 
     bool isLinkTimeVal();
     bool _isLinkTimeValOverride() { return false; }
-    Val* linkTimeResolve(Dictionary<String, IntVal*>& mapMangledNameToVal);
-    Val* _linkTimeResolveOverride(Dictionary<String, IntVal*>&) { return this; }
+    // Resolves this value using the linked program's exported constants.
+    // Overrides return this when unchanged, a rebuilt value after partial progress,
+    // or a ConstantIntVal when fully resolved. A symbolic result must never be null:
+    // ComponentType::tryFoldIntVal needs it for the next pass.
+    Val* linkTimeResolve(LinkTimeResolveContext& context);
+    Val* _linkTimeResolveOverride(LinkTimeResolveContext&) { return this; }
 };
 
 // Trivial case of a value that is just a constant integer
@@ -183,7 +197,7 @@ class DeclRefIntVal : public IntVal
     DeclRefIntVal(Type* inType, DeclRef<VarDeclBase> inDeclRef) { setOperands(inType, inDeclRef); }
 
     bool _isLinkTimeValOverride();
-    Val* _linkTimeResolveOverride(Dictionary<String, IntVal*>& map);
+    Val* _linkTimeResolveOverride(LinkTimeResolveContext& context);
 };
 
 FIDDLE()
@@ -225,7 +239,7 @@ class TypeCastIntVal : public IntVal
         return false;
     }
 
-    Val* _linkTimeResolveOverride(Dictionary<String, IntVal*>& map);
+    Val* _linkTimeResolveOverride(LinkTimeResolveContext& context);
 };
 
 // Return the index of the operand that alone gives the result of the short-circuiting
@@ -334,7 +348,7 @@ class BuiltinOperationIntVal : public IntVal
         return false;
     }
 
-    Val* _linkTimeResolveOverride(Dictionary<String, IntVal*>& map);
+    Val* _linkTimeResolveOverride(LinkTimeResolveContext& context);
 };
 
 FIDDLE(abstract)
@@ -745,6 +759,7 @@ public:
     void _toTextOverride(StringBuilder& out);
     Val* _substituteImplOverride(ASTBuilder* astBuilder, SubstitutionSet subst, int* ioDiff);
     Val* _resolveImplOverride();
+    Val* _linkTimeResolveOverride(LinkTimeResolveContext& context);
 
     static IntVal* neg(ASTBuilder* astBuilder, IntVal* base);
     static IntVal* add(ASTBuilder* astBuilder, IntVal* op0, IntVal* op1);
