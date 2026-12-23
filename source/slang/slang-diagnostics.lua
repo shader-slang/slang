@@ -424,7 +424,8 @@ err("unable-to-generate-code-for-target", 28, "unable to generate code for targe
 err(
     "slang-llvm-library-lacks-builder",
     29,
-    "the 'slang-llvm' library has no function '~functionName', which target '~target' needs; use the 'slang-llvm' library that comes with this compiler"
+    "the 'slang-llvm' library has no function '~functionName', which ~neededBy needs; use the 'slang-llvm' library that comes with this compiler",
+    span { loc = "location" }
 )
 
 warning(
@@ -6010,6 +6011,14 @@ err(
     span { loc = "location", message = "unresolved external symbol '~symbol:IRInst'." }
 )
 
+err(
+    "dll-export-name-conflict",
+    45002,
+    "exported name is used by more than one function",
+    span { loc = "location", message = "another [DllExport] function is already exported as '~name'; native code finds an exported function by its name alone, so each [DllExport] function needs a name of its own" },
+    note { message = "see the other [DllExport] function named '~name'", span { loc = "otherLocation" } }
+)
+
 -- 451xx - Coverage instrumentation (-trace-coverage)
 
 err(
@@ -6499,7 +6508,7 @@ err(
     "type-not-passable-by-native-calling-convention",
     55222,
     "type cannot be passed to or from native code",
-    span { loc = "location", message = "'~func:IRInst' passes a value of type '~type:IRInst' to or from native code, and the type has no C representation that the current code generation target can pass: it is or contains a vector of 'bool', a 'half' in an aggregate, a type without a size, or a type that C aligns to more than 8 bytes" }
+    span { loc = "location", message = "'~func:IRInst' passes a value of type '~type:IRInst' to or from native code, and the type has no C representation that the current code generation target can pass: it is or contains a vector of 'bool', a 'half' in an aggregate, a type without a size, or a type that C aligns to more than 8 bytes; or it is the type of a 'ref' parameter and has another layout in C" }
 )
 
 err(

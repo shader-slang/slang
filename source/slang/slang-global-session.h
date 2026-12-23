@@ -330,7 +330,9 @@ public:
     ISlangSharedLibrary* getOrLoadSlangLLVM();
 
     /// Returns `slang-rt`, the runtime library of generated host code, as the shared library
-    /// loader of the session loads it, or null when the loader fails to load it.
+    /// loader of the session loads it, or null when the loader fails to load it. The result is
+    /// a counted reference, because the session releases its own when the host sets another
+    /// loader.
     ComPtr<ISlangSharedLibrary> getOrLoadSlangRuntime();
 
     ComPtr<ISlangSharedLibraryLoader>

@@ -808,8 +808,8 @@ struct LLVMEmitter
             isSharedLibrary ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
 
         // Every version creates the same builder. A library without version 4 still serves the
-        // code that needs none of the methods of that version; the code that needs one checks
-        // `builderHasVersion4` before the call.
+        // code that needs none of the methods of that version; `checkBuilderVersion` reports the
+        // code that needs one before we emit it.
         auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
         builderHasVersion4 = builderFunc != nullptr;
         if (!builderFunc && !isSharedLibrary)
@@ -817,10 +817,14 @@ struct LLVMEmitter
         if (!builderFunc)
         {
             // The library is of another version than this compiler, and the diagnostic says so.
+            StringBuilder neededBy;
+            neededBy << "target '"
+                     << TypeTextUtil::getCompileTargetName(
+                            SlangCompileTarget(codeGenContext->getTargetFormat()))
+                     << "'";
             codeGenContext->getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
                 .functionName = builderFuncName,
-                .target = TypeTextUtil::getCompileTargetName(
-                    SlangCompileTarget(codeGenContext->getTargetFormat()))});
+                .neededBy = neededBy.produceString()});
             return SLANG_FAIL;
         }
 
@@ -1270,9 +1274,9 @@ struct LLVMEmitter
         return llvmValue;
     }
 
-    // Allocates stack memory for given type. Returns a pointer to the start of
-    // that memory.
-    LLVMInst* emitStackVariable(IRType* type)
+    // Allocates stack memory for given type, aligned to at least `minAlignment`
+    // bytes. Returns a pointer to the start of that memory.
+    LLVMInst* emitStackVariable(IRType* type, IRIntegerValue minAlignment = 1)
     {
         IRSizeAndAlignment sizeAlignment = types->getSizeAndAlignment(type, defaultPointerRules);
 
@@ -1280,7 +1284,9 @@ struct LLVMEmitter
         // https://llvm.org/docs/Frontend/PerformanceTips.html#use-of-allocas
         builder->insertIntoBlock(stackHeaderBlock);
 
-        LLVMInst* alloca = builder->emitAlloca(sizeAlignment.getStride(), sizeAlignment.alignment);
+        LLVMInst* alloca = builder->emitAlloca(
+            sizeAlignment.getStride(),
+            Math::Max(IRIntegerValue(sizeAlignment.alignment), minAlignment));
 
         builder->insertIntoBlock(currentBlock);
         return alloca;
@@ -1537,17 +1543,9 @@ struct LLVMEmitter
         auto valType = isLoad ? inst->getDataType() : val->getDataType();
         auto ordering = getAtomicOrdering(inst->getOperand(isLoad ? 1 : 2));
 
-        if (!builderHasVersion4)
-        {
-            // The builder of an older library does not have the methods that we would call.
-            // The diagnostic is an internal error, which ends the compilation at this call, so
-            // no code is generated for the module.
-            getSink()->diagnose(Diagnostics::Unimplemented{
-                .feature = "atomic operations with a `slang-llvm` library that is older than "
-                           "the compiler",
-                .location = inst->sourceLoc});
-            return nullptr;
-        }
+        // The builder of an older library does not have the methods that we call below, and
+        // `checkBuilderVersion` has rejected a module with an atomic operation for it.
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         auto alignment =
             types->getSizeAndAlignment(valType, getBufferLayoutRules(ptr->getDataType())).alignment;
@@ -1819,7 +1817,14 @@ struct LLVMEmitter
                 auto var = static_cast<IRVar*>(inst);
                 auto ptrType = var->getDataType();
 
-                LLVMInst* llvmVar = emitStackVariable(ptrType->getValueType());
+                // A decoration can require more alignment of the address of the variable
+                // than its type has, as the C calling convention of some targets does of
+                // the copy of an argument.
+                IRIntegerValue minAlignment = 1;
+                if (auto alignedDecoration = var->findDecoration<IRAlignedAddressDecoration>())
+                    minAlignment = getIntVal(alignedDecoration->getAlignment());
+
+                LLVMInst* llvmVar = emitStackVariable(ptrType->getValueType(), minAlignment);
 
                 CharSlice linkageName, prettyName;
                 if (maybeGetName(&linkageName, &prettyName, inst))
@@ -1938,8 +1943,7 @@ struct LLVMEmitter
             break;
 
         case kIROp_AtomicStore:
-            // An atomic store gives no value, and it emits nothing with a library that does not
-            // have the atomic operations.
+            // An atomic store gives no value.
             return emitAtomicOperation(cast<IRAtomicOperation>(inst));
 
         case kIROp_LoadFromUninitializedMemory:
@@ -2359,10 +2363,6 @@ struct LLVMEmitter
                 auto callInst = static_cast<IRCall*>(inst);
                 auto funcValue = callInst->getCallee();
 
-                // The callee is a function of the module, or a value that holds the address
-                // of a function, such as the address that a `[DllImport]` function loads.
-                bool isCalleeFunc = as<IRFunc>(funcValue) != nullptr;
-
                 if (!mapInstToLLVM.containsKey(funcValue))
                 {
                     // Function is missing - likely reason for this is that it's
@@ -2381,7 +2381,6 @@ struct LLVMEmitter
                             targetIntrinsic,
                             targetIntrinsic->getDefinition());
                         mapInstToLLVM[funcValue] = llvmFunc;
-                        isCalleeFunc = true;
                     }
                 }
 
@@ -2411,8 +2410,11 @@ struct LLVMEmitter
                         args.add(allocValue);
                 }
                 auto llvmArgs = Slice(args.begin(), args.getCount());
-                auto returnVal = isCalleeFunc ? builder->emitCall(findValue(funcValue), llvmArgs)
-                                              : emitCallThroughAddress(callInst, llvmArgs);
+                // The callee is a function, or a value that holds the address of a function,
+                // such as the address that a `[DllImport]` function loads.
+                auto returnVal = isCallThroughAddress(callInst)
+                                     ? emitCallThroughAddress(callInst, llvmArgs)
+                                     : builder->emitCall(findValue(funcValue), llvmArgs);
                 if (followsCConvention)
                 {
                     // The call says how each argument is passed as the callee does. The
@@ -2667,7 +2669,8 @@ struct LLVMEmitter
         if (!nativeAttr)
             return;
         // `lowerNativeCallingConvention` attaches the attribute only for a convention that the
-        // `slang-llvm` library has named, and a library that names one has version 4.
+        // `slang-llvm` library has named. The library got the function that names a convention
+        // after `createLLVMBuilder_V4`, so a library that names one has version 4.
         SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         for (UInt i = 0; i < funcType->getParamCount(); ++i)
@@ -2692,20 +2695,20 @@ struct LLVMEmitter
         }
     }
 
+    // Returns whether the callee of `callInst` is a value that holds the address of a function,
+    // such as the address that a `[DllImport]` function loads, and not a function of the module.
+    static bool isCallThroughAddress(IRCall* callInst)
+    {
+        return !as<IRFunc>(callInst->getCallee());
+    }
+
     // Emits the call `callInst`, whose callee is a value that holds the address of a function,
     // with the LLVM values `args`.
     LLVMInst* emitCallThroughAddress(IRCall* callInst, Slice<LLVMInst*> args)
     {
-        if (!builderHasVersion4)
-        {
-            // The builder of an older library does not have the method that we would call.
-            // The diagnostic is an internal error, which ends the compilation at this call.
-            getSink()->diagnose(Diagnostics::Unimplemented{
-                .feature = "a call through the address of a function with a `slang-llvm` "
-                           "library that is older than the compiler",
-                .location = callInst->sourceLoc});
-            return nullptr;
-        }
+        // The builder of an older library does not have the method that we call below, and
+        // `checkBuilderVersion` has rejected a module with a call through an address for it.
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         // The type of the address is the type of the function, which gives the call its
         // signature.
@@ -2763,6 +2766,13 @@ struct LLVMEmitter
         return sp;
     }
 
+    // Returns whether `func` is a `[DllExport]` function that the module defines, which the
+    // image exports whatever kind of image it is.
+    static bool isDllExportDefinition(IRFunc* func)
+    {
+        return isDefinition(func) && func->findDecoration<IRDllExportDecoration>();
+    }
+
     LLVMInst* ensureFuncDecl(IRFunc* func)
     {
         if (mapInstToLLVM.containsKey(func))
@@ -2794,20 +2804,12 @@ struct LLVMEmitter
             // the function there.
             const bool isSharedLibrary =
                 codeGenContext->getTargetFormat() == CodeGenTarget::HostSharedLibrary;
-            if (isDefinition(func) &&
-                (isSharedLibrary || func->findDecoration<IRDllExportDecoration>()))
+            if ((isSharedLibrary && isDefinition(func)) || isDllExportDefinition(func))
             {
                 // The builder of a library without `createLLVMBuilder_V4` ignores the attribute.
-                // `init` requires that function for a shared library.
-                if (!builderHasVersion4)
-                {
-                    // The diagnostic is an internal error, which ends the compilation, so that
-                    // no image is generated without the export.
-                    getSink()->diagnose(Diagnostics::Unimplemented{
-                        .feature = "a `[DllExport]` function with a `slang-llvm` library that "
-                                   "is older than the compiler",
-                        .location = func->sourceLoc});
-                }
+                // `init` requires that function for a shared library, and `checkBuilderVersion`
+                // has rejected a module with a `[DllExport]` function for it.
+                SLANG_RELEASE_ASSERT(builderHasVersion4);
                 funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXPORTED;
             }
         }
@@ -3675,11 +3677,79 @@ struct LLVMEmitter
         return SLANG_OK;
     }
 
+    // Returns, in the words of a diagnostic, what makes `inst` need a builder of version 4, or
+    // null if a builder of version 3 emits `inst` as well.
+    static const char* getFeatureOfBuilderVersion4(IRInst* inst)
+    {
+        switch (inst->getOp())
+        {
+        case kIROp_AtomicLoad:
+        case kIROp_AtomicStore:
+        case kIROp_AtomicAdd:
+        case kIROp_AtomicSub:
+            return "an atomic operation";
+        case kIROp_Call:
+            return isCallThroughAddress(cast<IRCall>(inst))
+                       ? "a call through the address of a function"
+                       : nullptr;
+        case kIROp_Func:
+            // The builder exports a function from an image from version 4 on.
+            return isDllExportDefinition(cast<IRFunc>(inst)) ? "a [DllExport] function" : nullptr;
+        default:
+            return nullptr;
+        }
+    }
+
+    // Reports `inst` if it needs a builder of version 4, and returns whether it does.
+    bool diagnoseIfNeedsBuilderVersion4(IRInst* inst)
+    {
+        auto feature = getFeatureOfBuilderVersion4(inst);
+        if (!feature)
+            return false;
+        getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
+            .functionName = "createLLVMBuilder_V4",
+            .neededBy = feature,
+            .location = inst->sourceLoc});
+        return true;
+    }
+
+    // Fails, with a diagnostic, if the code of `irModule` needs a builder of version 4 and the
+    // `slang-llvm` library that we loaded has none.
+    SlangResult checkBuilderVersion(IRModule* irModule)
+    {
+        if (builderHasVersion4)
+            return SLANG_OK;
+
+        // An older library is a state of the installation, not a defect of the compiler, so we
+        // report an ordinary error before we emit anything, rather than an internal error at
+        // the call of the missing method. We report the first instruction only, because every
+        // one of them has the same remedy.
+        for (auto globalInst : irModule->getGlobalInsts())
+        {
+            if (diagnoseIfNeedsBuilderVersion4(globalInst))
+                return SLANG_FAIL;
+            auto code = as<IRGlobalValueWithCode>(globalInst);
+            if (!code)
+                continue;
+            for (auto block : code->getBlocks())
+            {
+                for (auto inst : block->getChildren())
+                {
+                    if (diagnoseIfNeedsBuilderVersion4(inst))
+                        return SLANG_FAIL;
+                }
+            }
+        }
+        return SLANG_OK;
+    }
+
     // Emits `irModule` and the startup code of the image into the LLVM module of the builder,
     // after a successful `init`. The function fails after it reports a diagnostic, and the
     // caller then does not ask the builder for output.
     SlangResult processModule(IRModule* irModule)
     {
+        SLANG_RETURN_ON_FAIL(checkBuilderVersion(irModule));
+
         {
             IRBuilder irBuilder(irModule);
             defaultPointerRules = getTypeLayoutRuleForBuffer(

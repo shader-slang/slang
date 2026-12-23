@@ -23,6 +23,28 @@ __extern_cpp float takeHalf(HalfAndInt v);
 // The address of such a value can cross the boundary, because nothing is passed by value.
 __extern_cpp float takeHalfAddress(HalfAndInt* v);
 
+// A struct of 40 bytes, which every convention passes in memory, where the kind of a field
+// does not matter. The compiler reports it as it reports the small struct above, so that the
+// rule does not depend on the size of the struct: a `half` field, and a vector of `half`.
+struct LargeWithHalf
+{
+    half h;
+    double4 v;
+}
+struct LargeWithHalfVector
+{
+    half2 h;
+    double4 v;
+}
+
+__extern_cpp float takeLargeHalf(LargeWithHalf v);
+//CHECK:           ^^^^^^^^^^^^^ type cannot be passed to or from native code
+//CHECK:           ^^^^^^^^^^^^^ 'takeLargeHalf' passes a value of type 'LargeWithHalf' to or from native code, and the type has no C representation
+
+__extern_cpp LargeWithHalfVector returnLargeHalfVector(int a);
+//CHECK:                         ^^^^^^^^^^^^^^^^^^^^^ type cannot be passed to or from native code
+//CHECK:                         ^^^^^^^^^^^^^^^^^^^^^ 'returnLargeHalfVector' passes a value of type 'LargeWithHalfVector' to or from native code, and the type has no C representation
+
 // A struct that holds a vector of `bool`.
 struct IntAndBoolVector
 {
@@ -52,6 +74,10 @@ export __extern_cpp float caller(float x)
     v.h = half(x);
     v.b = 2;
     float r = takeHalf(v) + takeHalfAddress(nullptr);
+    LargeWithHalf large;
+    large.h = half(x);
+    large.v = double4(1, 2, 3, 4);
+    r += takeLargeHalf(large) + float(returnLargeHalfVector(1).v.x);
     if (returnBoolVector(1).x)
         r += 1;
     bool3 flags;
