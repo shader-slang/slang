@@ -169,8 +169,7 @@ SLANG_UNIT_TEST(lexerSubrangeReaderSharesEndOfFile, NoRenderApi)
     TokenReader replacement(tokens, tokens + 1, rangeEnd);
     SLANG_CHECK(bool(replacement.advanceIf<CommaToken>()));
     SLANG_CHECK(
-        replacement.peekToken().tryGetPooledObject() ==
-        storedEndOfFile.tryGetPooledObject());
+        replacement.peekToken().tryGetPooledObject() == storedEndOfFile.tryGetPooledObject());
     SLANG_CHECK(replacement.peekToken().getLoc() == storedEndOfFile.getLoc());
     SLANG_CHECK(replacement.peekToken().getFlags() == storedEndOfFile.getFlags());
     SLANG_CHECK(replacement.peekToken().getLogicalSpelling() == ")");
@@ -243,7 +242,9 @@ SLANG_UNIT_TEST(lexerReturnsEndOfDirectiveTokensForNewLineSpellings, NoRenderApi
     // The documentation of `TokenPool::createEndOfDirective` says that all of the tokens
     // that it creates in one pool share one `TokenObj`. We create one of those tokens here,
     // and compare its `TokenObj` with that of each `EndOfDirective` token that the lexer returns.
-    const auto endOfDirectiveFromPool = pool.createEndOfDirective(SourceLoc(), 0);
+    const auto sharedEndOfDirectiveObject =
+        pool.createEndOfDirective(SourceLoc(), 0).tryGetPooledObject();
+    SLANG_CHECK_ABORT(sharedEndOfDirectiveObject);
 
     // The input for each case is an identifier with the same bytes before and after it,
     // which the lexer reads as one `NewLine` trivia lexeme each time. The fields `physical`
@@ -289,9 +290,7 @@ SLANG_UNIT_TEST(lexerReturnsEndOfDirectiveTokensForNewLineSpellings, NoRenderApi
         for (auto token : endOfDirectiveTokens)
         {
             SLANG_CHECK(token.is<EndOfDirectiveToken>());
-            SLANG_CHECK(
-                token.tryGetPooledObject() ==
-                endOfDirectiveFromPool.tryGetPooledObject());
+            SLANG_CHECK(token.tryGetPooledObject() == sharedEndOfDirectiveObject);
             SLANG_CHECK(token.getSpellingRange().begin == token.getLoc());
             SLANG_CHECK(token.getSpellingRange().end == token.getLoc());
             SLANG_CHECK(token.getPhysicalSpellingLength() == 0);
