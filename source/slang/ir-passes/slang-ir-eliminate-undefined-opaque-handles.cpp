@@ -38,9 +38,9 @@ namespace Slang
 // accesses, such as a combined texture-sampler or an address into the contents of the resource.
 // For assembly, the `AssumeValidResourceOperands` decoration supplies the whole-block guarantee;
 // an unannotated block remains in place for diagnosis.
-// Every other use, such as a call argument or a store of the handle itself, is left in place. A
-// handle that such a use keeps alive is reported by `diagnoseUndefinedOpaqueHandles`, so a use that
-// the recognizers below miss fails compilation rather than being rewritten wrongly.
+// The access rewrite leaves other uses in place, including stores of the handle itself and
+// arguments to calls we could not specialize. If such a use keeps the handle alive through
+// dead-code elimination, `diagnoseUndefinedOpaqueHandles` reports it.
 //
 // If `t` is instead passed to a function that samples it, we specialize the call: the callee is
 // cloned with `t`'s parameter replaced by an undefined handle of its own, and the sample in the
@@ -50,8 +50,8 @@ namespace Slang
 // The simplifier, which also runs on each clone that specialization creates, removes some uses
 // before this pass sees them: it removes a `DebugValue` of an undefined value, and folds the
 // texture or sampler extracted from a combined texture-sampler to that operand of it, or to an
-// undefined value if the combined texture-sampler is itself undefined. We do not recognize those
-// uses here, so one that reaches this pass anyway is reported.
+// undefined value if the combined texture-sampler is itself undefined. This pass leaves any
+// remaining debug uses and extractions in place.
 
 /// Return whether `inst` is an undefined value, a `LoadFromUninitializedMemory` or a `Poison`, of
 /// an image, sampler or acceleration-structure type. VUID-12464 forbids exactly these types as the
@@ -61,30 +61,27 @@ static bool isUndefinedOpaqueHandle(IRInst* inst)
     return as<IRUndefined>(inst) && isImageSamplerOrAccelerationStructureType(inst->getDataType());
 }
 
-/// Call `f` on every undefined opaque handle in `module`. The handles are collected first, so `f`
-/// may remove the handle it is given.
-template<typename F>
-static void forEachUndefinedOpaqueHandle(IRModule* module, F const& f)
+/// Calls `f` on each handle in `module` selected by `matches`. The handles are collected
+/// first, so `f` may remove the handle it is given.
+template<typename Predicate, typename F>
+static void forEachMatchingHandle(IRModule* module, Predicate const& matches, F const& f)
 {
     List<IRInst*> handles;
 
-    // `IRUndefined` has two kinds, `LoadFromUninitializedMemory` and `Poison`, and we look for
-    // both. A `Poison` is hoistable, so it lives at module scope, where `overAllBlocks` does not
-    // look.
+    // `overAllBlocks` skips module-scope instructions such as hoisted `Poison` values.
     for (auto globalInst : module->getGlobalInsts())
     {
-        if (isUndefinedOpaqueHandle(globalInst))
+        if (matches(globalInst))
             handles.add(globalInst);
     }
 
-    // A `LoadFromUninitializedMemory` lives in the function that reads the uninitialized memory.
     overAllBlocks(
         module,
         [&](IRBlock* block)
         {
             for (auto inst : block->getChildren())
             {
-                if (isUndefinedOpaqueHandle(inst))
+                if (matches(inst))
                     handles.add(inst);
             }
         });
@@ -329,12 +326,17 @@ struct UndefinedOpaqueHandleEliminationContext
     }
 };
 
+// TODO: Extend undefined-handle elimination to cover the remaining uses
+// that currently require a target-specific diagnostic.
 void eliminateUndefinedOpaqueHandles(IRModule* module, CodeGenContext* codeGenContext)
 {
     // A module without an undefined opaque handle has no call to specialize and no access to
     // rewrite, so we skip the walk over every call that `specializeFunctionCalls` makes.
     bool hasUndefinedHandle = false;
-    forEachUndefinedOpaqueHandle(module, [&](IRInst*) { hasUndefinedHandle = true; });
+    forEachMatchingHandle(
+        module,
+        isUndefinedOpaqueHandle,
+        [&](IRInst*) { hasUndefinedHandle = true; });
     if (!hasUndefinedHandle)
         return;
 
@@ -357,21 +359,59 @@ void eliminateUndefinedOpaqueHandles(IRModule* module, CodeGenContext* codeGenCo
     {
     }
 
-    // After specialization, no call that we could specialize passes an undefined handle, so we can
-    // rewrite the accesses through each one. A call that we could not specialize, such as one to a
-    // function without a body, still passes its handle, which is then reported.
-    forEachUndefinedOpaqueHandle(module, [&](IRInst* handle) { context.addToWorkList(handle); });
+    // After specialization, collect the handles again so we also rewrite accesses in
+    // the clones. A call we could not specialize, such as one to a function without
+    // a body, still passes its handle. We diagnose it if it survives dead-code elimination.
+    forEachMatchingHandle(
+        module,
+        isUndefinedOpaqueHandle,
+        [&](IRInst* handle) { context.addToWorkList(handle); });
     context.processWorkList();
+}
+
+/// Returns whether `inst` is an undefined handle that requires a diagnostic after
+/// SPIR-V legalization.
+static bool isUnsupportedUndefinedHandle(IRInst* inst)
+{
+    if (!as<IRUndefined>(inst))
+        return false;
+
+    auto type = inst->getDataType();
+
+    // Vulkan forbids `OpUndef` for images, samplers and acceleration structures.
+    if (isImageSamplerOrAccelerationStructureType(type))
+        return true;
+
+    // An undefined parameter group has no buffer to read from. A callee can skip
+    // the read and return a defined result, so we cannot replace the entire call
+    // with an undefined value.
+    if (as<IRUniformParameterGroupType>(type))
+        return true;
+
+    // An array of constant buffers lowers to an array of Uniform pointers.
+    // Indexing it would store or extract a logical pointer. A structured buffer
+    // can also lower to a Uniform pointer, so check for the type name preserved
+    // on the undefined ConstantBuffer or array.
+    auto ptr = as<IRPtrTypeBase>(unwrapArray(type));
+    return ptr && ptr->getAddressSpace() == AddressSpace::Uniform &&
+           inst->findDecoration<IRUserTypeNameDecoration>();
 }
 
 void diagnoseUndefinedOpaqueHandles(IRModule* module, DiagnosticSink* sink)
 {
-    forEachUndefinedOpaqueHandle(
+    forEachMatchingHandle(
         module,
+        isUnsupportedUndefinedHandle,
         [&](IRInst* handle)
         {
+            StringBuilder typeName;
+            if (auto hint = handle->findDecoration<IRUserTypeNameDecoration>())
+                typeName << hint->getUserTypeName()->getStringSlice();
+            else
+                getTypeNameHint(typeName, handle->getDataType());
+
             sink->diagnose(Diagnostics::UseOfUninitializedOpaqueHandle{
-                .handleType = handle->getDataType(),
+                .handleType = typeName.produceString(),
                 .location = findBestSourceLocFromUses(handle)});
         });
 }

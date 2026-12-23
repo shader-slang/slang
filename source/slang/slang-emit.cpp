@@ -2266,6 +2266,11 @@ Result linkAndOptimizeIR(
         //
         SLANG_PASS(legalizeResourceTypes, targetProgram, sink);
 
+        // The first legalizeEmptyArray pass could only see the undefined aggregate.
+        // Splitting its fields can expose a load through an undefined ParameterBlock.
+        // Fold these accesses here even at -O0, before target-specific lowering.
+        SLANG_PASS(legalizeEmptyArray, sink);
+
         // We also need to legalize empty types for Metal targets.
         switch (target)
         {

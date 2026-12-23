@@ -1,6 +1,16 @@
+// The TEST_2 HLSL checks omit downstream validation because FXC rejects a read of
+// an uninitialized resource array, including the equivalent plain-local spelling.
 //TEST:SIMPLE(diag=CHECK1): -target hlsl -DTEST_1
-//TEST:SIMPLE(diag=CHECK2,non-exhaustive): -target hlsl -DTEST_2
-// non-exhaustive due to pre-existing internal error (99999) triggered after diagnostic
+//TEST:SIMPLE(diag=CHECK2,exit-code=0,no-downstream-validation): -target hlsl -DTEST_2
+//TEST:SIMPLE(filecheck=HLSL2,no-downstream-validation): -target hlsl -DTEST_2 -entry cs_main -stage compute
+
+// TEST_1 rejects an initializer list for a resource field. In TEST_2, process
+// samples bar[0] only when foo.sample_bar is true. Passing the unwritten struct
+// should produce just the uninitialized-variable warning. Check that HLSL reads
+// the same uninitialized array it would emit for a plain local.
+
+// HLSL2: Texture2D<float4 > [[BAR:[A-Za-z0-9_]+]][2L];
+// HLSL2: [[BAR]][int(0)].Sample(
 
 SamplerState sampler;
 
@@ -42,6 +52,5 @@ float4 cs_main(uint3 thread_id : SV_DispatchThreadID) {
     const let result = process(foo);
 //CHECK2:                     ^ use of uninitialized variable
 //CHECK2:                     ^ use of uninitialized variable 'foo'
-//CHECK2:                     ^ use of uninitialized opaque handle 'array<Texture2D,2>'.
     return result.color;
 }
