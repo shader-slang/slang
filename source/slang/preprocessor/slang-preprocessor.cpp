@@ -1295,7 +1295,14 @@ static void reportMacroDefinitionForContentAssist(Preprocessor* preprocessor, Ma
     MacroDefinitionContentAssistInfo info;
     info.name = def->getName();
     info.loc = def->getLoc();
-    info.tokenList = def->tokens.m_tokens;
+
+    // The `TokenList` in `def->tokens` holds the tokens of the macro body, followed by
+    // the EOF token that ends every `TokenList`. We report only the tokens of the macro
+    // body, which are the tokens that iteration over a `TokenList` yields.
+    //
+    for (auto token : def->tokens)
+        info.tokenList.add(token);
+
     for (auto param : def->params)
     {
         MacroDefinitionContentAssistInfo::Param p;
