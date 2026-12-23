@@ -2358,10 +2358,6 @@ struct LLVMEmitter
                 auto callInst = static_cast<IRCall*>(inst);
                 auto funcValue = callInst->getCallee();
 
-                // The callee is a function of the module, or a value that holds the address
-                // of a function, such as the address that a `[DllImport]` function loads.
-                bool isCalleeFunc = as<IRFunc>(funcValue) != nullptr;
-
                 if (!mapInstToLLVM.containsKey(funcValue))
                 {
                     // Function is missing - likely reason for this is that it's
@@ -2380,7 +2376,6 @@ struct LLVMEmitter
                             targetIntrinsic,
                             targetIntrinsic->getDefinition());
                         mapInstToLLVM[funcValue] = llvmFunc;
-                        isCalleeFunc = true;
                     }
                 }
 
@@ -2410,8 +2405,11 @@ struct LLVMEmitter
                         args.add(allocValue);
                 }
                 auto llvmArgs = Slice(args.begin(), args.getCount());
-                auto returnVal = isCalleeFunc ? builder->emitCall(findValue(funcValue), llvmArgs)
-                                              : emitCallThroughAddress(callInst, llvmArgs);
+                // The callee is a function, or a value that holds the address of a function,
+                // such as the address that a `[DllImport]` function loads.
+                auto returnVal = isCallThroughAddress(callInst)
+                                     ? emitCallThroughAddress(callInst, llvmArgs)
+                                     : builder->emitCall(findValue(funcValue), llvmArgs);
                 if (followsCConvention)
                 {
                     // The call says how each argument is passed as the callee does. The
@@ -2692,20 +2690,20 @@ struct LLVMEmitter
         }
     }
 
+    // Returns whether the callee of `callInst` is a value that holds the address of a function,
+    // such as the address that a `[DllImport]` function loads, and not a function of the module.
+    static bool isCallThroughAddress(IRCall* callInst)
+    {
+        return !as<IRFunc>(callInst->getCallee());
+    }
+
     // Emits the call `callInst`, whose callee is a value that holds the address of a function,
     // with the LLVM values `args`.
     LLVMInst* emitCallThroughAddress(IRCall* callInst, Slice<LLVMInst*> args)
     {
-        if (!builderHasVersion4)
-        {
-            // The builder of an older library does not have the method that we would call.
-            // The diagnostic is an internal error, which ends the compilation at this call.
-            getSink()->diagnose(Diagnostics::Unimplemented{
-                .feature = "a call through the address of a function with a `slang-llvm` "
-                           "library that is older than the compiler",
-                .location = callInst->sourceLoc});
-            return nullptr;
-        }
+        // The builder of an older library does not have the method that we call below, and
+        // `checkBuilderVersion` has rejected a module with a call through an address for it.
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         // The type of the address is the type of the function, which gives the call its
         // signature.
@@ -3668,6 +3666,10 @@ struct LLVMEmitter
         case kIROp_AtomicAdd:
         case kIROp_AtomicSub:
             return "an atomic operation";
+        case kIROp_Call:
+            return isCallThroughAddress(cast<IRCall>(inst))
+                       ? "a call through the address of a function"
+                       : nullptr;
         default:
             return nullptr;
         }

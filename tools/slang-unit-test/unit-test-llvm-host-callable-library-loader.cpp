@@ -418,4 +418,36 @@ SLANG_UNIT_TEST(llvmLibraryWithoutBuilderVersion4, NoRenderApi)
                                    "the C calling convention of this function needs")) >= 0);
         SLANG_CHECK(diagnosticText.indexOf(UnownedStringSlice("internal error")) < 0);
     }
+
+    // A `[DllImport]` function is called through the address that it loads, and the builder
+    // emits a call through an address from version 4 on. The signature of this import needs no
+    // calling convention, so the back end is the one that reports the library.
+    {
+        const char* importSource = R"(
+            [DllImport("library-of-llvmLibraryWithoutBuilderVersion4", "parse")]
+            int parse(NativeString text);
+
+            export __extern_cpp int parseSeven()
+            {
+                return parse("7");
+            }
+            )";
+
+        ComPtr<ISlangSharedLibrary> sharedLibrary;
+        ComPtr<slang::IBlob> diagnostics;
+        const SlangResult loadResult =
+            loadHostCallableViaLLVM(globalSession, importSource, sharedLibrary, diagnostics);
+        SLANG_CHECK(SLANG_FAILED(loadResult));
+        SLANG_CHECK(sharedLibrary == nullptr);
+
+        SLANG_CHECK_ABORT(diagnostics != nullptr);
+        const UnownedStringSlice diagnosticText(
+            (const char*)diagnostics->getBufferPointer(),
+            diagnostics->getBufferSize());
+        SLANG_CHECK(
+            diagnosticText.indexOf(
+                UnownedStringSlice("has no function 'createLLVMBuilder_V4', which a call "
+                                   "through the address of a function needs")) >= 0);
+        SLANG_CHECK(diagnosticText.indexOf(UnownedStringSlice("internal error")) < 0);
+    }
 }
