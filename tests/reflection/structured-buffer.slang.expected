@@ -3,15 +3,17 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "x",
             "binding": {"kind": "shaderResource", "index": 0},
             "type": {
+                "fullName": "StructuredBuffer<uint, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "resultType": {
+                    "fullName": "uint",
                     "kind": "scalar",
                     "scalarType": "uint32",
                     "sizes": [
@@ -27,12 +29,15 @@ standard output = {
             "name": "y",
             "binding": {"kind": "shaderResource", "index": 1},
             "type": {
+                "fullName": "StructuredBuffer<vector<float,2>, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "resultType": {
+                    "fullName": "vector<float,2>",
                     "kind": "vector",
                     "elementCount": 2,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
@@ -49,18 +54,22 @@ standard output = {
             "name": "z",
             "binding": {"kind": "shaderResource", "index": 2},
             "type": {
+                "fullName": "StructuredBuffer<S, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "resultType": {
+                    "fullName": "S",
                     "kind": "struct",
                     "name": "S",
                     "fields": [
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "vector<float,2>",
                                 "kind": "vector",
                                 "elementCount": 2,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -73,6 +82,7 @@ standard output = {
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -84,6 +94,7 @@ standard output = {
                         {
                             "name": "c",
                             "type": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32",
                                 "sizes": [
@@ -110,9 +121,11 @@ standard output = {
                 "name": "x",
                 "binding": {"kind": "shaderResource", "index": 0},
                 "type": {
+                    "fullName": "StructuredBuffer<uint, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "resultType": {
+                        "fullName": "uint",
                         "kind": "scalar",
                         "scalarType": "uint32",
                         "sizes": [
@@ -128,12 +141,15 @@ standard output = {
                 "name": "y",
                 "binding": {"kind": "shaderResource", "index": 1},
                 "type": {
+                    "fullName": "StructuredBuffer<vector<float,2>, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "resultType": {
+                        "fullName": "vector<float,2>",
                         "kind": "vector",
                         "elementCount": 2,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         },
@@ -150,18 +166,22 @@ standard output = {
                 "name": "z",
                 "binding": {"kind": "shaderResource", "index": 2},
                 "type": {
+                    "fullName": "StructuredBuffer<S, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "resultType": {
+                        "fullName": "S",
                         "kind": "struct",
                         "name": "S",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "vector<float,2>",
                                     "kind": "vector",
                                     "elementCount": 2,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -174,6 +194,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -185,6 +206,7 @@ standard output = {
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "uint",
                                     "kind": "scalar",
                                     "scalarType": "uint32",
                                     "sizes": [
@@ -220,9 +242,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

@@ -3,19 +3,22 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "MyConstantBuffer",
             "binding": {"kind": "descriptorTableSlot", "space": 1, "index": 0},
             "type": {
+                "fullName": "ConstantBuffer<SLANG_ParameterGroup_MyConstantBuffer, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "SLANG_ParameterGroup_MyConstantBuffer",
                     "kind": "struct",
                     "fields": [
                         {
                             "name": "x",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -27,9 +30,11 @@ standard output = {
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "float[10]",
                                 "kind": "array",
                                 "elementCount": 10,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -46,6 +51,7 @@ standard output = {
                         {
                             "name": "y",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -64,11 +70,13 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "SLANG_ParameterGroup_MyConstantBuffer",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "x",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -80,9 +88,11 @@ standard output = {
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "float[10]",
                                     "kind": "array",
                                     "elementCount": 10,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -99,6 +109,7 @@ standard output = {
                             {
                                 "name": "y",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -123,12 +134,15 @@ standard output = {
             "name": "tx",
             "binding": {"kind": "descriptorTableSlot", "space": 2, "index": 1},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -142,12 +156,15 @@ standard output = {
             "name": "ta",
             "binding": {"kind": "descriptorTableSlot", "space": 3, "index": 2},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -161,12 +178,15 @@ standard output = {
             "name": "ty",
             "binding": {"kind": "descriptorTableSlot", "index": 0},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -180,6 +200,7 @@ standard output = {
             "name": "sx",
             "binding": {"kind": "descriptorTableSlot", "index": 1},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "descriptorTableSlot", "value": 1}
@@ -190,9 +211,11 @@ standard output = {
             "name": "sa",
             "binding": {"kind": "descriptorTableSlot", "index": 2},
             "type": {
+                "fullName": "SamplerState[4]",
                 "kind": "array",
                 "elementCount": 4,
                 "elementType": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -207,6 +230,7 @@ standard output = {
             "name": "sy",
             "binding": {"kind": "descriptorTableSlot", "index": 3},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "descriptorTableSlot", "value": 1}
@@ -221,13 +245,16 @@ standard output = {
                 "name": "MyConstantBuffer",
                 "binding": {"kind": "descriptorTableSlot", "space": 1, "index": 0},
                 "type": {
+                    "fullName": "ConstantBuffer<SLANG_ParameterGroup_MyConstantBuffer, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "SLANG_ParameterGroup_MyConstantBuffer",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "x",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -239,9 +266,11 @@ standard output = {
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "float[10]",
                                     "kind": "array",
                                     "elementCount": 10,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -258,6 +287,7 @@ standard output = {
                             {
                                 "name": "y",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -276,11 +306,13 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "SLANG_ParameterGroup_MyConstantBuffer",
                             "kind": "struct",
                             "fields": [
                                 {
                                     "name": "x",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -292,9 +324,11 @@ standard output = {
                                 {
                                     "name": "a",
                                     "type": {
+                                        "fullName": "float[10]",
                                         "kind": "array",
                                         "elementCount": 10,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32",
                                             "sizes": [
@@ -311,6 +345,7 @@ standard output = {
                                 {
                                     "name": "y",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -335,12 +370,15 @@ standard output = {
                 "name": "tx",
                 "binding": {"kind": "descriptorTableSlot", "space": 2, "index": 1},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -354,12 +392,15 @@ standard output = {
                 "name": "ta",
                 "binding": {"kind": "descriptorTableSlot", "space": 3, "index": 2},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -373,12 +414,15 @@ standard output = {
                 "name": "ty",
                 "binding": {"kind": "descriptorTableSlot", "index": 0},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -392,6 +436,7 @@ standard output = {
                 "name": "sx",
                 "binding": {"kind": "descriptorTableSlot", "index": 1},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -402,9 +447,11 @@ standard output = {
                 "name": "sa",
                 "binding": {"kind": "descriptorTableSlot", "index": 2},
                 "type": {
+                    "fullName": "SamplerState[4]",
                     "kind": "array",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "SamplerState",
                         "kind": "samplerState",
                         "sizes": [
                             {"kind": "descriptorTableSlot", "value": 1}
@@ -419,6 +466,7 @@ standard output = {
                 "name": "sy",
                 "binding": {"kind": "descriptorTableSlot", "index": 3},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -442,9 +490,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

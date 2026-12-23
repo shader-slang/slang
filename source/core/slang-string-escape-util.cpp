@@ -789,16 +789,25 @@ static char _getJSONUnescapedChar(char c)
 
 static const char s_hex[] = "0123456789abcdef";
 
-// Outputs ioSlice with the chars remaining after utf8 encoded value
-// Returns ~uint32_t(0) if can't decode
-static uint32_t _getUnicodePointFromUTF8(UnownedStringSlice& ioSlice)
+// The value _decodeWellFormedUTF8 returns for input that is not well-formed UTF-8.
+static uint32_t const kInvalidCodePoint = ~uint32_t(0);
+
+// Decode one well-formed UTF-8 sequence from the front of `ioSlice`, advancing past it.
+// A sequence that is not well-formed UTF-8 — a stray continuation byte, a lead byte whose
+// announced continuations are missing or malformed, an overlong encoding, or a value in
+// the surrogate range or above U+10FFFF — leaves `ioSlice` unchanged and returns
+// `kInvalidCodePoint`, so the caller can escape the offending byte as its value. The
+// slice is expected to begin at a byte with the high bit set (the only caller enters the
+// decode path only for such bytes), so an ASCII byte — well-formed on its own — is never
+// decoded here and is reported invalid because no caller produces that case.
+static uint32_t _decodeWellFormedUTF8(UnownedStringSlice& ioSlice)
 {
     const Index length = ioSlice.getLength();
     SLANG_ASSERT(length > 0);
     const char* cur = ioSlice.begin();
 
     uint32_t codePoint = 0;
-    unsigned int leading = cur[0];
+    unsigned int const leading = uint8_t(cur[0]);
     unsigned int mask = 0x80;
 
     Index count = 0;
@@ -808,19 +817,37 @@ static uint32_t _getUnicodePointFromUTF8(UnownedStringSlice& ioSlice)
         mask >>= 1;
     }
 
-    if (count > length)
+    // `count` is the announced length including the lead byte: 1 is a stray continuation
+    // byte, and 5 or more is not a UTF-8 lead byte at all.
+    if (count < 2 || count > 4 || count > length)
+        return kInvalidCodePoint;
+
+    // 0xC0 and 0xC1 only appear in overlong encodings of single-byte values.
+    if (leading < 0xC2)
+        return kInvalidCodePoint;
+
+    for (Index i = 1; i < count; i++)
     {
-        SLANG_ASSERT(!"Can't decode");
-        ioSlice = UnownedStringSlice(ioSlice.end(), ioSlice.end());
-        return ~uint32_t(0);
+        if ((uint8_t(cur[i]) & 0xC0) != 0x80)
+            return kInvalidCodePoint;
     }
 
     codePoint = (leading & (mask - 1));
-    for (Index i = 1; i <= count - 1; i++)
+    for (Index i = 1; i < count; i++)
     {
         codePoint <<= 6;
-        codePoint += (cur[i] & 0x3F);
+        codePoint += (uint8_t(cur[i]) & 0x3F);
     }
+
+    // Reject overlong encodings, surrogates, and values above the Unicode range.
+    // kMinCodePointForLength is indexed by the announced sequence length; its first two
+    // entries are never read, because every length below 2 was rejected above, and its
+    // [2] entry can never fire, because a 2-byte lead that passes the 0xC2 check decodes
+    // to at least 0x80 — both are kept so the table stays indexed by length.
+    static uint32_t const kMinCodePointForLength[] = {0, 0, 0x80, 0x800, 0x10000};
+    if (codePoint < kMinCodePointForLength[count] || codePoint > 0x10FFFF ||
+        (codePoint >= 0xD800 && codePoint <= 0xDFFF))
+        return kInvalidCodePoint;
 
     ioSlice = UnownedStringSlice(cur + count, ioSlice.end());
     return codePoint;
@@ -906,23 +933,35 @@ SlangResult JSONStringEscapeHandler::appendEscaped(
                 out.append(start, cur);
             }
 
-            // UTF8
+            // String data can carry bytes that are not well-formed UTF-8 (a Slang
+            // "\xNN" escape appends a raw byte), so a byte that does not decode to a
+            // code point is escaped as its own value instead of asserting or decoding
+            // garbage. Rejection consumes exactly one byte per iteration of this loop,
+            // so a rejected multi-byte sequence is emitted as one \u00XX escape per
+            // byte — deterministic, and every input byte keeps a distinct spelling.
             UnownedStringSlice remainingSlice(cur, end);
-            uint32_t codePoint = _getUnicodePointFromUTF8(remainingSlice);
-
-            // JSON only has 16-bit \u escapes, so a code point >= 0x10000 must be
-            // written as a UTF-16 surrogate pair (two \u escapes). Encode the code
-            // point to one or two UTF-16 code units and emit each as \uXXXX. For
-            // example U+10FFFD becomes "􏿽". Truncating to 16 bits here
-            // (as a single \uXXXX) silently corrupts every astral character.
-            Char16 utf16[2];
-            const int utf16Count = encodeUnicodePointToUTF16(Char32(codePoint), utf16);
-            for (int i = 0; i < utf16Count; ++i)
+            uint32_t const codePoint = _decodeWellFormedUTF8(remainingSlice);
+            if (codePoint == kInvalidCodePoint)
             {
-                _appendHex16(utf16[i], out);
+                // The offending byte is consumed by the loop's own increment.
+                _appendHex16(uint32_t(uint8_t(c)), out);
             }
+            else
+            {
+                // JSON only has 16-bit \u escapes, so a code point >= 0x10000 must be
+                // written as a UTF-16 surrogate pair (two \u escapes). Encode the code
+                // point to one or two UTF-16 code units and emit each as \uXXXX. For
+                // example U+10FFFD becomes "􏿽". Truncating to 16 bits here
+                // (as a single \uXXXX) silently corrupts every astral character.
+                Char16 utf16[2];
+                const int utf16Count = encodeUnicodePointToUTF16(Char32(codePoint), utf16);
+                for (int i = 0; i < utf16Count; ++i)
+                {
+                    _appendHex16(utf16[i], out);
+                }
 
-            cur = remainingSlice.begin() - 1;
+                cur = remainingSlice.begin() - 1;
+            }
             start = cur + 1;
         }
         else if (uint8_t(c) < ' ' || (c >= 0x7e))

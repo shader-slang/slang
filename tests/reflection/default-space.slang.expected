@@ -3,18 +3,21 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "a",
             "binding": {"kind": "shaderResource", "space": 99, "index": 0},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -28,20 +31,25 @@ standard output = {
             "name": "b",
             "binding": {"kind": "subElementRegisterSpace", "index": 0},
             "type": {
+                "fullName": "ParameterBlock<B>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "B",
                     "kind": "struct",
                     "name": "B",
                     "fields": [
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "Texture2D<vector<float,4>>",
                                 "kind": "resource",
                                 "baseShape": "texture2D",
                                 "resultType": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     }
@@ -62,18 +70,22 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -104,12 +116,15 @@ standard output = {
                 "name": "a",
                 "binding": {"kind": "shaderResource", "space": 99, "index": 0},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -123,20 +138,25 @@ standard output = {
                 "name": "b",
                 "binding": {"kind": "subElementRegisterSpace", "index": 0},
                 "type": {
+                    "fullName": "ParameterBlock<B>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -157,18 +177,22 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "B",
                             "kind": "struct",
                             "name": "B",
                             "fields": [
                                 {
                                     "name": "b",
                                     "type": {
+                                        "fullName": "Texture2D<vector<float,4>>",
                                         "kind": "resource",
                                         "baseShape": "texture2D",
                                         "resultType": {
+                                            "fullName": "vector<float,4>",
                                             "kind": "vector",
                                             "elementCount": 4,
                                             "elementType": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32"
                                             }
@@ -208,9 +232,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

@@ -64,7 +64,11 @@ void PrettyWriter::write(const UnownedStringSlice& slice)
 void PrettyWriter::writeEscapedString(const UnownedStringSlice& slice)
 {
     adjust();
-    auto handler = StringEscapeUtil::getHandler(StringEscapeUtil::Style::Cpp);
+    // JSON escaping, not C++: the output this writer produces is consumed by JSON parsers,
+    // which reject C++-style octal escapes for non-ASCII bytes. (The two styles also differ
+    // on a few printable ASCII characters — JSON escapes `/` as `\/` and leaves `'` raw —
+    // all valid JSON, so only the byte pattern changes.)
+    auto handler = StringEscapeUtil::getHandler(StringEscapeUtil::Style::JSON);
     StringEscapeUtil::appendQuoted(handler, slice, m_builder);
 }
 

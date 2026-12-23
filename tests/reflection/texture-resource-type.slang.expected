@@ -3,18 +3,21 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "NoParameters",
             "binding": {"kind": "shaderResource", "index": 0},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -28,9 +31,11 @@ standard output = {
             "name": "FloatTexture",
             "binding": {"kind": "shaderResource", "index": 1},
             "type": {
+                "fullName": "Texture2D<float>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "float",
                     "kind": "scalar",
                     "scalarType": "float32"
                 },
@@ -43,12 +48,15 @@ standard output = {
             "name": "FloatTwoTexture",
             "binding": {"kind": "shaderResource", "index": 2},
             "type": {
+                "fullName": "Texture2D<vector<float,2>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,2>",
                     "kind": "vector",
                     "elementCount": 2,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -62,12 +70,15 @@ standard output = {
             "name": "FloatThreeTexture",
             "binding": {"kind": "shaderResource", "index": 3},
             "type": {
+                "fullName": "Texture2D<vector<float,3>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,3>",
                     "kind": "vector",
                     "elementCount": 3,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -81,12 +92,15 @@ standard output = {
             "name": "FloatFourTexture",
             "binding": {"kind": "shaderResource", "index": 4},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -101,9 +115,11 @@ standard output = {
             "binding": {"kind": "shaderResource", "index": 5},
             "format": "r32i",
             "type": {
+                "fullName": "Texture2D<int>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32"
                 },
@@ -117,12 +133,15 @@ standard output = {
             "binding": {"kind": "shaderResource", "index": 6},
             "format": "rg32i",
             "type": {
+                "fullName": "Texture2D<vector<int,2>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<int,2>",
                     "kind": "vector",
                     "elementCount": 2,
                     "elementType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32"
                     }
@@ -137,12 +156,15 @@ standard output = {
             "binding": {"kind": "shaderResource", "index": 7},
             "format": "rgba32i",
             "type": {
+                "fullName": "Texture2D<vector<int,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<int,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32"
                     }
@@ -157,9 +179,11 @@ standard output = {
             "binding": {"kind": "shaderResource", "index": 8},
             "format": "r32ui",
             "type": {
+                "fullName": "Texture2D<uint>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "uint",
                     "kind": "scalar",
                     "scalarType": "uint32"
                 },
@@ -173,12 +197,15 @@ standard output = {
             "binding": {"kind": "shaderResource", "index": 9},
             "format": "rg32ui",
             "type": {
+                "fullName": "Texture2D<vector<uint,2>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<uint,2>",
                     "kind": "vector",
                     "elementCount": 2,
                     "elementType": {
+                        "fullName": "uint",
                         "kind": "scalar",
                         "scalarType": "uint32"
                     }
@@ -193,12 +220,15 @@ standard output = {
             "binding": {"kind": "shaderResource", "index": 10},
             "format": "rgba32ui",
             "type": {
+                "fullName": "Texture2D<vector<uint,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<uint,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "uint",
                         "kind": "scalar",
                         "scalarType": "uint32"
                     }
@@ -213,12 +243,15 @@ standard output = {
             "binding": {"kind": "shaderResource", "index": 11},
             "format": "r11f_g11f_b10f",
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -233,12 +266,15 @@ standard output = {
             "binding": {"kind": "shaderResource", "index": 12},
             "format": "rgb10_a2ui",
             "type": {
+                "fullName": "Texture2D<vector<uint,3>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<uint,3>",
                     "kind": "vector",
                     "elementCount": 3,
                     "elementType": {
+                        "fullName": "uint",
                         "kind": "scalar",
                         "scalarType": "uint32"
                     }
@@ -256,12 +292,15 @@ standard output = {
                 "name": "NoParameters",
                 "binding": {"kind": "shaderResource", "index": 0},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -275,9 +314,11 @@ standard output = {
                 "name": "FloatTexture",
                 "binding": {"kind": "shaderResource", "index": 1},
                 "type": {
+                    "fullName": "Texture2D<float>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
@@ -290,12 +331,15 @@ standard output = {
                 "name": "FloatTwoTexture",
                 "binding": {"kind": "shaderResource", "index": 2},
                 "type": {
+                    "fullName": "Texture2D<vector<float,2>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,2>",
                         "kind": "vector",
                         "elementCount": 2,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -309,12 +353,15 @@ standard output = {
                 "name": "FloatThreeTexture",
                 "binding": {"kind": "shaderResource", "index": 3},
                 "type": {
+                    "fullName": "Texture2D<vector<float,3>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -328,12 +375,15 @@ standard output = {
                 "name": "FloatFourTexture",
                 "binding": {"kind": "shaderResource", "index": 4},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -348,9 +398,11 @@ standard output = {
                 "binding": {"kind": "shaderResource", "index": 5},
                 "format": "r32i",
                 "type": {
+                    "fullName": "Texture2D<int>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32"
                     },
@@ -364,12 +416,15 @@ standard output = {
                 "binding": {"kind": "shaderResource", "index": 6},
                 "format": "rg32i",
                 "type": {
+                    "fullName": "Texture2D<vector<int,2>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<int,2>",
                         "kind": "vector",
                         "elementCount": 2,
                         "elementType": {
+                            "fullName": "int",
                             "kind": "scalar",
                             "scalarType": "int32"
                         }
@@ -384,12 +439,15 @@ standard output = {
                 "binding": {"kind": "shaderResource", "index": 7},
                 "format": "rgba32i",
                 "type": {
+                    "fullName": "Texture2D<vector<int,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<int,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "int",
                             "kind": "scalar",
                             "scalarType": "int32"
                         }
@@ -404,9 +462,11 @@ standard output = {
                 "binding": {"kind": "shaderResource", "index": 8},
                 "format": "r32ui",
                 "type": {
+                    "fullName": "Texture2D<uint>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "uint",
                         "kind": "scalar",
                         "scalarType": "uint32"
                     },
@@ -420,12 +480,15 @@ standard output = {
                 "binding": {"kind": "shaderResource", "index": 9},
                 "format": "rg32ui",
                 "type": {
+                    "fullName": "Texture2D<vector<uint,2>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<uint,2>",
                         "kind": "vector",
                         "elementCount": 2,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         }
@@ -440,12 +503,15 @@ standard output = {
                 "binding": {"kind": "shaderResource", "index": 10},
                 "format": "rgba32ui",
                 "type": {
+                    "fullName": "Texture2D<vector<uint,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<uint,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         }
@@ -460,12 +526,15 @@ standard output = {
                 "binding": {"kind": "shaderResource", "index": 11},
                 "format": "r11f_g11f_b10f",
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -480,12 +549,15 @@ standard output = {
                 "binding": {"kind": "shaderResource", "index": 12},
                 "format": "rgb10_a2ui",
                 "type": {
+                    "fullName": "Texture2D<vector<uint,3>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         }
@@ -508,9 +580,11 @@ standard output = {
                         "name": "dispatchThreadID",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -526,9 +600,11 @@ standard output = {
                     "name": "dispatchThreadID",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },
