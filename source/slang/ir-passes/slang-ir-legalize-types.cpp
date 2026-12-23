@@ -122,6 +122,12 @@ static void registerLegalizedValue(
 struct IRGlobalParamInfo
 {
     IRFunc* originatingEntryPoint = nullptr;
+    // Source location that `declareSimpleVar` gives each new global param, for diagnostics.
+    // `legalizeGlobalParam` sets it to the original param's location. When that has none (the
+    // synthesized global uniform buffer), the tuple case of `declareVars` fills it in from the
+    // field keys on each leaf's own path, outermost first, so the outermost key with a location
+    // wins and deeper levels keep it.
+    SourceLoc sourceLoc;
 };
 
 static LegalVal declareVars(
@@ -2949,17 +2955,18 @@ static LegalVal declareSimpleVar(
             auto globalParam = builder->createGlobalParam(type);
             globalParam->removeFromParent();
             globalParam->insertBefore(context->insertBeforeGlobal);
-            // The new parameter replaces part of the original global parameter, which is the
-            // instruction we insert before, so it keeps that parameter's source location for
-            // diagnostics that later passes report about it.
-            globalParam->sourceLoc = context->insertBeforeGlobal->sourceLoc;
+            // The new parameter replaces part of the original global parameter, so it keeps
+            // that parameter's source location for diagnostics that later passes report about
+            // it. For the global uniform buffer, which has none, this is the location of the
+            // field key standing in for the user's parameter (see `IRGlobalParamInfo`).
+            SLANG_ASSERT(globalParamInfo);
+            globalParam->sourceLoc = globalParamInfo->sourceLoc;
 
             // Add originating entry point decoration if original global param
             // comes from an entry point parameter. This is required in cases where the global
             // param has to be linked back to the originating entry point, such as when
             // emitting Metal where there global params have to be moved back to the
             // entry point parameter.
-            SLANG_ASSERT(globalParamInfo);
             if (globalParamInfo->originatingEntryPoint)
             {
                 builder->addEntryPointParamDecoration(
@@ -3575,6 +3582,18 @@ static LegalVal declareVars(
                     }
                 }
 
+                // While no location is known yet, this field key's location stands in. The check
+                // repeats at every level, so the outermost key with a location wins. The copy keeps
+                // the other members, such as `originatingEntryPoint`.
+                IRGlobalParamInfo fieldParamInfo;
+                IRGlobalParamInfo* effectiveGlobalParamInfo = globalParamInfo;
+                if (globalParamInfo && !globalParamInfo->sourceLoc.isValid())
+                {
+                    fieldParamInfo = *globalParamInfo;
+                    fieldParamInfo.sourceLoc = ee.key->sourceLoc;
+                    effectiveGlobalParamInfo = &fieldParamInfo;
+                }
+
                 LegalVal fieldVal = declareVars(
                     context,
                     op,
@@ -3583,7 +3602,7 @@ static LegalVal declareVars(
                     newVarChain,
                     fieldNameHint,
                     ee.key,
-                    globalParamInfo,
+                    effectiveGlobalParamInfo,
                     true);
 
                 TuplePseudoVal::Element element;
@@ -3724,6 +3743,7 @@ static LegalVal legalizeGlobalParam(
             LegalVarChainLink varChain(LegalVarChain(), varLayout);
 
             IRGlobalParamInfo globalParamInfo;
+            globalParamInfo.sourceLoc = irGlobalParam->sourceLoc;
             if (auto entryPointParamDecoration =
                     irGlobalParam->findDecoration<IREntryPointParamDecoration>())
             {
