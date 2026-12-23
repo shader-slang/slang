@@ -72,9 +72,9 @@ static void _addFile(
             outArtifacts);
 
         // The linker writes an import library and an export file beside every image that exports
-        // a function: a shared library, and an executable that has a `[DllExport]` function. We
-        // list both files for either kind of image, because the compile flow drops a listed
-        // product that the link did not write.
+        // a function, whether the image is a shared library or an executable. We list both
+        // files for either kind of image, because the compile flow drops a listed product that
+        // the link did not write.
         if (targetDesc.kind == ArtifactKind::SharedLibrary ||
             targetDesc.kind == ArtifactKind::Executable)
         {
@@ -337,30 +337,31 @@ static void _addFile(
         cmdLine.addPrefixPathArg("/LIBPATH:", libPath);
     }
 
-    // A freestanding image has only the inputs and the libraries of the command line, and the
-    // loader calls its entry point directly. The linker cannot tell the subsystem of an
-    // executable from an entry point that it does not know, so we name the subsystem.
-    if (options.freestandingEntryPointName.count)
-    {
+    // An image without a C runtime library has only the inputs and the libraries of the command
+    // line.
+    if (options.disableCRT)
         cmdLine.addArg("/NODEFAULTLIB");
 
+    // The loader calls the entry point of the image directly.
+    if (options.entryPointName.count)
+    {
         StringBuilder entryPoint;
-        entryPoint << "/ENTRY:" << asStringSlice(options.freestandingEntryPointName);
+        entryPoint << "/ENTRY:" << asStringSlice(options.entryPointName);
         cmdLine.addArg(entryPoint);
-
-        if (options.targetType == SLANG_HOST_EXECUTABLE)
-            cmdLine.addArg("/SUBSYSTEM:CONSOLE");
     }
 
-    // The linker takes the target of an alias only for a name that no input of the link defines.
-    // So the aliases do not need a freestanding link: in a link with the default libraries, a
-    // name that one of those libraries defines keeps the definition of the library.
-    for (const auto& alias : options.symbolAliases)
+    // Without an option for the subsystem, the linker derives it from the functions that the
+    // image defines: an image with `main` is a console program.
+    switch (options.subsystem)
     {
-        StringBuilder alternateName;
-        alternateName << "/ALTERNATENAME:" << asStringSlice(alias.name) << "="
-                      << asStringSlice(alias.target);
-        cmdLine.addArg(alternateName);
+    case CompileOptions::Subsystem::Default:
+        break;
+    case CompileOptions::Subsystem::Console:
+        cmdLine.addArg("/SUBSYSTEM:CONSOLE");
+        break;
+    case CompileOptions::Subsystem::Windows:
+        cmdLine.addArg("/SUBSYSTEM:WINDOWS");
+        break;
     }
 
     // Add compiler specific options from user.

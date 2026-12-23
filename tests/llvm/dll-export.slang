@@ -206,7 +206,7 @@ export int addInline(int a, int b)
 // WIN64-LABEL: define dllexport i32 @addInline(i32 %0, i32 %1)
 
 // A function that is visible outside the module without `[DllExport]` is not exported from an
-// executable for Windows.
+// image for Windows.
 export __extern_cpp int notExported(int a)
 {
     return a;
