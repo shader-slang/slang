@@ -1832,6 +1832,12 @@ Result linkAndOptimizeIR(
         break;
     }
 
+    // The LLVM targets give a `[DllExport]` function the same wrapper as the C++ targets do: a
+    // function with the native signature and the name that native code looks for, which
+    // converts its arguments to the ones that the `[DllExport]` function takes.
+    if (isCPUTargetViaLLVM(targetRequest))
+        SLANG_PASS(generateDllExportFuncs, sink);
+
     // A target that counts references represents a `String` as a reference to an array object
     // of bytes, so that strings are counted like every other reference. The passes above give
     // native calls their signatures, in which a `String` parameter is still a `String`, and
