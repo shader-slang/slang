@@ -126,7 +126,7 @@ struct FossilizedTypeTraits
 };
 
 template<typename T>
-using Fossilized = FossilizedTypeTraits<T>::FossilizedType;
+using Fossilized = typename FossilizedTypeTraits<T>::FossilizedType;
 
 //
 // In many cases, a new C++ type can be fossilized using

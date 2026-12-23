@@ -618,8 +618,14 @@ private:
         {
             StringBuilder conn;
             Int64 p = 1;
+#if !defined(__cpp_lib_ranges)
+            for (Index i = labels.getCount() - 1; i >= 0; --i)
+            {
+                const auto& l = labels[i];
+#else
             for (const auto& l : labels | std::views::reverse)
             {
+#endif
                 conn << repeat(' ', l.col - p)
                      << color(
                             l.isPrimary ? TerminalColor::Red : TerminalColor::Cyan,
@@ -631,8 +637,14 @@ private:
             StringBuilder lab;
             Int64 c = 1;
             Label target = labels[0];
+#if !defined(__cpp_lib_ranges)
+            for (Index i = labels.getCount() - 1; i >= 0; --i)
+            {
+                const auto& l = labels[i];
+#else
             for (const auto& l : labels | std::views::reverse)
             {
+#endif
                 if (l.col > target.col)
                     break;
                 lab << repeat(' ', l.col - c);
