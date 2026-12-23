@@ -2909,21 +2909,21 @@ Result linkAndOptimizeIR(
     if (!isMetalTarget(targetRequest) && !isSPIRV(target))
         SLANG_PASS(legalizeArrayReturnType);
 
-    // If we are generating code for glsl or metal, perform address space propagation now.
+    // Propagate address spaces here for GLSL, Metal and WGSL.
     // For SPIRV, we will do that during spirv legalization that happens after
     // `linkAndOptimizeIR`.
     if (target == CodeGenTarget::GLSL)
     {
         NoOpInitialAddressSpaceAssigner addrSpaceAssigner;
-        SLANG_PASS(specializeAddressSpace, &addrSpaceAssigner);
+        SLANG_PASS(specializeAddressSpace, &addrSpaceAssigner, sink);
     }
     else if (isMetalTarget(targetRequest))
     {
-        SLANG_PASS(specializeAddressSpaceForMetal);
+        SLANG_PASS(specializeAddressSpaceForMetal, sink);
     }
     else if (isWGPUTarget(targetRequest))
     {
-        SLANG_PASS(specializeAddressSpaceForWGSL);
+        SLANG_PASS(specializeAddressSpaceForWGSL, sink);
     }
 
     bool emitSpirvDirectly = targetProgram->shouldEmitSPIRVDirectly();
