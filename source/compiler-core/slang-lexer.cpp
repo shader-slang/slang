@@ -2656,7 +2656,7 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
     {
         auto newline = m_pendingNewline;
         m_pendingNewline = {};
-        return m_tokenPool->createDirectiveEnd(newline.getLoc(), newline.getFlags());
+        return m_tokenPool->createEndOfDirective(newline.getLoc(), newline.getFlags());
     }
 
     // When we return a delimiter from the leading trivia, the accumulated
@@ -2665,7 +2665,7 @@ Token Lexer::_readToken(bool shouldReturnNewlines)
     {
         m_leadingTrivia.add(trivia.getObject());
         if (shouldReturnNewlines && trivia.is<NewLineTrivia>())
-            return m_tokenPool->createDirectiveEnd(trivia.getLoc(), trivia.getFlags());
+            return m_tokenPool->createEndOfDirective(trivia.getLoc(), trivia.getFlags());
     }
 
     auto raw = _readLexeme(LexemeReadMode::RawToken).as<RawToken>();

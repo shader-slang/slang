@@ -71,7 +71,13 @@ struct TokenPool::Impl
     Dictionary<LexemeKey, const LexemeObj*> lexemes;
     Dictionary<TokenKey, const TokenObj*> tokens;
     List<RefPtr<Name>> names;
-    Token directiveEnd;
+
+    /// An `EndOfDirective` token with an empty spelling, no trivia, no location, and no flags.
+    ///
+    /// The constructor of the pool creates this token, and each call to `createEndOfDirective`
+    /// returns a copy of it that has the location and the flags that the caller passes.
+    ///
+    EndOfDirectiveToken endOfDirective;
 
     UnownedStringSlice copySpelling(UnownedStringSlice spelling)
     {
@@ -89,6 +95,10 @@ char const* TokenTypeToString(TokenType type)
 TokenPool::TokenPool()
     : m_impl(new Impl())
 {
+    // While we construct the pool, we create the token that `createEndOfDirective` copies,
+    // so that `createEndOfDirective` does not need to test whether the token exists yet.
+    m_impl->endOfDirective =
+        createToken(TokenType::EndOfDirective, UnownedStringSlice()).as<EndOfDirectiveToken>();
 }
 
 TokenPool::~TokenPool()
@@ -205,18 +215,18 @@ Token TokenPool::createToken(TokenType kind, Name* name, SourceLoc loc, TokenFla
     return createToken(createLexeme(kind, spelling, spelling, loc, flags, name).as<RawToken>());
 }
 
-Token TokenPool::createDirectiveEnd(SourceLoc loc, TokenFlags flags)
+EndOfDirectiveToken TokenPool::createEndOfDirective(SourceLoc loc, TokenFlags flags)
 {
-    // The preprocessor uses an `EndOfDirective` token to recognize the end of a line.
-    // The lexer keeps the newline bytes in trivia, so the `EndOfDirective` token has
-    // an empty spelling. We intern its record once when a lexer first requests it.
-    if (!m_impl->directiveEnd)
-        m_impl->directiveEnd = createToken(TokenType::EndOfDirective, UnownedStringSlice());
-
-    // The record is shared. Each occurrence has the location and flags of
-    // the newline that prompted it.
-    auto token = m_impl->directiveEnd.withFlags(flags);
+    // Every token that this function creates has the same kind, the same empty spelling,
+    // and no trivia, so two of these tokens can differ only in location and flags.
+    // A call to `createToken` would search the table of lexemes and the table of tokens
+    // to find the `TokenObj` that all of them share. A client can request one `EndOfDirective`
+    // token for every line of the input that it reads, so we avoid both searches by
+    // copying the token that the constructor created.
+    //
+    auto token = m_impl->endOfDirective;
     token.m_loc = loc;
+    token.m_flags = flags;
     return token;
 }
 
