@@ -3039,6 +3039,13 @@ err(
 )
 
 err(
+    "invalid-cuda-kernel-attribute-value",
+    31169,
+    "invalid CUDA kernel attribute value",
+    span { loc = "attr:Modifier", message = "value '~value:Int' is out of range for attribute '~attrName:Name'; expected ~expected" }
+)
+
+err(
     "invalid-node-launch-mode",
     31113,
     "invalid 'NodeLaunch' mode",
@@ -6829,6 +6836,13 @@ err(
     56116,
     "target-defined value is not supported on this target",
     span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
+)
+
+warning(
+    "cuda-kernel-attribute-on-non-kernel",
+    56118,
+    "'~attrName' only applies to a CUDA kernel and is ignored on '~func'",
+    span { loc = "location", message = "only an entry point (except a callable shader) or a function marked [CudaKernel] is emitted as a '__global__' kernel" }
 )
 
 -- SPIRV (57001-57008)

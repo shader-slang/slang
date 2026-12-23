@@ -446,6 +446,80 @@ Modifier* SemanticsVisitor::validateAttribute(
             numThreadsAttr->extents[i] = value;
         }
     }
+    else if (auto launchBoundsAttr = as<CudaLaunchBoundsAttribute>(attr))
+    {
+        // `checkAttribute` fills in the default for a missing second argument, but it does not
+        // reject surplus arguments.
+        auto argCount = attr->args.getCount();
+        if (argCount != 2)
+        {
+            getSink()->diagnose(Diagnostics::AttributeArgumentCountMismatch{
+                .attrName = attr->keywordName,
+                .expected = "1...2",
+                .provided = (int64_t)argCount,
+                .attr = attr});
+            return nullptr;
+        }
+
+        auto maxThreads = checkConstantIntVal(attr->args[0]);
+        if (!maxThreads)
+            return nullptr;
+        if (maxThreads->getValue() < 1 || maxThreads->getValue() > INT32_MAX)
+        {
+            getSink()->diagnose(Diagnostics::InvalidCudaKernelAttributeValue{
+                .value = maxThreads->getValue(),
+                .attrName = attr->keywordName,
+                .expected = "a positive 32-bit integer",
+                .attr = attr});
+            return nullptr;
+        }
+
+        // With exactly two arguments, both are present: the second is the default when omitted.
+        SLANG_ASSERT(attr->args[1]);
+        auto minBlocksVal = checkConstantIntVal(attr->args[1]);
+        if (!minBlocksVal)
+            return nullptr;
+        if (minBlocksVal->getValue() < 0 || minBlocksVal->getValue() > INT32_MAX)
+        {
+            getSink()->diagnose(Diagnostics::InvalidCudaKernelAttributeValue{
+                .value = minBlocksVal->getValue(),
+                .attrName = attr->keywordName,
+                .expected = "a non-negative 32-bit integer",
+                .attr = attr});
+            return nullptr;
+        }
+        int32_t minBlocks = (int32_t)minBlocksVal->getValue();
+
+        launchBoundsAttr->maxThreadsPerBlock = (int32_t)maxThreads->getValue();
+        launchBoundsAttr->minBlocksPerMultiprocessor = minBlocks;
+    }
+    else if (auto maxRegistersAttr = as<CudaMaxRegistersAttribute>(attr))
+    {
+        auto argCount = attr->args.getCount();
+        if (argCount != 1)
+        {
+            getSink()->diagnose(Diagnostics::AttributeArgumentCountMismatch{
+                .attrName = attr->keywordName,
+                .expected = "1",
+                .provided = (int64_t)argCount,
+                .attr = attr});
+            return nullptr;
+        }
+
+        auto maxRegisters = checkConstantIntVal(attr->args[0]);
+        if (!maxRegisters)
+            return nullptr;
+        if (maxRegisters->getValue() < 1 || maxRegisters->getValue() > INT32_MAX)
+        {
+            getSink()->diagnose(Diagnostics::InvalidCudaKernelAttributeValue{
+                .value = maxRegisters->getValue(),
+                .attrName = attr->keywordName,
+                .expected = "a positive 32-bit integer",
+                .attr = attr});
+            return nullptr;
+        }
+        maxRegistersAttr->maxRegisters = (int32_t)maxRegisters->getValue();
+    }
     else if (auto waveSizeAttr = as<WaveSizeAttribute>(attr))
     {
         SLANG_ASSERT(attr->args.getCount() == 1);
@@ -1646,6 +1720,11 @@ ASTNodeType getModifierConflictGroupKind(ASTNodeType modifierType)
     case ASTNodeType::HLSLGroupSharedModifier:
     case ASTNodeType::NumThreadsAttribute:
         return modifierType;
+
+    // CUDA rejects `__launch_bounds__` and `__maxnreg__` on the same kernel.
+    case ASTNodeType::CudaLaunchBoundsAttribute:
+    case ASTNodeType::CudaMaxRegistersAttribute:
+        return ASTNodeType::CudaLaunchBoundsAttribute;
 
     case ASTNodeType::NodeLaunchAttribute:
     case ASTNodeType::MaxRecordsAttribute:

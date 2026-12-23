@@ -9,7 +9,9 @@ enum class CodeGenTarget;
 class DiagnosticSink;
 
 /// Checks entry point decoration values to ensure that they are valid for
-/// the shader stage and target.
+/// the shader stage and target. On CUDA it also checks every function (and generic) for
+/// `[CudaLaunchBounds]` and `[CudaMaxRegisters]`, which are ignored with a warning on a function
+/// that is not emitted as a `__global__` kernel.
 void checkEntryPointDecorations(IRModule* module, CodeGenTarget target, DiagnosticSink* sink);
 
 
