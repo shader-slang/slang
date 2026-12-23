@@ -232,18 +232,9 @@ struct DeferBufferLoadContext
 
     void deferBufferLoadInst(IRBuilder& builder, List<IRInst*>& workList, IRInst* loadInst)
     {
-        bool failDueToAttributeFound = false;
-        for (auto attr : loadInst->getAllAttrs())
-        {
-            if (as<IRAlignedAttr>(attr) || as<IRMemoryScopeAttr>(attr))
-            {
-                failDueToAttributeFound = true;
-                break;
-            }
-        }
-
-        // Don't defer the load anymore if the type is simple.
-        if (failDueToAttributeFound ||
+        // Don't defer a load whose attributes describe the whole access (see
+        // `hasWholeAccessAttr`), or a load of a type that is simple enough to load as it is.
+        if (hasWholeAccessAttr(loadInst) ||
             !isTypePreferrableToDeferLoad(codeGenContext, loadInst->getDataType()))
         {
             return;
