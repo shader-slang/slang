@@ -288,14 +288,15 @@ protected:
         /* The fields below are for an input that is object code, which the downstream compiler
         only links. `systemLibraries` are the names of libraries of the system that the image
         can need, and `linkOnlyUsedLibraries` keeps the libraries that it does not use out of its
-        dependencies. A non-empty `freestandingEntryPointName` makes the image a freestanding
-        one, which starts at that function, and `symbolAliases` maps a name that the object code
-        refers to (the key) to the symbol that the linker uses for it where no input of the link
-        defines the name. */
+        dependencies. `disableCRT` links the image without a C runtime library; the image then
+        starts at the function `entryPointName`, and `subsystem` is the subsystem of an
+        executable for Windows. */
         List<String> systemLibraries;
         bool linkOnlyUsedLibraries = false;
-        String freestandingEntryPointName;
-        Dictionary<String, String> symbolAliases;
+        bool disableCRT = false;
+        String entryPointName;
+        DownstreamCompileOptions::Subsystem subsystem =
+            DownstreamCompileOptions::Subsystem::Default;
     };
 
     /* Finds and loads the downstream compiler for the source code of `sourceTarget` and the target

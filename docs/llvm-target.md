@@ -99,12 +99,39 @@ loaded. The link requires the Visual Studio toolchain.
 code runs the initializers of the global variables and calls `main`. The image
 depends on `slang-rt` only when it uses one of its functions.
 
-A shared library exports the functions that it defines and that are visible
-outside the module, such as the ones marked `export`. The export of global
-variables is not supported yet. A library for Windows exports none. On Linux and
-macOS, a variable that is visible outside the module and whose initializer is
-not a constant is visible to other images, but only as a side effect of how the
-object code defines such a variable, so code should not depend on it.
+A shared library exports the functions that are marked `[DllExport]`, each
+under the name of its declaration. `export` and `__extern_cpp` decide the
+linkage and the name of a function inside the image, and do not export the
+function. An entry point is not exported either. The C++ targets treat `export`
+and `__extern_cpp` in the same way; they still export an entry point, because
+the code that loads a `shader-sharedlib` library finds its entry points by name.
+
+```slang
+// The code that loads the library finds `scale` by its name.
+[DllExport]
+float scale(float value)
+{
+    return value * 2.0f;
+}
+
+// `helper` keeps its name in the object code, and the library does not export it.
+export __extern_cpp float helper(float value)
+{
+    return value + 1.0f;
+}
+```
+
+On Linux and macOS, a shared library also shows the other functions that are
+visible outside the module to the code that loads it, because the object code
+gives them the default visibility. Code should not depend on that: a library
+for Windows does not show them, and neither does a library that the C++ targets
+build.
+
+The export of global variables is not supported yet. A library for Windows
+exports none. On Linux and macOS, a variable that is visible outside the module
+and whose initializer is not a constant is visible to other images, but only as
+a side effect of how the object code defines such a variable, so code should not
+depend on it.
 
 ### Classes
 
@@ -192,9 +219,9 @@ as a struct of its elements; see [C calling convention](#c-calling-convention).
 ### C calling convention
 
 A function that native code defines or calls follows the C calling convention
-of the target platform: a function declared `__extern_cpp` or `export`, other
-than a compute shader entry point, and a function that a `[DllImport]`
-declaration loads from a library. The compiler gives such a function the
+of the target platform: a function declared `__extern_cpp`, `export` or
+`[DllExport]`, other than a compute shader entry point, and a function that a
+`[DllImport]` declaration loads from a library. The compiler gives such a function the
 signature that a C compiler gives to the C function with the same parameters,
 where each Slang type stands for this C type:
 
@@ -238,7 +265,8 @@ A function that the Slang module defines has the signature that the C++ based
 CPU target gives to the same function: it takes a struct or an array parameter
 by address and a vector or a matrix parameter by value, and it returns an array
 through an additional pointer parameter at the end of the parameter list and
-any other result by value.
+any other result by value. A `[DllExport]` function differs in one point, as it
+does on the C++ based target: it takes a struct parameter by value.
 
 The compiler implements the convention of these platforms. How a struct, a
 vector, a matrix or an array is passed depends on its size and its fields:
@@ -393,13 +421,9 @@ There are limitations regarding features of the existing C++ based [CPU target](
 The following features are not yet supported:
 
 * COM interfaces.
-* `[DllExport]` functions, and with them the conversion of a pointer to
-characters that native code passes into a `String`.
 
 The implementation of COM interfaces relies on C++ features, and is not trivial
-to implement in LLVM. Support for them may be added later. Until then, a
-function that the module defines for native code takes and returns a
-`NativeString` where it exchanges a string.
+to implement in LLVM. Support for them may be added later.
 
 ### Missing types
 
