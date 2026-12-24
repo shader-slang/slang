@@ -15,16 +15,33 @@ namespace Slang
 // variable to represent the workgroup size, and replace the uses with a load from the global
 // variable. We will assign the value of the global variable at the start of each entry point.
 //
-// with `useMetalDispatchSize`, an entry point whose Metal dispatch sets the threadgroup size reads
-// it from a `[[threads_per_threadgroup]]` parameter, so its value always goes through the global.
+// with `Read`, an entry point whose Metal dispatch sets the threadgroup size reads it from a
+// `[[threads_per_threadgroup]]` parameter, so its value always goes through the global.
 static void materializeGetWorkGroupSize(
     IRModule* module,
     Dictionary<IRInst*, HashSet<IRFunc*>>& referenceGraph,
     IRInst* workgroupSizeInst,
-    bool useMetalDispatchSize)
+    MetalDispatchSize dispatchSize)
 {
-    auto isThreadGroupSizeSetByDispatch = [&](IRFunc* func)
-    { return useMetalDispatchSize && isMetalThreadGroupSizeSetByDispatch(func); };
+    auto isThreadGroupSizeSetByDispatch = [&](IRFunc* func) {
+        return dispatchSize != MetalDispatchSize::Ignore &&
+               isMetalThreadGroupSizeSetByDispatch(func);
+    };
+    auto isDeferred = [&](IRUse* use)
+    {
+        if (dispatchSize != MetalDispatchSize::Defer)
+            return false;
+        auto parentFunc = getParentFunc(use->getUser());
+        auto referenceSet = parentFunc ? referenceGraph.tryGetValue(parentFunc) : nullptr;
+        if (!referenceSet)
+            return false;
+        for (auto entryPoint : *referenceSet)
+        {
+            if (isThreadGroupSizeSetByDispatch(entryPoint))
+                return true;
+        }
+        return false;
+    };
 
     IRBuilder builder(workgroupSizeInst);
     traverseUses(
@@ -70,28 +87,36 @@ static void materializeGetWorkGroupSize(
         workgroupSizeInst->removeAndDeallocate();
         return;
     }
-    builder.setInsertBefore(workgroupSizeInst);
-    auto globalVar = builder.createGlobalVar(workgroupSizeInst->getFullType());
-
-    // Replace all remaining uses of the workgroupSize inst of a load from globalVar, and record
-    // which entry points reach them.
-    HashSet<IRFunc*> reachingEntryPoints;
+    List<IRUse*> remainingUses;
     traverseUses(
         workgroupSizeInst,
         [&](IRUse* use)
         {
-            if (auto parentFunc = getParentFunc(use->getUser()))
-            {
-                if (auto referenceSet = referenceGraph.tryGetValue(parentFunc))
-                {
-                    for (auto entryPoint : *referenceSet)
-                        reachingEntryPoints.add(entryPoint);
-                }
-            }
-            builder.setInsertBefore(use->getUser());
-            auto load = builder.emitLoad(globalVar);
-            builder.replaceOperand(use, load);
+            if (!isDeferred(use))
+                remainingUses.add(use);
         });
+    if (remainingUses.getCount() == 0)
+        return;
+    builder.setInsertBefore(workgroupSizeInst);
+    auto globalVar = builder.createGlobalVar(workgroupSizeInst->getFullType());
+
+    // Replace the remaining uses of the workgroupSize inst with a load from globalVar, and record
+    // which entry points reach them.
+    HashSet<IRFunc*> reachingEntryPoints;
+    for (auto use : remainingUses)
+    {
+        if (auto parentFunc = getParentFunc(use->getUser()))
+        {
+            if (auto referenceSet = referenceGraph.tryGetValue(parentFunc))
+            {
+                for (auto entryPoint : *referenceSet)
+                    reachingEntryPoints.add(entryPoint);
+            }
+        }
+        builder.setInsertBefore(use->getUser());
+        auto load = builder.emitLoad(globalVar);
+        builder.replaceOperand(use, load);
+    }
 
     // Now insert assignments from each entry point.
     for (auto globalInst : module->getGlobalInsts())
@@ -132,10 +157,11 @@ static void materializeGetWorkGroupSize(
         }
     }
 
-    workgroupSizeInst->removeAndDeallocate();
+    if (!workgroupSizeInst->hasUses())
+        workgroupSizeInst->removeAndDeallocate();
 }
 
-void materializeWorkGroupSize(IRModule* module, bool useMetalDispatchSize)
+void materializeWorkGroupSize(IRModule* module, MetalDispatchSize dispatchSize)
 {
     Dictionary<IRInst*, HashSet<IRFunc*>> referenceGraph;
     buildEntryPointReferenceGraph(referenceGraph, module);
@@ -147,7 +173,7 @@ void materializeWorkGroupSize(IRModule* module, bool useMetalDispatchSize)
             workgroupSizeInsts.add(inst);
     }
     for (auto inst : workgroupSizeInsts)
-        materializeGetWorkGroupSize(module, referenceGraph, inst, useMetalDispatchSize);
+        materializeGetWorkGroupSize(module, referenceGraph, inst, dispatchSize);
 }
 
 struct GlobalVarTranslationContext
@@ -169,10 +195,12 @@ struct GlobalVarTranslationContext
                 entryPoints.add(inst);
         }
 
-        // Metal may add a launch parameter for the size, so legalizeIRForMetal materializes it
-        // after fixEntryPointCallsites has split ordinary calls from launches.
-        if (!isMetalTarget(context->getTargetFormat()))
-            materializeWorkGroupSize(module, false);
+        // literal sizes resolve here so later passes can fold them, and on Metal the uses of a
+        // dispatch-sized entry point wait for legalizeIRForMetal after fixEntryPointCallsites.
+        materializeWorkGroupSize(
+            module,
+            isMetalTarget(context->getTargetFormat()) ? MetalDispatchSize::Defer
+                                                      : MetalDispatchSize::Ignore);
         IRBuilder builder(module);
 
         for (auto entryPoint : entryPoints)

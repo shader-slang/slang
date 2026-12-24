@@ -435,7 +435,7 @@ void legalizeIRForMetal(IRModule* module, TargetProgram* targetProgram, Diagnost
 {
     // after fixEntryPointCallsites, so ordinary-call clones never get [[threads_per_threadgroup]]
     // and a clone reads the size of the entry point that calls it.
-    materializeWorkGroupSize(module, true);
+    materializeWorkGroupSize(module, MetalDispatchSize::Read);
 
     List<EntryPointInfo> entryPoints;
     for (auto inst : module->getGlobalInsts())
