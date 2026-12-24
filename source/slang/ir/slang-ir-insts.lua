@@ -1386,7 +1386,7 @@ local insts = {
 		},
 	},
 	-- An inst to represent the workgroup size of the calling entry point.
-	-- We will materialize this inst during `translateGlobalVaryingVar`.
+	-- We will materialize this inst during `materializeWorkGroupSize`.
 	{ GetWorkGroupSize = { hoistable = true } },
 	-- An inst that returns the current stage of the calling entry point.
 	{ GetCurrentStage = {} },

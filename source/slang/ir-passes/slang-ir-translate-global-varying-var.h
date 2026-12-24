@@ -1,6 +1,8 @@
 // slang-ir-translate-global-varying-var.h
 #pragma once
 
+#include "slang/slang-target.h"
+
 namespace Slang
 {
 
@@ -11,16 +13,8 @@ struct CodeGenContext;
 /// entry point parameters with system value semantics.
 void translateGlobalVaryingVar(IRModule* module, CodeGenContext* context);
 
-/// how `materializeWorkGroupSize` treats a Metal entry point whose dispatch sets the size.
-enum class MetalDispatchSize
-{
-    Ignore,
-    Defer,
-    Read,
-};
-
-/// replaces each `WorkgroupSize()` with the threadgroup size of the entry point that reaches it.
-/// `Defer` leaves the uses of a dispatch-sized entry point, and `Read` reads them at run time.
-void materializeWorkGroupSize(IRModule* module, MetalDispatchSize dispatchSize);
+/// Replace each `WorkgroupSize()` with the workgroup size of the entry point that reaches it.
+/// Runs once entry-point clones and moved global initializers have settled which one that is.
+void materializeWorkGroupSize(IRModule* module, CodeGenTarget target);
 
 } // namespace Slang
