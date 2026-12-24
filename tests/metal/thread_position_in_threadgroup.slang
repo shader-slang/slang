@@ -6,9 +6,8 @@
 
 //METAL: computeMain
 
-// ensure we compute the SV_GroupIndex from SV_GroupThreadID and `numthreads`
-// METAL: thread_position_in_threadgroup
-// METAL-DAG: *{{.*}}2
+// SV_GroupIndex maps to the native Metal thread index, not a value derived from `numthreads`
+// METAL: uint GI_0 {{\[\[}}thread_index_in_threadgroup{{\]\]}}
 
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name dst
 RWBuffer<uint> dst;

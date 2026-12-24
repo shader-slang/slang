@@ -339,6 +339,13 @@ struct GlobalInstLegalizationInliningContext : public GlobalInstInliningContextG
         // which NVRTC rejects.
         if (as<IRCall>(inst))
             return false;
+        // The workgroup size depends on the entry point, so a value computed from it must be
+        // evaluated in the function that uses it.
+        for (UInt i = 0; i < inst->getOperandCount(); i++)
+        {
+            if (inst->getOperand(i)->getOp() == kIROp_GetWorkGroupSize)
+                return false;
+        }
         if (!isSimpleConstantType(inst->getDataType()))
             return false;
         if (!targetCanEmitGlobalInitializerForVectorOps && isVectorOrMatrixOperation(inst))

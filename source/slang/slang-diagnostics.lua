@@ -5187,6 +5187,13 @@ err(
     span { loc = "param:Decl", message = "entry-point parameter '~param' cannot use the reference passing mode '~mode:ParamPassingMode', because an entry point exchanges values with the pipeline rather than with a caller's memory location" }
 )
 
+warning(
+    "metal-runtime-threads-per-threadgroup-wrong-stage",
+    38056,
+    "'metal_runtime_threads_per_threadgroup' has no effect on this entry point",
+    span { loc = "attr:Modifier", message = "'metal_runtime_threads_per_threadgroup' applies only to compute, mesh and amplification entry points, so it has no effect on this '~stage' entry point." }
+)
+
 err(
     "int-val-from-non-int-spec-const-encountered",
     38041,
@@ -6238,6 +6245,13 @@ warning(
     50062,
     "`[postdepthcoverage]` is not supported on this target and will be ignored",
     span { loc = "location", message = "the `[postdepthcoverage]` attribute has no effect on target '~target'; `SV_Coverage` will report all covered samples (pre-depth), not only those that survived the early depth/stencil test. Post-depth coverage is currently emitted only for SPIR-V and GLSL." }
+)
+
+warning(
+    "metal-thread-group-size-from-specialization-constant",
+    50063,
+    "the Metal dispatch must set the threadgroup size for a specialization-constant 'numthreads'",
+    span { loc = "location", message = "Metal cannot take the threadgroup size from a function constant, and reflection reports this axis as 0, so the host must dispatch the size that it sets for the function constant. Add '[metal_runtime_threads_per_threadgroup]' to state that intent and silence this warning." }
 )
 
 err(

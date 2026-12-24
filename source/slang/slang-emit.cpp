@@ -2304,6 +2304,11 @@ Result linkAndOptimizeIR(
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
 
+    // An ordinary clone must report its caller's workgroup size, and the size must be stored before
+    // the moved initializers read it. `simplifyIR` below then folds literal sizes.
+    if (requiredLoweringPassSet.globalVaryingVar)
+        SLANG_PASS(materializeWorkGroupSize, target);
+
     // Selected resource globals still represent one IR value and now have no initializer bodies.
     // We replace their storage with locals and generated parameters before resource specialization
     // attempts to eliminate forms that the target cannot emit. The generated-local uninitialized-
