@@ -16,7 +16,7 @@ This document is designed to guide you in contributing to the project. It is int
 - Please read and follow the contributor [Code of Conduct](CODE_OF_CONDUCT.md).
 - Bug reports and feature requests should be submitted via the GitHub issue tracker.
 - Changes should ideally come in as small pull requests on top of master, coming from your own personal fork of the project.
-- Large features that will involve multiple contributors or a long development time should be discussed in issues and broken down into smaller pieces that can be implemented and checked in stages.
+- Large features that will involve multiple contributors or a long development time should be discussed in issues and broken down into smaller pieces that can be implemented and checked in stages. We encourage you to join our [Discord](#discord) and discuss proposed large features with the team there as a first step.
 
 ## AI-Assisted Contributions
 
@@ -51,7 +51,6 @@ By submitting a Contribution to this repository, you additionally represent that
 Navigate to the [Shader-Slang repository](https://github.com/shader-slang/slang).
 Click on the "Fork" button in the top right corner to create a copy of the repository in your GitHub account.
 This document will assume that the name of your forked repository is "slang".
-Make sure your "Actions" are enabled. Visit your forked repository, click on the "Actions" tab, and enable the actions.
 
 ### Cloning Your Fork
 
@@ -181,6 +180,29 @@ Build with the following command:
 $ cmake --build --preset release
 ```
 
+#### Installing Metal Developer Tools (Optional)
+
+Slang can generate Metal Shading Language (MSL) code on any platform. To compile the generated MSL, for example to check it with the Apple Metal compiler, install the Metal Developer Tools. This step is not required to build Slang. Apple does not provide these tools for Linux.
+
+Open [https://developer.apple.com/metal/tools/](https://developer.apple.com/metal/tools/) and go to the "Get started" section. Then follow the instructions for your platform.
+
+**Windows**
+
+1. In the "Metal Developer Tools for Windows" entry, click the "Download now" link. This opens the Apple Downloads page with a search for "metal developer tools for windows".
+2. Download the "Metal Developer Tools for Windows" package. Apple may ask you to sign in with an Apple ID.
+3. Run the downloaded installer, and follow its instructions.
+
+> Note: The package contains the Windows-hosted tools, headers, and libraries that build Metal shader programs for iOS, macOS, and tvOS.
+
+**MacOS**
+
+1. In the "Metal Developer Tools for macOS" entry, follow the link to download Xcode. If you already installed Xcode as described in the [MacOS build instructions](#macos), you can skip this step.
+2. Make sure the Metal Toolchain is installed, either using Xcode Components settings, or from the command line:
+
+   ```
+   $ xcodebuild -downloadComponent MetalToolchain
+   ```
+
 #### Building with a Local Build of slang-llvm
 
 `slang-llvm` is required to run `slang-test` properly.
@@ -223,27 +245,22 @@ For a quick reference, follow the instructions below.
 #### Windows
 
 1. Download and install VulkanSDK from the [LunarG SDK page](https://www.lunarg.com/vulkan-sdk).
-2. Set an environment variable to enable SPIR-V validation in the Slang compiler:
+2. Run `slang-test` with multiple threads. This may take 10 minutes or less depending on the performance of your computer.
    ```
-   C:\git\slang> set SLANG_RUN_SPIRV_VALIDATION=1
+   C:\git\slang> build\Release\bin\slang-test.exe -use-test-server
    ```
-3. Run `slang-test` with multiple threads. This may take 10 minutes or less depending on the performance of your computer.
-   ```
-   C:\git\slang> build\Release\bin\slang-test.exe -use-test-server -server-count 8
-   ```
-   > Note: If you increase `-server-count` to more than 16, you may find some of the tests randomly fail. This is a known issue on the graphics driver side.
-4. Check whether the tests finished as expected.
+3. Check whether the tests finished as expected.
 
 #### Linux
 
-1. Install VulkanSDK by following the [Instructions from LunarG](https://vulkan.lunarg.com/doc/view/latest/linux/getting_started_ubuntu.html).
+1. Install VulkanSDK by following the [Instructions from LunarG](https://vulkan.lunarg.com/doc/view/latest/linux/getting_started.html).
    ```
    $ sudo apt update
    $ sudo apt install vulkan-sdk
    ```
 2. Run `slang-test` with multiple threads. This may take 10 minutes or less depending on the performance of your computer.
    ```
-   $ ./build/Release/bin/slang-test -use-test-server -server-count 8
+   $ ./build/Release/bin/slang-test -use-test-server
    ```
 3. Check whether the tests finished as expected.
 
@@ -287,12 +304,19 @@ You can create a PR by clicking on the message.
 
 Once a PR is created against `shader-slang/slang:master`, the PR will be merged when the following conditions are met:
 
-1. The PR is reviewed and got approval.
+1. The PR is reviewed and has sufficient approvals.
 1. All of the workflows pass.
 
-When the conditions above are all met, you will have a chance to rewrite the commit message. Since the Slang repo uses the "squash" strategy for merging, multiple commits in your PR will become one commit. By default, GitHub will concatenate all of the commit messages sequentially, but often it is not readable. Please rewrite the final commit message in a way that people can easily understand what the purpose of the commit is.
+When the conditions above are all met, you will have a chance to rewrite the commit message. Since the Slang repo uses the "squash" strategy for merging, multiple commits in your PR will become one commit. The default commit message for the squashed commit will be all of the commit messages concatenated sequentially, but this is usually long and unreadable. Please rewrite the final commit message in a way that people can easily understand what the purpose of the commit is.
 
 > **Committers:** PRs are tracked on a shared project board whose status is updated automatically as a PR progresses. The board is an org project visible only to `shader-slang` org members, so outside contributors won't see it — that's expected. If you are a committer assigned to shepherd or review PRs, see [The Slang PR Tracking board](docs/maintainers/pr-review-board.md).
+
+Slang uses a two approval branch protection mechanism to ensure proper review of code.
+
+- An automatic approver will apply the first approval for PRs originating from accounts that are neither tagged as `[bot]` or a known bot account, and which are not in Draft status. These PRs must additionally receive an additional approval from a human project committer.
+- PRs originating from accounts tagged as `[bot]` or accounts which are known bots receive no automatic approvals. They require approval from two separate project committers. Typically, the first approval will be from the human who took the bot PR out of Draft status.
+
+These steps ensure that no human is self-approving PRs that they directed a bot to create.
 
 There are two cases where the workflow may fail for reasons that are not directly related to the change:
 
@@ -301,7 +325,7 @@ There are two cases where the workflow may fail for reasons that are not directl
 
 ### Addressing Code Reviews
 
-After your pull request is created, you will receive code reviews from the community within 24 hours.
+After your pull request is created, you should receive code reviews from the community within 24 hours.
 
 The PR requires approval from people who have permissions. They will review the changes before approving the pull. During this step, you will get feedback from other people, and they may request you to make some changes.
 

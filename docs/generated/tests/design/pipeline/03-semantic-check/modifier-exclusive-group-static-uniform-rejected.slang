@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-13T00:00:00+00:00
 //META: source_commit=c0e5ca5c55ff5ea6b210ac9418bac04728cc45e0
 //META: doc_ref=docs/generated/design/pipeline/03-semantic-check.md#modifier-validation
-//META: doc_section_digest=cf9986ac73585feb8d7138003d7be69083848e024e0c79dad6db42132ddad3fe
+//META: doc_section_digest=6d3d353f7acb30664cc90831179bf06d5f613a7e643d2f70a23548558a35ee35
 //META: purpose=`static` and `uniform` share one conflict group, so a declaration carrying both is rejected (E31202).
 //META: intent=negative
 //META: pipeline_stage=check
@@ -14,7 +14,7 @@
 // so declaring both must be an error rather than an intersection of the two.
 // CHECK pins E31202 and the message naming `uniform` against `static`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 static uniform int g = 1;
 //CHECK: E31202

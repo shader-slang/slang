@@ -163,8 +163,8 @@ WGSL requires explicit address space qualifiers. Slang automatically assigns app
 | Group Shared          | `workgroup`         |
 | Parameter Blocks      | `uniform`           |
 
-Module-scope `static const` globals are emitted as a WGSL `const` (a compile-time value) when their type is a scalar, vector, or matrix.
-A `static const` global of **array** type is instead emitted as a `var<private>` (with the same initializer), because a WGSL `const` is a compile-time value that may only be indexed by a const-expression, whereas a `var<private>` is addressable and so can be indexed by a runtime value (for example `positions[vertexID]`).
+Module-scope `static const` globals are emitted as a WGSL `const` (a compile-time value), including arrays.
+WGSL allows a concrete array value to be indexed by a runtime value (for example `positions[vertexID]`), and a `const` is not a variable, so a constant table does not count against WGSL's 8192-byte minimum-supported limit on private variables (WebKit enforces that limit).
 
 
 Matrix type translation
@@ -197,3 +197,19 @@ Translates to:
 ```wgsl
 @id(7) override a : i32 = 2;
 ```
+
+The default value of a specialization constant can depend on another specialization constant, because the initializer of a WGSL `override` declaration can refer to other `override` declarations.
+For example:
+
+```csharp
+[vk::constant_id(8)]
+const int b = a * 4;
+```
+
+Translates to:
+
+```wgsl
+@id(8) override b : i32 = a * 4;
+```
+
+Such a default value is an error when generating SPIR-V or GLSL. See the SPIR-V page for details.

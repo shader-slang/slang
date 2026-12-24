@@ -14,7 +14,7 @@
 // Compiling for spirv with no entry point produces a module with
 // no exported symbols; the backend rejects the empty output.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
 
 void helper() {}
 

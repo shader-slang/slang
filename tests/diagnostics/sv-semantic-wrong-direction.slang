@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Test that SV_IsFrontFace can only be used as an input in fragment shader.
 // Using it as an output from vertex shader should produce an error.

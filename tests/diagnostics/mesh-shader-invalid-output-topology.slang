@@ -1,9 +1,9 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -entry main1 -stage mesh -target hlsl
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -entry main1 -stage mesh -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -entry main1 -stage mesh -target glsl
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -entry main1 -stage mesh -target metal
+//TEST:SIMPLE(diag=CHECK): -entry main1 -stage mesh -target hlsl
+//TEST:SIMPLE(diag=CHECK): -entry main1 -stage mesh -target spirv
+//TEST:SIMPLE(diag=CHECK): -entry main1 -stage mesh -target glsl
+//TEST:SIMPLE(diag=CHECK): -entry main1 -stage mesh -target metal
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK2): -entry main2 -stage mesh -target hlsl
+//TEST:SIMPLE(diag=CHECK2): -entry main2 -stage mesh -target hlsl
 //TEST:SIMPLE(filecheck=CHECK_OK): -entry main2 -stage mesh -target spirv
 //TEST:SIMPLE(filecheck=CHECK_OK): -entry main2 -stage mesh -target glsl
 //TEST:SIMPLE(filecheck=CHECK_OK): -entry main2 -stage mesh -target metal

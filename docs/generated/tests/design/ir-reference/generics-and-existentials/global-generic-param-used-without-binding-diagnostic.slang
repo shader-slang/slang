@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-13T00:00:00+00:00
 //META: source_commit=c0e5ca5c55ff5ea6b210ac9418bac04728cc45e0
 //META: doc_ref=docs/generated/design/ir-reference/generics-and-existentials.md#generic-application
-//META: doc_section_digest=d49a080ef9b53be4d6c526a9c06cdc10eebed42c56ce72157faeb10bfc04648b
+//META: doc_section_digest=1b35acbd21812d559bc561b706440cf4fe3c630c3cac3ebd9b614ae7f2aa48b6
 //META: purpose=A module that uses a module-scope type_param without a concrete binding is rejected with E38207, reported once per source declaration rather than once per lowered global_generic_param.
 //META: intent=negative
 //META: pipeline_stage=ir-pass
@@ -16,7 +16,7 @@
 // conformance — yet the only annotations here are the short and long forms of a
 // single report against the one source declaration. The run is exhaustive, so a
 // second report for the synthesized witness parameter would fail the test.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
 
 interface IFoo { int run(int x); };
 

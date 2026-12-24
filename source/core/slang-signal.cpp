@@ -1,6 +1,7 @@
 #include "slang-signal.h"
 
 #include "slang-exception.h"
+#include "slang-test-tool-util.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -172,13 +173,18 @@ void handleAssert(char const* message, char const* file, int line, bool isReleas
         throw InternalError(_getMessage(type, message));
     }
 #else
+    // No catch handler can report this signal when exceptions are disabled. Flush its reason
+    // before the breakpoint, including aborts raised directly without a diagnostic sink.
+    fprintf(stderr, "%s\n", g_lastSignalMessage.getBuffer());
+    fflush(stderr);
+
     // Attempt to drop out into the debugger. If a debugger isn't attached this will likely crash -
     // which is probably the best we can do.
 
     SLANG_BREAKPOINT(0);
 
-    // 'panic'. Exit with an error code as we can't throw or catch.
-    exit(-1);
+    // 'panic'. Exit with the internal-compiler-error code as we can't throw or catch.
+    exit(int(ToolReturnCode::InternalCompilerError));
 #endif
 }
 

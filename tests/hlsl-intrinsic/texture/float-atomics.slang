@@ -1,8 +1,11 @@
 // gather-texture2darray.slang
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -compute -shaderobj -output-using-type -emit-spirv-directly -render-feature hardware-device
-//TEST(compute):SIMPLE(filecheck=HLSL):-target hlsl -profile cs_6_6 -entry computeMain
-//TEST(compute):SIMPLE(filecheck=MTL):-target metal -entry computeMain -stage compute
+//TEST:COMPARE_COMPUTE(targets=vk+cpu+llvm, filecheck-buffer=CHECK):-output-using-type -render-feature hardware-device
+// `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -profile cs_6_6 -entry computeMain
+// TODO(#14153): Remove `no-downstream-validation` when #14153 is fixed.
+// `RWTexture2D<float>.InterlockedAddF32` emits `texture2d<float>::atomic_fetch_add`, which MSL does not have.
+//TEST:SIMPLE(filecheck=MTL,no-downstream-validation):-target metal -entry computeMain -stage compute
 
 // Test atomics on a RWTexture2D<float>.
 
@@ -18,11 +21,11 @@ RWStructuredBuffer<float> outputBuffer;
 void computeMain(uint3 tid : SV_DispatchThreadID)
 {
     float originalValue;
-    
+
     // HLSL: {{.*}}originalValue{{.*}} = NvInterlockedAddFp32({{.*}}t{{.*}}, {{.*}}, {{.*}}1.0{{.*}});
     // MTL: atomic_fetch_add
     t.InterlockedAddF32(uint2(1, 0), 1.0, originalValue);
-    
+
     AllMemoryBarrier();
 
     // CHECK: 4.0

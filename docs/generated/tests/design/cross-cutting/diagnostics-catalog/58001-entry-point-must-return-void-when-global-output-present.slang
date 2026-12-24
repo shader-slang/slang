@@ -15,7 +15,7 @@
 // variable exists. A non-void return on the same entry triggers
 // the error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target glsl -entry main -stage fragment
 
 layout(location=0) out float4 oColor;
 

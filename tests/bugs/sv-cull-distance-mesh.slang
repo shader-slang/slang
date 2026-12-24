@@ -1,4 +1,4 @@
-//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly -skip-spirv-validation
+//TEST:SIMPLE(filecheck=CHECK): -target spirv -emit-spirv-directly
 
 // Test that SV_CullDistance can be used as output in mesh shaders.
 

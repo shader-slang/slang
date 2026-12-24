@@ -394,6 +394,12 @@ err(
 )
 
 err(
+    "conflicting-validation-options",
+    136,
+    "'-validate-with-downstream-compiler' cannot be combined with '-skip-spirv-validation', because the first option asks for validation and the second option skips it"
+)
+
+err(
     "unknown-source-language",
     19,
     "unknown source language '~language'",
@@ -1095,6 +1101,34 @@ err(
 )
 
 err(
+    "structural-ray-tracing-stage-runtime-value",
+    20025,
+    "runtime use of a structural ray-tracing stage type",
+    span { loc = "location", message = "structural ray-tracing stage type '~type:type' has no runtime representation" }
+)
+
+err(
+    "structural-ray-tracing-input-storage",
+    20026,
+    "storage of a structural ray-tracing stage input",
+    span { loc = "location", message = "ray-tracing stage input type '~type:type' may only be used as an 'in' parameter or an initialized local copy" }
+)
+
+err(
+    "for-in-loop-requires-slang-202c",
+    20027,
+    "a 'for'-'in' loop requires Slang 202c or later",
+    span { loc = "location", message = "a loop of the form 'for (x in sequence)' requires Slang 202c or later; select the language version with '-std 202c' or '#language slang 202c'" }
+)
+
+err(
+    "for-in-loop-variable-cannot-have-keyword",
+    20028,
+    "the variable of a 'for'-'in' loop cannot be declared with '~keyword'",
+    span { loc = "location", message = "a 'for'-'in' loop takes the name of its variable alone, as in 'for (x in sequence)'; the variable is immutable and holds a copy of the element" }
+)
+
+err(
     "invalid-spirv-version",
     20012,
     "invalid SPIR-V version",
@@ -1148,6 +1182,13 @@ err(
     20102,
     "unexpected function body after semicolon",
     span { loc = "location", message = "unexpected function body after signature declaration, is this ';' a typo?" }
+)
+
+err(
+    "deinit-with-parameter-list",
+    20105,
+    "`__deinit` takes no parameter list",
+    span { loc = "location", message = "`__deinit` takes no parameters, because a program cannot call it; write `__deinit { ... }`" }
 )
 
 warning(
@@ -1349,6 +1390,20 @@ err(
     span { loc = "location" }
 )
 
+warning(
+    "target-defined-value",
+    30005,
+    "target-defined value",
+    span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined." }
+)
+
+warning(
+    "target-defined-float-conversion",
+    30036,
+    "target-defined value",
+    span { loc = "location", message = "converting ~value to '~type:Type' is target-defined." }
+)
+
 err(
     "break-outside-loop",
     30003,
@@ -1450,6 +1505,13 @@ err(
 )
 
 err(
+    "array-size-too-large",
+    30034,
+    "array size too large",
+    span { loc = "location", message = "array size must not exceed 2147483647." }
+)
+
+err(
     "disallowed-array-of-non-addressable-type",
     30028,
     "arrays of non-addressable type not allowed",
@@ -1516,6 +1578,13 @@ standalone_note(
     "attempting-to-assign-to-const-variable",
     30049,
     "attempting to assign to a const variable or immutable member; use '[mutating]' attribute on the containing method to allow modification",
+    span { loc = "expr:Expr" }
+)
+
+standalone_note(
+    "class-handle-is-not-assignable",
+    30046,
+    "'~name' is an immutable reference to a class object and cannot be reassigned; the object's fields can be assigned instead",
     span { loc = "expr:Expr" }
 )
 
@@ -1625,6 +1694,42 @@ err(
 )
 
 err(
+    "variable-declaration-not-allowed-as-condition",
+    30444,
+    "a variable declaration is not allowed as a condition",
+    span { loc = "location" }
+)
+
+err(
+    "deinit-outside-class",
+    30445,
+    "`__deinit` can only be declared in a class",
+    span { loc = "decl:Decl", message = "`__deinit` can only be declared in the body of a class" }
+)
+
+err(
+    "multiple-deinits",
+    30446,
+    "a class can declare only one `__deinit`",
+    span { loc = "decl:Decl", message = "this class already declares a `__deinit`" },
+    note { message = "the first `__deinit` is declared here", span { loc = "firstDecl:Decl" } }
+)
+
+err(
+    "static-deinit",
+    30447,
+    "`__deinit` cannot be `static`",
+    span { loc = "modifier:Modifier", message = "`__deinit` runs on the object that is being destroyed, so it cannot be `static`" }
+)
+
+err(
+    "deinit-with-visibility",
+    30448,
+    "`__deinit` cannot have a visibility modifier",
+    span { loc = "modifier:Modifier", message = "no code can refer to `__deinit`, so a visibility modifier has nothing to restrict" }
+)
+
+err(
     "expected-a-type",
     30060,
     "expected a type",
@@ -1671,6 +1776,20 @@ err(
     30066,
     "class can only be initialized by `new`",
     span { loc = "expr:Expr", message = "a class can only be initialized by a `new` clause" }
+)
+
+err(
+    "optional-class-reference-variable-requires-initializer",
+    30044,
+    "a variable that holds an optional class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds an optional class reference, which is neither 'none' nor a reference to an object until it is initialized; add an initializer" }
+)
+
+err(
+    "class-reference-variable-requires-initializer",
+    30045,
+    "a variable that holds a class reference must be initialized",
+    span { loc = "decl:Decl", message = "variable '~decl' of type '~type:Type' holds a class reference, which cannot be null; initialize it, or use 'Optional' for a reference that may be absent" }
 )
 
 err(
@@ -1826,6 +1945,20 @@ err(
     30202,
     "function return type mismatch",
     span { loc = "decl:Decl", message = "function '~decl' declared to return '~newReturnType:Type' was previously declared to return '~prevReturnType:Type'" }
+)
+
+warning(
+    "unscoped-enum-case-named-like-enum",
+    30203,
+    "unscoped enum case has the same name as its enum",
+    span { loc = "decl:Decl", message = "case '~decl' has the same name as its unscoped enum; the name refers to the enum type or to the case depending on where it is used" }
+)
+
+warning(
+    "redeclaration-compatibility-warning",
+    30204,
+    "conflicting declaration",
+    span { loc = "decl:Decl", message = "declaration of '~decl' conflicts with existing declaration (allowed for compatibility)" }
 )
 
 err(
@@ -2058,7 +2191,7 @@ err(
     "non-static-member-function-not-allowed-as-diff-operand",
     30098,
     "non-static function reference not allowed",
-    span { loc = "expr:Expr", message = "non-static function reference '~func:Decl' is not allowed here." }
+    span { loc = "expr:Expr", message = "non-static function reference '~func:Decl' is not allowed here; differentiate a [Differentiable] function that takes the instance as a parameter and calls it instead." }
 )
 
 -- sizeof/countof diagnostics
@@ -2396,6 +2529,22 @@ err(
     30133,
     "reference access keyword requires '-experimental-feature'",
     span { loc = "modifier:Modifier", message = "'~modifier' is intended for the core module, so it is rejected in user code unless '-experimental-feature' is enabled." }
+)
+
+-- 'for'-'in' loop diagnostics
+
+err(
+    "for-in-sequence-is-not-enumerable",
+    30134,
+    "the sequence of a 'for'-'in' loop does not conform to 'IEnumerable<T>'",
+    span { loc = "location", message = "a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>', and type '~type:Type' does not" }
+)
+
+err(
+    "for-in-sequence-has-ambiguous-element-type",
+    30135,
+    "the element type of a 'for'-'in' loop is ambiguous",
+    span { loc = "location", message = "type '~type:Type' conforms to '~first:Type' and to '~second:Type'; a 'for'-'in' loop visits a sequence whose type conforms to 'IEnumerable<T>' for one type 'T'" }
 )
 
 -- type pack diagnostics
@@ -2866,6 +3015,13 @@ err(
     31111,
     "unknown diagnostic",
     span { loc = "location", message = "unknown diagnostic '~diagnosticName'" }
+)
+
+err(
+    "unknown-builtin-name",
+    31166,
+    "unknown builtin name",
+    span { loc = "location", message = "unknown builtin name '~name'" }
 )
 
 err(
@@ -3415,6 +3571,13 @@ err(
     span { loc = "decl:Decl", message = "initializer of static const global '~decl' does not evaluate to a compile-time constant" }
 )
 
+err(
+    "static-const-variable-holds-class-reference",
+    31233,
+    "a static const variable cannot hold a class reference",
+    span { loc = "decl:Decl", message = "static const variable '~decl' of type '~type:Type' holds a class reference; an object is created when the program runs, so it cannot be the value of a constant. Declare the variable 'static' without 'const'" }
+)
+
 warning(
     "constexpr-unsupported",
     31227,
@@ -3600,6 +3763,20 @@ warning(
 )
 
 warning(
+    "for-loop-initial-value-changes-in-comparison",
+    30527,
+    "initial value changes in comparison due to an implicit cast",
+    span { loc = "comparison:Expr", message = "the comparison casts the initial value to type '~toType:Type', which changes its value from ~fromValue to ~toValue." }
+)
+
+warning(
+    "for-loop-iterator-value-cannot-reach-comparison",
+    30528,
+    "comparison value is not representable by the iterator",
+    span { loc = "comparison:Expr", message = "the comparison value ~toValue is not representable by the iterator type '~iteratorType:Type'." }
+)
+
+warning(
     "for-loop-predicate-checking-different-var",
     30508,
     "for loop predicate checks wrong variable",
@@ -3607,7 +3784,7 @@ warning(
 )
 
 warning(
-    "for-loop-changing-iteration-variable-in-oppsoite-direction",
+    "for-loop-changing-iteration-variable-in-opposite-direction",
     30511,
     "for loop modifies variable in wrong direction",
     span { loc = "sideEffect:Expr", message = "the for loop is modifiying variable '~var:Decl' in the opposite direction from loop exit condition." }
@@ -3945,6 +4122,27 @@ err(
     span { loc = "decl:Decl", message = "generic value parameter type '~type' is not supported; only integer and enum types are allowed" }
 )
 
+err(
+    "decl-type-depends-on-interface-value",
+    30626,
+    "the type of '~decl:Decl' depends on a value of an interface type",
+    span { loc = "decl:Decl", message = "the type depends on the concrete type of a value of type '~interfaceType:Type'; only a non-static local variable can have such a type" }
+)
+
+err(
+    "lambda-capture-type-depends-on-interface-value",
+    30627,
+    "cannot capture '~decl:Decl' in a lambda expression because its type depends on a value of an interface type",
+    span { loc = "expr:Expr", message = "the type of '~decl' depends on the concrete type of a value of type '~interfaceType:Type'; a lambda expression cannot capture a variable of such a type" }
+)
+
+err(
+    "lambda-result-type-depends-on-interface-value",
+    30628,
+    "the result type of a lambda expression depends on a value of an interface type",
+    span { loc = "expr:Expr", message = "the result type depends on the concrete type of a value of type '~interfaceType:Type'; a lambda expression cannot have such a result type" }
+)
+
 --
 -- 307xx: parameters
 --
@@ -3990,6 +4188,30 @@ err(
     span { loc = "location" }
 )
 
+err(
+    "groupshared-parameter-must-be-reference",
+    30707, -- 30706 reserved for #11885 (duplicate-system-value-semantic)
+    "a 'groupshared' parameter is passed by reference, so it cannot use the '~mode:ParamPassingMode' passing mode",
+    span { loc = "modifier:Modifier", message = "remove this, or use 'const groupshared' for a read-only reference" }
+)
+
+err(
+    "groupshared-parameter-of-non-inlinable-function-on-hlsl",
+    30708,
+    "'~func:IRInst' cannot have the 'groupshared' parameter '~param:IRInst' when targeting HLSL, because calls to it cannot be inlined",
+    span { loc = "modifierLocation", message = "this prevents calls to the function from being inlined" },
+    span { loc = "location", message = "'groupshared' parameter declared here" }
+)
+
+-- 30709 and 30710 were warnings about thread-group-shared memory passed to an `out` or `inout`
+-- parameter, and are not reused.
+
+err(
+    "groupshared-argument-must-be-groupshared-lvalue",
+    30711,
+    "argument to 'groupshared' parameter '~param' must name thread-group-shared memory (a 'groupshared' variable, a component of one, or a 'groupshared' parameter forwarded on)",
+    span { loc = "arg:Expr", message = "this argument does not name 'groupshared' storage; pass a 'groupshared' variable or a component of one, or declare '~param' without 'groupshared' if the function does not need thread-group-shared memory" }
+)
 --
 -- 308xx: inheritance
 --
@@ -4061,6 +4283,27 @@ err(
     30822,
     "a class type may only inherit from one other class type, and that type must appear first in the list of bases",
     span { loc = "inheritanceDecl:Decl", message = "a class type may only inherit from one other class type, and that type must appear first in the list of bases" }
+)
+
+err(
+    "class-cannot-conform-to-value-type-only-interface",
+    30823,
+    "a class type cannot declare a conformance to '~interfaceType:Type'",
+    span { loc = "inheritanceDecl:Decl", message = "'~interfaceType' is marked '[ValueTypeOnly]', so a class type cannot declare a conformance to it or to an interface that inherits from it" }
+)
+
+err(
+    "cannot-synthesize-hashable-method-for-field",
+    30824,
+    "cannot provide '~methodName:Name' for '~type:Type' because the type of a field does not conform to '~interfaceType:Type'",
+    span { loc = "field:Decl", message = "the type '~fieldType:Type' of field '~field' does not conform to '~interfaceType'; make it conform, or declare '~methodName' in '~type'" }
+)
+
+err(
+    "cannot-synthesize-hashable-method-for-derived-struct",
+    30825,
+    "cannot provide '~methodName:Name' for a struct that inherits from another struct",
+    span { loc = "typeDecl:Decl", message = "the compiler cannot provide '~methodName' for '~typeDecl' because it inherits from '~baseType:Type'; declare '~methodName' in '~typeDecl'" }
 )
 
 err(
@@ -4215,6 +4458,20 @@ err(
     span { loc = "accessorDecl:Decl", message = "an accessor declaration does not satisfy type constraint requirements for ~requirementDecl:Decl" }
 )
 
+err(
+    "ref-accessor-returns-local-location",
+    31167,
+    "a 'ref' accessor cannot return the location of a local variable or a parameter",
+    span { loc = "expr:Expr", message = "'~decl:Decl' does not exist after the accessor returns" }
+)
+
+err(
+    "ref-accessor-returns-non-location",
+    31168,
+    "a 'ref' accessor has to return a location",
+    span { loc = "expr:Expr", message = "this expression is a value, not a location that the caller can write to" }
+)
+
 --
 -- 313xx: bit fields
 --
@@ -4354,6 +4611,16 @@ standalone_note(
     "overload-candidate-generic-constraint-not-satisfied", -- keep in sync with E30440's span message
     40023,
     "could not satisfy the generic constraint '~constraint:String'",
+    span { loc = "location" }
+)
+
+-- Attached to "no overload for 'op=' applicable" when the binary operator `op` applies to the
+-- same arguments and its result converts to the left operand's type: Slang does not derive a
+-- compound assignment from the binary operator (issue #14038).
+standalone_note(
+    "compound-assignment-binary-operator-applies",
+    40026,
+    "'~binaryOp:String' applies to these arguments, but '~compoundOp:String' is not derived from it: declare 'operator~compoundOp' with an 'inout' first parameter, or write 'x = x ~binaryOp y'",
     span { loc = "location" }
 )
 
@@ -4562,6 +4829,56 @@ err(
     "no stage specified for entry point",
     span { loc = "location", message = "no stage specified for entry point '~entryPoint'; use either a '[shader(\"name\")]' function attribute or the '-stage <name>' command-line option to specify a stage" }
 )
+
+err(
+    "structural-ray-tracing-entry-point-not-stage",
+    38058,
+    "invalid structural ray-tracing entry point",
+    span { loc = "stageType:Decl", message = "struct '~stageType' does not implement an executable structural ray-tracing stage interface" }
+)
+
+err(
+    "structural-ray-tracing-entry-point-stage-mismatch",
+    38093,
+    "structural ray-tracing entry point stage mismatch",
+    span { loc = "stageType:Decl", message = "struct '~stageType' does not implement the selected '~stage' stage" }
+)
+
+err(
+    "structural-ray-tracing-entry-point-ambiguous-stage",
+    38055,
+    "ambiguous structural ray-tracing entry point stage",
+    span { loc = "stageType:Decl", message = "struct '~stageType' implements more than one executable ray-tracing stage; use '-stage <name>' to select one" }
+)
+
+err(
+    "structural-ray-tracing-entry-point-ambiguous-implementation",
+    38092,
+    "ambiguous structural ray-tracing stage implementation",
+    span { loc = "stageType:Decl", message = "struct '~stageType' has multiple 'invoke' implementations for the '~stage' stage" }
+)
+
+err(
+    "structural-ray-tracing-input-in-native-entry-point",
+    38057,
+    "invalid native entry point signature",
+    span { loc = "location", message = "structural ray-tracing input type '~type:Type' cannot be used in a native entry point signature" }
+)
+
+err(
+    "structural-ray-tracing-stage-implementation-must-be-struct",
+    38091,
+    "invalid structural ray-tracing stage implementation",
+    span { loc = "location", message = "structural ray-tracing stage implementation '~stageType:Type' must be declared as a struct" }
+)
+
+err(
+    "duplicate-structural-ray-tracing-entry",
+    38074,
+    "duplicate structural ray-tracing entry",
+    span { loc = "location", message = "~section entry '~entry:Type' is listed more than once in schema '~schema:Type'" }
+)
+
 
 err(
     "specialization-parameter-of-name-not-specialized",
@@ -4797,6 +5114,38 @@ err(
     38034,
     "'borrow in' on differentiable parameter",
     span { loc = "modifier:Modifier", message = "cannot use 'borrow in' on a differentiable parameter." }
+)
+
+err(
+    "reference-parameter-of-differentiable-function",
+    38038,
+    "'~func:Decl' cannot be differentiated, because parameter '~param:Decl' is passed by reference",
+    span { loc = "param:Decl" },
+    -- At most one of these notes has a location: the attribute that makes the function
+    -- differentiable, or the `...DerivativeOf` attribute that names a function without one.
+    note { message = "this requests a derivative; remove it if the function needs none", span { loc = "attributeLocation" } },
+    note { message = "a user-defined derivative is declared for it here", span { loc = "derivativeOfLocation" } }
+)
+
+err(
+    "reference-parameter-of-user-defined-derivative",
+    38044,
+    "user-defined derivative '~func:Decl' cannot have parameter '~param:Decl', because it is passed by reference",
+    span { loc = "param:Decl", message = "consider passing it by value, or accessing the argument directly if it is a global" },
+    note { message = "this declares the function as a user-defined derivative", span { loc = "attributeLocation" } }
+)
+
+err(
+    "groupshared-partial-write-in-differentiated-body",
+    38039,
+    "writing part of thread-group-shared variable '~var:Decl' introduces a race condition when this function is differentiated",
+    span { loc = "target:Expr", message = "consider moving this into a function that is not differentiable or has a custom derivative" },
+    -- For a call, at most one of these notes has a location: the parameter's `out` or `inout`
+    -- keyword, the method's `[mutating]` attribute, or a method that can modify `this` without
+    -- one, such as a `set` accessor or a method in HLSL source.
+    note { message = "the call writes its argument back because the parameter is '~mode:ParamPassingMode'", span { loc = "modeLocation" } },
+    note { message = "the call writes 'this' back because of '[mutating]'", span { loc = "mutatingLocation" } },
+    note { message = "the call writes 'this' back because this method can modify it", span { loc = "methodLocation" } }
 )
 
 err(
@@ -5233,6 +5582,13 @@ err(
 )
 
 err(
+    "invalid-l-value-for-ref-accessor-result",
+    40027,
+    "the form of this l-value is not valid as the result of a `ref` accessor",
+    span { loc = "location", message = "this l-value has no single address that a `ref` accessor can return" }
+)
+
+err(
     "need-compile-time-constant",
     40012,
     "expected a compile-time constant",
@@ -5424,6 +5780,90 @@ warning(
 )
 
 err(
+    "constructor-does-not-initialize-class-reference-field",
+    41038,
+    "constructor returns without initializing a field that holds a class reference",
+    span { loc = "location", message = "constructor returns without initializing field '~fieldName', which holds a class reference" }
+)
+
+err(
+    "synthesized-constructor-does-not-initialize-class-reference-field",
+    41039,
+    "field that holds a class reference has no initializer",
+    span { loc = "location", message = "field '~fieldName' holds a class reference, but it has no initializer and the synthesized constructor of '~typeName' does not assign it" }
+)
+
+err(
+    "class-reference-field-used-before-initialization",
+    41040,
+    "field that holds a class reference is used before it is initialized",
+    span { loc = "location", message = "field '~fieldName' holds a class reference and is used before the constructor initializes it" }
+)
+
+err(
+    "constructed-value-used-before-class-reference-field-initialization",
+    41041,
+    "value under construction is used before a field that holds a class reference is initialized",
+    span { loc = "location", message = "'this' is used before the constructor initializes field '~fieldName', which holds a class reference" }
+)
+
+err(
+    "out-parameter-holding-class-reference-not-assigned",
+    41042,
+    "out parameter that holds a class reference is not assigned",
+    span { loc = "location", message = "returning without assigning out parameter '~paramName', which holds a class reference" }
+)
+
+err(
+    "out-parameter-holding-class-reference-used-before-assignment",
+    41043,
+    "out parameter that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "out parameter '~paramName' holds a class reference and is used before it is assigned" }
+)
+
+err(
+    "array-holding-class-reference-initialized-by-element",
+    41044,
+    "an array that holds a class reference must be initialized as a whole",
+    span { loc = "location", message = "'~name' is an array that holds a class reference; assign the whole array, for example from an initializer list, instead of its elements" }
+)
+
+err(
+    "class-reference-default-initialized",
+    41047,
+    "a value that holds a class reference cannot be default-initialized",
+    span { loc = "location", message = "a value of type '~typeName' is default-initialized here, but it holds a class reference, which cannot be null; give the value explicitly, or use 'Optional' for a reference that may be absent" }
+)
+
+err(
+    "variable-holding-class-reference-used-before-assignment",
+    41046,
+    "variable that holds a class reference is used before it is assigned",
+    span { loc = "location", message = "variable '~name' holds a class reference and is used before it is assigned" }
+)
+
+err(
+    "constant-holds-class-reference",
+    41049,
+    "a static const variable cannot hold a class reference",
+    span { loc = "location", message = "the value of a static const variable has type '~typeName' here, which holds a class reference; an object is created when the program runs, so it cannot be the value of a constant. Declare the variable 'static' without 'const'" }
+)
+
+err(
+    "constant-uses-string",
+    41052,
+    "a static const variable cannot hold a String or be computed from one",
+    span { loc = "location", message = "the value of a static const variable holds a String, or is computed from one, here; on this target a String is an object that is made when the program runs, so it cannot be part of a constant. Declare the variable 'static' without 'const'" }
+)
+
+err(
+    "is-uniquely-referenced-requires-counted-reference",
+    41048,
+    "'__isUniquelyReferenced' requires a counted reference",
+    span { loc = "location", message = "'__isUniquelyReferenced' is applied to a value of type '~type:IRInst', which is not a counted reference; the value has to be a reference to a class instance or to a COM interface, or an 'Optional' of one" }
+)
+
+err(
     "cannot-default-initialize-resource",
     41032,
     "cannot default-initialize resource type",
@@ -5510,7 +5950,21 @@ warning(
     "operator-shift-left-overflow",
     41030,
     "left shift overflow",
-    span { loc = "location", message = "left shift amount exceeds the number of bits and the result will be always zero, (`~lhsType:IRInst' << `~shiftAmount:Int`)." }
+    span { loc = "location", message = "left shift amount is out of bounds and the result is target-defined (`~lhsType:IRInst` << `~shiftAmount`)." }
+)
+
+warning(
+    "operator-shift-right-overflow",
+    41045,
+    "right shift overflow",
+    span { loc = "location", message = "right shift amount is out of bounds and the result is target-defined (`~lhsType:IRInst` >> `~shiftAmount`)." }
+)
+
+err(
+    "type-not-supported-in-native-signature",
+    41037,
+    "type is not supported in a native function signature",
+    span { loc = "location", message = "'~func:IRInst' cannot use '~type:IRInst' as a ~position; only plain-old-data types and [COM] interfaces can cross a native boundary such as a [DllImport] or [DllExport] function or a [COM] interface method, and a String only as an input parameter" }
 )
 
 warning(
@@ -5821,6 +6275,13 @@ err(
     span { loc = "location", message = "Interface-typed entry point parameter of type '~interfaceType' is not supported on the current target. Use a concrete type or a different target." }
 )
 
+err(
+    "duplicate-type-conformance-sequential-id",
+    50105,
+    "duplicate type conformance sequential ID",
+    span { loc = "location", message = "Sequential ID '~id:Int' is assigned to both '~firstType' and '~secondType' for interface '~interfaceType', so dynamic dispatch on that ID is ambiguous. Give each conformance a distinct ID." }
+)
+
 standalone_note(
     "dynamic-dispatch-code-generated-here",
     50102,
@@ -5925,6 +6386,12 @@ err(
     span { loc = "location", message = "'~type:IRInst' has no HostVM layout and cannot be used at runtime" }
 )
 
+err(
+    "validate-with-downstream-compiler-unsupported-target",
+    52015,
+    "'-validate-with-downstream-compiler' cannot be used with target '~target', because no downstream compiler or validator is defined for this target"
+)
+
 warning(
     "mesh-output-must-be-out",
     54001,
@@ -6000,6 +6467,13 @@ err(
     55213,
     "'String' is not supported on this target",
     span { loc = "location", message = "the 'String' type and its operations are not supported when generating kernel code for this target; use 'NativeString' for a null-terminated string, or compile for a host target" }
+)
+
+err(
+    "class-type-not-supported-on-target",
+    55219,
+    "'class' is not supported on this target",
+    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host C++ code (for example an executable or a host shared library)" }
 )
 
 err(
@@ -6254,10 +6728,24 @@ err(
     span { loc = "location", message = "mutable local storage contains an opaque value of type '~type:IRInst', which target '~target:CodeGenTarget' cannot represent; use or pass the resource value directly instead of assigning it to a mutable local or `static` variable" }
 )
 
+warning(
+    "resource-selection-introduces-conditional-derivative",
+    56020,
+    "resource selection introduces conditional execution of a derivative operation",
+    span { loc = "location", message = "Slang lowers the resource selection to branches around this operation; if invocations in a derivative group select different resources, implicit LOD or derivative results may be undefined. Use explicit LOD or compute gradients before selecting the resource when applicable" }
+)
+
+warning(
+    "resource-selection-introduces-conditional-unknown-operation",
+    56021,
+    "resource selection introduces conditional execution of an operation with unknown control-flow requirements",
+    span { loc = "location", message = "Slang lowers the resource selection to branches around this operation, but cannot determine whether the operation requires other invocations to execute the same instruction; the introduced control flow may change its behavior" }
+)
+
 -- Load semantic checking diagnostics (part 15) - Target code generation and platform-specific diagnostics
 -- (inlined from slang-diagnostics-semantic-checking-15.lua)
 
--- Metal or WGSL (56101-56109)
+-- Metal, WGSL or CUDA (56101-56115)
 
 err(
     "resource-types-in-constant-buffer-in-parameter-block-not-allowed-on-metal",
@@ -6329,7 +6817,35 @@ err(
     span { loc = "location", message = "storing '~type:IRInst' to a byte-address buffer writes 8- or 16-bit values; WGSL byte-address buffers are arrays of 32-bit words, so the store would have to rewrite the whole word and could lose a concurrent write to its other bytes. Use a 'RWStructuredBuffer' of the type, pack the values into 32-bit words, or use 'Atomic<uint>' operations." }
 )
 
--- SPIRV (57001-57007)
+warning(
+    "wave-size-unsupported-on-target",
+    56113,
+    "'WaveSize' attribute is not supported on target '~target' and will be ignored",
+    span { loc = "location", message = "the target has no way to request a wave (SIMD-group) size, so the entry point runs at the size the device chooses; WaveGetLaneCount() returns it" }
+)
+
+err(
+    "wave-size-not-divisor-of-workgroup-x",
+    56114,
+    "the workgroup's x dimension (~workgroupSizeX:int) must be a multiple of the 'WaveSize' (~waveSize:int) on target '~target'",
+    span { loc = "location", message = "WGSL's '@subgroup_size' requires the x dimension of '@workgroup_size' to be a multiple of the subgroup size; otherwise pipeline creation fails" }
+)
+
+warning(
+    "wave-size-mismatch-on-target",
+    56115,
+    "'WaveSize(~waveSize:int)' cannot be honored on target '~target', whose wave size is always ~targetWaveSize:int; the attribute will be ignored",
+    span { loc = "location", message = "the entry point runs with ~targetWaveSize:int-lane waves, so code that assumes ~waveSize:int lanes per wave computes wrong results" }
+)
+
+err(
+    "target-defined-value-not-supported-on-target",
+    56116,
+    "target-defined value is not supported on this target",
+    span { loc = "location", message = "the value of expression ~arg0Val ~op ~arg1Val is target-defined, and target '~target:CodeGenTarget' rejects it." }
+)
+
+-- SPIRV (57001-57008)
 
 warning(
     "spirv-opt-failed",
@@ -6375,6 +6891,13 @@ err(
     "debug-info-include-source-requires-debug-info",
     57007,
     "'-debug-info-include-source' cannot be used with '-g0' or when no debug information is enabled; enable at least '-g1'."
+)
+
+err(
+    "spirv-specialization-constant-default-value-not-constant",
+    57008,
+    "default value of specialization constant is not a compile-time constant",
+    span { loc = "param:IRInst", message = "SPIR-V stores the default value of specialization constant '~param' as a literal, and this default value does not fold to one because it depends on another specialization constant or on a function call; a value derived from specialization constants can be a 'static const' instead" }
 )
 
 -- GLSL Compatibility (58001-58003)
@@ -6588,6 +7111,13 @@ standalone_note(
     "see-definition-of",
     -1,
     "see definition of '~decl:Decl'",
+    span { loc = "decl:Decl" }
+)
+
+standalone_note(
+    "class-requires-host-cpp",
+    -1,
+    "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets",
     span { loc = "decl:Decl" }
 )
 

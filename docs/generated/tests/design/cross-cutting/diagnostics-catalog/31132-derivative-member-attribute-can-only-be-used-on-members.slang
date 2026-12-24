@@ -11,7 +11,7 @@
 //META: catalog_name=derivative-member-attribute-can-only-be-used-on-members
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [DerivativeMember(x)]
 float f;

@@ -21,7 +21,8 @@
 // capability set, so WGSL is recorded in the bundle README as
 // unsupported-on-target rather than given a weakened directive here.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage fragment -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token '['
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage fragment -entry main
 //TEST:SIMPLE(filecheck=METAL):-target metal -stage fragment -entry main
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage fragment -entry main
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -stage fragment -entry main

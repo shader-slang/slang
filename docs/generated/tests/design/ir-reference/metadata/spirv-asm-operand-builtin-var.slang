@@ -3,7 +3,7 @@
 //META: generated_at=2026-08-04T00:00:00+00:00
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/ir-reference/metadata.md#spirvasmoperand
-//META: doc_section_digest=62af319ac5e856ac8523a9c9222315e0eacdfed1d10c602ea37a607fdc6766d3
+//META: doc_section_digest=68106a291d7f7a8630bdf58b4820819939b762de014ec19cab695b1ed173d8c3
 //META: purpose=A builtin(...) token in an inline-asm instruction becomes a SPIRVAsmOperandBuiltinVar operand carrying the built-in kind.
 //META: intent=functional
 //META: pipeline_stage=ir-pass
@@ -15,7 +15,9 @@
 // integer operand, which is what lets a later pass materialise the actual
 // built-in variable.
 
-//TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -dump-ir -o - -entry main -stage compute -capability spvGroupNonUniform
+// `no-downstream-validation`: the inline asm loads the built-in `SubgroupSize`, but the module does not
+// declare the capability `GroupNonUniform`, so the SPIR-V is not valid. The test only reads the IR dump.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target spirv-asm -dump-ir -o - -entry main -stage compute -capability spvGroupNonUniform
 
 uniform RWStructuredBuffer<uint> buf;
 

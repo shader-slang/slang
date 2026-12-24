@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG): -target metal -capability metallib_4_0 -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG): -target metal -entry computeMain -stage compute
+//TEST:SIMPLE(diag=DIAG,exit-code=0): -target metal -capability metallib_4_0 -entry computeMain -stage compute
+//TEST:SIMPLE(diag=DIAG,exit-code=0): -target metal -entry computeMain -stage compute
 
 // [metal_runtime_threads_per_threadgroup] states that the host sets the size, so the
 // specialization-constant numthreads gives no warning on any Metal target.

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG): -target metal -entry fragMain -stage fragment
+//TEST:SIMPLE(diag=DIAG,exit-code=0): -target metal -entry fragMain -stage fragment
 
 // The attribute only applies to compute, mesh and amplification entry points.
 

@@ -3,7 +3,7 @@
 // turn a parameter block into one function-local variable. Semantic checking therefore rejects a
 // mutable `static` parameter block before lowering tries to allocate storage for it.
 //
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry fragmentMain -stage fragment
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry fragmentMain -stage fragment
 
 struct Material
 {

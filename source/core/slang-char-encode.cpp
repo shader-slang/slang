@@ -16,7 +16,7 @@ public:
     {
         ioChars.addRange((const char*)bytes, length);
     }
-    Utf8CharEncoding()
+    constexpr Utf8CharEncoding()
         : Super(CharEncodeType::UTF8)
     {
     }
@@ -58,7 +58,7 @@ public:
         }
     }
 
-    Utf32CharEncoding()
+    constexpr Utf32CharEncoding()
         : Super(CharEncodeType::UTF32)
     {
     }
@@ -68,7 +68,7 @@ class Utf16CharEncoding : public CharEncoding // UTF16
 {
 public:
     typedef CharEncoding Super;
-    Utf16CharEncoding(bool reverseOrder)
+    constexpr Utf16CharEncoding(bool reverseOrder)
         : Super(reverseOrder ? CharEncodeType::UTF16Reversed : CharEncodeType::UTF16)
         , m_reverseOrder(reverseOrder)
     {
@@ -167,10 +167,14 @@ private:
     return CharEncodeType::UTF8;
 }
 
-static Utf8CharEncoding _utf8Encoding;
-static Utf16CharEncoding _utf16Encoding(false);
-static Utf16CharEncoding _utf16EncodingReversed(true);
-static Utf32CharEncoding _utf32Encoding;
+// We initialize the encodings at compile time, because code that runs during static initialization
+// converts strings: the record/replay handler registration reads an environment variable, and
+// that read goes through `String::toWString` on Windows. A dynamic initializer in this file can
+// run after such code, which would then call through an object that has no vtable yet.
+static constinit Utf8CharEncoding _utf8Encoding;
+static constinit Utf16CharEncoding _utf16Encoding(false);
+static constinit Utf16CharEncoding _utf16EncodingReversed(true);
+static constinit Utf32CharEncoding _utf32Encoding;
 
 /* static */ CharEncoding* const CharEncoding::g_encoding[Index(CharEncodeType::CountOf)]{
     &_utf8Encoding,          // UTF8,

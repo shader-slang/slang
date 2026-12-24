@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl
 
 // Arrays of resource types are illegal in WGSL because these buffer types map
 // to runtime-sized arrays, and WGSL does not allow runtime-sized arrays as

@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -capability metallib_4_0 -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -capability metallib_4_0 -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG): -target metal -capability metallib_4_0 -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIAG): -target metal -entry computeMain -stage compute
+//TEST:SIMPLE(diag=DIAG,exit-code=0): -target metal -capability metallib_4_0 -entry computeMain -stage compute
+//TEST:SIMPLE(diag=DIAG,exit-code=0): -target metal -entry computeMain -stage compute
 
 // Metal rejects a function constant in required_threads_per_threadgroup, so the dispatch sets the
 // size, and SV_GroupIndex and WorkgroupSize() read it from native Metal attributes.
