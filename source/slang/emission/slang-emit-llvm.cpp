@@ -766,13 +766,12 @@ struct LLVMEmitter
             Slang::LLVMBuilderOptions options,
             Slang::IArtifact** outErrorArtifact);
 
-        // The object code of two kinds of image carries options for the linker, which the
-        // builder of `slang-llvm` writes from version 4 on: the exports of a shared library, and
-        // the symbol aliases of a freestanding image. A developer build can run with the prebuilt
-        // library of an older release, and that library serves every other target. We ask for a
-        // new version only where a target cannot do without a capability of the builder. A fix
-        // inside the builder, such as a global variable that is zero until its initializer has
-        // run, comes with the library for all of its targets alike, so no target asks for it.
+        // A shared library needs its exported functions marked as exports, and a freestanding
+        // image needs symbol aliases that map the C library functions that its object code refers
+        // to, such as `memcpy`, to the implementations that `slang-rt` exports. Only a
+        // `slang-llvm` library that has `createLLVMBuilder_V4` supports the two, so these two
+        // kinds of image require that function. Every other target still uses version 3, so a
+        // developer build can keep using the prebuilt `slang-llvm` of an older release.
         const CodeGenTarget target = codeGenContext->getTargetFormat();
         const bool needsVersion4 =
             target == CodeGenTarget::HostSharedLibrary || !doesTargetRequireLinkingWithCRT(target);
