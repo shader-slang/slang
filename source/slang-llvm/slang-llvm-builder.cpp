@@ -438,7 +438,15 @@ public:
         LLVMInst* ptr,
         LLVMInst* value,
         int64_t alignment,
-        LLVMAtomicOrdering ordering) override;
+        LLVMAtomicOrdering ordering,
+        bool valueIsSigned) override;
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicCompareExchange(
+        LLVMInst* ptr,
+        LLVMInst* expected,
+        LLVMInst* desired,
+        int64_t alignment,
+        LLVMAtomicOrdering successOrdering,
+        LLVMAtomicOrdering failureOrdering) override;
 
     SLANG_NO_THROW void SLANG_MCALL setJITRuntimeLibrary(ISlangSharedLibrary* library) override;
 };
@@ -2573,24 +2581,82 @@ LLVMInst* LLVMBuilder::emitAtomicReadModifyWrite(
     LLVMInst* ptr,
     LLVMInst* value,
     int64_t alignment,
-    LLVMAtomicOrdering ordering)
+    LLVMAtomicOrdering ordering,
+    bool valueIsSigned)
 {
-    llvm::AtomicRMWInst::BinOp llvmOp = llvm::AtomicRMWInst::Add;
+    // LLVM has an operation of its own for the floating-point form of an arithmetic operation,
+    // and for the signed and the unsigned comparison of integers.
+    const bool isFloat = value->getType()->isFloatingPointTy();
+    llvm::AtomicRMWInst::BinOp llvmOp = llvm::AtomicRMWInst::BAD_BINOP;
     switch (op)
     {
     case LLVMAtomicReadModifyWriteOp::Add:
-        llvmOp = llvm::AtomicRMWInst::Add;
+        llvmOp = isFloat ? llvm::AtomicRMWInst::FAdd : llvm::AtomicRMWInst::Add;
         break;
     case LLVMAtomicReadModifyWriteOp::Sub:
-        llvmOp = llvm::AtomicRMWInst::Sub;
+        llvmOp = isFloat ? llvm::AtomicRMWInst::FSub : llvm::AtomicRMWInst::Sub;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Exchange:
+        llvmOp = llvm::AtomicRMWInst::Xchg;
+        break;
+    case LLVMAtomicReadModifyWriteOp::And:
+        llvmOp = llvm::AtomicRMWInst::And;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Or:
+        llvmOp = llvm::AtomicRMWInst::Or;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Xor:
+        llvmOp = llvm::AtomicRMWInst::Xor;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Min:
+        llvmOp = isFloat         ? llvm::AtomicRMWInst::FMin
+                 : valueIsSigned ? llvm::AtomicRMWInst::Min
+                                 : llvm::AtomicRMWInst::UMin;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Max:
+        llvmOp = isFloat         ? llvm::AtomicRMWInst::FMax
+                 : valueIsSigned ? llvm::AtomicRMWInst::Max
+                                 : llvm::AtomicRMWInst::UMax;
         break;
     }
+    SLANG_ASSERT(llvmOp != llvm::AtomicRMWInst::BAD_BINOP);
     return llvmBuilder->CreateAtomicRMW(
         llvmOp,
         ptr,
         value,
         llvm::MaybeAlign(alignment),
         getLLVMAtomicOrdering(ordering));
+}
+
+LLVMInst* LLVMBuilder::emitAtomicCompareExchange(
+    LLVMInst* ptr,
+    LLVMInst* expected,
+    LLVMInst* desired,
+    int64_t alignment,
+    LLVMAtomicOrdering successOrdering,
+    LLVMAtomicOrdering failureOrdering)
+{
+    // LLVM compares and exchanges integers and pointers only, so a floating-point number goes
+    // through the integer that has its bits.
+    llvm::Type* valueType = expected->getType();
+    const bool isFloat = valueType->isFloatingPointTy();
+    if (isFloat)
+    {
+        auto bitsType = llvmBuilder->getIntNTy(valueType->getPrimitiveSizeInBits());
+        expected = llvmBuilder->CreateBitCast(expected, bitsType);
+        desired = llvmBuilder->CreateBitCast(desired, bitsType);
+    }
+
+    // The instruction gives the value from before and whether it stored `desired`.
+    auto compareExchange = llvmBuilder->CreateAtomicCmpXchg(
+        ptr,
+        expected,
+        desired,
+        llvm::MaybeAlign(alignment),
+        getLLVMAtomicOrdering(successOrdering),
+        getLLVMAtomicOrdering(failureOrdering));
+    llvm::Value* previous = llvmBuilder->CreateExtractValue(compareExchange, 0);
+    return isFloat ? llvmBuilder->CreateBitCast(previous, valueType) : previous;
 }
 
 void LLVMBuilder::setJITRuntimeLibrary(ISlangSharedLibrary* library)

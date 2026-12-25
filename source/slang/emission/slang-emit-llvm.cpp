@@ -1501,47 +1501,90 @@ struct LLVMEmitter
         SLANG_UNEXPECTED("Unsupported memory order");
     }
 
-    // Emits an atomic load, store, add or subtract of an integer in memory. The operands of the
-    // instruction are the address, the value for every operation but the load, and the memory
-    // order; the add and the subtract give the value from before the operation.
+    // Returns the operation of the builder for `op`, an atomic operation that takes the address,
+    // an operand and the memory order, and gives the value from before the operation.
+    static LLVMAtomicReadModifyWriteOp getAtomicReadModifyWriteOp(IROp op)
+    {
+        switch (op)
+        {
+        case kIROp_AtomicExchange:
+            return LLVMAtomicReadModifyWriteOp::Exchange;
+        case kIROp_AtomicAdd:
+        case kIROp_AtomicInc:
+            return LLVMAtomicReadModifyWriteOp::Add;
+        case kIROp_AtomicSub:
+        case kIROp_AtomicDec:
+            return LLVMAtomicReadModifyWriteOp::Sub;
+        case kIROp_AtomicAnd:
+            return LLVMAtomicReadModifyWriteOp::And;
+        case kIROp_AtomicOr:
+            return LLVMAtomicReadModifyWriteOp::Or;
+        case kIROp_AtomicXor:
+            return LLVMAtomicReadModifyWriteOp::Xor;
+        case kIROp_AtomicMin:
+            return LLVMAtomicReadModifyWriteOp::Min;
+        case kIROp_AtomicMax:
+            return LLVMAtomicReadModifyWriteOp::Max;
+        default:
+            SLANG_UNEXPECTED("Unsupported atomic operation");
+        }
+    }
+
+    // Emits an atomic operation on a value in memory. Every operation but the store gives a
+    // value: the load gives the value in memory, and the others the value from before.
     LLVMInst* emitAtomicOperation(IRAtomicOperation* inst)
     {
-        const bool isLoad = inst->getOp() == kIROp_AtomicLoad;
+        // The first operand is the address, and the memory order comes last. Between them are
+        // the values that the operation takes: none for the load, the increment and the
+        // decrement, two for the compare and exchange, which also has a second memory order,
+        // and one for every other operation.
+        const IROp op = inst->getOp();
         auto ptr = inst->getPtr();
-        auto val = isLoad ? nullptr : inst->getOperand(1);
-        auto valType = isLoad ? inst->getDataType() : val->getDataType();
-        auto ordering = getAtomicOrdering(inst->getOperand(isLoad ? 1 : 2));
-
-        // The builder of an older library does not have the methods that we call below, and
-        // `checkBuilderVersion` has rejected a module with an atomic operation for it.
-        SLANG_RELEASE_ASSERT(builderHasVersion4);
-
+        auto valType =
+            op == kIROp_AtomicStore ? inst->getOperand(1)->getDataType() : inst->getDataType();
         auto alignment =
             types->getSizeAndAlignment(valType, getBufferLayoutRules(ptr->getDataType())).alignment;
         auto llvmPtr = findValue(ptr);
-        switch (inst->getOp())
+        switch (op)
         {
         case kIROp_AtomicLoad:
-            return builder
-                ->emitAtomicLoad(types->getValueType(valType), llvmPtr, alignment, ordering);
+            return builder->emitAtomicLoad(
+                types->getValueType(valType),
+                llvmPtr,
+                alignment,
+                getAtomicOrdering(inst->getOperand(1)));
         case kIROp_AtomicStore:
-            return builder->emitAtomicStore(findValue(val), llvmPtr, alignment, ordering);
-        case kIROp_AtomicAdd:
-            return builder->emitAtomicReadModifyWrite(
-                LLVMAtomicReadModifyWriteOp::Add,
+            return builder->emitAtomicStore(
+                findValue(inst->getOperand(1)),
                 llvmPtr,
-                findValue(val),
                 alignment,
-                ordering);
-        case kIROp_AtomicSub:
-            return builder->emitAtomicReadModifyWrite(
-                LLVMAtomicReadModifyWriteOp::Sub,
+                getAtomicOrdering(inst->getOperand(2)));
+        case kIROp_AtomicCompareExchange:
+            return builder->emitAtomicCompareExchange(
                 llvmPtr,
-                findValue(val),
+                findValue(inst->getOperand(1)),
+                findValue(inst->getOperand(2)),
                 alignment,
-                ordering);
+                getAtomicOrdering(inst->getOperand(3)),
+                getAtomicOrdering(inst->getOperand(4)));
+        case kIROp_AtomicInc:
+        case kIROp_AtomicDec:
+            // The two operations add and subtract one, and only an integer has them.
+            SLANG_RELEASE_ASSERT(isIntegralType(valType));
+            return builder->emitAtomicReadModifyWrite(
+                getAtomicReadModifyWriteOp(op),
+                llvmPtr,
+                builder->getConstantInt(types->getValueType(valType), 1),
+                alignment,
+                getAtomicOrdering(inst->getOperand(1)));
         default:
-            SLANG_UNEXPECTED("Unsupported atomic operation");
+            return builder->emitAtomicReadModifyWrite(
+                getAtomicReadModifyWriteOp(op),
+                llvmPtr,
+                findValue(inst->getOperand(1)),
+                alignment,
+                getAtomicOrdering(inst->getOperand(2)),
+                isSignedType(valType));
         }
     }
 
@@ -1899,8 +1942,17 @@ struct LLVMEmitter
             break;
 
         case kIROp_AtomicLoad:
+        case kIROp_AtomicExchange:
+        case kIROp_AtomicCompareExchange:
         case kIROp_AtomicAdd:
         case kIROp_AtomicSub:
+        case kIROp_AtomicAnd:
+        case kIROp_AtomicOr:
+        case kIROp_AtomicXor:
+        case kIROp_AtomicMin:
+        case kIROp_AtomicMax:
+        case kIROp_AtomicInc:
+        case kIROp_AtomicDec:
             llvmInst = emitAtomicOperation(cast<IRAtomicOperation>(inst));
             break;
 

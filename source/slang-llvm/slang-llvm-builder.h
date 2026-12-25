@@ -135,11 +135,18 @@ enum class LLVMAtomicOrdering : uint32_t
 };
 
 // An atomic operation that replaces the value in memory with the result of applying the
-// operation to that value and an operand, and gives the value from before.
+// operation to that value and an operand, and gives the value from before. `Exchange` stores
+// the operand itself.
 enum class LLVMAtomicReadModifyWriteOp : uint32_t
 {
     Add = 0,
     Sub,
+    Exchange,
+    And,
+    Or,
+    Xor,
+    Min,
+    Max,
 };
 
 enum class LLVMBinaryOp : uint32_t
@@ -447,14 +454,29 @@ public:
         LLVMInst* ptr,
         int64_t alignment,
         LLVMAtomicOrdering ordering) = 0;
-    // Applies `op` with `value` to the integer at `ptr`, and returns the value that `ptr` held
-    // before the operation.
+    // Applies `op` with `value` to the value at `ptr`, and returns the value that `ptr` held
+    // before the operation. `value` is an integer or a floating-point number; `And`, `Or` and
+    // `Xor` take an integer only. `valueIsSigned` tells whether `Min` and `Max` compare two
+    // integers as signed numbers.
     virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicReadModifyWrite(
         LLVMAtomicReadModifyWriteOp op,
         LLVMInst* ptr,
         LLVMInst* value,
         int64_t alignment,
-        LLVMAtomicOrdering ordering) = 0;
+        LLVMAtomicOrdering ordering,
+        bool valueIsSigned = false) = 0;
+    // Stores `desired` at `ptr` if `ptr` holds a value with the bits of `expected`, and returns
+    // the value that `ptr` held before the operation. The two values are integers or
+    // floating-point numbers of one type. `successOrdering` applies when the operation stores
+    // `desired`, and `failureOrdering` when it does not; `failureOrdering` is not `Release` or
+    // `AcquireRelease`, which LLVM does not allow for it.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicCompareExchange(
+        LLVMInst* ptr,
+        LLVMInst* expected,
+        LLVMInst* desired,
+        int64_t alignment,
+        LLVMAtomicOrdering successOrdering,
+        LLVMAtomicOrdering failureOrdering) = 0;
 
     //==========================================================================
     // Runtime library of the JIT
