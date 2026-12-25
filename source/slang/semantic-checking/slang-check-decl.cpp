@@ -23932,14 +23932,25 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
     for (Decl* parent = decl; parent; parent = getParentDecl(parent))
     {
         CapabilitySet localDeclaredCaps;
-        bool shouldBreak = false;
 
-        // The inferred requirements of a class include the host code requirement that every
-        // class implies, which no attribute declares, so for a class we read the attributes
-        // instead of the inferred requirements.
-        if (!as<AggTypeDeclBase>(parent) || as<ClassDecl>(parent) ||
-            !parent->inferredCapabilityRequirements ||
-            parent->inferredCapabilityRequirements->isEmpty())
+        // Each level either gives the requirements that are already computed for it, which
+        // cover its enclosing declarations, so that we stop there, or it gives its `[require]`
+        // attributes, and we continue with the enclosing declaration. Only a type has
+        // computed requirements to give.
+        bool shouldBreak = false;
+        if (as<AggTypeDeclBase>(parent))
+        {
+            auto computedCaps = parent->inferredCapabilityRequirements;
+            shouldBreak = computedCaps && !computedCaps->isEmpty();
+        }
+
+        // We read the attributes of a class instead: its computed requirements include the
+        // `cpu_host` that every class implies (see `visitClassDecl`), which would become a
+        // declaration of each member of the class.
+        if (as<ClassDecl>(parent))
+            shouldBreak = false;
+
+        if (!shouldBreak)
         {
             for (auto mod : parent->modifiers)
             {
@@ -23954,35 +23965,18 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
                                       : CapabilityAtom::Invalid;
             }
 
-            // An instance of a class is a reference-counted heap object, which only host code
-            // can allocate and free, so every class requires a host code target (`cpu_host`),
-            // and its `[require]` attributes narrow that requirement further. If the attributes
-            // name only other targets, as in `[require(hlsl)] class`, the two have no target in
-            // common, and the requirement is the invalid set, which no target satisfies.
-            // `nonDestructiveJoin` below leaves an invalid set out, so we return it here for the
-            // class itself; the members of such a class declare nothing through it, because the
-            // error belongs to the code that uses the class.
-            //
-            // A class without attributes declares nothing for its members: `cpu_host` names
-            // more than one target, and the class only needs one of them, so the requirement
-            // is not a declaration that every member supports every host target. Consider:
-            //
-            //     class Owner { ArrayList<int> list; }
-            //
-            // `ArrayList` requires `cpu_host_cpp`, and so does the constructor of `Owner`
-            // that initializes `list`. The class itself gets the requirement in
-            // `visitClassDecl`, and `visitFunctionDeclBase` joins it into what each function
-            // of the class uses.
+            // A class can only be used in CPU host code, so we narrow the capabilities that the
+            // attributes of a class declare to the two host targets (`cpu_host`).
             if (as<ClassDecl>(parent) && !localDeclaredCaps.isEmpty())
             {
                 localDeclaredCaps.join(CapabilitySet(CapabilityName::cpu_host));
+
+                // Attributes that name no host target, as in `[require(hlsl)] class`, leave
+                // the invalid set. `nonDestructiveJoin` below drops an invalid set, so we
+                // return it here for the class itself.
                 if (localDeclaredCaps.isInvalid() && parent == decl)
                     return localDeclaredCaps;
             }
-        }
-        else
-        {
-            shouldBreak = true;
         }
         // Merge decl's capability declaration with the parent.
         if (shouldBreak)

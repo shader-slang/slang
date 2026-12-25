@@ -27,8 +27,9 @@
 //
 // 1. It collects the instructions that operate on an instance, together with the class of the
 //    instance, which only the `ClassRef` type of the operand tells.
-// 2. It makes the struct of each class, and replaces each `ClassRef` type with the pointer to
-//    the struct.
+// 2. For each class type, it creates a struct type wrapping both the object header and the
+//    user-defined class fields. It then replaces each `ClassRef` type with the pointer to that
+//    struct.
 // 3. It lowers the collected instructions. The layout of a struct is known from here on,
 //    because its fields that hold references are pointers now.
 // 4. It replaces each class with its struct.
@@ -55,7 +56,7 @@ struct ClassTypeLoweringContext
     {
     }
 
-    /// An instruction that operates on an instance of a class, and that class.
+    /// A collected instruction that operates on a class reference and needs lowering.
     struct ObjectInst
     {
         IRInst* inst;
@@ -135,7 +136,7 @@ struct ClassTypeLoweringContext
     }
 
     /// Create the struct of `classType`: the object header, followed by the fields of the class.
-    IRStructType* createStructOfClass(IRClassDataType* classType)
+    IRStructType* createLoweredStructForClassType(IRClassDataType* classType)
     {
         IRBuilder builder(m_module);
         builder.setInsertBefore(classType);
@@ -633,7 +634,7 @@ struct ClassTypeLoweringContext
         createObjectHeaderType();
         for (auto classType : classTypes)
         {
-            auto structType = createStructOfClass(classType);
+            auto structType = createLoweredStructForClassType(classType);
             m_structTypes.add(classType, structType);
             replaceClassRefTypes(classType, structType);
         }

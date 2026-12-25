@@ -74,6 +74,15 @@ inline int64_t slang_getLiveObjectCount()
 struct SlangDestroyState
 {
     int depth = 0;
+
+    // The queue is a linked list that borrows the two fields of the header of each queued
+    // object: `rc` holds the pointer to the object that was queued before it, and `rtti` holds
+    // the destroy function to run on the object. Nothing refers to a queued object any more,
+    // and its destroy function has not started, so nothing else reads its header.
+    //
+    // `rtti` is free to borrow because no code stores type information in it yet. When the
+    // type information of a class exists, it holds the destroy function of the class, and the
+    // queue reads the function from there and no longer overwrites `rtti`.
     SlangObjectHeader* pending = nullptr;
 };
 
@@ -86,6 +95,8 @@ inline SlangDestroyState& slang_getDestroyState()
 // Destroys the object that was queued last.
 inline void slang_destroyQueuedObject(SlangDestroyState& state)
 {
+    // The header of a queued object holds the link of the queue in `rc` and the destroy
+    // function of the object in `rtti` (see `SlangDestroyState::pending`).
     SlangObjectHeader* object = state.pending;
     state.pending = (SlangObjectHeader*)intptr_t(object->rc.load(std::memory_order_relaxed));
     reinterpret_cast<SlangDestroyObjectFunc>(object->rtti)(object);
@@ -106,10 +117,9 @@ inline void slang_destroyObject(SlangObjectHeader* object, SlangDestroyObjectFun
     const int kMaxDestroyDepth = 32;
     if (state.depth >= kMaxDestroyDepth)
     {
-        // Nothing refers to a queued object any more, and its destroy function has not started,
-        // so nothing reads its header. We use the header as the list node: the count holds the
-        // link to the next queued object, and the type information pointer holds the destroy
-        // function to run on this one.
+        // The queue borrows the header of the object as its list node: `rc` takes the link to
+        // the next queued object, and `rtti` takes the destroy function to run on this one
+        // (see `SlangDestroyState::pending`).
         object->rc.store(int64_t(intptr_t(state.pending)), std::memory_order_relaxed);
         object->rtti = reinterpret_cast<void*>(destroy);
         state.pending = object;
