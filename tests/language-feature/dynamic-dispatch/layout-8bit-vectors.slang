@@ -3,7 +3,7 @@
 // 3 bytes leaving 1 byte unused. This tests the intraFieldOffset
 // arithmetic in AnyValue marshalling for sub-byte-aligned elements.
 
-//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpp, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -render-feature int16
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0], stride=4):out,name=outputBuffer

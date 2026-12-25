@@ -1,7 +1,7 @@
 // frem.slang
 
 //TEST:COMPARE_COMPUTE(targets=all): -output-using-type
-//TEST:COMPARE_COMPUTE(targets=cpu):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
 
 // Test uses of floating-point `%` operator.

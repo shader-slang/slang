@@ -1,6 +1,6 @@
 // row-major.slang
 
-//TEST:COMPARE_COMPUTE(targets=cpu):-output-using-type -compile-arg -O3 -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=cpp):-output-using-type -compile-arg -O3 -xslang -matrix-layout-row-major
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -matrix-layout-row-major
 
 //TEST_INPUT:cbuffer(data=[1.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0  0.0 0.0 1.0 0.0 10.0 20.0 30.0 1.0]):name matrixBuffer

@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK): -Xslang -DSKIP_HALF_PRECISION
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp, filecheck-buffer=CHECK): -Xslang -DSKIP_HALF_PRECISION
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK): -profile cs_6_2
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):
 //DISABLE_TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK): -wgpu -compute

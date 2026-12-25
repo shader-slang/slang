@@ -7,7 +7,7 @@
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):  -target spirv-asm -entry computeMain -stage compute -emit-spirv-directly
 //TEST:SIMPLE(filecheck=IR):   -target spirv-asm -entry computeMain -stage compute -dump-ir-after eliminateMultiLevelBreak
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cuda+cpu+wgpu, filecheck-buffer=BUF):-entry computeMain -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+metal+cuda+cpp+wgpu, filecheck-buffer=BUF):-entry computeMain -output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-entry computeMain -output-using-type -profile cs_6_0
 
 static const int N = 8;

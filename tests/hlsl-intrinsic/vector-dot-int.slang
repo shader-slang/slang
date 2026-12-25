@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+dx12+cuda+cpu+llvm):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+dx12+cuda+cpp+llvm):-output-using-type
 
 // No 16-bit and 64-bit integer support on DX11.
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -DDX11

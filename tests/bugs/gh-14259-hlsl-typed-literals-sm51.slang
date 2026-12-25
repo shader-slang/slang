@@ -7,7 +7,7 @@
 // literal is a `double`. The `float` and `half` operations
 // check that FXC accepts the literals and gives their values; FXC cannot tell a `half` from a
 // `float`. The dxbc
-// and dx12 lanes need FXC, so they run on Windows only. The cpu lane cross-checks the buffer
+// and dx12 lanes need FXC, so they run on Windows only. The cpp lane cross-checks the buffer
 // words; a vk lane cannot, because Vulkan does not require a multiplication to preserve an
 // infinity or a NaN unless the shader asks for it.
 
@@ -19,7 +19,7 @@
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=H25):-use-dxbc -profile cs_5_1 -render-feature double
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=H26):-use-dxbc -profile cs_5_1 -render-feature double
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=H27):-use-dxbc -profile cs_5_1 -render-feature double
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp, filecheck-buffer=BUF):
 
 //TEST_INPUT:ubuffer(data=[0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA 0xAAAAAAAA], stride=4):out,name=output
 RWByteAddressBuffer output;

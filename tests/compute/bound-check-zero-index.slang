@@ -3,7 +3,7 @@
 // Check 'zero indexing' bound check feature, supported by CPU and CUDA
 
 // Currently zero index bound checking doesn't appear to be working properly for CUDA.
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu):-Xslang... -DSLANG_ENABLE_BOUND_ZERO_INDEX -X.
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp):-Xslang... -DSLANG_ENABLE_BOUND_ZERO_INDEX -X.
 
 //TEST_INPUT:ubuffer(data=[1 2 3 4]):name=byteAddressBuffer
 ByteAddressBuffer byteAddressBuffer;

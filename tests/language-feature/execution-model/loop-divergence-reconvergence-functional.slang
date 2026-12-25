@@ -15,7 +15,7 @@
 // 581.80), but outputs 60 on an RTX PRO 6000 Blackwell with the drivers 610.88
 // and 621.47, which miscompile the SPIR-V that Tint generates from the WGSL.
 
-//TEST:COMPARE_COMPUTE(targets=all-dx11-cpu-llvm, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-dx11-cpp-llvm, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
 RWStructuredBuffer<int> outputBuffer;

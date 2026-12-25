@@ -10,7 +10,7 @@
 // Each of the four threads gets one combination of the inputs `A`, `B` and `C`. The result of each
 // operation goes to its own group of four elements in `output`, one element per thread.
 
-//TEST:COMPARE_COMPUTE(targets=vk+dx12+metal+cuda+cpu+wgpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+dx12+metal+cuda+cpp+wgpu, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx11, filecheck-buffer=CHECK):-profile sm_5_0 -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 1 0 1], stride=4):name=A

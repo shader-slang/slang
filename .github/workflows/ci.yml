@@ -608,7 +608,7 @@ jobs:
 
   # Windows x86_64 CPU-only tests (GitHub-hosted; no GPU).
   # They use the artifact from the self-hosted build job and run only the
-  # (cpu) and (llvm) tests, so the paid T4 jobs below do not need to run them.
+  # (cpp) and (llvm) tests, so the paid T4 jobs below do not need to run them.
   test-windows-debug-cl-x86_64-cpu:
     name: windows-debug-cl-x86_64
     needs: [filter, build-windows-debug-cl-x86_64]

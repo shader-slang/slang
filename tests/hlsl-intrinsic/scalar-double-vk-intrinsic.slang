@@ -1,6 +1,6 @@
 // This test is to see what intrinsics are available on VK
 
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp+llvm):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature double
 
 

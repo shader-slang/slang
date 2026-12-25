@@ -3312,6 +3312,19 @@ local insts = {
 			-- so it does not fit the kind-first `LayoutResourceInfoAttr` shape.
 			{ TypeAlignment = { struct_name = "TypeAlignmentAttr", min_operands = 1 } },
 			{ FuncThrowType = { struct_name = "FuncThrowTypeAttr", operands = { { "errorType", "IRType" } } } },
+			-- Marks a function type as following the C calling convention of the target.
+			-- Operand 0 is the passing mode of the result and operand 1 + i is that of
+			-- parameter i, each an integer literal with a `NativeParamPassing` value.
+			{ NativeCallingConvention = { struct_name = "NativeCallingConventionAttr", min_operands = 1 } },
+			-- Marks the type of a function that native code defines and that the module only
+			-- has the address of. `lowerNativeCallingConvention` replaces the type by the one
+			-- that the C calling convention of the target gives the function.
+			{ NativeFunc = { struct_name = "NativeFuncAttr" } },
+			-- Marks the type of a method of a COM interface, as a virtual table holds it: a
+			-- function that follows the convention of the target for a C++ member function,
+			-- whose first parameter is `this`. `lowerNativeCallingConvention` replaces the
+			-- type by the one that the convention gives the function.
+			{ NativeMemberFunc = { struct_name = "NativeMemberFuncAttr" } },
 		},
 	},
 	-- Liveness

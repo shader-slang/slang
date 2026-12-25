@@ -7,7 +7,7 @@
 // is therefore the same for `Wrapper<Ptr<int>>` and `Wrapper<Ptr<float>>`, and the emitted C++
 // declares two structs and two functions with one name each.
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-compile-arg -obfuscate -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK):-compile-arg -obfuscate -output-using-type
 
 //TEST_INPUT: set inputBuffer = ubuffer(data=[7 9], stride=4)
 RWStructuredBuffer<int> inputBuffer;

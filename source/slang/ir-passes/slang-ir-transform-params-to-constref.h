@@ -19,4 +19,15 @@ SlangResult transformByValueParamsToBorrows(
 
 SlangResult translateEntryPointInParamToBorrow(IRModule* module, DiagnosticSink* sink);
 
+// Transform the by-value aggregate `in` parameters of the functions that native code calls
+// (`isNativeBoundaryFunc`) into `borrow in` parameters, under the same conditions as
+// `transformByValueParamsToBorrows`.
+//
+// A target that does not run `transformByValueParamsToBorrows` runs this pass to give native
+// code the signatures that the other host targets give it: host C++ declares
+// `export __extern_cpp float f(S s)` as `float f(S* s)`.
+SlangResult transformByValueParamsOfNativeBoundaryFuncsToBorrows(
+    IRModule* module,
+    DiagnosticSink* sink);
+
 } // namespace Slang

@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp, filecheck-buffer=CHECK):
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-xslang -DSKIP_INF_NAN_CHECKS
 // Disabled due to DXC seemingly mishandling the NaN corner case of min() & max()
 // Disabled due to missing support for 16-bit integers:

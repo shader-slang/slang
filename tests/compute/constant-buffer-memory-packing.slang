@@ -1,9 +1,9 @@
 // column-major-with-row-major-operations.slang
 
 // Metal/CPP/CUDA do not deal with packing currently, different results will occur.
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm, filecheck-buffer=BUF):-xslang -DTARGET_WITHOUT_PACKING
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp+llvm, filecheck-buffer=BUF):-xslang -DTARGET_WITHOUT_PACKING
 
-//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu-llvm, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=all-cuda-cpp-llvm, filecheck-buffer=BUF):
 
 
 // CPP/CUDA due to natural layout rules will recieve the following ROW matrix:
