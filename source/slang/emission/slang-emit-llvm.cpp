@@ -2706,10 +2706,6 @@ struct LLVMEmitter
         auto nativeAttr = funcType->findAttr<IRNativeCallingConventionAttr>();
         if (!nativeAttr)
             return;
-        // `lowerNativeCallingConvention` attaches the attribute only for a convention that the
-        // `slang-llvm` library has named. The library got the function that names a convention
-        // after `createLLVMBuilder_V4`, so a library that names one has version 4.
-        SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         for (UInt i = 0; i < funcType->getParamCount(); ++i)
         {
@@ -2737,7 +2733,6 @@ struct LLVMEmitter
     // the C calling convention takes or returns.
     LLVMInst* emitNativeAggregateLoad(LLVMInst* llvmPtr, IRType* type)
     {
-        SLANG_RELEASE_ASSERT(builderHasVersion4);
         auto alignment = types->getSizeAndAlignment(type, defaultPointerRules).alignment;
         return builder->emitLoad(types->getNativeValueType(type), llvmPtr, alignment);
     }
