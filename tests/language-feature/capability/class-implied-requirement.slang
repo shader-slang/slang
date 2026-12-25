@@ -23,10 +23,10 @@ class Narrowed
     static int make() { return onlyHostCpp(); }
 }
 
-// For the same reason, a class without a `[require]` attribute conforms to an interface that
-// exists on one of the two targets: the class and its functions do not declare the other
-// target. The second test line selects a language version that also compares each member of
-// the interface with the function that implements it.
+// A class conforms to an interface that exists on one of the two targets: a type has to support
+// every target of an interface that it conforms to, and it can support more targets. The second
+// test line selects a language version that also compares each member of the interface with
+// the function that implements it, for which the same rule holds.
 // `tests/diagnostics/class-conformance-requirement.slang` has the conformances that are
 // rejected.
 
@@ -65,6 +65,20 @@ class ConformsOnHostLlvm : IHostLlvm
     int get() { return 4; }
 }
 
+// A `[require]` attribute does not change the rule: a class or a function that declares both
+// targets conforms as well.
+[require(cpu_host)]
+class DeclaresBoth : IHostLlvm
+{
+    int get() { return 3; }
+}
+
+class FunctionDeclaresBoth : IHostLlvm
+{
+    [require(cpu_host)]
+    int get() { return 3; }
+}
+
 // A function that uses the class without the interface is not limited to the target of the
 // interface.
 [require(cpu_host_llvm)]
@@ -75,9 +89,9 @@ int useClassOnHostLlvm()
 }
 
 // Capability inference gives the requirement of a class to every declaration that uses the
-// class, and it is not a declaration of the two targets there either. A function of a struct
-// or of an extension that names a class in its signature, holds one in a field, or creates one
-// implements a member of an interface that exists on one of the two targets.
+// class. A function of a struct or of an extension that names a class in its signature, holds
+// one in a field, or creates one therefore supports both targets, and it implements a member
+// of an interface that exists on one of them.
 
 class Plain
 {
@@ -127,8 +141,8 @@ extension Plain : IUsesClass
     }
 }
 
-// An inferred requirement does not record where its targets come from, so the same holds for a
-// function that requires host code because it calls a function that declares `cpu_host`.
+// The same holds for a function that requires host code because it calls a function that
+// declares `cpu_host`.
 
 [require(cpu_host)]
 int anyHost()
@@ -145,4 +159,18 @@ interface IHostCppValue
 struct StructUsesHostFunction : IHostCppValue
 {
     int get() { return anyHost(); }
+}
+
+// The targets that an implementation supports in addition can be any targets, such as the
+// kernel target `cpu_kernel_cpp` that `cpp` covers besides `cpu_host_cpp`.
+
+[require(cpp)]
+int onlyCpp()
+{
+    return 2;
+}
+
+struct StructUsesKernelTarget : IHostCppValue
+{
+    int get() { return onlyCpp(); }
 }

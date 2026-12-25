@@ -1539,12 +1539,6 @@ struct SemanticsDeclCapabilityVisitor : public SemanticsDeclVisitorBase,
 
     void visitInheritanceDecl(InheritanceDecl* inheritanceDecl);
 
-    // Returns how the requirements of `decl` are compared with the requirements of the type or
-    // the interface member that `decl` conforms to. A declaration without `[require]` attributes
-    // that requires only host code can exist on more targets than what it conforms to; every
-    // other declaration has to exist on the same targets.
-    CheckCapabilityRequirementOptions getConformanceCheckOptions(Decl* decl);
-
     // Check that a callable or property extension member's own [require(...)] attributes are
     // compatible with the extension's target type capabilities. Shared by
     // visitFunctionDeclBase (functions and constructors), visitSubscriptDecl, and
@@ -23950,14 +23944,25 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
     for (Decl* parent = decl; parent; parent = getParentDecl(parent))
     {
         CapabilitySet localDeclaredCaps;
-        bool shouldBreak = false;
 
-        // The inferred requirements of a class include the host code requirement that every
-        // class implies, which no attribute declares, so for a class we read the attributes
-        // instead of the inferred requirements.
-        if (!as<AggTypeDeclBase>(parent) || as<ClassDecl>(parent) ||
-            !parent->inferredCapabilityRequirements ||
-            parent->inferredCapabilityRequirements->isEmpty())
+        // Each level either gives the requirements that are already computed for it, which
+        // cover its enclosing declarations, so that we stop there, or it gives its `[require]`
+        // attributes, and we continue with the enclosing declaration. Only a type has
+        // computed requirements to give.
+        bool shouldBreak = false;
+        if (as<AggTypeDeclBase>(parent))
+        {
+            auto computedCaps = parent->inferredCapabilityRequirements;
+            shouldBreak = computedCaps && !computedCaps->isEmpty();
+        }
+
+        // We read the attributes of a class instead: its computed requirements include the
+        // `cpu_host` that every class implies (see `visitClassDecl`), which would become a
+        // declaration of each member of the class.
+        if (as<ClassDecl>(parent))
+            shouldBreak = false;
+
+        if (!shouldBreak)
         {
             for (auto mod : parent->modifiers)
             {
@@ -23972,36 +23977,18 @@ CapabilitySet SemanticsDeclCapabilityVisitor::getDeclaredCapabilitySet(Decl* dec
                                       : CapabilityAtom::Invalid;
             }
 
-            // An instance of a class is a reference-counted heap object, which only host code
-            // can allocate and free, so every class requires a host code target (`cpu_host`),
-            // and its `[require]` attributes narrow that requirement further. If the attributes
-            // name only other targets, as in `[require(hlsl)] class`, the two have no target in
-            // common, and the requirement is the invalid set, which no target satisfies.
-            // `nonDestructiveJoin` below leaves an invalid set out, so we return it here for the
-            // class itself; the members of such a class declare nothing through it, because the
-            // error belongs to the code that uses the class.
-            //
-            // A class without attributes declares nothing for its members: `cpu_host` names
-            // more than one target, and the class only needs one of them, so the requirement
-            // is not a declaration that every member supports every host target. Consider:
-            //
-            //     [require(cpu_host_cpp)] int onlyHostCpp();
-            //     class Owner { int value; __init() { value = onlyHostCpp(); } }
-            //
-            // `onlyHostCpp` requires `cpu_host_cpp`, and so does the constructor of `Owner`
-            // that calls it. The class itself gets the requirement in
-            // `visitClassDecl`, and `visitFunctionDeclBase` joins it into what each function
-            // of the class uses.
+            // A class can only be used in CPU host code, so we narrow the capabilities that the
+            // attributes of a class declare to the two host targets (`cpu_host`).
             if (as<ClassDecl>(parent) && !localDeclaredCaps.isEmpty())
             {
                 localDeclaredCaps.join(CapabilitySet(CapabilityName::cpu_host));
+
+                // Attributes that name no host target, as in `[require(hlsl)] class`, leave
+                // the invalid set. `nonDestructiveJoin` below drops an invalid set, so we
+                // return it here for the class itself.
                 if (localDeclaredCaps.isInvalid() && parent == decl)
                     return localDeclaredCaps;
             }
-        }
-        else
-        {
-            shouldBreak = true;
         }
         // Merge decl's capability declaration with the parent.
         if (shouldBreak)
@@ -24189,7 +24176,6 @@ void SemanticsDeclCapabilityVisitor::visitFunctionDeclBase(FunctionDeclBase* fun
             CapabilityAtomSet failedAvailableCapabilityConjunction;
             CheckCapabilityRequirementResult checkCapabilityResult;
             CapabilitySet::checkCapabilityRequirement(
-                CheckCapabilityRequirementOptions::AvailableCanHaveSubsetOfAbstractAtoms,
                 declaredCaps,
                 CapabilitySet{funcDecl->inferredCapabilityRequirements},
                 failedAvailableCapabilityConjunction,
@@ -24304,39 +24290,6 @@ void SemanticsDeclCapabilityVisitor::visitPropertyDecl(PropertyDecl* propertyDec
     _checkExtensionMemberCapConflict(propertyDecl);
 }
 
-CheckCapabilityRequirementOptions SemanticsDeclCapabilityVisitor::getConformanceCheckOptions(
-    Decl* decl)
-{
-    // The targets that `[require]` attributes give a declaration are a statement that it
-    // supports each of them, so they have to be the targets of what the declaration conforms
-    // to. The requirement `cpu_host` that `visitClassDecl` gives every class is not such a
-    // statement: no attribute states it, it limits the class to host code, and capability
-    // inference gives it to every declaration that uses the class. An inferred
-    // requirement does not record where its targets come from, so we recognize this one by
-    // what it names: a declaration without attributes whose requirement names only targets of
-    // `cpu_host` has to exist on each target of what it conforms to, and can exist on the
-    // other target of host code as well. Consider:
-    //
-    //     [require(cpu_host_cpp)]
-    //     interface IHost { int get(Host other); }
-    //
-    //     class Host : IHost { int get(Host other) { return 3; } }
-    //     struct Value : IHost { int get(Host other) { return 4; } }
-    //
-    // `Host`, `Host.get` and `Value.get` require `cpu_host`, which names the targets
-    // `cpu_host_cpp` and `cpu_host_llvm`, while `IHost` and `IHost.get` exist on
-    // `cpu_host_cpp` alone. Both conformances are valid: code that uses `Host` or `Value`
-    // through `IHost` requires `cpu_host_cpp`, because it uses `IHost`.
-    if (getDeclaredCapabilitySet(decl).isEmpty() &&
-        CapabilitySet{decl->inferredCapabilityRequirements}
-            .getTargetsThisHasButOtherDoesNot(CapabilitySet(CapabilityName::cpu_host))
-            .isEmpty())
-    {
-        return CheckCapabilityRequirementOptions::AvailableCanHaveSubsetOfAbstractAtoms;
-    }
-    return CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms;
-}
-
 void SemanticsDeclCapabilityVisitor::visitInheritanceDecl(InheritanceDecl* inheritanceDecl)
 {
     auto inheritanceParentDecl = inheritanceDecl->parentDecl;
@@ -24392,10 +24345,13 @@ void SemanticsDeclCapabilityVisitor::visitInheritanceDecl(InheritanceDecl* inher
                 !implDecl->hasModifier<ExplicitlyDeclaredCapabilityModifier>())
                 continue;
 
+            // The implementation has to support every target and stage of the requirement,
+            // and can use no capability that the requirement lacks on them. It can support
+            // more targets and stages than the requirement: code that reaches it through the
+            // interface requires what the interface requires.
             CapabilityAtomSet failedAvailableCapabilityConjunction;
             CheckCapabilityRequirementResult checkCapabilityResult;
             CapabilitySet::checkCapabilityRequirement(
-                getConformanceCheckOptions(implDecl),
                 CapabilitySet{requirementDecl->inferredCapabilityRequirements},
                 CapabilitySet{implDecl->inferredCapabilityRequirements},
                 failedAvailableCapabilityConjunction,
@@ -24438,11 +24394,12 @@ void SemanticsDeclCapabilityVisitor::visitInheritanceDecl(InheritanceDecl* inher
         }
     }
 
-    // validate that super-type is a super set of capabilities
+    // The subtype has to support every target and stage of the supertype, and can use no
+    // capability that the supertype lacks on them. It can support more targets and stages
+    // than the supertype.
     CapabilityAtomSet failedAvailableCapabilityConjunction;
     CheckCapabilityRequirementResult checkCapabilityResult;
     CapabilitySet::checkCapabilityRequirement(
-        getConformanceCheckOptions(inheritanceParentDecl),
         CapabilitySet{inheritanceDecl->inferredCapabilityRequirements},
         CapabilitySet{inheritanceParentDecl->inferredCapabilityRequirements},
         failedAvailableCapabilityConjunction,

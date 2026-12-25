@@ -424,8 +424,7 @@ err("unable-to-generate-code-for-target", 28, "unable to generate code for targe
 err(
     "slang-llvm-library-lacks-builder",
     29,
-    "the 'slang-llvm' library has no function '~functionName', which ~neededBy needs; use the 'slang-llvm' library that comes with this compiler",
-    span { loc = "location" }
+    "the 'slang-llvm' library has no function '~functionName', which target '~target' needs; use the 'slang-llvm' library that comes with this compiler"
 )
 
 warning(
@@ -2904,14 +2903,14 @@ err(
     "sub-type-has-subset-of-abstract-atoms-to-super-type",
     36118,
     "subtype missing target/stage support",
-    span { loc = "decl:Decl", message = "subtype '~decl' must have the same target/stage support as the supertype; '~decl' is missing '~missingCaps'" }
+    span { loc = "decl:Decl", message = "subtype '~decl' must support every target/stage that the supertype supports; '~decl' is missing '~missingCaps'" }
 )
 
 err(
     "requirment-has-subset-of-abstract-atoms-to-implementation",
     36119,
-    "requirement missing target/stage support",
-    span { loc = "decl:Decl", message = "requirement '~decl' must have the same target/stage support as the implementation; '~decl' is missing '~missingCaps'" }
+    "implementation missing target/stage support",
+    span { loc = "decl:Decl", message = "implementation '~decl' must support every target/stage that the interface requirement supports; '~decl' is missing '~missingCaps'" }
 )
 
 err(

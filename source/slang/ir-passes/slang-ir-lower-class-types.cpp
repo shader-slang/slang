@@ -94,9 +94,11 @@
 // 1. It collects the instructions that operate on an object, together with the class of an
 //    instance or the COM interface of a reference, which only the `ClassRef` or `ComPtr` type
 //    of the operand tells.
-// 2. It makes the struct of each class and of each type of array object, and replaces each
-//    `ClassRef`, each `RuntimeArrayObject` and each reference to a COM interface with a
-//    pointer.
+// 2. For each class type, it creates a struct type wrapping both the object header and the
+//    user-defined class fields, with a pointer to a virtual table between them for each COM
+//    interface that the class implements, and it creates the struct of each type of array
+//    object. It then replaces each `ClassRef` and each `RuntimeArrayObject` type with the
+//    pointer to its struct, and each reference to a COM interface with a pointer.
 // 3. It makes the virtual tables of each class that implements a COM interface. The layout of
 //    a struct is known from here on, because its fields that hold references are pointers now.
 // 4. It lowers the collected instructions.
@@ -134,10 +136,10 @@ struct ClassTypeLoweringContext
     {
     }
 
-    /// An instruction that operates on an object: on an instance of the class `classType`, on
-    /// an object behind a reference to the COM interface `comInterface`, or on an array object,
-    /// in which case both are null. The conversion of an instance of a class to a COM interface
-    /// has both.
+    /// A collected instruction that operates on a class reference, on a reference to a COM
+    /// interface or on an array object and needs lowering. `classType` is the class of the
+    /// instance, and `comInterface` is the COM interface of the reference. Both are null for an
+    /// array object, and the conversion of an instance of a class to a COM interface has both.
     struct ObjectInst
     {
         IRInst* inst;
@@ -276,7 +278,7 @@ struct ClassTypeLoweringContext
 
     /// Create the struct of `classType`: the object header, a pointer to a virtual table for
     /// each COM interface that the class implements, and the fields of the class.
-    IRStructType* createStructOfClass(IRClassDataType* classType)
+    IRStructType* createLoweredStructForClassType(IRClassDataType* classType)
     {
         IRBuilder builder(m_module);
         builder.setInsertBefore(classType);
@@ -1873,7 +1875,7 @@ struct ClassTypeLoweringContext
             createObjectHeaderType();
         for (auto classType : classTypes)
         {
-            auto structType = createStructOfClass(classType);
+            auto structType = createLoweredStructForClassType(classType);
             m_structTypes.add(classType, structType);
             replaceClassRefTypes(classType, structType);
         }

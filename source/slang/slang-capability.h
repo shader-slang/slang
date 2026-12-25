@@ -151,14 +151,6 @@ struct CapabilityTargetSet
     bool compatibleMerge(const CapabilityStageSet& stageSet);
 };
 
-enum class CheckCapabilityRequirementOptions
-{
-    // `available` can have a subset of the abstract atoms `required` has
-    AvailableCanHaveSubsetOfAbstractAtoms,
-    // `available` and `required` both must have equal abstract stage & target atoms
-    MustHaveEqualAbstractAtoms,
-};
-
 enum class CheckCapabilityRequirementResult
 {
     // `available` is a superset to `required`
@@ -268,10 +260,10 @@ public:
         CapabilitySet const& targetCaps,
         bool& isEqual) const;
 
-    /// Identify capability sets which are in 'available' but not in 'required'. Return false if
-    /// this situation occurs.
+    /// Checks that `required` supports every target and stage of `available`, and that on each
+    /// of them it requires no atom that `available` lacks. `required` can support more targets
+    /// and stages than `available`. `outFailedAvailableSet` receives the atoms that fail.
     static void checkCapabilityRequirement(
-        CheckCapabilityRequirementOptions options,
         CapabilitySet const& available,
         CapabilitySet const& required,
         CapabilityAtomSet& outFailedAvailableSet,
