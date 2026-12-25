@@ -2666,7 +2666,10 @@ void LLVMBuilder::setJITRuntimeLibrary(ISlangSharedLibrary* library)
 
 } // namespace slang_llvm
 
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
+// Creates the builder of this library. The compiler uses no library without this function,
+// because it relies on `SLANG_LLVM_FUNC_ATTR_EXPORTED` and on the methods of `ILLVMBuilder`
+// from `addSymbolAlias` on, which a library of an earlier version lacks.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
     Slang::LLVMBuilderOptions options,
@@ -2683,16 +2686,4 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
     }
 
     return SLANG_E_NO_INTERFACE;
-}
-
-// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function knows
-// `SLANG_LLVM_FUNC_ATTR_EXPORTED` and implements the methods of `ILLVMBuilder` from
-// `addSymbolAlias` on, so the compiler looks for the function before it relies on one of them.
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
-    const SlangUUID& intfGuid,
-    Slang::ILLVMBuilder** out,
-    Slang::LLVMBuilderOptions options,
-    Slang::IArtifact** outErrorArtifact)
-{
-    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
 }

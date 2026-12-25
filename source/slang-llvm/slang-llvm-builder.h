@@ -98,8 +98,6 @@ enum LLVMFuncAttribute : uint32_t
     SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE = 1 << 2,
     SLANG_LLVM_FUNC_ATTR_READNONE = 1 << 3,
     // The function is exported from the shared library that the object code becomes a part of.
-    // A `slang-llvm` library that has `createLLVMBuilder_V4` knows this attribute; an older
-    // `slang-llvm` library ignores it.
     SLANG_LLVM_FUNC_ATTR_EXPORTED = 1 << 4,
 };
 
@@ -420,10 +418,9 @@ public:
     //==========================================================================
 
     // A library that has `createLLVMBuilder_V4` implements the methods from here to the end of
-    // the interface. They follow the methods of version 3, so that the compiler can use an
-    // older library for code that needs none of them. A method that joins the interface after
-    // a release of `slang-llvm` has that function goes to the end as well, and comes with a
-    // new version of the function.
+    // the interface, and the compiler uses no library without that function. A method that
+    // joins the interface after a release of `slang-llvm` has that function goes to the end
+    // as well, and comes with a new version of the function.
 
     // Adds a symbol alias option for the linker to the object code: if no input of the link
     // defines a symbol named `name`, the linker looks up `alternativeName` and uses that symbol

@@ -704,10 +704,6 @@ struct LLVMEmitter
     LLVMType* int32Type = nullptr;
     LLVMType* int64Type = nullptr;
 
-    // Whether the `slang-llvm` library that we loaded has `createLLVMBuilder_V4`. Its builder then
-    // exports functions and implements the methods that `ILLVMBuilder` has gained since version 3.
-    bool builderHasVersion4 = false;
-
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -770,37 +766,19 @@ struct LLVMEmitter
             Slang::LLVMBuilderOptions options,
             Slang::IArtifact** outErrorArtifact);
 
-        // The object code of two kinds of image carries options for the linker, which the
-        // builder of `slang-llvm` writes from version 4 on: the exports of a shared library, and
-        // the symbol aliases of a freestanding image. A developer build can run with the prebuilt
-        // library of an older release, and that library serves every other target. We ask for a
-        // new version only where a target cannot do without a capability of the builder. A fix
-        // inside the builder, such as a global variable that is zero until its initializer has
-        // run, comes with the library for all of its targets alike, so no target asks for it.
-        const CodeGenTarget target = codeGenContext->getTargetFormat();
-        const bool needsVersion4 =
-            target == CodeGenTarget::HostSharedLibrary || !doesTargetRequireLinkingWithCRT(target);
-        const char* builderFuncName =
-            needsVersion4 ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
-
-        // Every version creates the same builder. A library without version 4 still serves the
-        // code that needs none of the methods of that version; `checkBuilderVersion` reports the
-        // code that needs one before we emit it.
-        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
-        builderHasVersion4 = builderFunc != nullptr;
-        if (!builderFunc && !needsVersion4)
-            builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
+        // Every target requires a `slang-llvm` library that has `createLLVMBuilder_V4`. The
+        // emitter calls the methods that `ILLVMBuilder` has gained with that version, and the
+        // builder of an older library has no entries for them in its virtual table, so we do
+        // not use such a library at all.
+        const char* builderFuncName = "createLLVMBuilder_V4";
+        auto builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
         {
             // The library is of another version than this compiler, and the diagnostic says so.
-            StringBuilder neededBy;
-            neededBy << "target '"
-                     << TypeTextUtil::getCompileTargetName(
-                            SlangCompileTarget(codeGenContext->getTargetFormat()))
-                     << "'";
             codeGenContext->getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
                 .functionName = builderFuncName,
-                .neededBy = neededBy.produceString()});
+                .target = TypeTextUtil::getCompileTargetName(
+                    SlangCompileTarget(codeGenContext->getTargetFormat()))});
             return SLANG_FAIL;
         }
 
@@ -3506,63 +3484,11 @@ struct LLVMEmitter
         return SLANG_OK;
     }
 
-    // Returns, in the words of a diagnostic, what makes `inst` need a builder of version 4, or
-    // null if a builder of version 3 emits `inst` as well.
-    static const char* getFeatureOfBuilderVersion4(IRInst* inst)
-    {
-        switch (inst->getOp())
-        {
-        case kIROp_AtomicLoad:
-        case kIROp_AtomicStore:
-        case kIROp_AtomicAdd:
-        case kIROp_AtomicSub:
-            return "an atomic operation";
-        default:
-            return nullptr;
-        }
-    }
-
-    // Fails, with a diagnostic, if the code of `irModule` needs a builder of version 4 and the
-    // `slang-llvm` library that we loaded has none.
-    SlangResult checkBuilderVersion(IRModule* irModule)
-    {
-        if (builderHasVersion4)
-            return SLANG_OK;
-
-        // An older library is a state of the installation, not a defect of the compiler, so we
-        // report an ordinary error before we emit anything, rather than an internal error at
-        // the call of the missing method. We report the first instruction only, because every
-        // one of them has the same remedy.
-        for (auto globalInst : irModule->getGlobalInsts())
-        {
-            auto code = as<IRGlobalValueWithCode>(globalInst);
-            if (!code)
-                continue;
-            for (auto block : code->getBlocks())
-            {
-                for (auto inst : block->getChildren())
-                {
-                    auto feature = getFeatureOfBuilderVersion4(inst);
-                    if (!feature)
-                        continue;
-                    getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
-                        .functionName = "createLLVMBuilder_V4",
-                        .neededBy = feature,
-                        .location = inst->sourceLoc});
-                    return SLANG_FAIL;
-                }
-            }
-        }
-        return SLANG_OK;
-    }
-
     // Emits `irModule` and the startup code of the image into the LLVM module of the builder,
     // after a successful `init`. The function fails after it reports a diagnostic, and the
     // caller then does not ask the builder for output.
     SlangResult processModule(IRModule* irModule)
     {
-        SLANG_RETURN_ON_FAIL(checkBuilderVersion(irModule));
-
         {
             IRBuilder irBuilder(irModule);
             defaultPointerRules = getTypeLayoutRuleForBuffer(
@@ -3627,14 +3553,8 @@ SlangResult emitLLVMJITFromIR(
     // The JIT links the code against `slang-rt`, and it has no linker that would find the
     // library, so we load it here, with the shared library loader of the session, as we load
     // every other library of the compiler. A failed load is not an error of this compilation:
-    // the JIT reports it if the code calls a function of the library. The builder of an older
-    // `slang-llvm` library has no method that takes the library, and its JIT does not link
-    // `slang-rt`.
-    if (emitter.builderHasVersion4)
-    {
-        emitter.builder->setJITRuntimeLibrary(
-            codeGenContext->getSession()->getOrLoadSlangRuntime());
-    }
+    // the JIT reports it if the code calls a function of the library.
+    emitter.builder->setJITRuntimeLibrary(codeGenContext->getSession()->getOrLoadSlangRuntime());
 
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateJITLibrary(artifact.writeRef());
