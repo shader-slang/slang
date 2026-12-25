@@ -58,6 +58,7 @@
 #include <compiler-core/slang-downstream-compiler.h>
 #include <compiler-core/slang-slice-allocator.h>
 #include <compiler-core/slang-target-builtin-type-layout-info.h>
+#include <compiler-core/slang-target-c-calling-convention.h>
 #include <core/slang-com-object.h>
 #include <core/slang-hash.h>
 #include <core/slang-list.h>
@@ -1119,5 +1120,44 @@ extern "C" SLANG_DLL_EXPORT SlangResult getLLVMTargetBuiltinTypeLayoutInfo_V2(
     out->stringSize = out->genericPointerSize;
     out->stringAlignment = out->genericPointerSize;
 
+    return SLANG_OK;
+}
+
+// Tells which C calling convention the target of `targetTripleSlice` has, where an empty triple
+// stands for the host. The compiler asks before it creates a builder, because the pass that
+// gives a function its C signature runs on the IR.
+extern "C" SLANG_DLL_EXPORT SlangResult getLLVMTargetCCallingConvention_V1(
+    Slang::CharSlice targetTripleSlice,
+    Slang::TargetCCallingConvention* out)
+{
+    std::string targetTripleStr;
+    if (targetTripleSlice.count != 0)
+        targetTripleStr = std::string(targetTripleSlice.begin(), targetTripleSlice.count);
+    else
+        targetTripleStr = llvm::sys::getDefaultTargetTriple();
+
+    llvm::Triple targetTriple(targetTripleStr);
+
+    *out = Slang::TargetCCallingConvention::Unknown;
+    switch (targetTriple.getArch())
+    {
+    case llvm::Triple::x86_64:
+        // Clang makes the same choice: every environment of Windows, and UEFI, has the Microsoft
+        // convention, and the other operating systems follow System V.
+        *out = (targetTriple.isOSWindows() || targetTriple.isUEFI())
+                   ? Slang::TargetCCallingConvention::X86_64Windows
+                   : Slang::TargetCCallingConvention::X86_64SystemV;
+        break;
+    case llvm::Triple::aarch64:
+        // The big-endian AArch64 and the Apple variant with 32-bit pointers are other
+        // architectures in LLVM. ARM64EC code follows the x64 convention instead.
+        if (targetTriple.isWindowsArm64EC())
+            break;
+        *out = targetTriple.isOSDarwin() ? Slang::TargetCCallingConvention::AArch64Darwin
+                                         : Slang::TargetCCallingConvention::AArch64;
+        break;
+    default:
+        break;
+    }
     return SLANG_OK;
 }

@@ -20,6 +20,7 @@
 #include "llvm/Linker/Linker.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Passes/PassBuilder.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
@@ -155,6 +156,10 @@ class LLVMBuilder : public ComBaseObject, public ILLVMBuilder
     // LLVM IR.
     Dictionary<ExternalFunc, llvm::Function*> externalFuncs;
 
+    // `slang-rt` as the compiler loaded it, for the JIT to link the code against. Null when
+    // the compiler gave no library.
+    ComPtr<ISlangSharedLibrary> jitRuntimeLibrary;
+
 public:
     typedef ComBaseObject Super;
 
@@ -162,6 +167,14 @@ public:
     ~LLVMBuilder();
 
     IArtifact* createErrorArtifact(const ArtifactDiagnostic& diagnostic);
+
+    // Creates the artifact that reports `error`, which the JIT returned for the step that
+    // `failedStep` describes, together with `reportedCauses`, the errors that the JIT reported
+    // during that step. The error is handled by this call.
+    IArtifact* createJITErrorArtifact(
+        const char* failedStep,
+        llvm::Error error,
+        const std::string& reportedCauses);
 
     // FP mode flags are set per-instruction, and some of those instructions
     // may be coming from inline IR. This function does a pass over all relevant
@@ -406,6 +419,54 @@ public:
     SLANG_NO_THROW SlangResult SLANG_MCALL generateAssembly(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) override;
+
+    SLANG_NO_THROW void SLANG_MCALL
+    addSymbolAlias(CharSlice name, CharSlice alternativeName) override;
+
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicLoad(
+        LLVMType* type,
+        LLVMInst* ptr,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) override;
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicStore(
+        LLVMInst* value,
+        LLVMInst* ptr,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) override;
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicReadModifyWrite(
+        LLVMAtomicReadModifyWriteOp op,
+        LLVMInst* ptr,
+        LLVMInst* value,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering,
+        bool valueIsSigned) override;
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicCompareExchange(
+        LLVMInst* ptr,
+        LLVMInst* expected,
+        LLVMInst* desired,
+        int64_t alignment,
+        LLVMAtomicOrdering successOrdering,
+        LLVMAtomicOrdering failureOrdering) override;
+
+    SLANG_NO_THROW void SLANG_MCALL setJITRuntimeLibrary(ISlangSharedLibrary* library) override;
+
+    SLANG_NO_THROW LLVMType* SLANG_MCALL
+    getArrayType(LLVMType* elementType, int64_t elementCount) override;
+    SLANG_NO_THROW LLVMType* SLANG_MCALL getStructType(Slice<LLVMType*> fieldTypes) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) override;
+    SLANG_NO_THROW void SLANG_MCALL setArgStructReturn(
+        LLVMInst* funcOrCall,
+        int argIndex,
+        int64_t size,
+        int64_t alignment) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setResultExtension(LLVMInst* funcOrCall, bool isSigned) override;
+
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL
+    emitIndirectCall(LLVMType* funcType, LLVMInst* funcPtr, Slice<LLVMInst*> params) override;
 };
 
 LLVMBuilder::LLVMBuilder(LLVMBuilderOptions options, IArtifact** outErrorArtifact)
@@ -589,6 +650,27 @@ IArtifact* LLVMBuilder::createErrorArtifact(const ArtifactDiagnostic& diagnostic
         ArtifactUtil::createArtifact(ArtifactDesc::make(ArtifactKind::None, ArtifactPayload::None));
     ArtifactUtil::addAssociated(artifact, diagnostics);
     return artifact.detach();
+}
+
+IArtifact* LLVMBuilder::createJITErrorArtifact(
+    const char* failedStep,
+    llvm::Error error,
+    const std::string& reportedCauses)
+{
+    // LLVM requires that an error is handled before it is destroyed, and a build of LLVM with
+    // ABI breaking checks ends the process otherwise. Taking the message of the error handles it.
+    const std::string message = llvm::toString(std::move(error));
+
+    StringBuilder text;
+    text << failedStep << ": " << message.c_str();
+    if (!reportedCauses.empty())
+        text << "\n" << reportedCauses.c_str();
+
+    ArtifactDiagnostic diagnostic;
+    diagnostic.severity = ArtifactDiagnostic::Severity::Error;
+    diagnostic.stage = ArtifactDiagnostic::Stage::Link;
+    diagnostic.text = TerminatedCharSlice(text.getBuffer(), text.getLength());
+    return createErrorArtifact(diagnostic);
 }
 
 void LLVMBuilder::addFPModeFlags()
@@ -968,6 +1050,12 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
     if (attributes & SLANG_LLVM_FUNC_ATTR_READNONE)
         func->setOnlyAccessesArgMemory();
 
+    // Only the COFF format lists the exports of a shared library one by one. In the other
+    // formats, a shared library exports every externally visible symbol.
+    if ((attributes & SLANG_LLVM_FUNC_ATTR_EXPORTED) &&
+        targetMachine->getTargetTriple().isOSBinFormatCOFF())
+        func->setDLLStorageClass(llvm::GlobalValue::DLLExportStorageClass);
+
     return func;
 }
 
@@ -1018,7 +1106,10 @@ LLVMInst* LLVMBuilder::declareGlobalVariable(
         llvmType,
         false,
         externallyVisible ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::PrivateLinkage);
-    llvmVar->setInitializer(llvm::PoisonValue::get(llvmType));
+    // A global variable without a constant initializer is zero until code stores its value, as
+    // an object with static storage is in C++. Code that runs during global initialization can
+    // read the variable before its own initializer has run.
+    llvmVar->setInitializer(llvm::Constant::getNullValue(llvmType));
     llvmVar->setAlignment(llvm::Align(alignment));
     llvmModule->insertGlobalVariable(llvmVar);
     return llvmVar;
@@ -2349,6 +2440,13 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
 {
     SLANG_RETURN_ON_FAIL(finalize(outArtifact));
 
+    // The JIT returns only that a step failed. What made the step fail, such as the names of
+    // the functions that nothing defines, it gives to the error reporter of its session, which
+    // writes to the standard error stream by default. We collect these reports while the code
+    // is loaded, so that the diagnostic of a failed load names the cause. The JIT can still
+    // call the reporter while it is destroyed, so the string is declared before the JIT.
+    std::string reportedCauses;
+
     std::unique_ptr<llvm::orc::LLJIT> jit;
     {
         // Construct the LLJIT with Slang's platform configuration; see the
@@ -2357,27 +2455,25 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
 
         if (!expectJit)
         {
-            auto err = expectJit.takeError();
-
-            std::string jitErrorString;
-            llvm::raw_string_ostream jitErrorStream(jitErrorString);
-
-            jitErrorStream << err;
-
-            ArtifactDiagnostic diagnostic;
-
-            StringBuilder buf;
-            buf << "Unable to create JIT engine: " << jitErrorString.c_str();
-
-            diagnostic.severity = ArtifactDiagnostic::Severity::Error;
-            diagnostic.stage = ArtifactDiagnostic::Stage::Link;
-            diagnostic.text = TerminatedCharSlice(buf.getBuffer(), buf.getLength());
-
-            *outArtifact = createErrorArtifact(diagnostic);
+            *outArtifact = createJITErrorArtifact(
+                "Unable to create JIT engine",
+                expectJit.takeError(),
+                reportedCauses);
             return SLANG_FAIL;
         }
         jit = std::move(*expectJit);
     }
+    jit->getExecutionSession().setErrorReporter(
+        [&reportedCauses](llvm::Error error)
+        {
+            if (!reportedCauses.empty())
+                reportedCauses += "\n";
+            reportedCauses += llvm::toString(std::move(error));
+        });
+
+    // An executable or a shared library gets `slang-rt` from the link that produces the image.
+    // The JIT links its code when it loads it, so it is the JIT that has to know the library.
+    linkSlangRuntimeLibrary(*jit, jitRuntimeLibrary);
 
     // The DIBuilder and IRBuilders borrow *llvmModule / *llvmContext by reference;
     // llvmLinker borrows *llvmModule. Below we move both the module and context into ORC,
@@ -2399,13 +2495,35 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
 
     if (auto err = jit->addIRModule(std::move(threadSafeModule)))
     {
+        *outArtifact = createJITErrorArtifact(
+            "Unable to add the module to the JIT",
+            std::move(err),
+            reportedCauses);
         return SLANG_FAIL;
     }
 
+    // Initializing runs the initializers of the global variables, so a module that has them is
+    // linked here, and this step fails when the module needs a function that nothing defines,
+    // such as a function of `slang-rt` when the library is missing.
     if (auto err = jit->initialize(jit->getMainJITDylib()))
     {
+        *outArtifact = createJITErrorArtifact(
+            "Unable to initialize the JIT compiled code",
+            std::move(err),
+            reportedCauses);
         return SLANG_FAIL;
     }
+
+    // A module without initializers is linked later, by the first lookup of one of its
+    // functions, and a lookup has no diagnostic to add to. From here on the session writes its
+    // reports to the standard error stream again, as it does by default, and so does a report
+    // that did not make the load fail.
+    if (!reportedCauses.empty())
+        llvm::errs() << "JIT session error: " << reportedCauses << "\n";
+    jit->getExecutionSession().setErrorReporter(
+        [](llvm::Error error)
+        { llvm::logAllUnhandledErrors(std::move(error), llvm::errs(), "JIT session error: "); });
+
     ComPtr<ISlangSharedLibrary> sharedLibrary(new LLVMJITSharedLibrary(std::move(jit)));
 
     const auto targetDesc = ArtifactDescUtil::makeDescForCompileTarget(options.target);
@@ -2419,9 +2537,230 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
     return SLANG_OK;
 }
 
+void LLVMBuilder::addSymbolAlias(CharSlice name, CharSlice alternativeName)
+{
+    if (!targetMachine->getTargetTriple().isOSBinFormatCOFF())
+        return;
+
+    // LLVM writes each operand of the `llvm.linker.options` metadata into the `.drectve`
+    // section of the object file, and the linker reads that section as options of the link.
+    std::string option = "/alternatename:";
+    option += charSliceToLLVM(name);
+    option += "=";
+    option += charSliceToLLVM(alternativeName);
+
+    llvm::Metadata* operands[] = {llvm::MDString::get(*llvmContext, option)};
+    llvmModule->getOrInsertNamedMetadata("llvm.linker.options")
+        ->addOperand(llvm::MDNode::get(*llvmContext, operands));
+}
+
+static llvm::AtomicOrdering getLLVMAtomicOrdering(LLVMAtomicOrdering ordering)
+{
+    switch (ordering)
+    {
+    case LLVMAtomicOrdering::Relaxed:
+        return llvm::AtomicOrdering::Monotonic;
+    case LLVMAtomicOrdering::Acquire:
+        return llvm::AtomicOrdering::Acquire;
+    case LLVMAtomicOrdering::Release:
+        return llvm::AtomicOrdering::Release;
+    case LLVMAtomicOrdering::AcquireRelease:
+        return llvm::AtomicOrdering::AcquireRelease;
+    case LLVMAtomicOrdering::SequentiallyConsistent:
+        return llvm::AtomicOrdering::SequentiallyConsistent;
+    }
+    SLANG_UNEXPECTED("unknown atomic ordering");
+}
+
+LLVMInst* LLVMBuilder::emitAtomicLoad(
+    LLVMType* type,
+    LLVMInst* ptr,
+    int64_t alignment,
+    LLVMAtomicOrdering ordering)
+{
+    auto load = llvmBuilder->CreateAlignedLoad(type, ptr, llvm::MaybeAlign(alignment));
+    load->setAtomic(getLLVMAtomicOrdering(ordering));
+    return load;
+}
+
+LLVMInst* LLVMBuilder::emitAtomicStore(
+    LLVMInst* value,
+    LLVMInst* ptr,
+    int64_t alignment,
+    LLVMAtomicOrdering ordering)
+{
+    auto store = llvmBuilder->CreateAlignedStore(value, ptr, llvm::MaybeAlign(alignment));
+    store->setAtomic(getLLVMAtomicOrdering(ordering));
+    return store;
+}
+
+LLVMInst* LLVMBuilder::emitAtomicReadModifyWrite(
+    LLVMAtomicReadModifyWriteOp op,
+    LLVMInst* ptr,
+    LLVMInst* value,
+    int64_t alignment,
+    LLVMAtomicOrdering ordering,
+    bool valueIsSigned)
+{
+    // LLVM has an operation of its own for the floating-point form of an arithmetic operation,
+    // and for the signed and the unsigned comparison of integers.
+    const bool isFloat = value->getType()->isFloatingPointTy();
+    llvm::AtomicRMWInst::BinOp llvmOp = llvm::AtomicRMWInst::BAD_BINOP;
+    switch (op)
+    {
+    case LLVMAtomicReadModifyWriteOp::Add:
+        llvmOp = isFloat ? llvm::AtomicRMWInst::FAdd : llvm::AtomicRMWInst::Add;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Sub:
+        llvmOp = isFloat ? llvm::AtomicRMWInst::FSub : llvm::AtomicRMWInst::Sub;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Exchange:
+        llvmOp = llvm::AtomicRMWInst::Xchg;
+        break;
+    case LLVMAtomicReadModifyWriteOp::And:
+        llvmOp = llvm::AtomicRMWInst::And;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Or:
+        llvmOp = llvm::AtomicRMWInst::Or;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Xor:
+        llvmOp = llvm::AtomicRMWInst::Xor;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Min:
+        llvmOp = isFloat         ? llvm::AtomicRMWInst::FMin
+                 : valueIsSigned ? llvm::AtomicRMWInst::Min
+                                 : llvm::AtomicRMWInst::UMin;
+        break;
+    case LLVMAtomicReadModifyWriteOp::Max:
+        llvmOp = isFloat         ? llvm::AtomicRMWInst::FMax
+                 : valueIsSigned ? llvm::AtomicRMWInst::Max
+                                 : llvm::AtomicRMWInst::UMax;
+        break;
+    }
+    SLANG_ASSERT(llvmOp != llvm::AtomicRMWInst::BAD_BINOP);
+    return llvmBuilder->CreateAtomicRMW(
+        llvmOp,
+        ptr,
+        value,
+        llvm::MaybeAlign(alignment),
+        getLLVMAtomicOrdering(ordering));
+}
+
+LLVMInst* LLVMBuilder::emitAtomicCompareExchange(
+    LLVMInst* ptr,
+    LLVMInst* expected,
+    LLVMInst* desired,
+    int64_t alignment,
+    LLVMAtomicOrdering successOrdering,
+    LLVMAtomicOrdering failureOrdering)
+{
+    // LLVM compares and exchanges integers and pointers only, so a floating-point number goes
+    // through the integer that has its bits.
+    llvm::Type* valueType = expected->getType();
+    const bool isFloat = valueType->isFloatingPointTy();
+    if (isFloat)
+    {
+        auto bitsType = llvmBuilder->getIntNTy(valueType->getPrimitiveSizeInBits());
+        expected = llvmBuilder->CreateBitCast(expected, bitsType);
+        desired = llvmBuilder->CreateBitCast(desired, bitsType);
+    }
+
+    // The instruction gives the value from before and whether it stored `desired`.
+    auto compareExchange = llvmBuilder->CreateAtomicCmpXchg(
+        ptr,
+        expected,
+        desired,
+        llvm::MaybeAlign(alignment),
+        getLLVMAtomicOrdering(successOrdering),
+        getLLVMAtomicOrdering(failureOrdering));
+    llvm::Value* previous = llvmBuilder->CreateExtractValue(compareExchange, 0);
+    return isFloat ? llvmBuilder->CreateBitCast(previous, valueType) : previous;
+}
+
+void LLVMBuilder::setJITRuntimeLibrary(ISlangSharedLibrary* library)
+{
+    jitRuntimeLibrary = library;
+}
+
+LLVMType* LLVMBuilder::getArrayType(LLVMType* elementType, int64_t elementCount)
+{
+    return llvm::ArrayType::get(elementType, uint64_t(elementCount));
+}
+
+LLVMType* LLVMBuilder::getStructType(Slice<LLVMType*> fieldTypes)
+{
+    return llvm::StructType::get(*llvmContext, sliceToArrayRef<llvm::Type>(fieldTypes));
+}
+
+// Adds `attrs` to argument `argIndex` of `funcOrCall`, which is a function or an instruction
+// that calls one.
+static void addArgAttrs(LLVMInst* funcOrCall, int argIndex, const llvm::AttrBuilder& attrs)
+{
+    if (auto func = llvm::dyn_cast<llvm::Function>(funcOrCall))
+    {
+        func->addParamAttrs(unsigned(argIndex), attrs);
+        return;
+    }
+    auto call = llvm::cast<llvm::CallBase>(funcOrCall);
+    call->setAttributes(
+        call->getAttributes().addParamAttributes(call->getContext(), unsigned(argIndex), attrs));
+}
+
+void LLVMBuilder::setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment)
+{
+    // The type of the attribute only gives the number of bytes that the caller copies, so an
+    // array of bytes describes an aggregate of any layout.
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addByValAttr(llvm::ArrayType::get(llvmBuilder->getInt8Ty(), uint64_t(size)));
+    attrs.addAlignmentAttr(llvm::Align(alignment));
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setArgStructReturn(
+    LLVMInst* funcOrCall,
+    int argIndex,
+    int64_t size,
+    int64_t alignment)
+{
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addStructRetAttr(llvm::ArrayType::get(llvmBuilder->getInt8Ty(), uint64_t(size)));
+    attrs.addAlignmentAttr(llvm::Align(alignment));
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned)
+{
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addAttribute(isSigned ? llvm::Attribute::SExt : llvm::Attribute::ZExt);
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setResultExtension(LLVMInst* funcOrCall, bool isSigned)
+{
+    auto extension = isSigned ? llvm::Attribute::SExt : llvm::Attribute::ZExt;
+    if (auto func = llvm::dyn_cast<llvm::Function>(funcOrCall))
+        func->addRetAttr(extension);
+    else
+        llvm::cast<llvm::CallBase>(funcOrCall)->addRetAttr(extension);
+}
+
+LLVMInst* LLVMBuilder::emitIndirectCall(
+    LLVMType* funcType,
+    LLVMInst* funcPtr,
+    Slice<LLVMInst*> params)
+{
+    return llvmBuilder->CreateCall(
+        llvm::cast<llvm::FunctionType>(funcType),
+        funcPtr,
+        sliceToArrayRef<llvm::Value>(params));
+}
+
 } // namespace slang_llvm
 
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
+// Creates the builder of this library. The compiler uses no library without this function,
+// because it relies on `SLANG_LLVM_FUNC_ATTR_EXPORTED` and on the methods of `ILLVMBuilder`
+// from `addSymbolAlias` on, which a library of an earlier version lacks.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
     Slang::LLVMBuilderOptions options,

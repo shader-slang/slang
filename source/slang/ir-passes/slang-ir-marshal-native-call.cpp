@@ -18,28 +18,31 @@ IRType* NativeCallMarshallingContext::getNativeType(IRBuilder& builder, IRType* 
     case kIROp_ArrayType:
     case kIROp_UnsizedArrayType:
         {
-            auto arrayType = as<IRArrayType>(type);
-            auto elementType = arrayType->getElementType();
-            auto nativeElementType = getNativeType(builder, elementType);
+            // The native type of an array is an array of the same kind that holds the native
+            // type of the elements.
+            auto arrayType = cast<IRArrayTypeBase>(type);
             return builder.getArrayTypeBase(
-                elementType->getOp(),
-                nativeElementType,
-                arrayType->getElementCount());
+                arrayType->getOp(),
+                getNativeType(builder, arrayType->getElementType()),
+                arrayType->getElementCount(),
+                arrayType->getArrayStride());
         }
-    case kIROp_BorrowInOutParamType:
-    case kIROp_RefParamType:
-    case kIROp_BorrowInParamType:
-        return builder.getPtrType(getNativeType(builder, (IRType*)type->getOperand(0)));
     case kIROp_OutParamType:
+    case kIROp_BorrowInOutParamType:
+    case kIROp_BorrowInParamType:
+    case kIROp_RefParamType:
         {
-            // An `out` parameter keeps its direction in a native signature, because the
-            // direction says that the callee gets memory without a value in it, which decides
-            // who releases a reference there (see slang-ir-explicit-ownership.h). The other
-            // directions pass the address of a value, which a pointer type describes fully.
-            auto outParamType = cast<IROutParamType>(type);
+            // An `out`, `inout`, `__borrow` or `ref` parameter keeps its direction in a native
+            // signature. The direction says that native code uses the memory of the argument,
+            // so a back end that follows the C calling convention checks that this memory
+            // holds what C expects (see slang-ir-lower-native-calling-convention.h). The
+            // direction of an `out` parameter also says that the callee gets memory without a
+            // value in it, which decides who releases a reference there (see
+            // slang-ir-explicit-ownership.h).
+            auto paramPtrType = cast<IRPtrTypeBase>(type);
             return builder.getPtrTypeWithAddressSpace(
-                getNativeType(builder, outParamType->getValueType()),
-                outParamType);
+                getNativeType(builder, paramPtrType->getValueType()),
+                paramPtrType);
         }
     default:
         return type;
@@ -220,6 +223,21 @@ IRFuncType* NativeCallMarshallingContext::getNativeFuncType(
         returnType);
 
     return funcType;
+}
+
+IRFuncType* NativeCallMarshallingContext::getNativeFuncPtrType(
+    IRBuilder& builder,
+    IRFuncType* declaredFuncType)
+{
+    auto nativeFuncType = getNativeFuncType(builder, declaredFuncType);
+    List<IRType*> paramTypes;
+    for (UInt i = 0; i < nativeFuncType->getParamCount(); ++i)
+        paramTypes.add(nativeFuncType->getParamType(i));
+    return builder.getFuncType(
+        paramTypes.getCount(),
+        paramTypes.getBuffer(),
+        nativeFuncType->getResultType(),
+        builder.getAttr(kIROp_NativeFuncAttr));
 }
 
 void NativeCallMarshallingContext::marshalManagedValueToNativeValue(

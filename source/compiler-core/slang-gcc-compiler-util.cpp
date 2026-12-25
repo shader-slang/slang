@@ -954,6 +954,12 @@ static SlangResult _parseGCCFamilyLine(
 {
     SLANG_ASSERT(options.modulePath.count);
 
+    // Only the Visual Studio toolchain links an image without a C runtime library or with an
+    // entry point of its own. On the platforms of this compiler family, the C library of the
+    // system starts an image and provides its functions.
+    if (options.disableCRT || options.entryPointName.count)
+        return SLANG_E_NOT_IMPLEMENTED;
+
     PlatformKind platformKind = (options.platform == PlatformKind::Unknown)
                                     ? PlatformUtil::getPlatformKind()
                                     : options.platform;
@@ -1194,6 +1200,18 @@ static SlangResult _parseGCCFamilyLine(
             cmdLine.addArg("-Wl,-rpath,@loader_path,-rpath,@loader_path/../lib");
         else
             cmdLine.addArg("-Wl,-rpath,$ORIGIN,-rpath,$ORIGIN/../lib");
+    }
+
+    // Unless the compiler driver passes this option itself, as the gcc of Ubuntu does, the
+    // linkers of this compiler family record every library of the command line as a dependency
+    // of the image, whether or not the image uses it. The option applies to the libraries that
+    // follow it.
+    if (options.flags & CompileOptions::Flag::LinkOnlyUsedLibraries)
+    {
+        if (PlatformUtil::isFamily(PlatformFamily::Apple, platformKind))
+            cmdLine.addArg("-Wl,-dead_strip_dylibs");
+        else
+            cmdLine.addArg("-Wl,--as-needed");
     }
 
     StringSlicePool libPathPool(StringSlicePool::Style::Default);

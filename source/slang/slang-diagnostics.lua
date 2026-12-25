@@ -421,6 +421,12 @@ err(
 
 err("unable-to-generate-code-for-target", 28, "unable to generate code for target '~target'")
 
+err(
+    "slang-llvm-library-lacks-builder",
+    29,
+    "the 'slang-llvm' library has no function '~functionName', which target '~target' needs; use the 'slang-llvm' library that comes with this compiler"
+)
+
 warning(
     "same-stage-specified-more-than-once",
     30,
@@ -2897,14 +2903,14 @@ err(
     "sub-type-has-subset-of-abstract-atoms-to-super-type",
     36118,
     "subtype missing target/stage support",
-    span { loc = "decl:Decl", message = "subtype '~decl' must have the same target/stage support as the supertype; '~decl' is missing '~missingCaps'" }
+    span { loc = "decl:Decl", message = "subtype '~decl' must support every target/stage that the supertype supports; '~decl' is missing '~missingCaps'" }
 )
 
 err(
     "requirment-has-subset-of-abstract-atoms-to-implementation",
     36119,
-    "requirement missing target/stage support",
-    span { loc = "decl:Decl", message = "requirement '~decl' must have the same target/stage support as the implementation; '~decl' is missing '~missingCaps'" }
+    "implementation missing target/stage support",
+    span { loc = "decl:Decl", message = "implementation '~decl' must support every target/stage that the interface requirement supports; '~decl' is missing '~missingCaps'" }
 )
 
 err(
@@ -6378,6 +6384,12 @@ err(
     "'-validate-with-downstream-compiler' cannot be used with target '~target', because no downstream compiler or validator is defined for this target"
 )
 
+err(
+    "llvm-image-link-needs-visual-studio",
+    52016,
+    "cannot link target '~target' with '~compiler': on Windows, the LLVM backend links an executable or a shared library with the Visual Studio toolchain only"
+)
+
 warning(
     "mesh-output-must-be-out",
     54001,
@@ -6459,7 +6471,28 @@ err(
     "class-type-not-supported-on-target",
     55219,
     "'class' is not supported on this target",
-    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host C++ code (for example an executable or a host shared library)" }
+    span { loc = "location", message = "class '~type:IRInst' is used by code generated for target '~target:CodeGenTarget', which cannot represent class instances; they are supported only when generating host code (for example an executable or a host shared library)" }
+)
+
+err(
+    "executable-main-signature-not-supported",
+    55220,
+    "unsupported signature of 'main' in an executable",
+    span { loc = "location", message = "the function 'main' of an executable that the LLVM backend emits must be 'int main()' or 'int main(int argc, NativeString* argv)'" }
+)
+
+err(
+    "native-calling-convention-not-supported-on-target",
+    55221,
+    "C calling convention is not supported on this target",
+    span { loc = "location", message = "'~func:IRInst' passes a value of type '~type:IRInst' to or from native code, and the compiler implements the C calling convention only for x86-64 and AArch64, not for ~target" }
+)
+
+err(
+    "type-not-passable-by-native-calling-convention",
+    55222,
+    "type cannot be passed to or from native code",
+    span { loc = "location", message = "'~func:IRInst' passes a value of type '~type:IRInst' to or from native code, and the type has no C representation that the current code generation target can pass: it is or contains a vector of 'bool', a 'half' in an aggregate, a type without a size, or a type that C aligns to more than 8 bytes; or it is the type of a 'ref' parameter and has another layout in C" }
 )
 
 err(
@@ -7101,9 +7134,9 @@ standalone_note(
 )
 
 standalone_note(
-    "class-requires-host-cpp",
+    "class-requires-host-code",
     -1,
-    "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets",
+    "'~decl:Decl' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host code targets (cpu_host), not on GPU targets",
     span { loc = "decl:Decl" }
 )
 

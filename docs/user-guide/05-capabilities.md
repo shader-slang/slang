@@ -94,7 +94,7 @@ public void myFunc()
 ## Capabilities Between Subtype and Supertype
 
 For inheritance/implementing-interfaces, the story is a bit different.
-We require that the subtype's (`Foo1`) capabilities are a subset of the supertype's (`IFoo1`) capabilities.
+We require that, on every stage and target that both support, the subtype's (`Foo1`) capabilities are a subset of the supertype's (`IFoo1`) capabilities.
 
 For example:
 ```csharp
@@ -125,7 +125,7 @@ struct Foo1 : IFoo1, IFoo2
 ```
 This is not an error since `IFoo2` and `IFoo1` are supersets of `Foo1`.
 
-Additionally, any supertype-to-subtype relationship must share the same shader stage and shader target support.
+Additionally, a subtype must support every stage and target that its supertype supports. A subtype can support stages and targets that its supertype does not support; code that uses the subtype through the supertype is limited to the stages and targets of the supertype.
 
 ```csharp
 // Error, Foo1 is missing `spirv`
@@ -139,14 +139,14 @@ struct Foo1 : IFoo1
 {
 }
 
-// Error, IFoo1 is missing `hlsl`
+// OK, Foo2 supports `spirv` in addition to the target of IFoo2
 [require(hlsl)]
-interface IFoo1
+interface IFoo2
 {
 }
 [require(hlsl)]
 [require(spirv)]
-struct Foo1 : IFoo1
+struct Foo2 : IFoo2
 {
 }
 ```
@@ -203,7 +203,7 @@ extension level). Conflicts produce diagnostic `E36100`.
 
 ## Capabilities Between Requirement and Implementation
 
-We require that all requirement capabilities are supersets of their implementation (only required if capabilities are explicitly annotated).
+We require that, on every stage and target that both support, all requirement capabilities are supersets of their implementation (only required if capabilities are explicitly annotated).
 
 ```csharp
 public interface IAtomicAddable_Pass
@@ -228,7 +228,7 @@ public extension uint : IAtomicAddable_Error
 }
 ```
 
-Requirement and implementation must also share the same shader stage and shader target support.
+An implementation must also support every stage and target that its requirement supports. An implementation can support stages and targets that its requirement does not support.
 
 ```csharp
 public interface IAtomicAddable_Error
@@ -243,15 +243,15 @@ public extension uint : IAtomicAddable_Error
     public static void atomicAdd(RWByteAddressBuffer buf, uint addr, int64_t value) { buf.InterlockedAddI64(addr, value); }
 }
 
-public interface IAtomicAddable_Error
+public interface IAtomicAddable_Pass
 {
     [require(glsl)]
     public static void atomicAdd(RWByteAddressBuffer buf, uint addr, This value);
 }
-public extension uint : IAtomicAddable_Error
+public extension uint : IAtomicAddable_Pass
 {
     [require(glsl)]
-    [require(hlsl)] // Error, has additional capability `hlsl`
+    [require(hlsl)] // OK, supports `hlsl` in addition to the target of the requirement
     public static void atomicAdd(RWByteAddressBuffer buf, uint addr, int64_t value) { buf.InterlockedAddI64(addr, value); }
 }
 ```

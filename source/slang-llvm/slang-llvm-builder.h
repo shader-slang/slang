@@ -87,6 +87,9 @@ enum LLVMAttribute : uint32_t
     SLANG_LLVM_ATTR_WRITEONLY = 1 << 3,
 };
 
+// The attributes of a function, which `declareFunction` takes as a set of bits. Linkage and
+// export are separate: `EXTERNALLYVISIBLE` lets other object files of the same image refer to
+// the function, and `EXPORTED` also makes it visible to the users of a shared library.
 enum LLVMFuncAttribute : uint32_t
 {
     SLANG_LLVM_FUNC_ATTR_NONE = 0,
@@ -94,6 +97,8 @@ enum LLVMFuncAttribute : uint32_t
     SLANG_LLVM_FUNC_ATTR_NOINLINE = 1 << 1,
     SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE = 1 << 2,
     SLANG_LLVM_FUNC_ATTR_READNONE = 1 << 3,
+    // The function is exported from the shared library that the object code becomes a part of.
+    SLANG_LLVM_FUNC_ATTR_EXPORTED = 1 << 4,
 };
 
 // Would be nice if we could match these to either Slang or LLVM ops, but we
@@ -115,6 +120,31 @@ enum class LLVMUnaryOp : uint32_t
     // Unary
     Negate = 0,
     Not
+};
+
+// The memory order of an atomic operation.
+enum class LLVMAtomicOrdering : uint32_t
+{
+    Relaxed = 0,
+    Acquire,
+    Release,
+    AcquireRelease,
+    SequentiallyConsistent,
+};
+
+// An atomic operation that replaces the value in memory with the result of applying the
+// operation to that value and an operand, and gives the value from before. `Exchange` stores
+// the operand itself.
+enum class LLVMAtomicReadModifyWriteOp : uint32_t
+{
+    Add = 0,
+    Sub,
+    Exchange,
+    And,
+    Or,
+    Xor,
+    Min,
+    Max,
 };
 
 enum class LLVMBinaryOp : uint32_t
@@ -382,6 +412,125 @@ public:
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateAssembly(IArtifact** outArtifact) = 0;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) = 0;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) = 0;
+
+    //==========================================================================
+    // Options for the linker
+    //==========================================================================
+
+    // A library that has `createLLVMBuilder_V4` implements the methods from here to the end of
+    // the interface, and the compiler uses no library without that function. A method that
+    // joins the interface after a release of `slang-llvm` has that function goes to the end
+    // as well, and comes with a new version of the function.
+
+    // Adds a symbol alias option for the linker to the object code: if no input of the link
+    // defines a symbol named `name`, the linker looks up `alternativeName` and uses that symbol
+    // instead. Only the COFF format carries such an option, in its `.drectve` section; the
+    // builder adds nothing for another format, and the link then reports the names that stay
+    // undefined.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    addSymbolAlias(CharSlice name, CharSlice alternativeName) = 0;
+
+    //==========================================================================
+    // Atomic operations
+    //==========================================================================
+
+    // `ptr` is the address of the value that the operation is on, and `alignment` is the
+    // alignment of that address in bytes.
+
+    // Returns the value of `type` at `ptr`. `ordering` is not `Release` or `AcquireRelease`,
+    // which LLVM does not allow for a load.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicLoad(
+        LLVMType* type,
+        LLVMInst* ptr,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) = 0;
+    // Stores `value` at `ptr` and returns the store instruction, which has no value.
+    // `ordering` is not `Acquire` or `AcquireRelease`, which LLVM does not allow for a store.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicStore(
+        LLVMInst* value,
+        LLVMInst* ptr,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering) = 0;
+    // Applies `op` with `value` to the value at `ptr`, and returns the value that `ptr` held
+    // before the operation. `value` is an integer or a floating-point number; `And`, `Or` and
+    // `Xor` take an integer only. `valueIsSigned` tells whether `Min` and `Max` compare two
+    // integers as signed numbers.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicReadModifyWrite(
+        LLVMAtomicReadModifyWriteOp op,
+        LLVMInst* ptr,
+        LLVMInst* value,
+        int64_t alignment,
+        LLVMAtomicOrdering ordering,
+        bool valueIsSigned = false) = 0;
+    // Stores `desired` at `ptr` if `ptr` holds a value with the bits of `expected`, and returns
+    // the value that `ptr` held before the operation. The two values are integers or
+    // floating-point numbers of one type. `successOrdering` applies when the operation stores
+    // `desired`, and `failureOrdering` when it does not; `failureOrdering` is not `Release` or
+    // `AcquireRelease`, which LLVM does not allow for it.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL emitAtomicCompareExchange(
+        LLVMInst* ptr,
+        LLVMInst* expected,
+        LLVMInst* desired,
+        int64_t alignment,
+        LLVMAtomicOrdering successOrdering,
+        LLVMAtomicOrdering failureOrdering) = 0;
+
+    //==========================================================================
+    // Runtime library of the JIT
+    //==========================================================================
+
+    // Gives the builder `slang-rt`, the runtime library of the host code that Slang generates,
+    // for `generateJITLibrary` to link the code against, so the compiler calls it before that
+    // method. The compiler loads the library with the shared library loader of its session,
+    // which lets the host decide where the library comes from, and the builder holds a
+    // reference to it. `library` is null when the loader did not load the library; the JIT
+    // then fails to link code that calls a function of the library, and links any other code.
+    virtual SLANG_NO_THROW void SLANG_MCALL setJITRuntimeLibrary(ISlangSharedLibrary* library) = 0;
+
+    //==========================================================================
+    // C calling convention
+    //==========================================================================
+
+    // The compiler uses the methods below for a function that follows the C calling convention
+    // of the target, whose signature holds an aggregate as a value in registers or as a pointer
+    // that the callee owns.
+
+    // Returns the type of an array of `elementCount` values of `elementType`, and the type of a
+    // struct that has the fields of `fieldTypes` at their natural offsets.
+    virtual SLANG_NO_THROW LLVMType* SLANG_MCALL
+    getArrayType(LLVMType* elementType, int64_t elementCount) = 0;
+    virtual SLANG_NO_THROW LLVMType* SLANG_MCALL getStructType(Slice<LLVMType*> fieldTypes) = 0;
+
+    // The methods below take `funcOrCall`, which is a function or an instruction that calls
+    // one. LLVM reads how a value is passed from the function and from the call, and its
+    // optimizations read some of it from the call alone, so the compiler marks a function and
+    // every call of it the same way.
+
+    // Marks pointer argument `argIndex` of `funcOrCall` as an aggregate of `size` bytes that is
+    // passed by value: the caller copies it to the stack at `alignment`, and the pointer is the
+    // address of that copy.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) = 0;
+    // Marks pointer argument `argIndex` of `funcOrCall` as the address of the memory of `size`
+    // bytes at `alignment` that the function writes its result to.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgStructReturn(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) = 0;
+    // Marks argument `argIndex` of `funcOrCall`, an integer narrower than a register, as a
+    // value that the caller extends to 32 bits, by its sign when `isSigned` and by zeros
+    // otherwise. `setResultExtension` marks the result, which the callee extends.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned) = 0;
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setResultExtension(LLVMInst* funcOrCall, bool isSigned) = 0;
+
+    //==========================================================================
+    // Calls through the address of a function
+    //==========================================================================
+
+    // Calls the function of `funcType` whose address is the value `funcPtr`, with `params`.
+    // `emitCall` takes a function of the module, which knows its type, and an address does not.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL
+    emitIndirectCall(LLVMType* funcType, LLVMInst* funcPtr, Slice<LLVMInst*> params) = 0;
 };
 
 } // namespace Slang
