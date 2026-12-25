@@ -1,6 +1,18 @@
 example(cpu-shader-llvm TARGET_NAME cpu-shader-llvm-jit EXPLICIT_SOURCE jit.cpp LINK_WITH_PRIVATE stb)
 
-if(SLANG_ENABLE_SLANGC)
+# The `cpu-shader-llvm-link` example compiles its Slang code through
+# `slang-llvm` as a step of this build, and the compiler rejects a `slang-llvm`
+# library that lacks the version of the builder interface that the compiler
+# uses. The default flavor `FETCH_BINARY_IF_POSSIBLE` takes the library of the
+# latest release, which lacks that version whenever the interface has changed
+# since the release, and it promises a build that works with or without LLVM
+# support. We therefore build this example only with the flavors that require a
+# `slang-llvm` library matching the compiler: `FETCH_BINARY` and
+# `USE_SYSTEM_LLVM`.
+if(
+    SLANG_ENABLE_SLANGC
+    AND NOT SLANG_SLANG_LLVM_FLAVOR STREQUAL "FETCH_BINARY_IF_POSSIBLE"
+)
     # This example does not set a CMake toolchain for Slang, hence just running
     # it as a custom command.
     add_custom_command(

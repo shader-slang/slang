@@ -745,10 +745,6 @@ struct LLVMEmitter
     LLVMType* int32Type = nullptr;
     LLVMType* int64Type = nullptr;
 
-    // Whether the `slang-llvm` library that we loaded has `createLLVMBuilder_V4`. Its builder then
-    // exports functions and implements the methods that `ILLVMBuilder` has gained since version 3.
-    bool builderHasVersion4 = false;
-
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
@@ -811,37 +807,19 @@ struct LLVMEmitter
             Slang::LLVMBuilderOptions options,
             Slang::IArtifact** outErrorArtifact);
 
-        // The object code of two kinds of image carries options for the linker, which the
-        // builder of `slang-llvm` writes from version 4 on: the exports of a shared library, and
-        // the symbol aliases of a freestanding image. A developer build can run with the prebuilt
-        // library of an older release, and that library serves every other target. We ask for a
-        // new version only where a target cannot do without a capability of the builder. A fix
-        // inside the builder, such as a global variable that is zero until its initializer has
-        // run, comes with the library for all of its targets alike, so no target asks for it.
-        const CodeGenTarget target = codeGenContext->getTargetFormat();
-        const bool needsVersion4 =
-            target == CodeGenTarget::HostSharedLibrary || !doesTargetRequireLinkingWithCRT(target);
-        const char* builderFuncName =
-            needsVersion4 ? "createLLVMBuilder_V4" : "createLLVMBuilder_V3";
-
-        // Every version creates the same builder. A library without version 4 still serves the
-        // code that needs none of the methods of that version; `checkBuilderVersion` reports the
-        // code that needs one before we emit it.
-        auto builderFunc = (BuilderFunc)library->findFuncByName("createLLVMBuilder_V4");
-        builderHasVersion4 = builderFunc != nullptr;
-        if (!builderFunc && !needsVersion4)
-            builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
+        // Every target requires a `slang-llvm` library that has `createLLVMBuilder_V4`. The
+        // emitter calls the methods that `ILLVMBuilder` has gained with that version, and the
+        // builder of an older library has no entries for them in its virtual table, so we do
+        // not use such a library at all.
+        const char* builderFuncName = "createLLVMBuilder_V4";
+        auto builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
         {
             // The library is of another version than this compiler, and the diagnostic says so.
-            StringBuilder neededBy;
-            neededBy << "target '"
-                     << TypeTextUtil::getCompileTargetName(
-                            SlangCompileTarget(codeGenContext->getTargetFormat()))
-                     << "'";
             codeGenContext->getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
                 .functionName = builderFuncName,
-                .neededBy = neededBy.produceString()});
+                .target = TypeTextUtil::getCompileTargetName(
+                    SlangCompileTarget(codeGenContext->getTargetFormat()))});
             return SLANG_FAIL;
         }
 
@@ -1544,47 +1522,90 @@ struct LLVMEmitter
         SLANG_UNEXPECTED("Unsupported memory order");
     }
 
-    // Emits an atomic load, store, add or subtract of an integer in memory. The operands of the
-    // instruction are the address, the value for every operation but the load, and the memory
-    // order; the add and the subtract give the value from before the operation.
+    // Returns the operation of the builder for `op`, an atomic operation that takes the address,
+    // an operand and the memory order, and gives the value from before the operation.
+    static LLVMAtomicReadModifyWriteOp getAtomicReadModifyWriteOp(IROp op)
+    {
+        switch (op)
+        {
+        case kIROp_AtomicExchange:
+            return LLVMAtomicReadModifyWriteOp::Exchange;
+        case kIROp_AtomicAdd:
+        case kIROp_AtomicInc:
+            return LLVMAtomicReadModifyWriteOp::Add;
+        case kIROp_AtomicSub:
+        case kIROp_AtomicDec:
+            return LLVMAtomicReadModifyWriteOp::Sub;
+        case kIROp_AtomicAnd:
+            return LLVMAtomicReadModifyWriteOp::And;
+        case kIROp_AtomicOr:
+            return LLVMAtomicReadModifyWriteOp::Or;
+        case kIROp_AtomicXor:
+            return LLVMAtomicReadModifyWriteOp::Xor;
+        case kIROp_AtomicMin:
+            return LLVMAtomicReadModifyWriteOp::Min;
+        case kIROp_AtomicMax:
+            return LLVMAtomicReadModifyWriteOp::Max;
+        default:
+            SLANG_UNEXPECTED("Unsupported atomic operation");
+        }
+    }
+
+    // Emits an atomic operation on a value in memory. Every operation but the store gives a
+    // value: the load gives the value in memory, and the others the value from before.
     LLVMInst* emitAtomicOperation(IRAtomicOperation* inst)
     {
-        const bool isLoad = inst->getOp() == kIROp_AtomicLoad;
+        // The first operand is the address, and the memory order comes last. Between them are
+        // the values that the operation takes: none for the load, the increment and the
+        // decrement, two for the compare and exchange, which also has a second memory order,
+        // and one for every other operation.
+        const IROp op = inst->getOp();
         auto ptr = inst->getPtr();
-        auto val = isLoad ? nullptr : inst->getOperand(1);
-        auto valType = isLoad ? inst->getDataType() : val->getDataType();
-        auto ordering = getAtomicOrdering(inst->getOperand(isLoad ? 1 : 2));
-
-        // The builder of an older library does not have the methods that we call below, and
-        // `checkBuilderVersion` has rejected a module with an atomic operation for it.
-        SLANG_RELEASE_ASSERT(builderHasVersion4);
-
+        auto valType =
+            op == kIROp_AtomicStore ? inst->getOperand(1)->getDataType() : inst->getDataType();
         auto alignment =
             types->getSizeAndAlignment(valType, getBufferLayoutRules(ptr->getDataType())).alignment;
         auto llvmPtr = findValue(ptr);
-        switch (inst->getOp())
+        switch (op)
         {
         case kIROp_AtomicLoad:
-            return builder
-                ->emitAtomicLoad(types->getValueType(valType), llvmPtr, alignment, ordering);
+            return builder->emitAtomicLoad(
+                types->getValueType(valType),
+                llvmPtr,
+                alignment,
+                getAtomicOrdering(inst->getOperand(1)));
         case kIROp_AtomicStore:
-            return builder->emitAtomicStore(findValue(val), llvmPtr, alignment, ordering);
-        case kIROp_AtomicAdd:
-            return builder->emitAtomicReadModifyWrite(
-                LLVMAtomicReadModifyWriteOp::Add,
+            return builder->emitAtomicStore(
+                findValue(inst->getOperand(1)),
                 llvmPtr,
-                findValue(val),
                 alignment,
-                ordering);
-        case kIROp_AtomicSub:
-            return builder->emitAtomicReadModifyWrite(
-                LLVMAtomicReadModifyWriteOp::Sub,
+                getAtomicOrdering(inst->getOperand(2)));
+        case kIROp_AtomicCompareExchange:
+            return builder->emitAtomicCompareExchange(
                 llvmPtr,
-                findValue(val),
+                findValue(inst->getOperand(1)),
+                findValue(inst->getOperand(2)),
                 alignment,
-                ordering);
+                getAtomicOrdering(inst->getOperand(3)),
+                getAtomicOrdering(inst->getOperand(4)));
+        case kIROp_AtomicInc:
+        case kIROp_AtomicDec:
+            // The two operations add and subtract one, and only an integer has them.
+            SLANG_RELEASE_ASSERT(isIntegralType(valType));
+            return builder->emitAtomicReadModifyWrite(
+                getAtomicReadModifyWriteOp(op),
+                llvmPtr,
+                builder->getConstantInt(types->getValueType(valType), 1),
+                alignment,
+                getAtomicOrdering(inst->getOperand(1)));
         default:
-            SLANG_UNEXPECTED("Unsupported atomic operation");
+            return builder->emitAtomicReadModifyWrite(
+                getAtomicReadModifyWriteOp(op),
+                llvmPtr,
+                findValue(inst->getOperand(1)),
+                alignment,
+                getAtomicOrdering(inst->getOperand(2)),
+                isSignedType(valType));
         }
     }
 
@@ -1949,8 +1970,17 @@ struct LLVMEmitter
             break;
 
         case kIROp_AtomicLoad:
+        case kIROp_AtomicExchange:
+        case kIROp_AtomicCompareExchange:
         case kIROp_AtomicAdd:
         case kIROp_AtomicSub:
+        case kIROp_AtomicAnd:
+        case kIROp_AtomicOr:
+        case kIROp_AtomicXor:
+        case kIROp_AtomicMin:
+        case kIROp_AtomicMax:
+        case kIROp_AtomicInc:
+        case kIROp_AtomicDec:
             llvmInst = emitAtomicOperation(cast<IRAtomicOperation>(inst));
             break;
 
@@ -2680,10 +2710,6 @@ struct LLVMEmitter
         auto nativeAttr = funcType->findAttr<IRNativeCallingConventionAttr>();
         if (!nativeAttr)
             return;
-        // `lowerNativeCallingConvention` attaches the attribute only for a convention that the
-        // `slang-llvm` library has named. The library got the function that names a convention
-        // after `createLLVMBuilder_V4`, so a library that names one has version 4.
-        SLANG_RELEASE_ASSERT(builderHasVersion4);
 
         for (UInt i = 0; i < funcType->getParamCount(); ++i)
         {
@@ -2718,10 +2744,6 @@ struct LLVMEmitter
     // with the LLVM values `args`.
     LLVMInst* emitCallThroughAddress(IRCall* callInst, Slice<LLVMInst*> args)
     {
-        // The builder of an older library does not have the method that we call below, and
-        // `checkBuilderVersion` has rejected a module with a call through an address for it.
-        SLANG_RELEASE_ASSERT(builderHasVersion4);
-
         // The type of the address is the type of the function, which gives the call its
         // signature.
         auto callee = callInst->getCallee();
@@ -2734,7 +2756,6 @@ struct LLVMEmitter
     // the C calling convention takes or returns.
     LLVMInst* emitNativeAggregateLoad(LLVMInst* llvmPtr, IRType* type)
     {
-        SLANG_RELEASE_ASSERT(builderHasVersion4);
         auto alignment = types->getSizeAndAlignment(type, defaultPointerRules).alignment;
         return builder->emitLoad(types->getNativeValueType(type), llvmPtr, alignment);
     }
@@ -2816,13 +2837,7 @@ struct LLVMEmitter
             // function, not whether the code that loads the image can see it, and an entry
             // point is no export either.
             if (isDllExportDefinition(func))
-            {
-                // The builder of a library without `createLLVMBuilder_V4` ignores the attribute,
-                // and `checkBuilderVersion` has rejected a module with a `[DllExport]` function
-                // for such a library.
-                SLANG_RELEASE_ASSERT(builderHasVersion4);
                 funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXPORTED;
-            }
         }
 
         // Attach attributes based on decorations!
@@ -3689,79 +3704,11 @@ struct LLVMEmitter
         return SLANG_OK;
     }
 
-    // Returns, in the words of a diagnostic, what makes `inst` need a builder of version 4, or
-    // null if a builder of version 3 emits `inst` as well.
-    static const char* getFeatureOfBuilderVersion4(IRInst* inst)
-    {
-        switch (inst->getOp())
-        {
-        case kIROp_AtomicLoad:
-        case kIROp_AtomicStore:
-        case kIROp_AtomicAdd:
-        case kIROp_AtomicSub:
-            return "an atomic operation";
-        case kIROp_Call:
-            return isCallThroughAddress(cast<IRCall>(inst))
-                       ? "a call through the address of a function"
-                       : nullptr;
-        case kIROp_Func:
-            // The builder exports a function from an image from version 4 on.
-            return isDllExportDefinition(cast<IRFunc>(inst)) ? "a [DllExport] function" : nullptr;
-        default:
-            return nullptr;
-        }
-    }
-
-    // Reports `inst` if it needs a builder of version 4, and returns whether it does.
-    bool diagnoseIfNeedsBuilderVersion4(IRInst* inst)
-    {
-        auto feature = getFeatureOfBuilderVersion4(inst);
-        if (!feature)
-            return false;
-        getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
-            .functionName = "createLLVMBuilder_V4",
-            .neededBy = feature,
-            .location = inst->sourceLoc});
-        return true;
-    }
-
-    // Fails, with a diagnostic, if the code of `irModule` needs a builder of version 4 and the
-    // `slang-llvm` library that we loaded has none.
-    SlangResult checkBuilderVersion(IRModule* irModule)
-    {
-        if (builderHasVersion4)
-            return SLANG_OK;
-
-        // An older library is a state of the installation, not a defect of the compiler, so we
-        // report an ordinary error before we emit anything, rather than an internal error at
-        // the call of the missing method. We report the first instruction only, because every
-        // one of them has the same remedy.
-        for (auto globalInst : irModule->getGlobalInsts())
-        {
-            if (diagnoseIfNeedsBuilderVersion4(globalInst))
-                return SLANG_FAIL;
-            auto code = as<IRGlobalValueWithCode>(globalInst);
-            if (!code)
-                continue;
-            for (auto block : code->getBlocks())
-            {
-                for (auto inst : block->getChildren())
-                {
-                    if (diagnoseIfNeedsBuilderVersion4(inst))
-                        return SLANG_FAIL;
-                }
-            }
-        }
-        return SLANG_OK;
-    }
-
     // Emits `irModule` and the startup code of the image into the LLVM module of the builder,
     // after a successful `init`. The function fails after it reports a diagnostic, and the
     // caller then does not ask the builder for output.
     SlangResult processModule(IRModule* irModule)
     {
-        SLANG_RETURN_ON_FAIL(checkBuilderVersion(irModule));
-
         {
             IRBuilder irBuilder(irModule);
             defaultPointerRules = getTypeLayoutRuleForBuffer(
@@ -3826,14 +3773,8 @@ SlangResult emitLLVMJITFromIR(
     // The JIT links the code against `slang-rt`, and it has no linker that would find the
     // library, so we load it here, with the shared library loader of the session, as we load
     // every other library of the compiler. A failed load is not an error of this compilation:
-    // the JIT reports it if the code calls a function of the library. The builder of an older
-    // `slang-llvm` library has no method that takes the library, and its JIT does not link
-    // `slang-rt`.
-    if (emitter.builderHasVersion4)
-    {
-        emitter.builder->setJITRuntimeLibrary(
-            codeGenContext->getSession()->getOrLoadSlangRuntime());
-    }
+    // the JIT reports it if the code calls a function of the library.
+    emitter.builder->setJITRuntimeLibrary(codeGenContext->getSession()->getOrLoadSlangRuntime());
 
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateJITLibrary(artifact.writeRef());
