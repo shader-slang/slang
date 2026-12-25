@@ -6,7 +6,7 @@ Slang has preliminary support for producing CPU source and binaries.
 # Features
 
 * Can compile C/C++/Slang source to binaries (executables, shared libraries or [directly executable](#host-callable))
-* Does *not* require a C/C++ compiler to be installed if [slang-llvm](#slang-llvm) is available (as distributed with slang binary distributions)
+* Does *not* require a C/C++ compiler to be installed for [directly executable](#host-callable) code if [slang-llvm](#slang-llvm) is available (as distributed with slang binary distributions). An executable or a shared library always needs the C/C++ compiler of the host: it compiles the C++ code that Slang emits or, with `-emit-cpu-via-llvm`, links the object code that Slang emits (see [LLVM targets](llvm-target.md#executables-and-shared-libraries))
 * Can compile Slang source into C++ source code
 * Supports compute style shaders 
 
@@ -93,7 +93,7 @@ The `shader` style implies
 * The code *can* be executed in a GPU-kernel like execution model, launched across multiple threads (as described in the [ABI](#abi)) 
 * Currently no reference counting
 * Only functionality from the Slang core module, built in HLSL or anything supplied by a [COM interfaces](#com-interface) is available
-* Currently [slang-llvm](#slang-llvm) only supports the `shader` style
+* Currently [slang-llvm](#slang-llvm) only supports the `shader` style when it compiles the C++ code that Slang emits. The [LLVM targets](llvm-target.md), which `-emit-cpu-via-llvm` selects, support the `host` style as well
 
 The `host` style implies 
 
@@ -159,7 +159,7 @@ Please look at the [ABI](#abi) section for more specifics around ABI usage espec
     
     // To get a function 
     // 
-    // export __extern_cpp int add(int a, int b);
+    // [DllExport] int add(int a, int b);
     
     // Test a free function
     {
@@ -182,8 +182,8 @@ Please look at the [ABI](#abi) section for more specifics around ABI usage espec
 
 Limitations of using `slang-llvm`
  
-* Can only currently be used for [shader style](#compile-style) 
-  * Cannot produce object files, libraries, OS executables or binaries 
+* Can only currently be used for [shader style](#compile-style) when it compiles the C++ code that Slang emits. With `-emit-cpu-via-llvm`, Slang emits LLVM IR itself, and the [LLVM targets](llvm-target.md) support the host style as well: they build executables and shared libraries, with classes, strings and COM interfaces
+  * As the JIT for [host-callable](#host-callable) code it cannot produce object files, libraries, OS executables or binaries. The [LLVM targets](llvm-target.md) produce them with `-emit-cpu-via-llvm`
 * Is *limited* because it is not possible to directly access libraries such as the C or C++ standard libraries (see [COM interface](#com-interface) for a work-around)
 * It's not possible to source debug into `slang-llvm` compiled code running on the JIT (see [debugging](#debugging) for a work-around)
 * Not currently possible to return as a ISlangBlob representation 
@@ -205,22 +205,31 @@ Under the covers when Slang is used to generate a binary via a C/C++ compiler, i
 
 In a typical Slang [shader like](#compile-style) scenario, functionality is exposed via entry points. It can be convenient and desirable to be able to call Slang functions directly from application code, and not just via entry points. By default non entry point functions are *removed* if they are not reachable by the specified entry point. Additionally for non entry point functions Slang typically generates function names that differ from the original name. 
 
-To work around these two issues the `export` and `__extern_cpp` modifiers can be used.
+To work around these two issues the `export` and `__extern_cpp` modifiers and the `[DllExport]` attribute can be used.
 
 `export` marks the variable or function to be preserved for library export: it is kept alive in the generated C++ source even if it isn't reached from an entry point, along with any function or variable it accesses. (`public` by contrast is only a *visibility* modifier — it controls whether a symbol is visible to other modules, and does not by itself keep the symbol in the generated host C++.) Note that `export` on its own preserves the symbol under a *mangled* name and does not produce a declaration in the generated `-target hpp` header; pair it with `__extern_cpp` (below) to keep the original name and get a header declaration.
 
 Note! Some care is needed here around [context threading](#context-threading) - if a function or any function a function accesses requires state held in the context, the signature of the function will be altered to include the context as the first parameter.
 
-Marking a function or variable `export` does not by itself mean the name remains the same — the exported symbol is still mangled. To keep the original name, add the `__extern_cpp` modifier. Combining `export` with `__extern_cpp` gives an application-callable symbol that is both preserved in the generated host C++ and emitted under its original, unmangled name (and, for `-target hpp`, declared in the header). For example
+Marking a function or variable `export` does not by itself mean the name remains the same — the exported symbol is still mangled. To keep the original name, add the `__extern_cpp` modifier. Combining `export` with `__extern_cpp` gives a symbol that is both preserved in the generated host C++ and emitted under its original, unmangled name (and, for `-target hpp`, declared in the header).
+
+For a function, `export __extern_cpp` decides the name and the linkage inside the binary: C/C++ code that is linked into the same binary can call the function, and a shared library does not export it. To let the application find a function of a shared library or of [host-callable](#host-callable) code by its name, mark the function `[DllExport]`. Slang exports such a function under the name of its declaration, so it needs neither `export` nor `__extern_cpp`. The [LLVM targets](llvm-target.md) follow the same rule. For example
 
 ```
 // myGlobal will be visible to the application (note the __global modifier additionally means it has C++ global behavior)
 __global export __extern_cpp int myGlobal;
 
 // myFunc is available to the application
-export __extern_cpp int myFunc(int a)
+[DllExport]
+int myFunc(int a)
 {
     return a * a;
+}
+
+// myHelper keeps its name in the generated C++, and a shared library does not export it
+export __extern_cpp int myHelper(int a)
+{
+    return a + a;
 }
 ```
 

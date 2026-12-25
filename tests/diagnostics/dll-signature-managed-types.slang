@@ -1,4 +1,5 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target host-cpp -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target llvm-host-ir -emit-cpu-via-llvm -entry main -stage compute
 
 // A `[DllImport]` or `[DllExport]` signature, and a `[COM]` interface method implemented in Slang,
 // rejects managed types, whose lifetime native code cannot honor: a `String` anywhere except a

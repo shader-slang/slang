@@ -8,9 +8,17 @@
 
 import slang.collections;
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 class Node
@@ -117,6 +125,27 @@ int testStructElements()
     return taken.node.value * taken.weight + array[0].weight * 100;
 }
 
+// An element type that holds a counted reference next to an array with more elements than the
+// compiler lists one by one in a value.
+struct Table
+{
+    int values[5000];
+    Node node;
+}
+
+// An element that holds a long array is left zero like any other element. The compiler does not
+// list the elements of such an array one by one, so this case checks the other way it has to
+// make the value that it stores into the element.
+[noinline]
+int testLongArrayElements()
+{
+    let array = new RuntimeArrayObject<Table>(2);
+    array[1].values[4999] = 7;
+    array[1].node = new Node(5);
+    let taken = array.take(1);
+    return taken.values[4999] * 100 + taken.node.value * 10 + array[1].values[4999];
+}
+
 // An element is released when its taken value goes away, and not when the array does.
 [noinline]
 void testGuards()
@@ -159,6 +188,11 @@ export __extern_cpp int main()
         testStructElements(),
         int(liveObjectCount()));
     // CHECK-NEXT: struct elements: 12, live objects: 0
+    printf(
+        "long array elements: %d, live objects: %d\n",
+        testLongArrayElements(),
+        int(liveObjectCount()));
+    // CHECK-NEXT: long array elements: 750, live objects: 0
     printf("guards:\n");
     // CHECK-NEXT: guards:
     testGuards();

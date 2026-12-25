@@ -124,6 +124,7 @@ Available test types:
 - `COMPARE_COMPUTE`: Runs render-test to execute a compute shader and writes the result to a text file. The test passes if the output matches the expected content
 - `COMPARE_COMPUTE_EX`: Same as COMPARE_COMPUTE, but supports additional parameter specifications
 - `COMPARE_RENDER_COMPUTE`: Runs render-test with "-slang -gcompute" options and compares text file outputs
+- `EXECUTABLE`: Builds the test file to an executable for the host with `slangc -target exe`, runs it, and checks its exit code and its output. See [Host executable test](#host-executable-test)
 - `LANG_SERVER`: Tests Language Server Protocol features by sending requests (like completion, hover, signatures) and comparing responses with expected outputs. See [Language server tests](#language-server-tests)
 
 Deprecated test types (do not create new tests of these kinds, and we need to slowly migrate existing tests to use SIMPLE, COMPARE_COMPUTE(\_EX) or COMPARE_RENDER_COMPUTE instead):
@@ -234,7 +235,7 @@ Follow these rules:
 - A `DISABLE_TEST` line does not switch a target off for another line. Use `targets=all-<name>`.
 - Use `+` between the names, and not a comma. A comma separates the options of the test line, so `targets=vk,cpu` is the option `targets=vk` and the option `cpu`. `slang-test` reports an error for this.
 - An unknown name is an error. `slang-test` does not skip it.
-- Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
+- An `EXECUTABLE` line supports the names `cpu` and `llvm` only (see [Host executable test](#host-executable-test)). Other test commands, such as `SIMPLE`, do not support `targets=`. `slang-test` reports an error for them.
 
 #### The option `cache-device=false`
 
@@ -271,13 +272,53 @@ The only value of the option is `false`. Another value is an error.
 #endif
 ```
 
-`vk` and `glsl` use the same API, but they have two macros, because the Slang compiler takes a different path for each. Every test of the three commands has the macro of its target. The tests of other commands do not have the macro.
+`vk` and `glsl` use the same API, but they have two macros, because the Slang compiler takes a different path for each. Every test of the three commands has the macro of its target, and so has every test of a target of an `EXECUTABLE` line (see [Host executable test](#host-executable-test)). The tests of other commands do not have the macro.
 
 #### Other details
 
 The test of a target reads the expected file of its line. For example, the tests of the line at index 1 read `foo.slang.1.expected.txt`. A test writes files that have the target in their name, for example `foo.slang.1.vk.actual.txt`. The tests of the targets of a line do not write the same file.
 
 A `.hlsl` test file needs the option `-slang`, so the test commands add it to the line that they run. A `.slang` file does not need it. For a `.slang` file, the command adds `-slang` only if the line has another language option, such as `-hlsl`. The last language option wins.
+
+### Host executable test
+
+Use `EXECUTABLE` to test a program for the host. The test file has the function `main`. `slang-test` builds the file with `slangc -target exe`, runs the executable, and checks its exit code and its output:
+
+```
+//TEST:EXECUTABLE(filecheck=CHECK):
+```
+
+The Slang compiler has two paths to an executable. It emits C++ and compiles it with the C++ compiler of the host, or it emits object code with LLVM and links it. The line above builds and runs the program on both paths. It makes one test for each path, and the name of each test has the target in parentheses:
+
+```
+tests/cpu-program/my-test.slang (cpu)
+tests/cpu-program/my-test.slang (llvm)
+```
+
+The option `targets=` chooses the paths. An `EXECUTABLE` line supports two of the names of [the option `targets=`](#the-option-targets):
+
+| Name   | Arguments of `slangc` | Predefined macro |
+| ------ | --------------------- | ---------------- |
+| `cpu`  | `-emit-cpu-via-cpp`   | `TARGETS_CPU`    |
+| `llvm` | `-emit-cpu-via-llvm`  | `TARGETS_LLVM`   |
+
+A program that only one path can build names that path, and a comment in the test file says why the other path cannot build it. For example, a program that has C++ text in a target intrinsic runs on the C++ path only:
+
+```
+// The intrinsic of `addOne` is C++ text, so only the C++ back end can build the program.
+//TEST:EXECUTABLE(targets=cpu, filecheck=CHECK):
+```
+
+Follow these rules:
+
+- A line without `targets=` means `targets=cpu+llvm`. Do not write `targets=cpu+llvm` or `targets=all` on a line, because the line means the same without it.
+- `all` is `cpu+llvm`. A name of another target, such as `vk`, is an error.
+- The tests of both targets check the same output: they read the same `CHECK` lines, or the same `.expected` file of the line.
+- The output of a test starts with the line `result code = <exit code>`. A `.expected` file has that line, so it checks the exit code. A line with `filecheck=` checks the exit code only if one of its patterns matches that line. Write `// CHECK: result code = 0` in the test file of a program that must end with 0.
+- The `llvm` test needs the `slang-llvm` library. On a machine that does not have the library, and in a run whose `-api` or `-synthesizedTestApi` option does not have `llvm`, `slang-test` runs the `cpu` test only. It does not report the `llvm` test as failed or as ignored.
+- `slang-test` also takes FileCheck from the `slang-llvm` library. On a machine that does not have the library, the `cpu` test of a line with `filecheck=` builds and runs the program, but it checks neither the exit code nor the output, and `slang-test` reports the test as ignored. The `cpu` test of a line that compares the output with a `.expected` file is checked on such a machine. A run that leaves `llvm` out with `-api` or `-synthesizedTestApi` has the library, so it checks the `cpu` test of both kinds of line.
+- Do not write `-emit-cpu-via-cpp` or `-emit-cpu-via-llvm` in the arguments of the line. Such a line has the old format: it runs as one test, and `slang-test` prints a warning (see [Old format](#old-format-a-render-api-argument)).
+- `slang-test` passes the macro of the target to `slangc`, as `-DTARGETS_CPU` or `-DTARGETS_LLVM`.
 
 ### Unused `.expected` files
 

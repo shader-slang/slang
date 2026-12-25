@@ -205,6 +205,7 @@ static void _addRenderTestOptions(
     const Options& options,
     CommandLine& ioCmdLine,
     bool allowCacheRHI);
+static Index _getTestNameIndex(const TestOptions& options, Index positionInList);
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!!! Functions !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! */
 
@@ -640,8 +641,9 @@ static String _getTargetsOptionForArgs(const List<String>& args)
     return _hasImplicitDeviceLanguageArg(args) ? String("targets=<name>") : String();
 }
 
-// Returns true if the test is a line that runs once for each of its targets: a line of a
-// COMPARE_COMPUTE command that does not choose its target with an argument.
+// Returns true if the test is a line that runs once for each of its targets: a line of a command
+// that accepts `targets=` (a COMPARE_COMPUTE command, or EXECUTABLE) that does not choose its
+// target with an argument.
 //
 // Consider this line:
 //
@@ -661,11 +663,11 @@ static bool _isMultiTargetLine(const TestOptions& options)
 
 // Adds the test line `testDetails` to `outTestList`, after it checks the line.
 //
-// The author of a COMPARE_COMPUTE line chooses the targets with the `targets=` option, and
-// `slang-test` makes one test for each target. A line that still names a render API in its
-// arguments (`-vk`) has the old format. It runs as one test on that API, and the function prints a
-// warning that tells the author to write `targets=vk`. A line that has both `targets=` and such an
-// argument is an error, because the two choose the target twice.
+// The author of a COMPARE_COMPUTE or EXECUTABLE line chooses the targets with the `targets=`
+// option, and `slang-test` makes one test for each target. A line that still names a render API in
+// its arguments (`-vk`) has the old format. It runs as one test on that API, and the function
+// prints a warning that tells the author to write `targets=vk`. A line that has both `targets=` and
+// such an argument is an error, because the two choose the target twice.
 //
 // Returns a failure, after it reports a run error, if the line is wrong. A test line that is wrong
 // must fail, because a silent skip would run the test on fewer targets than the author wants.
@@ -735,8 +737,8 @@ static SlangResult _addTestLine(
                 fprintf(
                     stderr,
                     "warning: the test line in file '%s' chooses the target with a render API or "
-                    "a SPIR-V path in its arguments. Remove the argument and add the option "
-                    "'%s'.\n",
+                    "a path of the compiler in its arguments. Remove the argument and add the "
+                    "option '%s'.\n",
                     filePath.getBuffer(),
                     option.getBuffer());
                 fflush(stderr);
@@ -756,7 +758,7 @@ static SlangResult _addTestLine(
     {
         return reportError(
             "the 'targets=' option is not supported by the command. Use it with COMPARE_COMPUTE, "
-            "COMPARE_COMPUTE_EX or COMPARE_RENDER_COMPUTE, not with ",
+            "COMPARE_COMPUTE_EX, COMPARE_RENDER_COMPUTE or EXECUTABLE, not with ",
             testDetails.options.command);
     }
 
@@ -775,7 +777,11 @@ static SlangResult _addTestLine(
 
     TestTargetFlags targets;
     String error;
-    if (SLANG_FAILED(parseTestTargets(targetsValue.getUnownedSlice(), targets, error)))
+    if (SLANG_FAILED(parseTestTargets(
+            targetsValue.getUnownedSlice(),
+            getSupportedTestTargets(testDetails.options.command.getUnownedSlice()),
+            targets,
+            error)))
         return reportError("the 'targets=' option is wrong: ", error);
 
     outTestList->tests.add(testDetails);
@@ -2814,20 +2820,42 @@ TestResult runDocTest(TestContext* context, TestInput& input)
     return result;
 }
 
+// Builds the test file to an executable, runs it, and checks its output.
+//
+// The test of one target of a line builds the program on the path of that target: `cpu` emits C++
+// and compiles it, and `llvm` emits object code with LLVM (`-emit-cpu-via-llvm`).
+// `_calcTargetTests` has added the argument of the target to the arguments of the line. A line
+// that passes `-emit-cpu-via-llvm` itself has the old format: it runs as one test, and that test
+// has no target.
 TestResult runExecutableTest(TestContext* context, TestInput& input)
 {
-    IDownstreamCompiler* compiler = context->getDefaultCompiler(SLANG_SOURCE_LANGUAGE_CPP);
-    if (!compiler)
-    {
-        return TestResult::Ignored;
-    }
+    const TestTarget* target =
+        input.testOptions->target ? &getTestTarget(input.testOptions->target) : nullptr;
 
     // If we are just collecting requirements, say it passed
     if (context->isCollectingRequirements())
     {
         std::lock_guard<std::mutex> lock(context->mutex);
-        context->getTestRequirements()->addUsedBackEnd(SLANG_PASS_THROUGH_GENERIC_C_CPP);
+        TestRequirements* requirements = context->getTestRequirements();
+
+        // Both paths link with the C++ compiler, and the LLVM path also needs the LLVM backend.
+        // The argument selects the LLVM path, and we look for it rather than for the target,
+        // because a line of the old format passes the argument itself.
+        requirements->addUsedBackEnd(SLANG_PASS_THROUGH_GENERIC_C_CPP);
+        if (input.testOptions->args.contains("-emit-cpu-via-llvm"))
+            requirements->addUsedBackEnd(SLANG_PASS_THROUGH_LLVM);
+        if (target)
+        {
+            requirements->explicitRenderApi = target->api;
+            requirements->addUsedRenderApi(target->api);
+        }
         return TestResult::Pass;
+    }
+
+    IDownstreamCompiler* compiler = context->getDefaultCompiler(SLANG_SOURCE_LANGUAGE_CPP);
+    if (!compiler)
+    {
+        return TestResult::Ignored;
     }
 
     auto filePath = input.filePath;
@@ -2836,11 +2864,19 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     String actualOutputPath = outputStem + ".actual";
     File::remove(actualOutputPath);
 
+    // The tests of one file run at the same time, so the test of each target of each line has its
+    // own executable: the name has the index of the line and the target. The index is in the
+    // name also when it is 0, so that line 1 of `foo.slang` and line 0 of `foo-1.slang` do not
+    // build the same file.
+    StringBuilder moduleName;
+    moduleName << Path::getFileNameWithoutExt(filePath);
+    if (target)
+        moduleName << "-" << input.testOptions->sourceIndex << "-" << target->label;
+
     // Make the module name the same as the current executable path, so it can discover
     // the slang-rt library if needed.
-    String modulePath = Path::combine(
-        Path::getParentDirectory(Path::getExecutablePath()),
-        Path::getFileNameWithoutExt(filePath));
+    String modulePath =
+        Path::combine(Path::getParentDirectory(Path::getExecutablePath()), moduleName);
 
     // String testRoot
     // for(;;)
@@ -2880,6 +2916,8 @@ TestResult runExecutableTest(TestContext* context, TestInput& input)
     args.add("-I./include");
     args.add("-Xgenericcpp");
     args.add("-I./external/unordered_dense/include");
+    if (target)
+        args.add(getTestTargetDefinition(*target));
     // The arguments on the test line are further compiler options, such as
     // `-experimental-feature`.
     for (auto arg : input.testOptions->args)
@@ -6686,7 +6724,8 @@ static void _calcSynthesizedTests(
 //
 // The line has no `targets=`, so it means `targets=all`. The function adds a copy of the line for
 // each target of `all`: `... -vk`, `... -dx11`, and so on. A line with `targets=all-vk-cuda` gets
-// the targets of that list, and a line with `targets=vk+cpu` gets exactly these two.
+// the targets of that list, and a line with `targets=vk+cpu` gets exactly these two. An EXECUTABLE
+// line without `targets=` means `targets=cpu+llvm`, and its targets add an argument of `slangc`.
 //
 // A line makes the tests of all its targets. Another line of the file does not change that, even if
 // the line tests the same target. Consider these two lines:
@@ -6724,11 +6763,20 @@ static void _calcTargetTests(
         line.test = &srcTest;
         line.index = srcIndex;
 
-        // The gather step checked the value, so the expansion cannot fail.
-        String value = "all";
-        srcTest.options.commandOptions.tryGetValue("targets", value);
-        String error;
-        SLANG_RETURN_VOID_ON_FAIL(parseTestTargets(value.getUnownedSlice(), line.targets, error));
+        // A line without `targets=` has the default targets of its command. The gather step
+        // checked the value, so the expansion cannot fail.
+        const UnownedStringSlice command = srcTest.options.command.getUnownedSlice();
+        line.targets = getDefaultTestTargets(command);
+        String value;
+        if (srcTest.options.commandOptions.tryGetValue("targets", value))
+        {
+            String error;
+            SLANG_RETURN_VOID_ON_FAIL(parseTestTargets(
+                value.getUnownedSlice(),
+                getSupportedTestTargets(command),
+                line.targets,
+                error));
+        }
         lines.add(line);
     }
 
@@ -6753,7 +6801,10 @@ static void _calcTargetTests(
                 targetOptions.commandOptions.remove("targets");
                 targetOptions.target = target.flag;
                 targetOptions.sourceIndex = line.index;
-                appendTestTargetArgs(target, targetOptions.args);
+                appendTestTargetArgs(
+                    targetOptions.command.getUnownedSlice(),
+                    target,
+                    targetOptions.args);
 
                 // Work out the info about this test
                 context->setTestRequirements(&targetTest.requirements);
@@ -6976,9 +7027,14 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
     return options.getFileCheckPrefix(prefix) && options.getDiagTestPrefix(prefix);
 }
 
-// Returns the path of the `.expected` file that belongs to the test line `subTestIndex` of
+// Returns the path of the `.expected` file that belongs to the test line `lineIndex` of
 // `filePath`, when that line has `filecheck=` or `diag=` and so never reads the file.
 // Returns an empty string when there is no such file.
+//
+// `lineIndex` is the position of the line in `testList`, which is also the index in the name of
+// each test of the line (`_getTestNameIndex`): the test of one target of a line is a later entry
+// of the list, and it has the index of its line. For example, `foo.slang.1 (cpu)` and
+// `foo.slang.1 (llvm)` are the tests of line 1, and the file of both is `foo.slang.1.expected`.
 //
 // Consider a file with two test lines:
 //
@@ -6993,28 +7049,32 @@ static bool _hasBothFileCheckAndDiag(const TestOptions& options)
 // the file when such a line exists, because the file is in use.
 static String _findUnusedExpectedFile(
     const String& filePath,
-    Index subTestIndex,
+    Index lineIndex,
     const FileTestList& testList)
 {
     // A disabled line may be enabled again later, and then it reads the file.
-    const TestOptions& options = testList.tests[subTestIndex].options;
+    const TestOptions& options = testList.tests[lineIndex].options;
     if (!options.isEnabled || _readsExpectedFile(options))
         return String();
 
     StringBuilder stem;
     stem << filePath;
-    if (subTestIndex != 0)
-        stem << "." << subTestIndex;
+    if (lineIndex != 0)
+        stem << "." << lineIndex;
     String expectedPath = stem.produceString() + ".expected";
     if (!File::exists(expectedPath))
         return String();
 
-    if (subTestIndex == 0)
+    if (lineIndex == 0)
     {
+        // The test of one target of a line reads the file of its line (`_readTestFile`), so the
+        // file of an entry has the index in the name of the entry, not its position in the list.
         for (Index i = 1; i < testList.tests.getCount(); i++)
         {
-            if (_readsExpectedFile(testList.tests[i].options) &&
-                !File::exists(filePath + "." + String(i) + ".expected"))
+            const TestOptions& other = testList.tests[i].options;
+            const Index otherIndex = _getTestNameIndex(other, i);
+            if (_readsExpectedFile(other) &&
+                !File::exists(filePath + "." + String(otherIndex) + ".expected"))
                 return String();
         }
     }
@@ -7589,11 +7649,13 @@ static SlangResult _runTestsOnFile(
         }
 
         // A `.expected` file that the test line never reads is an error, so that
-        // such files do not stay in the repository.
+        // such files do not stay in the repository. `nameIndex` is the position of the line of
+        // the test in the list: a line is its own test, and the test of one target of a line
+        // has the index of that line, so it checks the file of its line.
         const String unusedExpectedFile =
-            (testDetails.options.isSynthesized || testDetails.options.target)
+            testDetails.options.isSynthesized
                 ? String()
-                : _findUnusedExpectedFile(filePath, subTestIndex, testList);
+                : _findUnusedExpectedFile(filePath, nameIndex, testList);
         const bool canIgnore = _canIgnore(context, testDetails, fileHasRunnableApiTest);
         const bool hasBothFileCheckAndDiag = _hasBothFileCheckAndDiag(testDetails.options);
         const String deviceKey = _getDeviceOrderKey(
