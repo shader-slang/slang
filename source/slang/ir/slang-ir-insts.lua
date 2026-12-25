@@ -3312,6 +3312,10 @@ local insts = {
 			-- so it does not fit the kind-first `LayoutResourceInfoAttr` shape.
 			{ TypeAlignment = { struct_name = "TypeAlignmentAttr", min_operands = 1 } },
 			{ FuncThrowType = { struct_name = "FuncThrowTypeAttr", operands = { { "errorType", "IRType" } } } },
+			-- Marks a function type as following the C calling convention of the target.
+			-- Operand 0 is the passing mode of the result and operand 1 + i is that of
+			-- parameter i, each an integer literal with a `NativeParamPassing` value.
+			{ NativeCallingConvention = { struct_name = "NativeCallingConventionAttr", min_operands = 1 } },
 		},
 	},
 	-- Liveness

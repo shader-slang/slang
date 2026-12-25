@@ -91,6 +91,7 @@
 #include "slang/ir-passes/slang-ir-lower-binding-query.h"
 #include "slang/ir-passes/slang-ir-lower-bit-cast.h"
 #include "slang/ir-passes/slang-ir-lower-buffer-element-type.h"
+#include "slang/ir-passes/slang-ir-lower-class-types.h"
 #include "slang/ir-passes/slang-ir-lower-combined-texture-sampler.h"
 #include "slang/ir-passes/slang-ir-lower-conditional-type.h"
 #include "slang/ir-passes/slang-ir-lower-coopvec.h"
@@ -103,6 +104,7 @@
 #include "slang/ir-passes/slang-ir-lower-glsl-ssbo-types.h"
 #include "slang/ir-passes/slang-ir-lower-l-value-cast.h"
 #include "slang/ir-passes/slang-ir-lower-matrix-swizzle-store.h"
+#include "slang/ir-passes/slang-ir-lower-native-calling-convention.h"
 #include "slang/ir-passes/slang-ir-lower-optional-type.h"
 #include "slang/ir-passes/slang-ir-lower-reinterpret.h"
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
@@ -1739,13 +1741,13 @@ Result linkAndOptimizeIR(
         SLANG_PASS(lowerMatrixSwizzleStores);
     SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
 
-    // Only host C++ code can create and use class instances. Every class requires the capability
-    // `cpu_host_cpp`, so capability checking has already rejected an entry point of any other
+    // Only host code can create and use class instances. Every class requires the capability
+    // `cpu_host`, so capability checking has already rejected an entry point of any other
     // target that refers to a class. Capability checking can be turned off, and it does not see
     // a class that code reaches only through the type of a struct field. The classes that remain
-    // at this point are the ones that the generated code uses, so on every target but host C++
-    // such a class is an error. A class that nothing uses is gone, together with its destroy
-    // function, so no later pass of those targets sees a `freeObject`.
+    // at this point are the ones that the generated code uses, so on every target but a host
+    // code target such a class is an error. A class that nothing uses is gone, together with
+    // its destroy function, so no later pass of those targets sees a `freeObject`.
     SLANG_PASS(checkUnsupportedClassTypes, targetRequest, sink);
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
@@ -1830,6 +1832,12 @@ Result linkAndOptimizeIR(
     default:
         break;
     }
+
+    // The LLVM targets give a `[DllExport]` function the same wrapper as the C++ targets do: a
+    // function with the native signature and the name that native code looks for, which
+    // converts its arguments to the ones that the `[DllExport]` function takes.
+    if (isCPUTargetViaLLVM(targetRequest))
+        SLANG_PASS(generateDllExportFuncs, sink);
 
     // A target that counts references represents a `String` as a reference to an array object
     // of bytes, so that strings are counted like every other reference. The passes above give
@@ -2539,6 +2547,17 @@ Result linkAndOptimizeIR(
             byteAddressBufferOptions);
     }
 
+    // For SPIR-V, this function is called elsewhere, so that it can happen after address space
+    // specialization
+    //
+    // The validation recognizes memory of a device buffer by the buffer type, so it runs before
+    // `lowerCPUResourceTypes` below turns an element of a buffer into a plain pointer.
+    if (target != CodeGenTarget::SPIRV && target != CodeGenTarget::SPIRVAssembly)
+    {
+        bool skipFuncParamValidation = true;
+        SLANG_PASS(validateAtomicOperations, skipFuncParamValidation, sink);
+    }
+
     if (isCPUTargetViaLLVM(targetRequest))
     {
         // On CPU LLVM targets, the target itself has no concept of resource
@@ -2548,14 +2567,6 @@ Result linkAndOptimizeIR(
         // We perform this after ByteAddressBuffer op lowering so that we don't
         // have to deal with misaligned pointers.
         SLANG_PASS(lowerCPUResourceTypes, codeGenContext);
-    }
-
-    // For SPIR-V, this function is called elsewhere, so that it can happen after address space
-    // specialization
-    if (target != CodeGenTarget::SPIRV && target != CodeGenTarget::SPIRVAssembly)
-    {
-        bool skipFuncParamValidation = true;
-        SLANG_PASS(validateAtomicOperations, skipFuncParamValidation, sink);
     }
 
     // For CUDA targets only, we will need to turn operations
@@ -2889,6 +2900,25 @@ Result linkAndOptimizeIR(
     // vectors, which is the layout that reflection reports. If this pass ran first, it would
     // change `m` into two row vectors, and `tail` would be at a different offset than reflection
     // says.
+    //
+    // The LLVM targets give native code the same signatures as the host C++ target, which
+    // passes a struct or an array parameter of a function that native code calls by address
+    // (see `transformByValueParamsToBorrows` below) and a matrix parameter by value. The LLVM
+    // back end passes every aggregate of a Slang function by address, so only those functions
+    // need the borrow, and they need it here, while a matrix parameter is still a matrix and
+    // not the array that `legalizeMatrixTypes` turns it into.
+    //
+    // The host C++ target also returns an array through an `out` parameter and a matrix by
+    // value, so on the LLVM targets `legalizeArrayReturnType` runs here for the same reason:
+    // a matrix result is not an array yet and stays a result. The LLVM back end can return the
+    // array that the matrix becomes, so the pass does not have to run again after
+    // `legalizeMatrixTypes`.
+    if (isCPUTargetViaLLVM(targetRequest))
+    {
+        SLANG_PASS(transformByValueParamsOfNativeBoundaryFuncsToBorrows, sink);
+        SLANG_PASS(legalizeArrayReturnType);
+    }
+
     SLANG_PASS(legalizeMatrixTypes, targetProgram, sink);
 
     // Transform struct and array parameters into borrows for better performance on Metal, C++ and
@@ -2905,8 +2935,8 @@ Result linkAndOptimizeIR(
     // Rewrite functions that return arrays to return them via `out` parameter,
     // since our target languages doesn't allow returning arrays. This runs after
     // `legalizeMatrixTypes`, because a function that returns an int/uint/bool matrix returns an
-    // array once the matrix is lowered.
-    if (!isMetalTarget(targetRequest) && !isSPIRV(target))
+    // array once the matrix is lowered. The LLVM targets have run the pass above.
+    if (!isMetalTarget(targetRequest) && !isSPIRV(target) && !isCPUTargetViaLLVM(targetRequest))
         SLANG_PASS(legalizeArrayReturnType);
 
     // If we are generating code for glsl or metal, perform address space propagation now.
@@ -3004,6 +3034,16 @@ Result linkAndOptimizeIR(
         SLANG_PASS(foldRetainRelease, ownershipContext);
         SLANG_PASS(expandAggregateOps, CountedReferenceOpPolicy(ownershipContext));
         validateIRModuleIfEnabled(codeGenContext, irModule);
+
+        // The passes above tell a counted reference by its `ClassRef` or `RuntimeArrayObject`
+        // type, so the classes and the array objects are lowered to structs and pointers after
+        // them. The LLVM emitter implements those and neither a class nor an array object;
+        // host C++ still emits both through the host C++ prelude.
+        if (isCPUTargetViaLLVM(targetRequest))
+        {
+            SLANG_PASS(lowerClassTypes, targetProgram);
+            validateIRModuleIfEnabled(codeGenContext, irModule);
+        }
     }
 
     // Most targets need block parameters lowered to explicit temporary variables before emission.
@@ -3169,6 +3209,17 @@ Result linkAndOptimizeIR(
         // eliminatePhis just took the IR out of SSA form — the emitter
         // expects non-SSA IR at this point.
         SLANG_PASS(simplifyNonSSAIR, targetProgram, fastIRSimplificationOptions, sink);
+    }
+
+    // The LLVM back end passes aggregates between Slang functions by address. Native code
+    // follows the C calling convention of the target, so we rewrite the functions that it
+    // calls or defines to that convention. The pass runs last, because it needs the final
+    // types of those functions.
+    if (isCPUTargetViaLLVM(targetRequest))
+    {
+        SLANG_PASS(lowerNativeCallingConvention, targetProgram, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
     }
 
     // We include one final step to (optionally) dump the IR and validate
@@ -4175,6 +4226,16 @@ SlangResult emitLLVMForEntryPoints(CodeGenContext* codeGenContext, ComPtr<IArtif
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
         SLANG_RETURN_ON_FAIL(emitLLVMJITFromIR(codeGenContext, irModule, outArtifact.writeRef()));
+        break;
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
+        {
+            ComPtr<IArtifact> objectCode;
+            SLANG_RETURN_ON_FAIL(
+                emitLLVMObjectFromIR(codeGenContext, irModule, objectCode.writeRef()));
+            SLANG_RETURN_ON_FAIL(
+                codeGenContext->linkLLVMObjectCodeWithDownstream(objectCode, outArtifact));
+        }
         break;
     }
 

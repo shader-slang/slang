@@ -7,6 +7,7 @@
 #include "slang-compiler.h"
 #include "slang-rich-diagnostics.h"
 #include "slang/emission/slang-emit-cuda.h"         // for `CUDAExtensionTracker`
+#include "slang/emission/slang-emit-llvm.h"         // for `doesTargetRequireLinkingWithCRT`
 #include "slang/emission/slang-emit-metal.h"        // for `MetalExtensionTracker`
 #include "slang/emission/slang-extension-tracker.h" // for `ShaderExtensionTracker`
 
@@ -357,6 +358,21 @@ static bool _isCPUHostTarget(CodeGenTarget target)
     return desc.style == ArtifactStyle::Host;
 }
 
+/// Returns an artifact for the library `name`, which the linker finds in its library paths.
+static ComPtr<IArtifact> _createNamedLibraryArtifact(const UnownedStringSlice& name)
+{
+    auto artifact = Artifact::create(
+        ArtifactDesc::make(ArtifactKind::Library, Artifact::Payload::HostCPU),
+        name);
+
+    ComPtr<IOSFileArtifactRepresentation> fileRep(new OSFileArtifactRepresentation(
+        IOSFileArtifactRepresentation::Kind::NameOnly,
+        name,
+        nullptr));
+    artifact->addRepresentation(fileRep);
+    return artifact;
+}
+
 /// Finds the downstream compiler that compiles the source code of `sourceTarget` to the target
 /// format of this context, and loads it. With pass-through, the compiler is the one that the user
 /// chose, and `sourceTarget` is not used. The function reports an error and fails if there is no
@@ -533,8 +549,68 @@ SlangResult CodeGenContext::emitWithDownstreamForEntryPoints(ComPtr<IArtifact>& 
     return compileSourceWithDownstream(input, compilerType, compiler, outArtifact);
 }
 
-/// Compiles `input`, source code that is ready for a downstream compiler, to the target format of
-/// this context with `compiler`. The caller finds the compiler with `findDownstreamCompiler`.
+/// Links `objectCode`, the object code that the LLVM backend emitted for the entry points, to the
+/// executable or shared library of the target format. The C++ compiler of the host is the linker
+/// driver, as it is for the C++ that Slang emits for the same target.
+SlangResult CodeGenContext::linkLLVMObjectCodeWithDownstream(
+    IArtifact* objectCode,
+    ComPtr<IArtifact>& outArtifact)
+{
+    const auto target = getTargetFormat();
+
+    PassThroughMode compilerType = PassThroughMode::None;
+    IDownstreamCompiler* compiler = nullptr;
+    SLANG_RETURN_ON_FAIL(
+        findDownstreamCompiler(_getDefaultSourceForTarget(target), compilerType, compiler));
+
+    DownstreamCompileInput input;
+    input.artifact = objectCode;
+
+    // The link names `slang-rt` and the libraries below for the functions that the object code
+    // can refer to. An image that refers to none of the functions of a library does not need
+    // that library when it runs.
+    input.linkOnlyUsedLibraries = true;
+
+    if (!doesTargetRequireLinkingWithCRT(target))
+    {
+        // The image is freestanding: the object code defines its entry point, and it takes the
+        // functions of the C library from `slang-rt` through the symbol aliases that the object
+        // code carries (`addCLibrarySymbolAliases` in slang-emit-llvm.cpp). We implement this
+        // link for the Visual Studio toolchain, which is the one that builds `slang-rt` with
+        // these exports. `compilerType` can be the generic C++ compiler, so we ask the compiler
+        // that was found.
+        if (compiler->getDesc().type != SLANG_PASS_THROUGH_VISUAL_STUDIO)
+        {
+            getSink()->diagnose(Diagnostics::LlvmImageLinkNeedsVisualStudio{
+                .target = TypeTextUtil::getCompileTargetName(SlangCompileTarget(target)),
+                .compiler = TypeTextUtil::getPassThroughAsHumanText(compiler->getDesc().type)});
+            return SLANG_FAIL;
+        }
+
+        input.disableCRT = true;
+        input.entryPointName = getLLVMFreestandingImageEntryPointName();
+
+        // An executable of the LLVM backend is a console program, as the one that the C++ route
+        // builds from the same code is. The link names the subsystem, and does not leave it to
+        // the linker to derive it from the `main` that the image defines.
+        if (target == CodeGenTarget::HostExecutable)
+            input.subsystem = DownstreamCompileOptions::Subsystem::Console;
+    }
+    else
+    {
+        // The C library of the system starts the image and provides the functions that the
+        // object code refers to. The math functions are in a library of their own, `libm`.
+        // Windows has no such library, and it does not take this branch, because the image is
+        // freestanding there.
+        input.systemLibraries.add("m");
+    }
+
+    return compileSourceWithDownstream(input, compilerType, compiler, outArtifact);
+}
+
+/// Compiles `input`, source code that is ready for a downstream compiler or object code that it
+/// links, to the target format of this context with `compiler`. The caller finds the compiler
+/// with `findDownstreamCompiler`.
 ///
 /// The function does not emit source code. So a caller that has emitted the source already, for
 /// example to return it to the user, can validate it with the compiler that produces the binary
@@ -799,20 +875,19 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
             libraryPaths.add(
                 Path::combine(Path::getParentDirectory(Path::getExecutablePath()), "../lib"));
 
-            // Set up the library artifact
-            auto artifact = Artifact::create(
-                ArtifactDesc::make(ArtifactKind::Library, Artifact::Payload::HostCPU),
-                toSlice("slang-rt"));
-
-            ComPtr<IOSFileArtifactRepresentation> fileRep(new OSFileArtifactRepresentation(
-                IOSFileArtifactRepresentation::Kind::NameOnly,
-                toSlice("slang-rt"),
-                nullptr));
-            artifact->addRepresentation(fileRep);
-
-            libraries.add(artifact);
+            libraries.add(_createNamedLibraryArtifact(toSlice("slang-rt")));
         }
     }
+
+    for (const auto& systemLibrary : input.systemLibraries)
+        libraries.add(_createNamedLibraryArtifact(systemLibrary.getUnownedSlice()));
+    if (input.linkOnlyUsedLibraries)
+        options.flags |= CompileOptions::Flag::LinkOnlyUsedLibraries;
+
+    options.disableCRT = input.disableCRT;
+    options.subsystem = input.subsystem;
+    if (input.entryPointName.getLength())
+        options.entryPointName = allocator.allocate(input.entryPointName);
 
     options.targetType = (SlangCompileTarget)target;
 
