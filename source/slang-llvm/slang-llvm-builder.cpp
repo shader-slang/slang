@@ -406,6 +406,9 @@ public:
     SLANG_NO_THROW SlangResult SLANG_MCALL generateAssembly(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) override;
     SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) override;
+
+    SLANG_NO_THROW void SLANG_MCALL
+    addSymbolAlias(CharSlice name, CharSlice alternativeName) override;
 };
 
 LLVMBuilder::LLVMBuilder(LLVMBuilderOptions options, IArtifact** outErrorArtifact)
@@ -968,6 +971,12 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
     if (attributes & SLANG_LLVM_FUNC_ATTR_READNONE)
         func->setOnlyAccessesArgMemory();
 
+    // Only the COFF format lists the exports of a shared library one by one. In the other
+    // formats, a shared library exports every externally visible symbol.
+    if ((attributes & SLANG_LLVM_FUNC_ATTR_EXPORTED) &&
+        targetMachine->getTargetTriple().isOSBinFormatCOFF())
+        func->setDLLStorageClass(llvm::GlobalValue::DLLExportStorageClass);
+
     return func;
 }
 
@@ -1018,7 +1027,10 @@ LLVMInst* LLVMBuilder::declareGlobalVariable(
         llvmType,
         false,
         externallyVisible ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::PrivateLinkage);
-    llvmVar->setInitializer(llvm::PoisonValue::get(llvmType));
+    // A global variable without a constant initializer is zero until code stores its value, as
+    // an object with static storage is in C++. Code that runs during global initialization can
+    // read the variable before its own initializer has run.
+    llvmVar->setInitializer(llvm::Constant::getNullValue(llvmType));
     llvmVar->setAlignment(llvm::Align(alignment));
     llvmModule->insertGlobalVariable(llvmVar);
     return llvmVar;
@@ -2419,6 +2431,23 @@ SlangResult LLVMBuilder::generateJITLibrary(IArtifact** outArtifact)
     return SLANG_OK;
 }
 
+void LLVMBuilder::addSymbolAlias(CharSlice name, CharSlice alternativeName)
+{
+    if (!targetMachine->getTargetTriple().isOSBinFormatCOFF())
+        return;
+
+    // LLVM writes each operand of the `llvm.linker.options` metadata into the `.drectve`
+    // section of the object file, and the linker reads that section as options of the link.
+    std::string option = "/alternatename:";
+    option += charSliceToLLVM(name);
+    option += "=";
+    option += charSliceToLLVM(alternativeName);
+
+    llvm::Metadata* operands[] = {llvm::MDString::get(*llvmContext, option)};
+    llvmModule->getOrInsertNamedMetadata("llvm.linker.options")
+        ->addOperand(llvm::MDNode::get(*llvmContext, operands));
+}
+
 } // namespace slang_llvm
 
 extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
@@ -2438,4 +2467,16 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
     }
 
     return SLANG_E_NO_INTERFACE;
+}
+
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function knows
+// `SLANG_LLVM_FUNC_ATTR_EXPORTED` and implements the methods of `ILLVMBuilder` from
+// `addSymbolAlias` on, so the compiler looks for the function before it relies on one of them.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
+    const SlangUUID& intfGuid,
+    Slang::ILLVMBuilder** out,
+    Slang::LLVMBuilderOptions options,
+    Slang::IArtifact** outErrorArtifact)
+{
+    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
 }

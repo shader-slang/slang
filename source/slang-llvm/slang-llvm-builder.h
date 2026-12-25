@@ -87,6 +87,9 @@ enum LLVMAttribute : uint32_t
     SLANG_LLVM_ATTR_WRITEONLY = 1 << 3,
 };
 
+// The attributes of a function, which `declareFunction` takes as a set of bits. Linkage and
+// export are separate: `EXTERNALLYVISIBLE` lets other object files of the same image refer to
+// the function, and `EXPORTED` also makes it visible to the users of a shared library.
 enum LLVMFuncAttribute : uint32_t
 {
     SLANG_LLVM_FUNC_ATTR_NONE = 0,
@@ -94,6 +97,10 @@ enum LLVMFuncAttribute : uint32_t
     SLANG_LLVM_FUNC_ATTR_NOINLINE = 1 << 1,
     SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE = 1 << 2,
     SLANG_LLVM_FUNC_ATTR_READNONE = 1 << 3,
+    // The function is exported from the shared library that the object code becomes a part of.
+    // A `slang-llvm` library that has `createLLVMBuilder_V4` knows this attribute; an older
+    // `slang-llvm` library ignores it.
+    SLANG_LLVM_FUNC_ATTR_EXPORTED = 1 << 4,
 };
 
 // Would be nice if we could match these to either Slang or LLVM ops, but we
@@ -382,6 +389,22 @@ public:
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateAssembly(IArtifact** outArtifact) = 0;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateObjectCode(IArtifact** outArtifact) = 0;
     virtual SLANG_NO_THROW SlangResult SLANG_MCALL generateJITLibrary(IArtifact** outArtifact) = 0;
+
+    //==========================================================================
+    // Options for the linker
+    //==========================================================================
+
+    // A library that has `createLLVMBuilder_V4` implements the methods from here to the end of
+    // the interface. They follow the methods of version 3, so that the compiler can use an
+    // older library for code that needs none of them.
+
+    // Adds a symbol alias option for the linker to the object code: if no input of the link
+    // defines a symbol named `name`, the linker looks up `alternativeName` and uses that symbol
+    // instead. Only the COFF format carries such an option, in its `.drectve` section; the
+    // builder adds nothing for another format, and the link then reports the names that stay
+    // undefined.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    addSymbolAlias(CharSlice name, CharSlice alternativeName) = 0;
 };
 
 } // namespace Slang
