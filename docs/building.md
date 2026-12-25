@@ -432,6 +432,12 @@ There are several options for getting llvm-support:
   - If `SLANG_SLANG_LLVM_BINARY_URL` is `FETCH_BINARY_IF_POSSIBLE` then in
     the case that a prebuilt binary can't be found then the build will proceed
     as though `DISABLE` was chosen
+  - For the LLVM targets (`-emit-cpu-via-llvm`) the compiler reports an error
+    when the `slang-llvm` library lacks the version of the builder interface
+    that the compiler uses. The library of the latest release lacks it whenever
+    that interface has changed since the release, so with
+    `FETCH_BINARY_IF_POSSIBLE` the build skips the `cpu-shader-llvm-link`
+    example, which compiles Slang code for such a target as a build step
 - Use a system supplied LLVM: `-DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM`, you
   must have llvm-21.1 and a matching libclang installed. It's important that
   either:
