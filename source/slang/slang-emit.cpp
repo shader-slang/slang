@@ -2547,6 +2547,17 @@ Result linkAndOptimizeIR(
             byteAddressBufferOptions);
     }
 
+    // For SPIR-V, this function is called elsewhere, so that it can happen after address space
+    // specialization
+    //
+    // The validation recognizes memory of a device buffer by the buffer type, so it runs before
+    // `lowerCPUResourceTypes` below turns an element of a buffer into a plain pointer.
+    if (target != CodeGenTarget::SPIRV && target != CodeGenTarget::SPIRVAssembly)
+    {
+        bool skipFuncParamValidation = true;
+        SLANG_PASS(validateAtomicOperations, skipFuncParamValidation, sink);
+    }
+
     if (isCPUTargetViaLLVM(targetRequest))
     {
         // On CPU LLVM targets, the target itself has no concept of resource
@@ -2556,14 +2567,6 @@ Result linkAndOptimizeIR(
         // We perform this after ByteAddressBuffer op lowering so that we don't
         // have to deal with misaligned pointers.
         SLANG_PASS(lowerCPUResourceTypes, codeGenContext);
-    }
-
-    // For SPIR-V, this function is called elsewhere, so that it can happen after address space
-    // specialization
-    if (target != CodeGenTarget::SPIRV && target != CodeGenTarget::SPIRVAssembly)
-    {
-        bool skipFuncParamValidation = true;
-        SLANG_PASS(validateAtomicOperations, skipFuncParamValidation, sink);
     }
 
     // For CUDA targets only, we will need to turn operations
