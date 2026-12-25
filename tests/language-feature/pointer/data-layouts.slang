@@ -1,4 +1,15 @@
 //TEST:COMPARE_COMPUTE(targets=vk+llvm, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=vk+llvm, filecheck-buffer=CHECK):-xslang -fvk-use-scalar-layout
+//TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK):-xslang -fvk-use-dx-layout
+//TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -fvk-use-scalar-layout
+
+// The layout that a pointer type names takes precedence over a layout option, so each stride is
+// the same with `-fvk-use-scalar-layout` and with `-fvk-use-dx-layout` as without an option.
+// Only the LLVM target runs with `-fvk-use-dx-layout`: on Vulkan the `cbuffer` of this test gets
+// no binding with that option.
+// SPIRV-DAG: OpDecorate %_ptr_PhysicalStorageBuffer_C_std430 ArrayStride 64
+// SPIRV-DAG: OpDecorate %_ptr_PhysicalStorageBuffer_C_natural ArrayStride 48
+// SPIRV-DAG: OpDecorate %_ptr_PhysicalStorageBuffer_C_c ArrayStride 40
 
 struct A
 {

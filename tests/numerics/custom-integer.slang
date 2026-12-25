@@ -4,7 +4,7 @@
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
 //TEST:SIMPLE(no-downstream-validation): -target hlsl -entry computeMain -stage compute -o numeric-interfaces-custom-integer.hlsl -experimental-feature
 //TEST:SIMPLE: -target spirv -entry computeMain -stage compute -o numeric-interfaces-custom-integer.spv -experimental-feature
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp+llvm, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
 
 // CHECK: type: int32_t
 // CHECK-NEXT: 44

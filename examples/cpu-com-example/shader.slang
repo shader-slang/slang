@@ -4,7 +4,8 @@
 
 export __global __extern_cpp IDoThings globalDoThings;
 
-export __extern_cpp NativeString getString(NativeString in)
+[DllExport]
+NativeString getString(NativeString in)
 {
     return in;
 }
@@ -17,12 +18,14 @@ interface IDoThings
     void printMessage(NativeString nativeString);
 }
 
-export __extern_cpp int calcHash(NativeString text)
+[DllExport]
+int calcHash(NativeString text)
 {
     return globalDoThings.calcHash(text);
 }
 
-export __extern_cpp void printMessage(NativeString text)
+[DllExport]
+void printMessage(NativeString text)
 {
     return globalDoThings.printMessage(text);
 }

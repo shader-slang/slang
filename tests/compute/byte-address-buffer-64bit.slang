@@ -1,6 +1,6 @@
 // byte-address-buffer.slang
 
-//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpu):
+//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpp):
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0
 
 //TEST_INPUT:ubuffer(data=[0 1 2 3]):name=inputBuffer

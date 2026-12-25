@@ -1,6 +1,6 @@
 // multi-level-break-switch.slang
 
-//TEST:COMPARE_COMPUTE(targets=all-cpu):
+//TEST:COMPARE_COMPUTE(targets=all-cpp):
 
 int test(int t, int r)
 {

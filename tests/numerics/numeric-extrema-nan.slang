@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cpu):-output-using-type -Xslang -experimental-feature -Xslang -floating-point-mode -Xslang precise
+//TEST:COMPARE_COMPUTE(targets=cpp):-output-using-type -Xslang -experimental-feature -Xslang -floating-point-mode -Xslang precise
 //TEST:COMPARE_COMPUTE(targets=llvm):-output-using-type -Xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=vk+dx12+cuda):-render-features half -output-using-type -Xslang -experimental-feature
 

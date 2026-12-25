@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHK):
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHK):-compile-arg -O3
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHK):-compile-arg -O3
 
 // Test doing vector comparisons
 

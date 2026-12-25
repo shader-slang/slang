@@ -71,7 +71,12 @@ static void _addFile(
             lockFile,
             outArtifacts);
 
-        if (options.targetType == SLANG_SHADER_SHARED_LIBRARY)
+        // The linker writes an import library and an export file beside every image that exports
+        // a function, whether the image is a shared library or an executable. We list both
+        // files for either kind of image, because the compile flow drops a listed product that
+        // the link did not write.
+        if (targetDesc.kind == ArtifactKind::SharedLibrary ||
+            targetDesc.kind == ArtifactKind::Executable)
         {
             _addFile(
                 modulePath + ".exp",
@@ -330,6 +335,33 @@ static void _addFile(
     {
         // Note that any escaping of the path is handled in the ProcessUtil::
         cmdLine.addPrefixPathArg("/LIBPATH:", libPath);
+    }
+
+    // An image without a C runtime library has only the inputs and the libraries of the command
+    // line.
+    if (options.disableCRT)
+        cmdLine.addArg("/NODEFAULTLIB");
+
+    // The loader calls the entry point of the image directly.
+    if (options.entryPointName.count)
+    {
+        StringBuilder entryPoint;
+        entryPoint << "/ENTRY:" << asStringSlice(options.entryPointName);
+        cmdLine.addArg(entryPoint);
+    }
+
+    // Without an option for the subsystem, the linker derives it from the functions that the
+    // image defines: an image with `main` is a console program.
+    switch (options.subsystem)
+    {
+    case CompileOptions::Subsystem::Default:
+        break;
+    case CompileOptions::Subsystem::Console:
+        cmdLine.addArg("/SUBSYSTEM:CONSOLE");
+        break;
+    case CompileOptions::Subsystem::Windows:
+        cmdLine.addArg("/SUBSYSTEM:WINDOWS");
+        break;
     }
 
     // Add compiler specific options from user.

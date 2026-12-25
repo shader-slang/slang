@@ -98,8 +98,8 @@ runs:
 
         # Platform-specific API checks - fail if APIs are not available
         if [[ "${{ inputs.os }}" == "macos" ]]; then
-          # macOS runs the (cpu) and (llvm) tests as well as the Metal tests,
-          # so it needs all three.
+          # macOS runs the (cpp) and (llvm) tests as well as the Metal tests,
+          # so it needs all three. The API of the (cpp) tests is cpu.
           check_backend_and_api_support "metal:mtl,metal" "genericcpp:cpu" "llvm:llvm"
 
           # The generic C++ compiler (genericcpp) is clang on macOS, so check clang
@@ -122,7 +122,7 @@ runs:
           echo "os=macos"
           echo "ENV_INFO_END"
         elif [[ "${{ inputs.gpu-tier }}" == "nogpu" ]]; then
-          # A job without a GPU runs the (cpu) and (llvm) tests, so it needs
+          # A job without a GPU runs the (cpp) and (llvm) tests, so it needs
           # both. The GPU APIs are not checked, because the runner can have a
           # software device, such as WARP on Windows.
           check_backend_and_api_support "genericcpp:cpu" "llvm:llvm"

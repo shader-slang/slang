@@ -1,0 +1,18 @@
+result code = 0
+standard error = {
+}
+standard output = {
+global: 7, live 1
+chain: live 200001, head 199999
+after chain: live 1
+deinit order: live 4
+  deinit 1
+  deinit 2
+  deinit 3
+after deinit order: live 1
+unique: 12212
+after unique: live 1
+wide: live 4, sums 10 20 30
+after wide: live 1
+global: 8
+}

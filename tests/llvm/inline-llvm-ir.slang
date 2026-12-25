@@ -1,6 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK):-output-using-type
 
-//TEST_INPUT:ubuffer(data=[0 0], stride=4):out,name outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 
 // Demonstrate manual return
@@ -27,6 +27,10 @@ size_t memset(void* a, uint8_t val, size_t bytes)
     )";
 }
 
+// A function without a body takes its definition from the intrinsic of the target.
+__target_intrinsic(llvm, "%result = fmul $0, 2.0")
+float twice(float x);
+
 [numthreads(1, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
@@ -39,4 +43,6 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     outputBuffer[0] = f1;
     // CHECK-NEXT: 7.0
     outputBuffer[1] = f2;
+    // CHECK-NEXT: 14.0
+    outputBuffer[2] = twice(f2);
 }

@@ -23,7 +23,7 @@
 // 64-bit types (int64_t, uint64_t, double, intptr_t, uintptr_t) may
 // require extensions on GPU backends, so this test runs on CPU only.
 
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp, filecheck-buffer=CHECK): -output-using-type
 
 T add<T : IArithmetic>(T a, T b)
 {

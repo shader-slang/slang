@@ -3,7 +3,7 @@
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=GLSL): -target glsl -entry computeMain -stage compute -validate-ir
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -validate-ir
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=RESULT): -compute -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=RESULT): -compute -output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=RESULT): -compute -output-using-type
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=RESULT): -compute -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=RESULT): -compute -output-using-type

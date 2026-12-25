@@ -2,7 +2,7 @@
 // `IEnumerable<int>`, so that `makeCursor` and `readAndMoveNext` are dispatched at run time.
 // The two types have different cursor types.
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK):-output-using-type
 
 // The `for`-`in` loop is part of Slang 202c.
 #language slang 202c

@@ -2305,9 +2305,10 @@ struct NativeRef
 //@public:
 
 /// Represents a string.
-/// A `String` value is available on host CPU targets (e.g. `-target host-cpp`),
-/// where it is a reference to a reference-counted array of bytes, and on the
-/// LLVM-backed CPU path (`-emit-cpu-via-llvm`). It is explicitly rejected when
+/// A `String` value is available on host CPU targets (e.g. `-target host-cpp`, or
+/// `-target exe` with `-emit-cpu-via-llvm`), where it is a reference to a
+/// reference-counted array of bytes, and on LLVM kernel targets (e.g.
+/// `-target llvm-shader-ir`), where it is a `NativeString`. It is explicitly rejected when
 /// generating kernel C++/CUDA output (`-target cpp`, `-target cuda`, `-target ptx`);
 /// use `NativeString` (a null-terminated `const char*`) there instead. On other
 /// GPU/shader targets `String` is not a supported value type.
@@ -2321,12 +2322,14 @@ struct String
 
     /// Makes a string with a copy of the bytes of `value` up to its first zero byte.
     [require(cpp)]
+    [require(cpu_host_llvm)]
     __implicit_conversion($(kConversionCost_None))
     __intrinsic_op($(kIROp_MakeString))
     __init(NativeString value);
 
     /// Returns the length of the string.
     [require(cpp)]
+    [require(cpu_host_llvm)]
     __intrinsic_op($(kIROp_GetStringLength))
     int64_t getLength();
 

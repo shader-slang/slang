@@ -8,7 +8,7 @@
 //TEST:SIMPLE(filecheck=CPP):   -target cpp -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=WGSL):  -target wgsl -entry computeMain -stage compute
 
-//TEST:COMPARE_COMPUTE(targets=vk+dx12+cpu, filecheck-buffer=BUFFER):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+dx12+cpp, filecheck-buffer=BUFFER):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx11+metal+cuda+wgpu+llvm, filecheck-buffer=BUFFER):-output-using-type -Xslang -O3
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name=outputBuffer

@@ -2,7 +2,7 @@
 // so dynamic dispatch packs the field into the AnyValue as the address that it holds, in the
 // same way as a pointer field. The string must still be readable after unpacking.
 
-//TEST:COMPARE_COMPUTE(targets=cpu+llvm, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp+llvm, filecheck-buffer=CHECK):-output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cpu+wgpu+llvm, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=vk+metal+cpp+wgpu+llvm, filecheck-buffer=BUF):
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUF):-g0
 
