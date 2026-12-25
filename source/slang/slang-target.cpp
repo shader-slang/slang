@@ -34,18 +34,27 @@ bool isHeterogeneousTarget(CodeGenTarget target)
 
 bool doesTargetSupportClassInstances(TargetRequest* targetReq)
 {
+    // The targets that generate host code are the ones that `TargetRequest::getTargetCaps` gives
+    // `cpu_host_cpp` or `cpu_host_llvm`. We test the target and not its capabilities, because
+    // the capabilities also hold what the user adds with `-capability`: a target that has no
+    // capability of its own, such as the Slang VM, has `cpu_host` after `-capability cpu_host`.
     switch (targetReq->getTarget())
     {
     case CodeGenTarget::HostCPPSource:
     case CodeGenTarget::HostExecutable:
     case CodeGenTarget::HostSharedLibrary:
-        return true;
     case CodeGenTarget::HostHostCallable:
-        // A host callable is built from host C++ unless the user asks for LLVM.
-        return !isCPUTargetViaLLVM(targetReq);
+    case CodeGenTarget::HostObjectCode:
+    case CodeGenTarget::HostLLVMIR:
+        return true;
     default:
         return false;
     }
+}
+
+bool doesTargetSupportArrayObjects(TargetRequest* targetReq)
+{
+    return doesTargetSupportClassInstances(targetReq) && !isCPUTargetViaLLVM(targetReq);
 }
 
 void printDiagnosticArg(StringBuilder& sb, CodeGenTarget val)
@@ -204,7 +213,7 @@ CapabilitySet TargetRequest::getTargetCaps()
     case CodeGenTarget::ShaderLLVMIR:
         if (isCPUTargetViaLLVM(this))
         {
-            atoms.add(CapabilityName::llvm);
+            atoms.add(CapabilityName::cpu_kernel_llvm);
         }
         else
         {
@@ -212,25 +221,26 @@ CapabilitySet TargetRequest::getTargetCaps()
         }
         break;
 
-    // Host code is generated as host C++ unless it goes through LLVM. Host C++ and the C++ of a
-    // shader kernel are separate targets, `cpu_host_cpp` and `cpu_kernel_cpp`, which the
-    // capability `cpp` covers together. Only host C++ has the object model of the host prelude,
-    // which declarations such as classes require.
+    // Host code is generated as host C++ unless it goes through LLVM. Each backend has one
+    // target for host code and one for a kernel: `cpu_host_cpp` and `cpu_kernel_cpp`,
+    // which the capability `cpp` covers together, and `cpu_host_llvm` and `cpu_kernel_llvm`,
+    // which the capability `llvm` covers together. The capability `cpu_host` covers the two
+    // host targets. Every class requires `cpu_host`, so these are the targets for which the
+    // compiler generates the reference counting of class instances; see
+    // `doesTargetSupportClassInstances`.
     case CodeGenTarget::HostCPPSource:
     case CodeGenTarget::HostExecutable:
     case CodeGenTarget::HostSharedLibrary:
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::HostObjectCode:
     case CodeGenTarget::HostLLVMIR:
+        SLANG_ASSERT(doesTargetSupportClassInstances(this));
         if (isCPUTargetViaLLVM(this))
         {
-            atoms.add(CapabilityName::llvm);
+            atoms.add(CapabilityName::cpu_host_llvm);
         }
         else
         {
-            // Every class requires `cpu_host_cpp`, so a target that has this capability is one
-            // for which the compiler generates the reference counting of class instances.
-            SLANG_ASSERT(doesTargetSupportClassInstances(this));
             atoms.add(CapabilityName::cpu_host_cpp);
         }
         break;

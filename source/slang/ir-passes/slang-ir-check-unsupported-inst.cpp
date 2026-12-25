@@ -784,17 +784,33 @@ static SourceLoc findNearestUseLoc(IRInst* type)
 // a program reaches only through a struct field.
 void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink)
 {
-    if (doesTargetSupportClassInstances(target))
+    const bool supportsClassInstances = doesTargetSupportClassInstances(target);
+    const bool supportsArrayObjects = doesTargetSupportArrayObjects(target);
+    if (supportsClassInstances && supportsArrayObjects)
         return;
 
     for (auto globalInst : module->getGlobalInsts())
     {
         // `RuntimeArrayObject<T>` is a class without a `class` instruction: its values have a
         // type of their own.
-        if (!as<IRClassDataType>(globalInst) && !as<IRRuntimeArrayObjectType>(globalInst))
+        bool isSupported = true;
+        if (as<IRClassDataType>(globalInst))
+            isSupported = supportsClassInstances;
+        else if (as<IRRuntimeArrayObjectType>(globalInst))
+            isSupported = supportsArrayObjects;
+        if (isSupported)
             continue;
         auto loc =
             globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findNearestUseLoc(globalInst);
+        // A target that has class instances and lacks array objects generates host code, so
+        // the error for a class, which says that only host code has class instances, does not
+        // describe it, and we report the array type as a type that the target lacks.
+        if (supportsClassInstances)
+        {
+            sink->diagnose(
+                Diagnostics::UnsupportedBuiltinType{.type = globalInst, .location = loc});
+            continue;
+        }
         sink->diagnose(Diagnostics::ClassTypeNotSupportedOnTarget{
             .type = globalInst,
             .target = target->getTarget(),

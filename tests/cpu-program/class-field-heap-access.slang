@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // A class-typed value refers to an object, so reading or writing one of its fields accesses that
 // object. The compiler must keep such accesses in order with calls that can access the same
