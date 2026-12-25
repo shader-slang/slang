@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // Checks that the initializer of a global variable of a host program can use values of an
 // interface type.

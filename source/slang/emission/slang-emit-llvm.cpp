@@ -1,11 +1,16 @@
+#include "slang/emission/slang-emit-llvm.h"
+
 #include "compiler-core/slang-artifact-associated-impl.h"
 #include "compiler-core/slang-artifact-desc-util.h"
+#include "compiler-core/slang-slice-allocator.h"
 #include "core/slang-char-util.h"
 #include "core/slang-func-ptr.h"
 #include "core/slang-io.h"
 #include "core/slang-type-text-util.h"
 #include "slang-llvm/slang-llvm-builder.h"
+#include "slang-rt/slang-rt-c-library.h"
 #include "slang/ir-passes/slang-ir-lower-buffer-element-type.h"
+#include "slang/ir-passes/slang-ir-lower-native-calling-convention.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-layout.h"
 #include "slang/ir/slang-ir-util.h"
@@ -99,6 +104,30 @@ static bool maybeGetName(CharSlice* linkageNameOut, CharSlice* prettyNameOut, IR
     *linkageNameOut = CharSlice(linkageName.begin(), linkageName.getLength());
     *prettyNameOut = CharSlice(prettyName.begin(), prettyName.getLength());
     return true;
+}
+
+bool doesTargetRequireLinkingWithCRT(CodeGenTarget target)
+{
+    switch (target)
+    {
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
+        // The compiler links these images itself. Where `slang-rt` provides the functions of
+        // the C library, it links a freestanding image, whose object code defines the entry
+        // point. On the other platforms, the C library of the system starts the image.
+        return !SLANG_RT_HAS_C_LIBRARY;
+    default:
+        // The compiler does not link the code of any other target: object code goes into a
+        // link of the user, and the JIT loads its code into the running process. That code
+        // refers to the functions of the C library by name, and it registers its global
+        // constructors for the startup code of a CRT or for the JIT to run.
+        return true;
+    }
+}
+
+UnownedStringSlice getLLVMFreestandingImageEntryPointName()
+{
+    return toSlice("__slang_image_entry");
 }
 
 static bool isPtrVolatile(IRInst* value)
@@ -211,8 +240,48 @@ public:
         }
     }
 
+    // Returns the type that a value of `type` has in the signature of a function that follows
+    // the C calling convention. Such a function takes and returns a struct or an array as a
+    // value of an LLVM aggregate type, which LLVM places in registers, where a Slang function
+    // passes a pointer to it.
+    LLVMType* getNativeValueType(IRType* type)
+    {
+        type = (IRType*)unwrapAttributedType(type);
+        switch (type->getOp())
+        {
+        case kIROp_ArrayType:
+            {
+                auto arrayType = static_cast<IRArrayType*>(type);
+                return builder->getArrayType(
+                    getNativeValueType(arrayType->getElementType()),
+                    getIntVal(arrayType->getElementCount()));
+            }
+        case kIROp_StructType:
+            {
+                List<LLVMType*> fieldTypes;
+                for (auto field : static_cast<IRStructType*>(type)->getFields())
+                    fieldTypes.add(getNativeValueType(field->getFieldType()));
+                return builder->getStructType(Slice(fieldTypes.begin(), fieldTypes.getCount()));
+            }
+        default:
+            return getValueType(type);
+        }
+    }
+
     LLVMType* getFuncType(IRFuncType* funcType)
     {
+        if (funcType->findAttr<IRNativeCallingConventionAttr>())
+        {
+            // `lowerNativeCallingConvention` has rewritten the signature to what the C
+            // calling convention passes, so each type stands for itself.
+            List<LLVMType*> nativeParamTypes;
+            for (UInt i = 0; i < funcType->getParamCount(); ++i)
+                nativeParamTypes.add(getNativeValueType(funcType->getParamType(i)));
+            return builder->getFunctionType(
+                getNativeValueType(funcType->getResultType()),
+                Slice(nativeParamTypes.begin(), nativeParamTypes.getCount()));
+        }
+
         List<LLVMType*> paramTypes;
         for (UInt i = 0; i < funcType->getParamCount(); ++i)
         {
@@ -658,6 +727,11 @@ struct LLVMEmitter
     // be generated.
     Dictionary<IRInst*, LLVMInst*> deferredGlobalInsts;
 
+    // The results of the calls at module scope that can have an effect and that
+    // the global constructor has emitted. Such a call runs once, so every user
+    // inside the constructor takes its result from here.
+    Dictionary<IRInst*, LLVMInst*> globalConstructorCallResults;
+
     // Map of debug instructions to LLVM debug nodes.
     Dictionary<IRInst*, LLVMDebugNode*> instToDebugLLVM;
 
@@ -674,6 +748,12 @@ struct LLVMEmitter
     // List of global variables whose initializers could not be emitted as
     // constants. They need to be initialized during runtime.
     List<IRGlobalVar*> deferredGlobalVars;
+
+    // The function that runs the initializers of `deferredGlobalInsts` and
+    // `deferredGlobalVars`. `emitGlobalInstructionCtor` sets it, and it stays null when the
+    // module has no such initializer. The entry point of a freestanding image calls the
+    // function, so `processModule` emits that entry point after the constructor.
+    LLVMInst* globalConstructor = nullptr;
 
     // Stack allocations are done in the function header block. They must be
     // done in the first block, because LLVM is bad at hoisting allocas from
@@ -721,15 +801,27 @@ struct LLVMEmitter
             return SLANG_FAIL;
         }
 
-        using BuilderFuncV3 = SlangResult (*)(
+        using BuilderFunc = SlangResult (*)(
             const SlangUUID& intfGuid,
             Slang::ILLVMBuilder** out,
             Slang::LLVMBuilderOptions options,
             Slang::IArtifact** outErrorArtifact);
 
-        auto builderFunc = (BuilderFuncV3)library->findFuncByName("createLLVMBuilder_V3");
+        // Every target requires a `slang-llvm` library that has `createLLVMBuilder_V4`. The
+        // emitter calls the methods that `ILLVMBuilder` has gained with that version, and the
+        // builder of an older library has no entries for them in its virtual table, so we do
+        // not use such a library at all.
+        const char* builderFuncName = "createLLVMBuilder_V4";
+        auto builderFunc = (BuilderFunc)library->findFuncByName(builderFuncName);
         if (!builderFunc)
+        {
+            // The library is of another version than this compiler, and the diagnostic says so.
+            codeGenContext->getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
+                .functionName = builderFuncName,
+                .target = TypeTextUtil::getCompileTargetName(
+                    SlangCompileTarget(codeGenContext->getTargetFormat()))});
             return SLANG_FAIL;
+        }
 
         auto targetTripleOption =
             getOptions().getStringOption(CompilerOptionName::LLVMTargetTriple).getUnownedSlice();
@@ -744,8 +836,15 @@ struct LLVMEmitter
         getOptions().writeCommandLineArgs(codeGenContext->getSession(), sb);
         auto params = sb.toString();
 
+        // The builder labels the artifact that it generates with the target. For an executable
+        // or a shared library, it generates the object code that the linker makes the image from.
+        CodeGenTarget builderTarget = codeGenContext->getTargetFormat();
+        if (builderTarget == CodeGenTarget::HostExecutable ||
+            builderTarget == CodeGenTarget::HostSharedLibrary)
+            builderTarget = CodeGenTarget::HostObjectCode;
+
         LLVMBuilderOptions builderOpt;
-        builderOpt.target = asExternal(codeGenContext->getTargetFormat());
+        builderOpt.target = asExternal(builderTarget);
         builderOpt.targetTriple = CharSlice();
         // For JIT, we must always use the host target triple
         if (!useJIT)
@@ -1091,15 +1190,39 @@ struct LLVMEmitter
         }
         else if (globalInstruction)
         {
-            // We also inline everything that is not an aggregate, as they're
+            // A call at module scope is the initializer of a constant. If the call can have an
+            // effect, it runs once, and the global constructor computes its result. A call
+            // without an effect is handled like the other instructions at module scope: unless
+            // its type is an aggregate, it is computed where the constant is used. It then
+            // reads the global variables as they are at that use, and not as they are at the
+            // start of the global constructor, where the initializer of no global variable has
+            // run. The C-like emitters split the calls by effect in the same way
+            // (`CLikeSourceEmitter::getFoldPolicy`).
+            const bool runsOnce = op == kIROp_Call && inst->mightHaveSideEffects();
+            if (inlineGlobalInstructions)
+            {
+                if (!runsOnce)
+                    return emitLLVMInstruction(inst);
+
+                // Inside the global constructor, every user of the call takes the one result.
+                LLVMInst* callResult = nullptr;
+                if (!globalConstructorCallResults.tryGetValue(inst, callResult))
+                {
+                    callResult = emitLLVMInstruction(inst);
+                    globalConstructorCallResults[inst] = callResult;
+                }
+                return callResult;
+            }
+
+            // We also inline everything else that is not an aggregate, as they're
             // generally unproblematic to inline.
-            if (inlineGlobalInstructions || !types->isAggregateType(inst->getDataType()))
+            auto type = inst->getDataType();
+            if (!runsOnce && !types->isAggregateType(type))
                 return emitLLVMInstruction(inst);
 
             // This is a non-constant global instruction getting referenced. So,
             // we generate a global variable for it (if we don't have one yet)
             // and report this incident.
-            auto type = inst->getDataType();
             IRSizeAndAlignment sizeAndAlignment =
                 types->getSizeAndAlignment(type, defaultPointerRules);
             if (deferredGlobalInsts.containsKey(inst))
@@ -1118,12 +1241,10 @@ struct LLVMEmitter
             // Global variables are pointers to the actual data. If the type
             // is not an aggregate, we need to load to get the value.
             // Aggregates are passed around as pointers so they don't need
-            // to be loaded.
+            // to be loaded. `emitLoad` also converts the value from its form in memory: a
+            // `bool` is a byte there, and an `i1` as a value.
             if (!types->isAggregateType(type))
-                llvmValue = builder->emitLoad(
-                    types->getValueType(type),
-                    llvmValue,
-                    sizeAndAlignment.alignment);
+                llvmValue = emitLoad(llvmValue, type, defaultPointerRules);
 
             // Don't cache result if the emitted instruction was
             // deferred, we'll need to be able to generate the inlined
@@ -1143,9 +1264,9 @@ struct LLVMEmitter
         return llvmValue;
     }
 
-    // Allocates stack memory for given type. Returns a pointer to the start of
-    // that memory.
-    LLVMInst* emitStackVariable(IRType* type)
+    // Allocates stack memory for given type, aligned to at least `minAlignment`
+    // bytes. Returns a pointer to the start of that memory.
+    LLVMInst* emitStackVariable(IRType* type, IRIntegerValue minAlignment = 1)
     {
         IRSizeAndAlignment sizeAlignment = types->getSizeAndAlignment(type, defaultPointerRules);
 
@@ -1153,7 +1274,9 @@ struct LLVMEmitter
         // https://llvm.org/docs/Frontend/PerformanceTips.html#use-of-allocas
         builder->insertIntoBlock(stackHeaderBlock);
 
-        LLVMInst* alloca = builder->emitAlloca(sizeAlignment.getStride(), sizeAlignment.alignment);
+        LLVMInst* alloca = builder->emitAlloca(
+            sizeAlignment.getStride(),
+            Math::Max(IRIntegerValue(sizeAlignment.alignment), minAlignment));
 
         builder->insertIntoBlock(currentBlock);
         return alloca;
@@ -1378,6 +1501,111 @@ struct LLVMEmitter
                 auto llvmType = types->getValueType(valType);
                 return builder->emitLoad(llvmType, llvmPtr, sizeAlignment.alignment, isVolatile);
             }
+        }
+    }
+
+    static LLVMAtomicOrdering getAtomicOrdering(IRInst* memoryOrder)
+    {
+        switch ((IRMemoryOrder)getIntVal(memoryOrder))
+        {
+        case kIRMemoryOrder_Relaxed:
+            return LLVMAtomicOrdering::Relaxed;
+        case kIRMemoryOrder_Acquire:
+            return LLVMAtomicOrdering::Acquire;
+        case kIRMemoryOrder_Release:
+            return LLVMAtomicOrdering::Release;
+        case kIRMemoryOrder_AcquireRelease:
+            return LLVMAtomicOrdering::AcquireRelease;
+        case kIRMemoryOrder_SeqCst:
+            return LLVMAtomicOrdering::SequentiallyConsistent;
+        }
+        SLANG_UNEXPECTED("Unsupported memory order");
+    }
+
+    // Returns the operation of the builder for `op`, an atomic operation that takes the address,
+    // an operand and the memory order, and gives the value from before the operation.
+    static LLVMAtomicReadModifyWriteOp getAtomicReadModifyWriteOp(IROp op)
+    {
+        switch (op)
+        {
+        case kIROp_AtomicExchange:
+            return LLVMAtomicReadModifyWriteOp::Exchange;
+        case kIROp_AtomicAdd:
+        case kIROp_AtomicInc:
+            return LLVMAtomicReadModifyWriteOp::Add;
+        case kIROp_AtomicSub:
+        case kIROp_AtomicDec:
+            return LLVMAtomicReadModifyWriteOp::Sub;
+        case kIROp_AtomicAnd:
+            return LLVMAtomicReadModifyWriteOp::And;
+        case kIROp_AtomicOr:
+            return LLVMAtomicReadModifyWriteOp::Or;
+        case kIROp_AtomicXor:
+            return LLVMAtomicReadModifyWriteOp::Xor;
+        case kIROp_AtomicMin:
+            return LLVMAtomicReadModifyWriteOp::Min;
+        case kIROp_AtomicMax:
+            return LLVMAtomicReadModifyWriteOp::Max;
+        default:
+            SLANG_UNEXPECTED("Unsupported atomic operation");
+        }
+    }
+
+    // Emits an atomic operation on a value in memory. Every operation but the store gives a
+    // value: the load gives the value in memory, and the others the value from before.
+    LLVMInst* emitAtomicOperation(IRAtomicOperation* inst)
+    {
+        // The first operand is the address, and the memory order comes last. Between them are
+        // the values that the operation takes: none for the load, the increment and the
+        // decrement, two for the compare and exchange, which also has a second memory order,
+        // and one for every other operation.
+        const IROp op = inst->getOp();
+        auto ptr = inst->getPtr();
+        auto valType =
+            op == kIROp_AtomicStore ? inst->getOperand(1)->getDataType() : inst->getDataType();
+        auto alignment =
+            types->getSizeAndAlignment(valType, getBufferLayoutRules(ptr->getDataType())).alignment;
+        auto llvmPtr = findValue(ptr);
+        switch (op)
+        {
+        case kIROp_AtomicLoad:
+            return builder->emitAtomicLoad(
+                types->getValueType(valType),
+                llvmPtr,
+                alignment,
+                getAtomicOrdering(inst->getOperand(1)));
+        case kIROp_AtomicStore:
+            return builder->emitAtomicStore(
+                findValue(inst->getOperand(1)),
+                llvmPtr,
+                alignment,
+                getAtomicOrdering(inst->getOperand(2)));
+        case kIROp_AtomicCompareExchange:
+            return builder->emitAtomicCompareExchange(
+                llvmPtr,
+                findValue(inst->getOperand(1)),
+                findValue(inst->getOperand(2)),
+                alignment,
+                getAtomicOrdering(inst->getOperand(3)),
+                getAtomicOrdering(inst->getOperand(4)));
+        case kIROp_AtomicInc:
+        case kIROp_AtomicDec:
+            // The two operations add and subtract one, and only an integer has them.
+            SLANG_RELEASE_ASSERT(isIntegralType(valType));
+            return builder->emitAtomicReadModifyWrite(
+                getAtomicReadModifyWriteOp(op),
+                llvmPtr,
+                builder->getConstantInt(types->getValueType(valType), 1),
+                alignment,
+                getAtomicOrdering(inst->getOperand(1)));
+        default:
+            return builder->emitAtomicReadModifyWrite(
+                getAtomicReadModifyWriteOp(op),
+                llvmPtr,
+                findValue(inst->getOperand(1)),
+                alignment,
+                getAtomicOrdering(inst->getOperand(2)),
+                isSignedType(valType));
         }
     }
 
@@ -1622,7 +1850,14 @@ struct LLVMEmitter
                 auto var = static_cast<IRVar*>(inst);
                 auto ptrType = var->getDataType();
 
-                LLVMInst* llvmVar = emitStackVariable(ptrType->getValueType());
+                // A decoration can require more alignment of the address of the variable
+                // than its type has, as the C calling convention of some targets does of
+                // the copy of an argument.
+                IRIntegerValue minAlignment = 1;
+                if (auto alignedDecoration = var->findDecoration<IRAlignedAddressDecoration>())
+                    minAlignment = getIntVal(alignedDecoration->getAlignment());
+
+                LLVMInst* llvmVar = emitStackVariable(ptrType->getValueType(), minAlignment);
 
                 CharSlice linkageName, prettyName;
                 if (maybeGetName(&linkageName, &prettyName, inst))
@@ -1733,6 +1968,25 @@ struct LLVMEmitter
                     isPtrVolatile(ptr));
             }
             break;
+
+        case kIROp_AtomicLoad:
+        case kIROp_AtomicExchange:
+        case kIROp_AtomicCompareExchange:
+        case kIROp_AtomicAdd:
+        case kIROp_AtomicSub:
+        case kIROp_AtomicAnd:
+        case kIROp_AtomicOr:
+        case kIROp_AtomicXor:
+        case kIROp_AtomicMin:
+        case kIROp_AtomicMax:
+        case kIROp_AtomicInc:
+        case kIROp_AtomicDec:
+            llvmInst = emitAtomicOperation(cast<IRAtomicOperation>(inst));
+            break;
+
+        case kIROp_AtomicStore:
+            // An atomic store gives no value.
+            return emitAtomicOperation(cast<IRAtomicOperation>(inst));
 
         case kIROp_LoadFromUninitializedMemory:
         case kIROp_Poison:
@@ -2172,10 +2426,21 @@ struct LLVMEmitter
                     }
                 }
 
+                // A callee that follows the C calling convention takes and returns an
+                // aggregate as a value, where a Slang function passes its address.
+                auto calleeType = as<IRFuncType>(funcValue->getDataType());
+                const bool followsCConvention =
+                    calleeType && calleeType->findAttr<IRNativeCallingConventionAttr>();
+
                 List<LLVMInst*> args;
 
                 for (IRInst* arg : callInst->getArgsList())
-                    args.add(findValue(arg));
+                {
+                    auto llvmArg = findValue(arg);
+                    if (followsCConvention && types->isAggregateType(arg->getDataType()))
+                        llvmArg = emitNativeAggregateLoad(llvmArg, arg->getDataType());
+                    args.add(llvmArg);
+                }
 
                 LLVMInst* allocValue = nullptr;
                 // If attempting to return an aggregate, turn it into an extra
@@ -2183,10 +2448,25 @@ struct LLVMEmitter
                 if (types->isAggregateType(inst->getDataType()))
                 {
                     allocValue = emitStackVariable(inst->getDataType());
-                    args.add(allocValue);
+                    if (!followsCConvention)
+                        args.add(allocValue);
                 }
-                auto returnVal =
-                    builder->emitCall(findValue(funcValue), Slice(args.begin(), args.getCount()));
+                auto llvmArgs = Slice(args.begin(), args.getCount());
+                // The callee is a function, or a value that holds the address of a function,
+                // such as the address that a `[DllImport]` function loads.
+                auto returnVal = isCallThroughAddress(callInst)
+                                     ? emitCallThroughAddress(callInst, llvmArgs)
+                                     : builder->emitCall(findValue(funcValue), llvmArgs);
+                if (followsCConvention)
+                {
+                    // The call says how each argument is passed as the callee does. The
+                    // optimizations of LLVM read `byval` from the call alone when they decide
+                    // whether the callee reads the stack variables of the caller, and without
+                    // it they remove the stores that fill an aggregate passed by value.
+                    applyNativeCallingConvention(returnVal, calleeType);
+                    if (allocValue)
+                        emitNativeAggregateStore(allocValue, returnVal, inst->getDataType());
+                }
                 llvmInst = allocValue ? allocValue : returnVal;
             }
             break;
@@ -2369,24 +2649,123 @@ struct LLVMEmitter
 
     bool isDeclExternallyVisible(IRInst* inst)
     {
-        for (auto decor : inst->getDecorations())
+        return inst->findDecoration<IREntryPointDecoration>() || isVisibleToNativeCode(inst);
+    }
+
+    // Marks parameter `paramIndex` of `funcOrCall`, a function that follows the C calling
+    // convention or a call of one, as a parameter of `paramType` that is passed as `passing`.
+    void applyNativeParamPassing(
+        LLVMInst* funcOrCall,
+        UInt paramIndex,
+        IRType* paramType,
+        NativeParamPassing passing)
+    {
+        switch (passing)
         {
-            switch (decor->getOp())
+        case NativeParamPassing::Direct:
+            return;
+        case NativeParamPassing::SignExtend:
+            builder->setArgExtension(funcOrCall, int(paramIndex), true);
+            return;
+        case NativeParamPassing::ZeroExtend:
+            builder->setArgExtension(funcOrCall, int(paramIndex), false);
+            return;
+        case NativeParamPassing::ByValue:
+        case NativeParamPassing::StructReturn:
             {
-            case kIROp_EntryPointDecoration:
-            case kIROp_ExternCDecoration:
-            case kIROp_ExternCppDecoration:
-            case kIROp_DownstreamModuleExportDecoration:
-            case kIROp_HLSLExportDecoration:
-            case kIROp_DllExportDecoration:
+                // The pointee has the layout that the pointer type names, which is the C
+                // layout, and its size is what the caller copies or the callee writes.
+                auto ptrType = cast<IRPtrTypeBase>(paramType);
+                auto sizeAlignment = types->getSizeAndAlignment(
+                    ptrType->getValueType(),
+                    getBufferLayoutRules(ptrType));
+                if (passing == NativeParamPassing::ByValue)
                 {
-                    return true;
+                    // The copy occupies whole stack slots, which are aligned to the size of a
+                    // pointer.
+                    auto slotAlignment = IRIntegerValue(builder->getPointerSizeInBits() / 8);
+                    builder->setArgByValue(
+                        funcOrCall,
+                        int(paramIndex),
+                        sizeAlignment.size,
+                        Math::Max(IRIntegerValue(sizeAlignment.alignment), slotAlignment));
                 }
-            default:
-                break;
+                else
+                    builder->setArgStructReturn(
+                        funcOrCall,
+                        int(paramIndex),
+                        sizeAlignment.size,
+                        sizeAlignment.alignment);
+                return;
             }
+        default:
+            SLANG_UNEXPECTED("unknown passing mode of a native parameter");
         }
-        return false;
+    }
+
+    // Marks `funcOrCall`, a function of `funcType` or a call of one, with how the C calling
+    // convention passes each parameter and the result, when `funcType` follows that convention.
+    void applyNativeCallingConvention(LLVMInst* funcOrCall, IRFuncType* funcType)
+    {
+        auto nativeAttr = funcType->findAttr<IRNativeCallingConventionAttr>();
+        if (!nativeAttr)
+            return;
+
+        for (UInt i = 0; i < funcType->getParamCount(); ++i)
+        {
+            applyNativeParamPassing(
+                funcOrCall,
+                i,
+                funcType->getParamType(i),
+                nativeAttr->getParamPassing(i));
+        }
+
+        switch (nativeAttr->getResultPassing())
+        {
+        case NativeParamPassing::SignExtend:
+            builder->setResultExtension(funcOrCall, true);
+            break;
+        case NativeParamPassing::ZeroExtend:
+            builder->setResultExtension(funcOrCall, false);
+            break;
+        default:
+            break;
+        }
+    }
+
+    // Returns whether the callee of `callInst` is a value that holds the address of a function,
+    // such as the address that a `[DllImport]` function loads, and not a function of the module.
+    static bool isCallThroughAddress(IRCall* callInst)
+    {
+        return !as<IRFunc>(callInst->getCallee());
+    }
+
+    // Emits the call `callInst`, whose callee is a value that holds the address of a function,
+    // with the LLVM values `args`.
+    LLVMInst* emitCallThroughAddress(IRCall* callInst, Slice<LLVMInst*> args)
+    {
+        // The type of the address is the type of the function, which gives the call its
+        // signature.
+        auto callee = callInst->getCallee();
+        auto calleeType = as<IRFuncType>(callee->getDataType());
+        SLANG_RELEASE_ASSERT(calleeType);
+        return builder->emitIndirectCall(types->getFuncType(calleeType), findValue(callee), args);
+    }
+
+    // Loads the aggregate of `type` at `llvmPtr` as the LLVM value that a function following
+    // the C calling convention takes or returns.
+    LLVMInst* emitNativeAggregateLoad(LLVMInst* llvmPtr, IRType* type)
+    {
+        auto alignment = types->getSizeAndAlignment(type, defaultPointerRules).alignment;
+        return builder->emitLoad(types->getNativeValueType(type), llvmPtr, alignment);
+    }
+
+    // Stores `llvmVal`, an aggregate of `type` as a function following the C calling
+    // convention takes or returns it, to the memory at `llvmPtr`.
+    LLVMInst* emitNativeAggregateStore(LLVMInst* llvmPtr, LLVMInst* llvmVal, IRType* type)
+    {
+        auto alignment = types->getSizeAndAlignment(type, defaultPointerRules).alignment;
+        return builder->emitStore(llvmVal, llvmPtr, alignment);
     }
 
     LLVMDebugNode* ensureDebugFunc(IRGlobalValueWithCode* func, IRDebugFunction* debugFunc)
@@ -2420,6 +2799,13 @@ struct LLVMEmitter
         return sp;
     }
 
+    // Returns whether `func` is a `[DllExport]` function that the module defines, which the
+    // image exports whatever kind of image it is.
+    static bool isDllExportDefinition(IRFunc* func)
+    {
+        return isDefinition(func) && func->findDecoration<IRDllExportDecoration>();
+    }
+
     LLVMInst* ensureFuncDecl(IRFunc* func)
     {
         if (mapInstToLLVM.containsKey(func))
@@ -2442,7 +2828,17 @@ struct LLVMEmitter
 
         uint32_t funcAttributes = 0;
         if (isDeclExternallyVisible(func))
+        {
             funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE;
+
+            // An image exports only its `[DllExport]` functions, and it does so whatever kind of
+            // image it is: a library that an executable loads finds the function in the
+            // executable. `export` and `__extern_cpp` decide the linkage and the name of a
+            // function, not whether the code that loads the image can see it, and an entry
+            // point is no export either.
+            if (isDllExportDefinition(func))
+                funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXPORTED;
+        }
 
         // Attach attributes based on decorations!
         if (func->findDecoration<IRReadNoneDecoration>())
@@ -2454,36 +2850,67 @@ struct LLVMEmitter
 
         LLVMInst* llvmFunc = builder->declareFunction(llvmFuncType, linkageName, funcAttributes);
 
-        UInt i = 0;
-        for (auto pp = func->getFirstParam(); pp; pp = pp->getNextParam(), ++i)
+        auto pp = func->getFirstParam();
+        for (UInt i = 0; i < funcType->getParamCount(); ++i)
         {
             auto llvmArg = builder->getFunctionArg(llvmFunc, int(i));
+            auto paramType = funcType->getParamType(i);
 
-            // Aliasing out and reference parameters are UB in Slang, and
-            // telling this to LLVM should help with optimization.
             uint32_t attributes = 0;
-            if (as<IROutParamType>(funcType->getParamType(i)))
-            {
-                attributes = SLANG_LLVM_ATTR_WRITEONLY | SLANG_LLVM_ATTR_NOALIAS;
-            }
-            else if (as<IRBorrowInParamType>(funcType->getParamType(i)))
-            {
-                attributes = SLANG_LLVM_ATTR_READONLY | SLANG_LLVM_ATTR_NOALIAS;
-            }
-            else if (as<IRBorrowInOutParamType>(funcType->getParamType(i)))
-            {
-                attributes = SLANG_LLVM_ATTR_NOALIAS;
-            }
-
             CharSlice argLinkageName, argPrettyName;
-            maybeGetName(&argLinkageName, &argPrettyName, pp);
+            if (pp)
+            {
+                // Aliasing out and reference parameters are UB in Slang, and
+                // telling this to LLVM should help with optimization.
+                if (as<IROutParamType>(paramType))
+                {
+                    attributes = SLANG_LLVM_ATTR_WRITEONLY | SLANG_LLVM_ATTR_NOALIAS;
+                }
+                else if (as<IRBorrowInParamType>(paramType))
+                {
+                    attributes = SLANG_LLVM_ATTR_READONLY | SLANG_LLVM_ATTR_NOALIAS;
+                }
+                else if (as<IRBorrowInOutParamType>(paramType))
+                {
+                    attributes = SLANG_LLVM_ATTR_NOALIAS;
+                }
+
+                maybeGetName(&argLinkageName, &argPrettyName, pp);
+                mapInstToLLVM[pp] = llvmArg;
+                pp = pp->getNextParam();
+            }
 
             builder->setArgInfo(llvmArg, argLinkageName, attributes);
-            mapInstToLLVM[pp] = llvmArg;
         }
+
+        // The type of a function says how the C calling convention passes each parameter,
+        // also for a declaration, which has no parameter instructions.
+        applyNativeCallingConvention(llvmFunc, funcType);
 
         mapInstToLLVM[func] = llvmFunc;
         return llvmFunc;
+    }
+
+    // The code of a function refers to an aggregate by its address, and a function that
+    // follows the C calling convention receives an aggregate parameter as a value, so we store
+    // each such parameter in a stack variable and let the parameter stand for the variable.
+    void emitNativeAggregateParams(IRFunc* func, LLVMInst* llvmFunc)
+    {
+        builder->insertIntoBlock(stackHeaderBlock);
+
+        UInt i = 0;
+        for (auto pp = func->getFirstParam(); pp; pp = pp->getNextParam(), ++i)
+        {
+            auto paramType = pp->getDataType();
+            if (!types->isAggregateType(paramType))
+                continue;
+
+            auto sizeAlignment = types->getSizeAndAlignment(paramType, defaultPointerRules);
+            LLVMInst* llvmVar =
+                builder->emitAlloca(sizeAlignment.getStride(), sizeAlignment.alignment);
+            emitNativeAggregateStore(llvmVar, builder->getFunctionArg(llvmFunc, int(i)), paramType);
+            mapInstToLLVM[pp] = llvmVar;
+        }
     }
 
     // Declares the global variable in LLVM IR and sets an initializer for it
@@ -2846,23 +3273,36 @@ struct LLVMEmitter
             // Aggregate return types are turned into an extra parameter instead of
             // a return value, so `storeArg` and `epilogue` are used to route the
             // ostensible return value into that parameter.
+            //
+            // A function that follows the C calling convention returns an aggregate as a
+            // value instead, and takes its aggregate parameters as values.
+            const bool followsCConvention =
+                func->getDataType()->findAttr<IRNativeCallingConventionAttr>() != nullptr;
+
             LLVMInst* storeArg = nullptr;
-            if (types->isAggregateType(func->getResultType()))
+            if (!followsCConvention && types->isAggregateType(func->getResultType()))
                 storeArg = builder->getFunctionArg(llvmFunc, int(func->getParamCount()));
 
             auto epilogue = [&](IRReturn* ret) -> LLVMInst*
             {
+                auto val = ret->getVal();
                 if (storeArg)
                 {
-                    auto val = ret->getVal();
                     emitStore(storeArg, findValue(val), val->getDataType(), defaultPointerRules);
                     return builder->emitReturn();
+                }
+                if (followsCConvention && types->isAggregateType(val->getDataType()))
+                {
+                    return builder->emitReturn(
+                        emitNativeAggregateLoad(findValue(val), val->getDataType()));
                 }
 
                 return nullptr;
             };
 
             stackHeaderBlock = builder->emitBlock(llvmFunc);
+            if (followsCConvention)
+                emitNativeAggregateParams(func, llvmFunc);
 
             emitGlobalValueWithCode(func, llvmFunc, epilogue);
 
@@ -2919,36 +3359,48 @@ struct LLVMEmitter
         }
     }
 
+    // Declares the function that holds the initializers of the global variables.
+    LLVMInst* declareGlobalInitializerFunc()
+    {
+        // The startup code of a C runtime library runs the functions that a module registers
+        // as global constructors (llvm.global_ctors).
+        if (doesTargetRequireLinkingWithCRT(codeGenContext->getTargetFormat()))
+            return builder->declareGlobalConstructor();
+
+        // A freestanding image has no such code, so its entry point calls the function, and
+        // the module does not register it.
+        LLVMInst* func = builder->declareFunction(
+            builder->getFunctionType(builder->getVoidType(), Slice<LLVMType*>(nullptr, 0)),
+            CharSlice("__slang_global_constructor"),
+            0);
+        builder->beginFunction(func, nullptr);
+        return func;
+    }
+
     // Emits all global initializers within a function that gets called during
-    // the initialization of the program / library (llvm.global_ctors).
+    // the initialization of the program / library.
     void emitGlobalInstructionCtor()
     {
         if (deferredGlobalInsts.getCount() == 0 && deferredGlobalVars.getCount() == 0)
             return;
 
-        LLVMInst* globalConstructor = builder->declareGlobalConstructor();
+        globalConstructor = declareGlobalInitializerFunc();
 
         stackHeaderBlock = builder->emitBlock(globalConstructor);
 
-        // First emit promoted global instructions.
+        // The constructor runs the promoted global instructions first, in `initBlock`, and
+        // then the global variables with non-trivial initializers. So a constant whose
+        // initializer has an effect gets its value ahead of every global variable, wherever
+        // the module declares it; the C-like emitters define such a constant ahead of the
+        // global variables as well. We emit the code of the variables first, because it can
+        // promote a global instruction that no function uses, and `initBlock` must store the
+        // value of every promoted instruction.
         LLVMInst* initBlock = builder->emitBlock(globalConstructor);
-        builder->insertIntoBlock(initBlock);
-        currentBlock = initBlock;
-        inlineGlobalInstructions = true;
 
-        for (auto [inst, globalVar] : deferredGlobalInsts)
-        {
-            // Emit the instructions needed to construct the value, and store
-            // the results into the variable as appropriate.
-            auto llvmInst = emitLLVMInstruction(inst);
-            emitStore(globalVar, llvmInst, inst->getDataType(), defaultPointerRules);
-        }
-
-        LLVMInst* prevBlock = initBlock;
-
-        // Then, emit the global variables with non-trivial initializers.
-        inlineGlobalInstructions = false;
-
+        // The block that `initBlock` continues to, which is the first block of the first
+        // variable.
+        LLVMInst* blockAfterInit = nullptr;
+        LLVMInst* prevBlock = nullptr;
         for (auto globalVar : deferredGlobalVars)
         {
             LLVMInst* llvmVar = mapInstToLLVM.getValue(globalVar);
@@ -2962,23 +3414,300 @@ struct LLVMEmitter
                 return builder->emitBranch(afterBlock);
             };
             emitGlobalValueWithCode(globalVar, globalConstructor, epilogue);
+
             // Generate jump from prevBlock to firstBlock
             LLVMInst* llvmFirstBlock = mapInstToLLVM.getValue(globalVar->getFirstBlock());
-            builder->insertIntoBlock(prevBlock);
-            builder->emitBranch(llvmFirstBlock);
+            if (prevBlock)
+            {
+                builder->insertIntoBlock(prevBlock);
+                builder->emitBranch(llvmFirstBlock);
+            }
+            else
+            {
+                blockAfterInit = llvmFirstBlock;
+            }
 
             prevBlock = afterBlock;
         }
 
-        builder->insertIntoBlock(prevBlock);
-        builder->emitReturn();
+        if (prevBlock)
+        {
+            builder->insertIntoBlock(prevBlock);
+            builder->emitReturn();
+        }
+
+        // Then, emit the promoted global instructions.
+        builder->insertIntoBlock(initBlock);
+        currentBlock = initBlock;
+        inlineGlobalInstructions = true;
+
+        for (auto [inst, globalVar] : deferredGlobalInsts)
+        {
+            // Emit the instructions needed to construct the value, and store
+            // the results into the variable as appropriate. Several of the promoted
+            // instructions can use the same call with an effect, and `findValue` emits
+            // such a call only once (`globalConstructorCallResults`).
+            auto llvmInst = findValue(inst);
+            emitStore(globalVar, llvmInst, inst->getDataType(), defaultPointerRules);
+        }
+
+        inlineGlobalInstructions = false;
+        currentBlock = nullptr;
+
+        builder->insertIntoBlock(initBlock);
+        if (blockAfterInit)
+            builder->emitBranch(blockAfterInit);
+        else
+            builder->emitReturn();
 
         builder->insertIntoBlock(stackHeaderBlock);
         builder->emitBranch(initBlock);
         stackHeaderBlock = nullptr;
     }
 
-    void processModule(IRModule* irModule)
+    // The functions from here to `emitImageStartup` emit what an executable or a shared library
+    // needs in order to start.
+    //
+    // An image that links the C library of the system starts in the startup code of that
+    // library, which runs the global constructors that the module registers and calls `main`.
+    // The module needs nothing more. A freestanding image links no C runtime library, so
+    // nothing runs before the code of the module: the module defines the entry point of the
+    // image, which calls the global constructor and, in an executable, calls `main` and ends
+    // the process. Such a module does not register the constructor
+    // (`declareGlobalInitializerFunc`). The link names the entry point to the linker
+    // (`CodeGenContext::linkLLVMObjectCodeWithDownstream`). `doesTargetRequireLinkingWithCRT`
+    // tells the two kinds of image apart, and docs/llvm-target.md describes the images of each
+    // platform.
+
+    // Returns the function of the module whose linkage name is `main`, which is the name that
+    // `export __extern_cpp int main(...)` gets, or null if the module does not define one.
+    IRFunc* findMainFunc(IRModule* irModule)
+    {
+        for (auto inst : irModule->getGlobalInsts())
+        {
+            auto func = as<IRFunc>(inst);
+            if (!func || !isDefinition(func))
+                continue;
+
+            CharSlice linkageName, prettyName;
+            if (maybeGetName(&linkageName, &prettyName, func) &&
+                asStringSlice(linkageName) == toSlice("main"))
+                return func;
+        }
+        return nullptr;
+    }
+
+    // Checks that `mainFunc` is `int main()` or `int main(int argc, NativeString* argv)`, the
+    // two ways in which the startup code of an executable calls `main`, and reports an error
+    // for any other signature. `outTakesArguments` tells which of the two it is.
+    SlangResult checkMainFuncSignature(IRFunc* mainFunc, bool& outTakesArguments)
+    {
+        auto mainType = as<IRFuncType>(mainFunc->getDataType());
+        const UInt paramCount = mainType->getParamCount();
+
+        bool takesArguments = false;
+        if (paramCount == 2)
+        {
+            auto argvType = as<IRPtrType>(mainType->getParamType(1));
+            takesArguments = mainType->getParamType(0)->getOp() == kIROp_IntType && argvType &&
+                             argvType->getValueType()->getOp() == kIROp_NativeStringType;
+        }
+
+        const bool hasSupportedParams = paramCount == 0 || takesArguments;
+        if (!hasSupportedParams || mainType->getResultType()->getOp() != kIROp_IntType)
+        {
+            getSink()->diagnose(
+                Diagnostics::ExecutableMainSignatureNotSupported{.location = mainFunc->sourceLoc});
+            return SLANG_FAIL;
+        }
+
+        outTakesArguments = takesArguments;
+        return SLANG_OK;
+    }
+
+    // Declares the function `name` that the image takes from outside of the module, such as a
+    // function of `slang-rt`. It has the calling convention of C.
+    LLVMInst* declareExternalFunction(
+        const char* name,
+        LLVMType* resultType,
+        Slice<LLVMType*> paramTypes)
+    {
+        return builder->declareFunction(
+            builder->getFunctionType(resultType, paramTypes),
+            CharSlice(name),
+            SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE);
+    }
+
+    // Begins the function at which a freestanding image starts, and returns it. The caller
+    // emits its code into `outFirstBlock`.
+    LLVMInst* beginFreestandingImageEntryPoint(
+        LLVMType* resultType,
+        Slice<LLVMType*> paramTypes,
+        LLVMInst*& outFirstBlock)
+    {
+        LLVMInst* entryPoint = builder->declareFunction(
+            builder->getFunctionType(resultType, paramTypes),
+            asCharSlice(getLLVMFreestandingImageEntryPointName()),
+            SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE);
+        builder->beginFunction(entryPoint, nullptr);
+        outFirstBlock = builder->emitBlock(entryPoint);
+        builder->insertIntoBlock(outFirstBlock);
+        return entryPoint;
+    }
+
+    // Emits the function at which a freestanding executable starts. The function does the work
+    // that the startup code of a C runtime library does for other executables: it runs the
+    // initializers of the global variables, calls `main`, and ends the process with the result
+    // of `main`. `mainFunc` is the function `main` of the module, or null if the module does
+    // not define it, and `mainTakesArguments` is what `checkMainFuncSignature` found.
+    void emitFreestandingExecutableEntryPoint(IRFunc* mainFunc, bool mainTakesArguments)
+    {
+        LLVMType* voidType = builder->getVoidType();
+        LLVMType* ptrType = builder->getPointerType();
+        const Slice<LLVMType*> noParams(nullptr, 0);
+
+        // An executable without `main` fails to link, as it does when the C++ compiler builds
+        // it, so the entry point calls `main` whether or not the module defines it.
+        LLVMInst* llvmMain = mainFunc ? ensureFuncDecl(mainFunc)
+                                      : declareExternalFunction("main", int32Type, noParams);
+
+        LLVMInst* getArgc = nullptr;
+        LLVMInst* getArgv = nullptr;
+        if (mainTakesArguments)
+        {
+            getArgc = declareExternalFunction("_slang_rt_get_argc", int32Type, noParams);
+            getArgv = declareExternalFunction("_slang_rt_get_argv", ptrType, noParams);
+        }
+        LLVMInst* exitProcess =
+            declareExternalFunction("_slang_rt_exit", voidType, Slice<LLVMType*>(&int32Type, 1));
+
+        LLVMInst* block = nullptr;
+        LLVMInst* entryPoint = beginFreestandingImageEntryPoint(voidType, noParams, block);
+
+        const Slice<LLVMInst*> noArgs(nullptr, 0);
+        if (globalConstructor)
+            builder->emitCall(globalConstructor, noArgs);
+
+        LLVMInst* exitCode = nullptr;
+        if (mainTakesArguments)
+        {
+            LLVMInst* mainArgs[] = {
+                builder->emitCall(getArgc, noArgs),
+                builder->emitCall(getArgv, noArgs)};
+            exitCode = builder->emitCall(llvmMain, Slice<LLVMInst*>(mainArgs, 2));
+        }
+        else
+        {
+            exitCode = builder->emitCall(llvmMain, noArgs);
+        }
+
+        // The entry point must not return: a process whose first thread returns keeps running
+        // while it has other threads, and nothing would flush the output of `printf`.
+        builder->emitCall(exitProcess, Slice<LLVMInst*>(&exitCode, 1));
+        builder->emitUnreachable();
+        builder->endFunction(entryPoint);
+    }
+
+    // Emits the function that the loader calls when it loads or unloads a freestanding shared
+    // library, and for each thread that starts or ends. The function runs the initializers of
+    // the global variables when the process loads the library.
+    void emitFreestandingSharedLibraryEntryPoint()
+    {
+        LLVMType* ptrType = builder->getPointerType();
+
+        // The loader passes the module handle, the reason for the call, and a reserved pointer,
+        // and it expects a nonzero result for a library that loaded.
+        LLVMType* paramTypes[] = {ptrType, int32Type, ptrType};
+        LLVMInst* firstBlock = nullptr;
+        LLVMInst* entryPoint = beginFreestandingImageEntryPoint(
+            int32Type,
+            Slice<LLVMType*>(paramTypes, 3),
+            firstBlock);
+
+        if (globalConstructor)
+        {
+            LLVMInst* initBlock = builder->emitBlock(entryPoint);
+            LLVMInst* endBlock = builder->emitBlock(entryPoint);
+
+            // The reason 1 (`DLL_PROCESS_ATTACH`) is the call for the load of the library.
+            LLVMInst* isProcessAttach = builder->emitCompareOp(
+                LLVMCompareOp::Equal,
+                builder->getFunctionArg(entryPoint, 1),
+                false,
+                builder->getConstantInt(int32Type, 1),
+                false);
+            builder->emitCondBranch(isProcessAttach, initBlock, endBlock);
+
+            builder->insertIntoBlock(initBlock);
+            builder->emitCall(globalConstructor, Slice<LLVMInst*>(nullptr, 0));
+            builder->emitBranch(endBlock);
+
+            builder->insertIntoBlock(endBlock);
+        }
+
+        builder->emitReturn(builder->getConstantInt(int32Type, 1));
+        builder->endFunction(entryPoint);
+    }
+
+    // Defines the symbol `_fltused`, which the linker requires in an image that has
+    // floating-point code and which the C runtime library defines in other images. Every
+    // freestanding image defines it, with or without such code: the four bytes of the symbol
+    // cost less than a search of the module for floating-point code.
+    void defineFltused()
+    {
+        const int64_t size = 4;
+        const int64_t alignment = 4;
+        const bool externallyVisible = true;
+        LLVMInst* fltused = builder->declareGlobalVariable(size, alignment, externallyVisible);
+        builder->setName(fltused, CharSlice("_fltused"));
+    }
+
+    // Adds the symbol aliases with which a freestanding image takes the functions of the C
+    // library from `slang-rt`, which exports each function `name` as `_slang_rt_name`
+    // (slang-rt-c-library.h).
+    void addCLibrarySymbolAliases()
+    {
+        // The aliases travel in the object code, as options that the linker reads from it. The
+        // command line of the link has a length limit, 8191 characters when `cmd.exe` starts
+        // the compiler, which a list that grows would exceed.
+#define SLANG_RT_C_FUNCTION(cName, rtName) \
+    builder->addSymbolAlias(CharSlice(#cName), CharSlice(#rtName));
+        SLANG_RT_C_LIBRARY_FUNCTIONS
+#undef SLANG_RT_C_FUNCTION
+    }
+
+    // Checks the `main` of an executable on every platform, and fails if the startup code
+    // cannot call it. For a freestanding image, the function then emits the entry point. It
+    // emits nothing for an image that the C library of the system starts, and nothing for a
+    // target that is not an executable or a shared library.
+    SlangResult emitImageStartup(IRModule* irModule)
+    {
+        const bool isExecutable =
+            codeGenContext->getTargetFormat() == CodeGenTarget::HostExecutable;
+
+        // The startup code calls `main` in one of two ways on every platform, whether that
+        // code is the entry point below or the C runtime library of the system.
+        IRFunc* mainFunc = isExecutable ? findMainFunc(irModule) : nullptr;
+        bool mainTakesArguments = false;
+        if (mainFunc)
+            SLANG_RETURN_ON_FAIL(checkMainFuncSignature(mainFunc, mainTakesArguments));
+
+        if (doesTargetRequireLinkingWithCRT(codeGenContext->getTargetFormat()))
+            return SLANG_OK;
+
+        defineFltused();
+        addCLibrarySymbolAliases();
+        if (isExecutable)
+            emitFreestandingExecutableEntryPoint(mainFunc, mainTakesArguments);
+        else
+            emitFreestandingSharedLibraryEntryPoint();
+        return SLANG_OK;
+    }
+
+    // Emits `irModule` and the startup code of the image into the LLVM module of the builder,
+    // after a successful `init`. The function fails after it reports a diagnostic, and the
+    // caller then does not ask the builder for output.
+    SlangResult processModule(IRModule* irModule)
     {
         {
             IRBuilder irBuilder(irModule);
@@ -2991,12 +3720,14 @@ struct LLVMEmitter
         emitGlobalDeclarations(irModule);
         emitGlobalFunctions(irModule);
         emitGlobalInstructionCtor();
+        SLANG_RETURN_ON_FAIL(emitImageStartup(irModule));
 
         // Some debug types may have been left as forward declared if they
         // were self-referential (e.g., struct containing a pointer to itself).
         // We have to resolve these last.
         for (auto [fwdDecl, concrete] : types->forwardDeclaredDebugTypes)
             builder->replaceDebugForwardDeclareType(fwdDecl, concrete);
+        return SLANG_OK;
     }
 };
 
@@ -3007,7 +3738,7 @@ SlangResult emitLLVMAssemblyFromIR(
 {
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext));
-    emitter.processModule(irModule);
+    SLANG_RETURN_ON_FAIL(emitter.processModule(irModule));
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateAssembly(artifact.writeRef());
     SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
@@ -3022,7 +3753,7 @@ SlangResult emitLLVMObjectFromIR(
 {
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext));
-    emitter.processModule(irModule);
+    SLANG_RETURN_ON_FAIL(emitter.processModule(irModule));
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateObjectCode(artifact.writeRef());
     SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));
@@ -3037,7 +3768,14 @@ SlangResult emitLLVMJITFromIR(
 {
     LLVMEmitter emitter;
     SLANG_RETURN_ON_FAIL(emitter.init(codeGenContext, true));
-    emitter.processModule(irModule);
+    SLANG_RETURN_ON_FAIL(emitter.processModule(irModule));
+
+    // The JIT links the code against `slang-rt`, and it has no linker that would find the
+    // library, so we load it here, with the shared library loader of the session, as we load
+    // every other library of the compiler. A failed load is not an error of this compilation:
+    // the JIT reports it if the code calls a function of the library.
+    emitter.builder->setJITRuntimeLibrary(codeGenContext->getSession()->getOrLoadSlangRuntime());
+
     ComPtr<IArtifact> artifact;
     SlangResult result = emitter.builder->generateJITLibrary(artifact.writeRef());
     SLANG_RETURN_ON_FAIL(emitter.checkBuilderResult(result, artifact));

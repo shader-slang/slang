@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
 
 // Checks `ArrayList.lendElementPointer`, which lends the elements of a list to a function
 // for the time of one call: the function gets a pointer to the first element, which it can
@@ -11,15 +11,31 @@
 
 import slang.collections;
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
+
+__extern_cpp Ptr<void> memcpy(Ptr<int> destination, Ptr<int> source, uintptr_t size);
 
 // Stands for a native function that takes pointers to its input and its output.
 void copyInts(Ptr<int> destination, Ptr<int> source, int count)
 {
-    __intrinsic_asm "memcpy($0, $1, size_t($2) * sizeof(int32_t))";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "memcpy($0, $1, size_t($2) * sizeof(int32_t))";
+    case llvm:
+        memcpy(destination, source, uintptr_t(count) * sizeof(int));
+    }
 }
 
 class Node

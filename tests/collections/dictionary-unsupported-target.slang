@@ -1,7 +1,7 @@
 //TEST:SIMPLE(diag=DICTIONARY):-target spirv -stage compute -entry lookUpMain -experimental-feature
 //TEST:SIMPLE(diag=STRING):-target cpp -stage compute -entry hashMain -experimental-feature
 
-// A dictionary requires the capability `cpu_host_cpp`, like a list, and so does the code that
+// A dictionary requires the capability `cpu_host`, like a list, and so does the code that
 // makes a string a key. Capability checking rejects an entry point of another target that uses
 // either.
 
