@@ -927,5 +927,8 @@ return {
 	["IsFloat"] = 955,
 	["keepPinnedUntilHere"] = 956,
 	["pinInTempScope"] = 957,
-	["getStringLength"] = 958
+	["getStringLength"] = 958,
+	["Attr.NativeCallingConvention"] = 959,
+	["Attr.NativeFunc"] = 960,
+	["Attr.NativeMemberFunc"] = 961
 }

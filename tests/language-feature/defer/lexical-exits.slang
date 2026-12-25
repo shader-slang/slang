@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // Checks that the body of a `defer` runs at every place where control leaves the scope of the
 // statement, before the code that control goes to. Every case prints what it does on one line,

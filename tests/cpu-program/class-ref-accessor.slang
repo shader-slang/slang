@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(filecheck=CHECK):
+//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
 
 // Checks a `ref` accessor that returns a location inside an object. The accessor reads the
 // reference to the object out of `this`, so it holds a reference of its own while it computes
@@ -7,9 +7,17 @@
 // when the call of the accessor is the last time that it names the variable. `main` prints the
 // number of objects that are still alive, which must be zero.
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 class Storage

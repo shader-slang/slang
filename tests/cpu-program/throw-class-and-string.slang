@@ -1,13 +1,21 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // The result of a function that `throws` holds the value and the error in a field of each type,
 // so the value and the error can be class references, COM references and strings. Most cases
 // create class instances, on the path that returns and on the path that throws, and `main`
 // prints the number of instances that are still alive at the end, which must be zero.
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 enum MakeError

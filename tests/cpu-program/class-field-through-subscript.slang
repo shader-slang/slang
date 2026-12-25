@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // A subscript that returns a class reference gives access to the object it refers to. Writing a
 // field of that object, as in `slots[0].value = 10`, reads the reference through the getter and

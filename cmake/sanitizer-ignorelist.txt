@@ -24,3 +24,11 @@ type:*ISlangUnknown*
 type:*ISlangCastable*
 type:*ISlangSharedLibrary*
 type:*IFileCheck*
+# The COM objects that tools/slang-unit-test/unit-test-llvm-com.cpp calls are
+# created by code that the LLVM backend of Slang generates. The virtual table
+# of such an object holds only the functions of its interface, which is all
+# that the binary contract of COM defines, and has no C++ type information in
+# front of it, as the virtual table of a COM object written in C has none. The
+# vptr checker therefore rejects every call that the C++ code of the test makes
+# through the interfaces that it declares in the namespace `LLVMComTest`.
+type:*LLVMComTest*

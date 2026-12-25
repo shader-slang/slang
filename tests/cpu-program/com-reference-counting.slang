@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // Checks that the references to COM objects are counted where they move between Slang code and
 // a COM interface: as an argument, a result, an `out` and an `inout` parameter of a COM method
@@ -14,9 +14,17 @@
 // COM interface, and `com-reference-counting-ir.slang` the instructions that the compiler
 // generates.
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 [COM("8D1F4C0A-52B7-4E3D-9A61-0C7E2F5B8D14")]
@@ -97,13 +105,25 @@ class CounterFactory : ICounterFactory
 // Returns the reference count that an object stores at its start.
 int64_t referenceCount(Counter object)
 {
-    __intrinsic_asm "(*(int64_t*)(void*)($0))";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "(*(int64_t*)(void*)($0))";
+    case llvm:
+        __intrinsic_asm "%result = load i64, $0";
+    }
 }
 
 // Returns whether `native` is the pointer that `counter` holds.
 bool isSamePointer(NativeRef<ICounter> native, ICounter counter)
 {
-    __intrinsic_asm "((void*)($0) == (void*)($1))";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "((void*)($0) == (void*)($1))";
+    case llvm:
+        __intrinsic_asm "%result = icmp eq $0, $_1";
+    }
 }
 
 [noinline]
@@ -184,7 +204,16 @@ void testCallAfterOutParameter()
 // stores there. Returns the value of the new counter.
 int createIntoFromNativeCode(ICounterFactory factory, int value)
 {
-    __intrinsic_asm "([](auto factory, int value) { decltype(factory->create(0)) counter = reinterpret_cast<decltype(factory->create(0))>(size_t(0xCDCDCDCD)); factory->createInto(value, &counter); int result = counter->getValue(); counter->release(); return result; })($0, $1)";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "([](auto factory, int value) { decltype(factory->create(0)) counter = reinterpret_cast<decltype(factory->create(0))>(size_t(0xCDCDCDCD)); factory->createInto(value, &counter); int result = counter->getValue(); counter->release(); return result; })($0, $1)";
+    case llvm:
+        // The virtual table of an interface holds the three methods of `ISlangUnknown`, of
+        // which `release` is the last, and then the methods of the interface: `createInto` is
+        // the second method of `ICounterFactory`, and `getValue` the first of `ICounter`.
+        __intrinsic_asm "%counter = alloca ptr\nstore ptr inttoptr (i64 3452816845 to ptr), ptr %counter\n%factoryTable = load ptr, $0\n%createIntoAddress = getelementptr ptr, ptr %factoryTable, i64 4\n%createInto = load ptr, ptr %createIntoAddress\ncall void %createInto($0, $1, ptr %counter)\n%created = load ptr, ptr %counter\n%counterTable = load ptr, ptr %created\n%getValueAddress = getelementptr ptr, ptr %counterTable, i64 3\n%getValue = load ptr, ptr %getValueAddress\n%result = call i32 %getValue(ptr %created)\n%releaseAddress = getelementptr ptr, ptr %counterTable, i64 2\n%release = load ptr, ptr %releaseAddress\n%count = call i32 %release(ptr %created)";
+    }
 }
 
 // Native code does not initialize the memory that it passes to an `out` parameter, so the
