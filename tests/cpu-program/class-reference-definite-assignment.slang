@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // A local variable that holds a class reference may be declared without an initializer, as long
 // as every path assigns it before the function reads it. A struct is assigned as a whole or one
@@ -9,9 +9,17 @@
 // must be zero.
 // `tests/diagnostics/class-reference-definite-assignment.slang` covers the rejected forms.
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 class Counter
