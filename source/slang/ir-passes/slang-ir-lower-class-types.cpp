@@ -47,8 +47,10 @@
 //
 // 1. It collects the instructions that operate on an object, together with the class of an
 //    instance, which only the `ClassRef` type of the operand tells.
-// 2. It makes the struct of each class and of each type of array object, and replaces each
-//    `ClassRef` and each `RuntimeArrayObject` type with the pointer to the struct.
+// 2. For each class type, it creates a struct type wrapping both the object header and the
+//    user-defined class fields, and it creates the struct of each type of array object. It
+//    then replaces each `ClassRef` and each `RuntimeArrayObject` type with the pointer to its
+//    struct.
 // 3. It lowers the collected instructions. The layout of a struct is known from here on,
 //    because its fields that hold references are pointers now.
 // 4. It replaces each class with its struct.
@@ -83,8 +85,8 @@ struct ClassTypeLoweringContext
     {
     }
 
-    /// An instruction that operates on an object: on an instance of the class `classType`, or
-    /// on an array object, in which case `classType` is null.
+    /// A collected instruction that operates on a class reference or on an array object and
+    /// needs lowering. `classType` is the class of the instance, and null for an array object.
     struct ObjectInst
     {
         IRInst* inst;
@@ -169,7 +171,7 @@ struct ClassTypeLoweringContext
     }
 
     /// Create the struct of `classType`: the object header, followed by the fields of the class.
-    IRStructType* createStructOfClass(IRClassDataType* classType)
+    IRStructType* createLoweredStructForClassType(IRClassDataType* classType)
     {
         IRBuilder builder(m_module);
         builder.setInsertBefore(classType);
@@ -922,7 +924,7 @@ struct ClassTypeLoweringContext
         createObjectHeaderType();
         for (auto classType : classTypes)
         {
-            auto structType = createStructOfClass(classType);
+            auto structType = createLoweredStructForClassType(classType);
             m_structTypes.add(classType, structType);
             replaceClassRefTypes(classType, structType);
         }

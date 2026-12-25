@@ -405,22 +405,6 @@ CapabilityAtomSet CapabilityAtomSet::newSetWithoutImpliedAtoms() const
 
 //// CapabiltySet
 
-CapabilityAtomSet getTargetAtomsInSet(const CapabilitySet& set)
-{
-    CapabilityAtomSet out;
-    for (const auto& i : set.getCapabilityTargetSets())
-        out.add((UInt)i.first);
-    return out;
-}
-
-CapabilityAtomSet getStageAtomsInSet(const CapabilityTargetSet& set)
-{
-    CapabilityAtomSet out;
-    for (const auto& i : set.getShaderStageSets())
-        out.add((UInt)i.first);
-    return out;
-}
-
 CapabilityAtom getTargetAtomInSet(const CapabilityAtomSet& atomSet)
 {
     const auto& targetSet = getAtomSetOfTargets();
@@ -1448,7 +1432,6 @@ CapabilitySet::AtomSets::Iterator CapabilitySet::getAtomSets() const
 }
 
 void CapabilitySet::checkCapabilityRequirement(
-    CheckCapabilityRequirementOptions options,
     CapabilitySet const& available,
     CapabilitySet const& required,
     CapabilityAtomSet& outFailedAvailableSet,
@@ -1484,32 +1467,6 @@ void CapabilitySet::checkCapabilityRequirement(
 
     const auto& availableTargetSets = available.getCapabilityTargetSets();
     const auto& requiredTargetSets = required.getCapabilityTargetSets();
-    if (options == CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms)
-    {
-        // If we have a mismatch in capability-target count we clearly have a
-        // mismatch and will fail
-        auto availableTargetSetsCount = availableTargetSets.getCount();
-        auto requiredTargetSetsCount = requiredTargetSets.getCount();
-        if (availableTargetSetsCount != requiredTargetSetsCount)
-        {
-            auto availableTargets = getTargetAtomsInSet(available);
-            auto requiredTargets = getTargetAtomsInSet(required);
-
-            if (requiredTargetSetsCount > availableTargetSetsCount)
-            {
-                result = CheckCapabilityRequirementResult::AvailableIsNotASuperSetToRequired;
-                requiredTargets.subtractWith((UIntSet)availableTargets);
-                outFailedAvailableSet.add((UIntSet)requiredTargets);
-            }
-            else
-            {
-                result = CheckCapabilityRequirementResult::RequiredIsMissingAbstractAtoms;
-                availableTargets.subtractWith((UIntSet)requiredTargets);
-                outFailedAvailableSet.add((UIntSet)availableTargets);
-            }
-            return;
-        }
-    }
 
     // if all sets in `available` are not a superset to `required` then we have an
     // error.
@@ -1521,33 +1478,6 @@ void CapabilitySet::checkCapabilityRequirement(
             outFailedAvailableSet.add((UInt)availableTarget.first);
             result = CheckCapabilityRequirementResult::RequiredIsMissingAbstractAtoms;
             return;
-        }
-
-        if (options == CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms)
-        {
-            // If we have a mismatch in capability-stage count we clearly have a
-            // mismatch and will fail
-            auto availableStageSetsCount = availableTarget.second.getShaderStageSets().getCount();
-            auto requiredStageSetsCount = reqTarget->getShaderStageSets().getCount();
-            if (availableStageSetsCount != requiredStageSetsCount)
-            {
-                auto availableStages = getStageAtomsInSet(availableTarget.second);
-                auto requiredStages = getStageAtomsInSet(*reqTarget);
-
-                if (requiredStageSetsCount > availableStageSetsCount)
-                {
-                    result = CheckCapabilityRequirementResult::AvailableIsNotASuperSetToRequired;
-                    requiredStages.subtractWith((UIntSet)availableStages);
-                    outFailedAvailableSet.add((UIntSet)requiredStages);
-                }
-                else
-                {
-                    result = CheckCapabilityRequirementResult::RequiredIsMissingAbstractAtoms;
-                    availableStages.subtractWith((UIntSet)requiredStages);
-                    outFailedAvailableSet.add((UIntSet)availableStages);
-                }
-                return;
-            }
         }
 
         for (const auto& availableStage : availableTarget.second.getShaderStageSets())
