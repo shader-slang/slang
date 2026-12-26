@@ -1,0 +1,84 @@
+name: Nightly Slang Build
+
+# Builds Slang for macOS as a universal binary, which holds both the x86_64 and
+# the arm64 slice, in debug and release. The builds run on the current macOS
+# image (`macos-latest`) and on the macOS 27 image. GitHub selects the macOS 27
+# image with the label `xcode-27`, because there is no `macos-27` label.
+#
+# These builds only compile; no test runs on their output. They run nightly and
+# not on every pull request because a universal build compiles every source file
+# twice.
+#
+# This workflow has its own build steps and does not call ci-slang-build.yml,
+# because it builds with CMake options that differ from those of the pull
+# request CI. The CMake options are in the step "Build Slang". It skips
+# slang-llvm, because no LLVM prebuilt holds both slices, and it uses no
+# sccache, because nothing fills a cache for these builds.
+
+on:
+  workflow_dispatch:
+  # Called by nightly.yml, which sets the start time of the nightly run.
+  workflow_call:
+
+permissions:
+  contents: read
+
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build-${{ matrix.macos }}-${{ matrix.config }}-universal
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { macos: macos, config: release, runs-on: macos-latest }
+          - { macos: macos, config: debug, runs-on: macos-latest }
+          - { macos: macos27, config: release, runs-on: xcode-27 }
+          - { macos: macos27, config: debug, runs-on: xcode-27 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          submodules: "false"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Update submodules
+        uses: ./.github/actions/submodule-update-retry
+        timeout-minutes: 15
+        with:
+          fetch-depth: "250"
+
+      # Installs Ninja and sets `cmake_config`, which the step below reads.
+      - name: Setup
+        uses: ./.github/actions/common-setup
+        with:
+          os: macos
+          compiler: clang
+          platform: universal
+          config: ${{ matrix.config }}
+          build-llvm: false
+
+      - name: Build Slang
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: |
+          # CMake reads this variable from the environment to set
+          # CMAKE_OSX_ARCHITECTURES. The generators are universal too, so the
+          # runner executes their native slice.
+          export CMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+
+          cmake --preset default --fresh \
+            -DSLANG_SLANG_LLVM_FLAVOR=DISABLE \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+            -DSLANG_IGNORE_ABORT_MSG=ON
+          cmake --workflow --preset "$CONFIG"

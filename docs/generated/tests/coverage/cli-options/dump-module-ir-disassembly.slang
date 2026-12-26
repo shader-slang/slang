@@ -30,7 +30,8 @@
 // Tagged characterization-unverified: `-dump-module` is a debugging aid with no
 // specified output format, so the exact disassembly spelling is not contractual.
 
-//TEST:SIMPLE(filecheck=CHECK):-dump-module docs/generated/tests/coverage/cli-options/dump-module-ir-disassembly.slang -target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-dump-module docs/generated/tests/coverage/cli-options/dump-module-ir-disassembly.slang -target hlsl -entry main -stage compute
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

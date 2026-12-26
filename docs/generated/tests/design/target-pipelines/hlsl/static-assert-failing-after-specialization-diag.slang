@@ -16,7 +16,7 @@
 // failure carrying our message must be reported, with a note pointing
 // at the specializing call site.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> outBuf;
 

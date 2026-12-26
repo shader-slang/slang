@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // Test that error 30096 is emitted when a differential type's own
 // Differential is not itself.

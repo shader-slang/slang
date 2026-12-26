@@ -3,7 +3,7 @@
 // covers both SPIR-V and GLSL. GLSL has a distinct emit path (slang-emit-glsl.cpp)
 // and could regress independently, so pin the diagnostic for `-target glsl` too.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target glsl
+//TEST:SIMPLE(diag=CHECK):-target glsl
 
 struct TextureArray<T>
 {

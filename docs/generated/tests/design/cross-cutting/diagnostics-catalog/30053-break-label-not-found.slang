@@ -13,7 +13,7 @@
 
 // Using `break` with a label that no enclosing loop bears triggers the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

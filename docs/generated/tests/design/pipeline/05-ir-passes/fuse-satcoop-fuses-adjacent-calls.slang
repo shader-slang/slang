@@ -16,7 +16,8 @@
 // `WaveMatch` region is emitted: the `CHECK-NOT` after it fails if the two
 // calls each kept their own region, which is the unfused shape.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveCountBits'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main
 
 RWStructuredBuffer<int> outBuf;
 

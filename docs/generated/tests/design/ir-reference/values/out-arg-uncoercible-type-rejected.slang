@@ -17,7 +17,7 @@
 // plus the explanatory note, which together show the failure happens
 // before lowering rather than producing a cast opcode.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv-asm -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target spirv-asm -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 

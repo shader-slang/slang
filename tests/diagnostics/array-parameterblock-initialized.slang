@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -no-codegen
+//TEST:SIMPLE(diag=CHECK): -no-codegen
 
 // Header checking infers array bounds and types from initializers. It must still validate
 // array elements when `SemanticsDeclBodyVisitor` will not run for those declarations.

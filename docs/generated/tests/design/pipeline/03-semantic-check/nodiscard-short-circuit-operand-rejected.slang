@@ -16,7 +16,7 @@
 // exhaustive mode makes "only the right operand was reported" part of the
 // assertion.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [NoDiscard]
 bool g()

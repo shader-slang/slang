@@ -11,7 +11,7 @@
 //META: catalog_name=variable-cannot-be-push-and-specialization-constant
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct C { int x; }
 [push_constant][SpecializationConstant] ConstantBuffer<C> pc;

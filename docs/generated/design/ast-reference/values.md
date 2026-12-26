@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: cd5fe829a30362fa6bacf71395cf957c34b3269ebbdb651fde1109f4bea47fac
+generated_at: 2026-12-14T23:58:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: e7c794b8c4a3aaf108f21c88e2c429b76327fc2d3b30f4ed4a02e112a2af96fa
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -19,9 +19,9 @@ witnesses, or generic specialization.
 ## Source
 
 Non-Type `Val` classes are declared in
-[slang-ast-val.h](../../../../source/slang/slang-ast-val.h). The `Val`
+[slang-ast-val.h](../../../../source/slang/ast/slang-ast-val.h). The `Val`
 and `DeclRefBase` abstract bases are in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h). The
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h). The
 `Type` subhierarchy lives in [types.md](types.md); `Type` *is* a
 `Val`, but its concrete classes are documented there to keep this
 page focused on the non-Type Vals.
@@ -29,15 +29,15 @@ page focused on the non-Type Vals.
 The central operation on every class below is substitution.
 `Val::substitute` and the lower-level `Val::substituteImpl` are
 declared on `Val` in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h), and most
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h), and most
 of the classes on this page provide a `_substituteImplOverride` that
 rebuilds the node from substituted operands. The `SubstitutionSet`
 those methods take is declared in
-[slang-ast-support-types.h](../../../../source/slang/slang-ast-support-types.h),
+[slang-ast-support-types.h](../../../../source/slang/ast/slang-ast-support-types.h),
 but its two traversal members —
 `SubstitutionSet::forEachGenericSubstitution` and
 `SubstitutionSet::forEachSubstitutionArg` — are defined at the bottom
-of [slang-ast-val.h](../../../../source/slang/slang-ast-val.h), and
+of [slang-ast-val.h](../../../../source/slang/ast/slang-ast-val.h), and
 show that a substitution set is a chain of `GenericAppDeclRef` and
 `LookupDeclRef` links walked through `DeclRefBase::getBase()`. See
 [Substitution and the substitution cache](#substitution-and-the-substitution-cache)
@@ -138,10 +138,10 @@ Abstract intermediates: `IntVal`, `SizeOfLikeIntVal`,
 ### DeclRef family
 
 `DeclRefBase` is the abstract base (declared in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h)); its
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h)); its
 concrete subclasses below realise the different shapes a decl-ref
 can take. The user-facing API is the template `DeclRef<T>`, declared
-in [slang-ast-support-types.h](../../../../source/slang/slang-ast-support-types.h)
+in [slang-ast-support-types.h](../../../../source/slang/ast/slang-ast-support-types.h)
 and described in [base.md](base.md#support-types).
 
 The four shapes record *how* a declaration was reached; they are not
@@ -150,9 +150,8 @@ differ only in whether the path to the declaration had to be written
 out: a `DirectDeclRef` holds a bare `Decl` operand and so has nothing
 to substitute, and a `MemberDeclRef` whose path is known to be static
 folds back into one — `MemberDeclRef(DirectDeclRef(A), B)` becomes
-`DirectDeclRef(B)`, per the comment at
-[slang-ast-val.h](../../../../source/slang/slang-ast-val.h) lines
-32-35. `GenericAppDeclRef` and `LookupDeclRef` are the two shapes that
+`DirectDeclRef(B)`, per the comment on `MemberDeclRef` in
+[slang-ast-val.h](../../../../source/slang/ast/slang-ast-val.h). `GenericAppDeclRef` and `LookupDeclRef` are the two shapes that
 add information beyond the path — an argument list and a
 `SubtypeWitness` — and so are the two that can make decl-refs to the
 same `Decl` denote different things.
@@ -167,8 +166,7 @@ the same `Box` declaration (assigning one to the other is diagnosed,
 E30019, with both spellings in the message), and a `LookupDeclRef`
 is what makes `T.Elem` inside a generic body mean a different type for
 each conformer of `T`: it carries the `SubtypeWitness` of
-`lookupSource` (see [slang-ast-val.h](../../../../source/slang/slang-ast-val.h)
-lines 62-76), so substituting the witness re-resolves the lookup. The
+`lookupSource` (see `LookupDeclRef` in [slang-ast-val.h](../../../../source/slang/ast/slang-ast-val.h)), so substituting the witness re-resolves the lookup. The
 diagnostic and the per-conformer result were observed by running the
 test bundle; they were not re-run for this revision.
 
@@ -193,8 +191,8 @@ operands that follow that slot.
 | --- | --- | --- | --- | --- |
 | `ConstantIntVal` | `IntVal` | `value: IntegerLiteralValue` (`getValue()`) | (none) | A literal compile-time integer. |
 | `DeclRefIntVal` | `IntVal` | `declRef: DeclRef<VarDeclBase>` (to a value generic param) | (none) | An unsubstituted generic value parameter. |
-| `TypeCastIntVal` | `IntVal` | `base: Val` (`getBase()`) | (none) | An integer cast to a different integer type (the target type is the node's own `type` operand), spelled as a conversion in a compile-time position — e.g. the array bound `int[int(N)]` over a `let N : uint` parameter. |
-| `BuiltinOperationIntVal` | `IntVal` | `op: BuiltinOperationKind` (operand 1), arg `IntVal` operands (from slot 2) | (none) | A still-symbolic builtin operator (e.g. `N / 2`); folds to a `ConstantIntVal` once its operands are concrete. |
+| `TypeCastIntVal` | `IntVal` | `base: Val` (`getBase()`) | (none) | An integer cast to a different integer type (the target type is the node's own `type` operand), spelled as a conversion in a compile-time position — e.g. the array bound `int[int(N)]` over a `let N : uint` parameter. `TypeCastIntVal::tryFoldFromFloat` folds a floating-point constant to an integer constant. |
+| `BuiltinOperationIntVal` | `IntVal` | `op: BuiltinOperationKind` (operand 1), arg `IntVal` operands (from slot 2) | (none) | A still-symbolic builtin operator (e.g. `N / 2`); folds to a `ConstantIntVal` once its operands are concrete, unless its result is target-defined; see `## Notable nodes`. |
 | `SizeOfIntVal` | `SizeOfLikeIntVal` | `valArg: Type` (`getValArg()`) | (none) | Compile-time `sizeof` of a type. |
 | `AlignOfIntVal` | `SizeOfLikeIntVal` | `valArg: Type` (`getValArg()`) | (none) | Compile-time `alignof` of a type. |
 | `CountOfIntVal` | `SizeOfLikeIntVal` | `valArg: Val` (`getValArg()`) | (none) | Compile-time `countof`; the argument is any `Val`, not only a type. |
@@ -287,7 +285,7 @@ expression's syntax-level `Modifiers` into `Val`s before building the
 Because the value ends up on the *type*, it stays there for the rest
 of the compile, and every later decision made about that type sees
 it. [core.meta.slang](../../../../source/slang/core.meta.slang)
-declares `unorm` and `snorm` (lines 44-60 and 62-78) as marking a
+declares `unorm` and `snorm` as marking a
 buffer or texture element type as backed by normalized data, states
 that the modifier does not change the semantics of a `float` or
 vector that carries it, and notes that some platforms require the
@@ -299,8 +297,7 @@ The emission details are IR-level and are covered in
 [../pipeline/06-emit.md](../pipeline/06-emit.md).
 
 The WGSL texture check `__wgsl_check_texture_type` in
-[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) (lines
-1329-1337) is the front-end side of the same decision for WGSL: it
+[hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang) is the front-end side of the same decision for WGSL: it
 `static_assert`s that the texel type `is` one of `float`, `int`,
 `uint` or a 2-4 element vector of them, with the message "WGSL
 supports only f32/i32/u32 type textures". A test-bundle run against an
@@ -309,8 +306,8 @@ earlier commit saw E41400 for `Texture2D<unorm float4>` and none for
 whether that still holds: `is` goes through `isSubtype`, and for a
 `ModifiedType` without `no_diff` the inheritance computation returns
 the base type's inheritance info unchanged
-([slang-check-inheritance.cpp](../../../../source/slang/slang-check-inheritance.cpp)
-lines 2421-2488), which may let the modified type satisfy the test.
+(the `ModifiedType` case of `_calcInheritanceInfo` in
+[slang-check-inheritance.cpp](../../../../source/slang/semantic-checking/slang-check-inheritance.cpp)), which may let the modified type satisfy the test.
 That outcome was not run here. See also
 [../pipeline/06-emit.md](../pipeline/06-emit.md).
 
@@ -382,7 +379,10 @@ each of which is a coefficient times a product of
 `PolynomialIntValFactor`s. The checker uses this representation so
 that equations like `2*N + 3 == 3 + 2*N` resolve to the same
 hash-consed `PolynomialIntVal*`, which is essential for type
-equality on dependent array types.
+equality on dependent array types. When a polynomial reduces to a constant, the
+constant is narrowed to the width of its type with
+`ASTBuilder::narrowValueToConstantType`, so with `uint N = 0xFFFFFFFFu` the
+bound `(N + 1u) * 2u + 1u` is 1 and not 0x200000001.
 
 ### BuiltinOperationIntVal and the single-representation invariant
 
@@ -400,6 +400,25 @@ become concrete. By invariant it is never constructed for `+`, `-`,
 unification can canonicalize them, and the constructor
 `SLANG_ASSERT`s this. (`BuiltinOperationKind` is documented in
 [base.md](base.md#support-types).)
+
+Folding is width-aware. `BuiltinOperationIntVal::tryFoldImpl` maps the result
+type to a `MathIntType` (`getIntegerFoldingMathIntType`, which sees through an
+enum to its tag type), evaluates the operation with `MathIntOps` from
+[slang-math-int-ops.h](../../../../source/core/slang-math-int-ops.h), and returns a
+`ConstantIntVal` whose value is narrowed to that width, so a `uint` sum wraps
+at 32 bits instead of 64. Two kinds of result do not fold. Division by zero is
+undefined and gets its own diagnostic. A target-defined result, such as
+`1 << 40` on `int` or `INT_MIN / -1`, is left as a `BuiltinOperationIntVal`; a
+fold with a diagnostic sink reports it once, and `foldFailureDiagnosed` records
+that so later passes stay quiet. `BuiltinOperationIntVal::hasTargetDefinedValue`
+lets AST-to-IR lowering recognize such a node and emit a target-defined
+constexpr operation. For a `?:`, `getShortCircuitResultArgIndex` names the
+operand that alone gives the value once the condition is constant (and, for
+`&&` and `||`, only when short-circuiting is on), so `true ? 3 : (1 << 32)`
+folds to 3 without folding the other operand. `TypeCastIntVal::tryFoldFromFloat`
+applies the same rule to a floating-point constant: truncation toward zero,
+and no fold for NaN, infinity, or a value that does not fit in the target
+type.
 
 ### Witness and witness-table evidence
 
@@ -427,17 +446,16 @@ equality evidence is spelled: a declared equality constraint such as
 `where T == U` yields a `DeclaredSubtypeWitness` whose `isEquality()`
 is true, which is a different class. Code that must accept either form
 calls the `isTypeEqualityWitness` helper at the end of
-[slang-ast-val.h](../../../../source/slang/slang-ast-val.h) (lines
-1352-1405), which also looks through the `each`, `expand`, `first`,
+[slang-ast-val.h](../../../../source/slang/ast/slang-ast-val.h), which also looks through the `each`, `expand`, `first`,
 `last`, `trim-first` and `trim-last` pack witnesses and requires every
 element witness of a `TypePackSubtypeWitness` to be one; any other
 witness kind answers `false`. Every
 semantic-checking construction site funnels through
 `SemanticsVisitor::createTypeEqualityWitness` in
-[slang-check-conformance.cpp](../../../../source/slang/slang-check-conformance.cpp)
+[slang-check-conformance.cpp](../../../../source/slang/semantic-checking/slang-check-conformance.cpp)
 (line 654), which just forwards to `ASTBuilder::getTypeEqualityWitness`.
 Its callers are all in
-[slang-check-inheritance.cpp](../../../../source/slang/slang-check-inheritance.cpp),
+[slang-check-inheritance.cpp](../../../../source/slang/semantic-checking/slang-check-inheritance.cpp),
 each building the self facet of a type's inheritance linearization:
 line 737 for a non-decl-ref type that is the `selfType` of a
 declaration, line 2116 for an opened existential
@@ -447,8 +465,7 @@ declaration, line 2116 for an opened existential
 `no_diff`-modified type, and line 2499 for the fallback that covers any
 other type. Substitution is the exception: `TypeEqualityWitness::_substituteImplOverride`
 rebuilds the witness directly with `getOrCreate`
-([slang-ast-val.cpp](../../../../source/slang/slang-ast-val.cpp)
-lines 312-319).
+([slang-ast-val.cpp](../../../../source/slang/ast/slang-ast-val.cpp)).
 
 ### SubtypeWitness across packs
 
@@ -485,7 +502,7 @@ substitutions. `LookupDeclRef` represents a decl found by
 witness-table lookup — it carries a witness operand, so that
 specializing the generic value also specializes the lookup. This
 fan-out is why the user-facing `DeclRef<T>` template (in
-[slang-ast-support-types.h](../../../../source/slang/slang-ast-support-types.h))
+[slang-ast-support-types.h](../../../../source/slang/ast/slang-ast-support-types.h))
 is just a typed wrapper around a `DeclRefBase*`.
 
 ### Hash-consing and the ASTBuilder
@@ -506,7 +523,7 @@ also means *all* operands must themselves be canonical — the
 pointers are identical or when their `resolve()` results are, and each
 `Val` memoizes its resolved form in the private `m_resolvedVal` /
 `m_resolvedValEpoch` pair declared in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h). The
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h). The
 surface consequence is that two differently-spelled compile-time
 values compare equal exactly when they hash-cons to one node: inside
 a generic over `let N : int`, `int[2*N+3]` and `int[3+2*N]` are the
@@ -524,7 +541,7 @@ arrays type-checks. The parameter `a` has a bound written
 reach the same hash-consed node. The assignment `c = a` (bound `3+2*N` against `2*N+3`) is checked
 before `N` is substituted, so it succeeds only because the two
 bounds are the same `Val*`; had the two spellings produced distinct
-nodes, `Val::equals` ([slang-ast-base.h](../../../../source/slang/slang-ast-base.h)
+nodes, `Val::equals` ([slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h)
 lines 434-437) would compare unequal resolved nodes and the
 declaration would be rejected as a type mismatch between two different
 array types. Any
@@ -539,7 +556,7 @@ and `hash-consing` entries in [../glossary.md](../glossary.md).
 Substitution is the operation that turns an unspecialized `Val` into a
 specialized one: `Val::substitute` / `Val::substituteImpl` (declared on
 `Val` in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h)) walk a
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h)) walk a
 `SubstitutionSet` and rebuild the node from substituted operands, and
 almost every class on this page supplies a `_substituteImplOverride`
 for that purpose. Because `Val`s form a shared DAG, the same subtree is
@@ -547,11 +564,11 @@ reached many times during one substitution, so a `SubstitutionSet`
 carries a `substitutionCache: SubstitutionCache*` that memoizes the
 result of substituting a given `Val` under a given
 `packExpansionIndex`. That field is declared in
-[slang-ast-support-types.h](../../../../source/slang/slang-ast-support-types.h)
+[slang-ast-support-types.h](../../../../source/slang/ast/slang-ast-support-types.h)
 and the cache type itself, together with the `substituteValWithCache`
 helper that installs a cache for the outermost substitution and
 propagates it through copies of the `SubstitutionSet`, is defined in
-[slang-ast-substitution.h](../../../../source/slang/slang-ast-substitution.h).
+[slang-ast-substitution.h](../../../../source/slang/ast/slang-ast-substitution.h).
 Neither of those headers is in this page's `watched_paths`, so the
 description here is limited to what the declaration sites state; if
 this page is to describe the caching in more detail, both should be

@@ -20,7 +20,10 @@
 // set satisfied the floor. The rejecting side of the same chain is
 // covered by `sm-6-3-feature-on-sm-6-0-rejected-restrictive.slang`.
 
-//TEST:SIMPLE(filecheck=FLOOR):-target hlsl -profile sm_6_3 -entry main -stage compute -restrictive-capability-check
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. The capability of `TraceRayInline` has
+// the floor `sm_6_3`, but DXC rejects `RayQuery` for `cs_6_3`: "Opcode AllocateRayQuery not valid in
+// shader model cs_6_3".
+//TEST:SIMPLE(filecheck=FLOOR,no-downstream-validation):-target hlsl -profile sm_6_3 -entry main -stage compute -restrictive-capability-check
 //TEST:SIMPLE(filecheck=ABOVE):-target hlsl -profile sm_6_6 -entry main -stage compute -restrictive-capability-check
 
 RaytracingAccelerationStructure scene;

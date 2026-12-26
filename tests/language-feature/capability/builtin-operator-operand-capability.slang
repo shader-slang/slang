@@ -4,7 +4,7 @@
 // needs its own recursion into the operands; without it, `main`'s use of `needsNonUniform()` inside
 // `needsNonUniform() + 1u` would be silently missed and no "undeclared capability" diagnostic
 // would fire.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry main -stage compute
 
 RWStructuredBuffer<uint> outputBuffer;
 

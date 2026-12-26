@@ -2,8 +2,8 @@
 
 // Test that generic functions can have default argument values on their parameters.
 
-//TEST(compute):COMPARE_COMPUTE: -shaderobj
-//TEST_DISABLED:SIMPLE:-target hlsl -entry computeMain -dump-ir
+//TEST:COMPARE_COMPUTE(targets=all):
+//DISABLE_TEST:SIMPLE:-target hlsl -entry computeMain -dump-ir
 
 
 interface IValue

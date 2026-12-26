@@ -14,7 +14,7 @@
 // initializer for a two-field struct has nowhere to bind. CHECK pins E30523,
 // whose message carries the expected and actual counts.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S
 {

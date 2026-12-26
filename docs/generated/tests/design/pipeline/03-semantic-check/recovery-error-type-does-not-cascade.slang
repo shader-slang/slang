@@ -15,7 +15,7 @@
 // CHECK pins one E30015 per statement, and exhaustive mode makes "exactly
 // these two, nothing swallowed and nothing cascaded" part of the assertion.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

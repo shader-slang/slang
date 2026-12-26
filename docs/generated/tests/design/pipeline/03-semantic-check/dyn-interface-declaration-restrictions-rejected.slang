@@ -17,7 +17,7 @@
 // one code; the set of six codes is what shows each rule is checked separately
 // rather than folded into a single "unsupported dyn interface" report.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -std 2026
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -std 2026
 
 dyn interface IGen<T>
 //CHECK:      ^^^^ E33072

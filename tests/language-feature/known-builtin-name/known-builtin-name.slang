@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=IR): -entry main -target hlsl -dump-ir -no-codegen
-//TEST:COMPILE: tests/language-feature/known-builtin-name/known_builtin_library.slang -o tests/language-feature/known-builtin-name/known-builtin-cache.slang-module
-//TEST:SIMPLE(filecheck=IR): -r tests/language-feature/known-builtin-name/known-builtin-cache.slang-module -entry main -target hlsl -dump-ir -no-codegen
+//TEST:COMPILE(id=compile): tests/language-feature/known-builtin-name/known_builtin_library.slang -o tests/language-feature/known-builtin-name/known-builtin-cache.slang-module
+//TEST:SIMPLE(filecheck=IR, wait=compile): -r tests/language-feature/known-builtin-name/known-builtin-cache.slang-module -entry main -target hlsl -dump-ir -no-codegen
 
 import known_builtin_library;
 

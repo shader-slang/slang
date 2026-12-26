@@ -3,7 +3,7 @@
 // `CompareLookupResultItems`. The result must not depend on the import order; this file imports
 // `overloaddef` first, see extern-overload-bare-ext-first.slang for the swapped order.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage compute -entry computeMain
 
 import overloaddef;
 import overloadext;

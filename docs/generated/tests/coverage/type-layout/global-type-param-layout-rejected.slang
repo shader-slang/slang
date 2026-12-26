@@ -17,7 +17,7 @@
 // global generic argument without the host API; the placeholder layout is then
 // rejected downstream. The test pins that this combination is an error rather
 // than a silently zero-sized parameter.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 interface IColor { float4 getColor(); }
 type_param TColor : IColor;

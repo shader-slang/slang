@@ -14,7 +14,7 @@
 // A function declared with [require(hlsl)] that calls a builtin
 // requiring sm_6_0 without declaring it triggers E36104.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target glsl -entry main -stage compute -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target glsl -entry main -stage compute -profile sm_5_0
 
 [require(hlsl)]
 void caller()

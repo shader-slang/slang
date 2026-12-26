@@ -14,7 +14,7 @@
 // Assignment requires an l-value on the left. A literal has no storage, so the
 // CHECK pins the not-an-l-value error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { 1 = 2; }
 
 //CHECK: E30011

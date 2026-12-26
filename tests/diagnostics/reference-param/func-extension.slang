@@ -10,7 +10,7 @@
 // Before, an extension for `bwd_diff` or `__apply` of such a function reported an internal
 // compiler error, and one for `fwd_diff` was accepted.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute -experimental-feature
 
 groupshared float sharedFloat;
 

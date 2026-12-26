@@ -13,7 +13,7 @@
 // parser cannot place. The doc's `## Failure modes` section names
 // this as a parse-time diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S { int a; @ int b; };
 //CHECK:          ^ unexpected token

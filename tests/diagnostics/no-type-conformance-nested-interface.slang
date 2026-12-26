@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 // Extends the E50100 diagnostic coverage of `no-type-conformance-structured-buffer.slang`
 // to interface types reached *transitively* — through a struct field or an

@@ -11,7 +11,7 @@
 //META: catalog_name=invalid-attribute-target
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [__AttributeUsage(7)]
 struct MyAttr {}

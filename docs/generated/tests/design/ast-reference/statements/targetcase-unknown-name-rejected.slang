@@ -14,7 +14,7 @@
 // rejected; the CHECK pins the E29110 unknown-target-name diagnostic on
 // the label token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cpp -entry computeMain -stage compute
 
 float helper()
 {

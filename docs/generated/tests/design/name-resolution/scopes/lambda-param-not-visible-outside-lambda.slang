@@ -15,7 +15,7 @@
 // held it was popped with the lambda expression. The annotated E30015 at the
 // bare `p` is the observation.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int applyF<F : IFunc<int, int>>(F f, int v)
 {

@@ -15,7 +15,7 @@
 // only way the diagnostic can appear is the deferred decode path; the CHECK
 // pins the digit-count wording that distinguishes it from a generic bad escape.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

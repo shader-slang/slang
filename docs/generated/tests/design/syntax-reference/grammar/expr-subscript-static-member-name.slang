@@ -23,7 +23,7 @@
 // Pinning the *name each message quotes* is therefore the observation; both
 // arms would report the same thing if the rewrite were unconditional.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Box
 {

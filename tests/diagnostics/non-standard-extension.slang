@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -warnings-as-errors 30856
+//TEST:SIMPLE(diag=CHECK): -warnings-as-errors 30856
 
 interface ICompatibleWith<T> {}
 interface IBase {}

@@ -15,7 +15,7 @@
 // generic could not be specialized for the given arguments, proving N must be
 // bound explicitly or inferred by ordinary generic-argument rules.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void addHelper(inout int acc, int v)
 {

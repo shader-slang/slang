@@ -6,11 +6,11 @@
 //   #9446 CoopVec<T, 0>  (zero-sized)
 //   #9448 CoopVec<T, N>  (general)
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry diffPairParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=DIFFPTR,non-exhaustive):-target spirv -entry diffPtrPairParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=ATOMIC,non-exhaustive):-target spirv -entry atomicParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=COOPVEC,non-exhaustive):-target spirv -entry coopVecParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=COOPVEC0,non-exhaustive):-target spirv -entry coopVecZeroParam -stage vertex
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry diffPairParam -stage vertex
+//TEST:SIMPLE(diag=DIFFPTR,non-exhaustive):-target spirv -entry diffPtrPairParam -stage vertex
+//TEST:SIMPLE(diag=ATOMIC,non-exhaustive):-target spirv -entry atomicParam -stage vertex
+//TEST:SIMPLE(diag=COOPVEC,non-exhaustive):-target spirv -entry coopVecParam -stage vertex
+//TEST:SIMPLE(diag=COOPVEC0,non-exhaustive):-target spirv -entry coopVecZeroParam -stage vertex
 
 // DifferentialPair<T> as a varying parameter
 [shader("vertex")]

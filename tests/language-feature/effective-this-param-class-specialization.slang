@@ -103,16 +103,16 @@ class GenericFieldBackedPropertyClass
 // Each thunk keeps the receiver mode from the unspecialized interface requirement even though its
 // specialized receiver value type is a class.
 // CHECK-LABEL: [nameHint("MutatingClass.$__syn_mutate")]
-// CHECK: func {{.*}} : Func(Void, BorrowInOutParam(%MutatingClass))
+// CHECK: func {{.*}} : Func(Void, BorrowInOutParam(ClassRef(%MutatingClass)))
 // CHECK-LABEL: [nameHint("ConstRefClass.$__syn_read")]
-// CHECK: func {{.*}} : Func(Int, BorrowInParam(%ConstRefClass,
+// CHECK: func {{.*}} : Func(Int, BorrowInParam(ClassRef(%ConstRefClass),
 // CHECK-LABEL: [nameHint("RefClass.$__syn_update")]
-// CHECK: func {{.*}} : Func(Void, RefParam(%RefClass,
-// CHECK: func {{.*}} : Func(Void, BorrowInOutParam(%FieldBackedPropertyClass), Int)
-// CHECK: func {{.*}} : Func(Void, %NonmutatingFieldBackedPropertyClass, Int)
+// CHECK: func {{.*}} : Func(Void, RefParam(ClassRef(%RefClass),
+// CHECK: func {{.*}} : Func(Void, BorrowInOutParam(ClassRef(%FieldBackedPropertyClass)), Int)
+// CHECK: func {{.*}} : Func(Void, ClassRef(%NonmutatingFieldBackedPropertyClass), Int)
 
 // The synthesized setter's value parameter remains In even though its substituted value type is
 // non-copyable. A mode re-adjustment bug would wrap the final parameter in BorrowInParam.
 // CHECK-LABEL: [nameHint("GenericFieldBackedPropertyClass")]
-// CHECK: func {{.*}} : Func(Void, BorrowInOutParam(%GenericFieldBackedPropertyClass),
+// CHECK: func {{.*}} : Func(Void, BorrowInOutParam(ClassRef(%GenericFieldBackedPropertyClass)),
 // CHECK-SAME: %NonCopyablePropertyValue)

@@ -14,7 +14,7 @@
 // naming the resolved module path. This pins that for numerics, whose
 // public entry point lands in slang/numerics.slang-module.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 import slang.numerics;
 /*CHECK:

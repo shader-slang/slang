@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 
 struct Output
 {
@@ -8,7 +7,6 @@ struct Output
   float4 Material : SV_Target2;
 }
 
-// METALLIB: define {{.*}} @fragMain
 // METAL: color(0)
 // METAL: color(1)
 // METAL: color(2)

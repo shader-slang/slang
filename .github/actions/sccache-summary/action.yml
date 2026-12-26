@@ -1,0 +1,65 @@
+name: Summarize sccache reports
+description: >-
+  Write one table to the job summary, with a row for every needed job that
+  returned the `row` output of the sccache-report action, and a total row. A
+  job that did not return a row (it was skipped, or it stopped before the
+  report step) has no row in the table.
+
+inputs:
+  needs-json:
+    description: The result of `toJSON(needs)` in the calling job.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Summarize sccache reports
+      shell: bash
+      # A report problem must never fail a workflow.
+      continue-on-error: true
+      env:
+        NEEDS_JSON: ${{ inputs.needs-json }}
+      run: |
+        # One line for each job that has a row: key, then the numbers of the row.
+        rows="$(printf '%s' "$NEEDS_JSON" | jq -r '
+          to_entries[]
+          | ((.value.outputs // {})["sccache-row"] // "") as $row
+          | select($row != "")
+          | ($row | fromjson) as $r
+          | [.key, $r.used_mib, $r.limit_mib, $r.hits, $r.misses, $r.writes, $r.verdict]
+          | @tsv')"
+
+        if [[ -z "$rows" ]]; then
+          echo "No job returned sccache statistics; no table."
+          exit 0
+        fi
+
+        table="$(printf '%s\n' "$rows" | awk -F '\t' '
+          function rate(hits, misses) { return (hits + misses > 0) ? 100 * hits / (hits + misses) : 0 }
+          function full(used, limit) { return (limit > 0) ? 100 * used / limit : 0 }
+          {
+            printf "| %s | %d / %d | %.0f%% | %d / %d | %.1f%% | %d | %s |\n",
+              $1, $2, $3, full($2, $3), $4, $5, rate($4, $5), $6, $7
+            used += $2; limit += $3; hits += $4; misses += $5; writes += $6
+          }
+          END {
+            printf "| **Total** | **%d / %d** | **%.0f%%** | **%d / %d** | **%.1f%%** | **%d** | |\n",
+              used, limit, full(used, limit), hits, misses, rate(hits, misses), writes
+          }')"
+
+        output="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+        {
+          echo "### sccache size and hit rate"
+          echo
+          echo "| Job | Used / limit (MiB) | Full | Hits / misses | Hit rate | Writes | Verdict |"
+          echo "| --- | ---: | ---: | ---: | ---: | ---: | --- |"
+          printf '%s\n' "$table"
+          echo
+          echo "Verdicts, from the share of the limit that is used:"
+          echo
+          echo "- **FULL** (95% or more): sccache removes the least recently used objects. If the hit rate is low, raise the limit."
+          echo "- **NEAR** (80% to 95%): the next commits can make sccache remove objects. Watch the hit rate."
+          echo "- **OK** (50% to 80%): the limit has room. No change is needed."
+          echo "- **ROOM** (less than 50%): the limit can be lower. The total of all keys must stay below the 10 GB limit of the GitHub Actions cache."
+          echo
+        } >> "$output"

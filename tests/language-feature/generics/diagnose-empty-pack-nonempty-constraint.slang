@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Passing an empty type pack to a generic with a `where nonempty(T)` constraint
 // should produce error 30414.

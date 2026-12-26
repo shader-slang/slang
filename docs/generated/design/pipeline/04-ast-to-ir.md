@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-02T21:23:55Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: d36bd32950d8e216a645e2f63012cb6f30c73a414e519ae8b99f0ce0aa00a0c6
+generated_at: 2026-12-14T23:55:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: e292512f43559db5727252d5539ed6a756a71df604b2ebf22aa002b3205bac2c
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -24,14 +24,14 @@ opcode that the lowering step must produce.
   modules wholesale; those are linked in by a later IR pass before code
   generation. The one exception is targeted prelinking: lowering queues
   two kinds of imported symbol in `externalSymbolsToPrelink` (declared at
-  line 540) and `prelinkIR` (called at line 15605) clones them into this
+  line 541) and `prelinkIR` (called at line 16359) clones them into this
   module before it is returned (see
   [04b-pre-link-passes.md](04b-pre-link-passes.md)). The first kind is an
-  imported `[unsafeForceInlineEarly]` function (queued at line 13889), so
+  imported `[unsafeForceInlineEarly]` function (queued at line 14557), so
   the mandatory optimization passes can see its body. The second kind is
   an interface owned by another module: `tryBorrowInterfaceFromOwningModule`
-  (line 12030) lowers such an interface as a bare declaration plus a
-  queued reference to the owning module's definition (queued at line 12127),
+  (line 12622) lowers such an interface as a bare declaration plus a
+  queued reference to the owning module's definition (queued at line 12719),
   instead of re-deriving every requirement from the AST; the clone replaces
   the declaration before any mandatory pass runs. It falls back to
   deriving the interface from the AST when the decl belongs to the module
@@ -41,14 +41,14 @@ opcode that the lowering step must produce.
   declaration the `IRComInterfaceDecoration` that `visitInheritanceDecl`
   reads before prelink runs. That clone and the
   whole mandatory pass block run *before* the `LOWER-TO-IR` snapshot
-  `-dump-ir` prints (line 15853), so the first dump is not the raw
+  `-dump-ir` prints (line 16620), so the first dump is not the raw
   output of the lowering walk: a prelinked body is already there,
   normally inlined into its caller.
 
 ## Lowering driver
 
 The entry point is in
-[slang-lower-to-ir.h](../../../../source/slang/slang-lower-to-ir.h):
+[slang-lower-to-ir.h](../../../../source/slang/lower-to-ir/slang-lower-to-ir.h):
 
 ```cpp
 RefPtr<IRModule> generateIRForTranslationUnit(
@@ -62,7 +62,7 @@ how a `SpecializedComponentType` binds specialization parameters, and
 as a public symbol so linking keeps the witness table alive.
 
 The implementation lives in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp).
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp).
 The lowering visitor descends the AST top-down: it walks decls,
 allocates corresponding IR instructions, recurses into bodies (whose
 unparsed forms have by now been parsed and checked, see
@@ -76,44 +76,44 @@ state through `IRGenContext` / `SharedIRGenContext`.
 ### `LoweredValInfo` and the lowering environment
 
 A lowered expression is not always a plain `IRInst*`, so lowering
-returns a `LoweredValInfo` (line 120). Its `Flavor` enum distinguishes
+returns a `LoweredValInfo` (line 121). Its `Flavor` enum distinguishes
 `None`, a `Simple` r-value, a `Ptr` l-value, and the compound forms
 lowering must keep symbolic until a use site decides how to read or
 write them:
 
 | Compound flavor | Slang surface that produces it | Use site emits |
 | --- | --- | --- |
-| `BoundMember` | `obj.method` as a value before the call (line 5845), or a field whose base is itself deferred | `get_field` / `get_field_addr` for a field (`extractField`, line 1157); the resolved function value for a method |
-| `BoundStorage` | a `property` / `__subscript` access whose accessor set is more than a lone `get` (line 1146) — `c.doubled`, `buf[i]` | a `call` to the `get` accessor on a read and to `set` on a write; a `ref` accessor instead collapses the value to a `Ptr` |
-| `SwizzledLValue` | a vector swizzle in l-value position — `v.xy = ...` (line 7456) | `swizzle` on a read (line 1306); on a write, `swizzledStore` when the base is a `Ptr` (line 10127) and otherwise `swizzleSet` plus a store back (line 10084) |
-| `SwizzledMatrixLValue` | a matrix swizzle in l-value position — `m._m00_m11 = ...` (line 7366) | on a read, two nested `getElement`s per component plus a `makeVector` when more than one is selected; `matrixSwizzleStore` on a write (line 10161) |
-| `ExtractedExistential` | an interface-typed value opened in l-value position (line 7310) | the extracted value as it stands; a write re-wraps the source with `makeExistential` first (line 10351) |
-| `ImplicitCastedLValue` | an implicit conversion on an `out` / `inout` argument (line 7339) | In the argument position this flavor is written for, `tryGetAddress` takes the base's address and emits a single cast inst yielding the `Ptr(T)` the call consumes — `inOutImplicitCast` for `ParamPassingMode::BorrowInOut`, `outImplicitCast` otherwise (line 9938). The read-cast / write-cast-then-store form applies only where no address is available. Only round-trippable types qualify: an `int`/`float` cast here is rejected with `E30047` plus note `E30063`. |
+| `BoundMember` | `obj.method` as a value before the call (line 6329), or a field whose base is itself deferred | `get_field` / `get_field_addr` for a field (`extractField`, line 1198); the resolved function value for a method |
+| `BoundStorage` | a `property` / `__subscript` access whose accessor set is more than a lone `get` (line 1187) — `c.doubled`, `buf[i]` | a `call` to the `get` accessor on a read and to `set` on a write; a `ref` accessor instead collapses the value to a `Ptr` |
+| `SwizzledLValue` | a vector swizzle in l-value position — `v.xy = ...` (line 7947) | `swizzle` on a read (line 1370); on a write, `swizzledStore` when the base is a `Ptr` (line 10662) and otherwise `swizzleSet` plus a store back (line 10619) |
+| `SwizzledMatrixLValue` | a matrix swizzle in l-value position — `m._m00_m11 = ...` (line 7857) | on a read, two nested `getElement`s per component plus a `makeVector` when more than one is selected; `matrixSwizzleStore` on a write (line 10696) |
+| `ExtractedExistential` | an interface-typed value opened in l-value position (line 7801) | the extracted value as it stands; a write re-wraps the source with `makeExistential` first (line 10886) |
+| `ImplicitCastedLValue` | an implicit conversion on an `out` / `inout` argument (line 7830) | In the argument position this flavor is written for, `tryGetAddress` takes the base's address and emits a single cast inst yielding the `Ptr(T)` the call consumes — `inOutImplicitCast` for `ParamPassingMode::BorrowInOut`, `outImplicitCast` otherwise (line 10481). The read-cast / write-cast-then-store form applies only where no address is available. Only round-trippable types qualify: an `int`/`float` cast here is rejected with `E30047` plus note `E30063`. |
 
 `Subscript` is declared but has no construction site. The right-hand
-column is what `materialize` (line 1206) and `getSimpleVal` (line 1364)
+column is what `materialize` (line 1266) and `getSimpleVal` (line 1424)
 produce when a flavor is forced down to a single `IRInst*`, and what
-the `assign` switch (line 10006) produces on the write side.
+the `assign` switch (line 10568) produces on the write side.
 
 Per-environment caches sit on `IRGenEnv`: `mapDeclToValue` for decls
-and `mapValToValue` (line 472) for `Val`s. `lowerVal` and `lowerType`
-both route through `lowerValWithCache` (line 3099), which only looks up
+and `mapValToValue` (line 473) for `Val`s. `lowerVal` and `lowerType`
+both route through `lowerValWithCache` (line 3207), which only looks up
 and stores the key it is given, caching completed results so recursive
 `Val` graphs are not disturbed by an in-progress entry. `lowerVal`
 resolves its argument (`val->resolve()`) before the lookup, whereas
 `lowerType` keys the cache with the type it was passed. The cache is per
 environment because a nested generic environment can bind the same `Val`
 to a different IR parameter. `lowerType` (line
-3127) still runs `lowerAssociatedVals` and `lowerRelatedTypes` after a
+3235) still runs `lowerAssociatedVals` and `lowerRelatedTypes` after a
 cache hit, because those are contextual side effects on the current
 module rather than part of the `Val`-to-IR mapping.
 
 ## IRBuilder and instruction creation
 
 `IRBuilder` (declared in
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) line 3201
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line 3249
 and forward-declared in
-[slang-ir.h](../../../../source/slang/slang-ir.h)) is the canonical way
+[slang-ir.h](../../../../source/slang/ir/slang-ir.h)) is the canonical way
 to create IR instructions:
 
 - It owns the current insertion point inside a block / function /
@@ -121,7 +121,7 @@ to create IR instructions:
 - It hash-conses *hoistable* values (types, constants, certain pure
   operators) so that two structurally equal values share one `IRInst*`.
   The flag bit `kIROpFlag_Hoistable` declared in
-  [slang-ir.h](../../../../source/slang/slang-ir.h) tags opcodes that are
+  [slang-ir.h](../../../../source/slang/ir/slang-ir.h) tags opcodes that are
   deduplicated this way. The separate `kIROpFlag_Global` flag marks
   opcodes that are always hoisted to module scope but are **never**
   deduplicated.
@@ -135,15 +135,15 @@ Hoistable / global value semantics are the topic of
 [../cross-cutting/ir-instructions.md](../cross-cutting/ir-instructions.md).
 
 The build-time generated `slang-ir-insts-enum.h`, derived from
-[slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua) and
-included by [slang-ir.h](../../../../source/slang/slang-ir.h), provides the
+[slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua) and
+included by [slang-ir.h](../../../../source/slang/ir/slang-ir.h), provides the
 `IROp` enum used throughout lowering.
 
 ## Mapping AST constructs to IR
 
 The lowering visitor maps each AST family to a small set of IR
 constructs. This table is illustrative; the code in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
 is authoritative.
 
 | AST | Resulting IR |
@@ -156,12 +156,12 @@ is authoritative.
 | `InterfaceDecl` | An `IRInterfaceType` whose requirement-key entries are `IRStructKey`s or hoistable `IRBuiltinRequirementKey`s (see [Generics and existentials](#generics-and-existentials)) |
 | `GenericDecl` | An `IRGeneric` (a function-shaped instruction whose body computes type-level values) |
 | `BlockStmt` | A sequence of basic blocks; locals turn into `IRVar` |
-| `IfStmt`, `ForStmt`, `WhileStmt`, `SwitchStmt` | Structured branches whose join point is an explicit operand on the terminator (see [../../../design/ir.md](../../../design/ir.md) for the structured-CFG encoding) |
+| `IfStmt`, `ForStmt`, `WhileStmt`, `SwitchStmt` | Structured branches whose join point is an explicit operand on the terminator (see [../../../design/ir.md](../../../design/ir.md) for the structured-CFG encoding); the condition of an `if` or `while` is a `ConditionClause` (see [Conditions](#conditions-and-condition-scopes)) |
 | `ReturnStmt` | An `IRReturn` terminator |
 | `BuiltinOperatorExpr` (checker fast-path arithmetic / comparison / bitwise / unary) | A single pure value inst (`kIROp_Add`, `kIROp_Mul`, `kIROp_Eql`, `kIROp_BitAnd`, `kIROp_Neg`, ...) emitted directly by `lowerBuiltinOperatorExpr` |
 | `InvokeExpr` (general operator / function call) | An `IRCall` (after callable resolution) |
 | `MemberExpr` | A `IRFieldAddress` / `IRFieldExtract` (lvalue vs rvalue) |
-| `IndexExpr` | `subscriptValue` (line 7046) emits `getElement` for a value base, `getElementPtr` for a pointer base; a `__subscript` arrives as an `InvokeExpr`, routed through `lowerStorageReference` |
+| `IndexExpr` | `subscriptValue` (line 7513) emits `getElement` for a value base, `getElementPtr` for a pointer base; a `__subscript` arrives as an `InvokeExpr`, routed through `lowerStorageReference` |
 | `AssignExpr` | `assignExpr` writes through the left side's `LoweredValInfo` — `store` for a `Ptr`, `swizzledStore` for a swizzle, a setter `call` for `BoundStorage` |
 | `BuiltinCastExpr` (checked form of `T(x)` and of implicit numeric conversion) | The one conversion inst picked by `IRBuilder::emitCast`'s style table: `intCast`, `floatCast`, `castIntToFloat`, `castFloatToInt`, ... |
 | `BreakStmt`, `ContinueStmt` | An `unconditionalBranch` to the enclosing statement's break / continue label block |
@@ -171,7 +171,7 @@ is authoritative.
 | `WitnessTable` (synthesized in checking) | An `IRWitnessTable`, or — for a `SynthesizedModifier`-tagged conformance — a single intrinsic inst (see [Generics and existentials](#generics-and-existentials)) |
 
 A few intrinsic-op call sites are special-cased in
-`emitCallToDeclRef` (line 977) rather than emitted verbatim. Notably a `(void)expr`
+`emitCallToDeclRef` (line 1005) rather than emitted verbatim. Notably a `(void)expr`
 cast reaches lowering as the builtin `__init(T)` on `void` with opcode
 `kIROp_CastToVoid`; lowering evaluates the operand for its side effects
 and yields the canonical `IRVoidLit` from `getVoidValue()` instead of
@@ -187,8 +187,8 @@ Most built-in arithmetic does not lower as a call. During checking, a
 recognized scalar/vector/matrix operator on builtin numeric or `bool`
 operands is rewritten to a `BuiltinOperatorExpr` carrying a resolved
 `BuiltinOperationKind` (see `convertToBuiltinArithmeticOp` in
-[slang-check-expr.cpp](../../../../source/slang/slang-check-expr.cpp)).
-`lowerBuiltinOperatorExpr` (line 4859) switches on that enum and emits the
+[slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp)).
+`lowerBuiltinOperatorExpr` (line 5317) switches on that enum and emits the
 matching pure IR op directly via `emitIntrinsicInst`, skipping callable
 resolution entirely. The element type only matters for `%`, which picks `kIROp_FRem` or
 `kIROp_IRem` from the node's `elementTypeIsFloatingPoint` flag; the checker
@@ -197,18 +197,26 @@ generic parameter at lowering time. `?:`, `&&`, and `||` are still lowered
 through their dedicated control-flow paths and are `SLANG_UNEXPECTED` here.
 
 Compile-time integer expressions take a parallel path on the `Val`
-side. `visitBuiltinOperationIntVal` (line 1936) in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
+side. `visitBuiltinOperationIntVal` (line 2021) in
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
 lowers a `BuiltinOperationIntVal` (the checked, folded form of a
 constant operator expression) to the hoistable `constexpr*` opcode keyed
 on its `BuiltinOperationKind` (`emitConstexprAdd`, `emitConstexprDiv`,
 `emitConstexprSelect`, ...). The `constexpr*` ops are hoistable, so equal compile-time expressions
 deduplicate to one inst.
 
+An operation whose arguments are constants but whose result is
+target-defined cannot be folded, for example a shift by too large an
+amount. For such `Shl`, `Shr`, `Div` and `IRem` values,
+`hasTargetDefinedValue` is true, and `getTargetDefinedConstexprOp`
+(line 1984) selects a `TargetDefined` opcode (emitted near line 2046).
+IR SCCP neither folds nor reports this op. For example, `int a[1 << 40]`
+lowers its size to `constexprShlTargetDefined(1, 40)`.
+
 Arithmetic on a generic value parameter (for example `int a[N / 2];`)
 is the surface that reaches these opcodes. `+`, `-`, `*` and unary `-`
 instead arrive as a `PolynomialIntVal`, which `visitPolynomialIntVal`
-(line 2038) lowers to the same opcode family; a literal-only expression
+(line 2139) lowers to the same opcode family; a literal-only expression
 folds to a `ConstantIntVal` and becomes a plain `IRIntLit`.
 
 ## Generics and existentials
@@ -224,11 +232,11 @@ IR remain target-agnostic and keeps the lowering step relatively
 small.
 
 Witness tables (computed by
-[slang-check-conformance.cpp](../../../../source/slang/slang-check-conformance.cpp))
+[slang-check-conformance.cpp](../../../../source/slang/semantic-checking/slang-check-conformance.cpp))
 become `IRWitnessTable` insts whose entries map interface
 requirements to the concrete implementations.
-`visitInheritanceDecl` (line 10983) creates the table and
-`lowerWitnessTable` (line 10867) fills it in:
+`visitInheritanceDecl` (line 11518) creates the table and
+`lowerWitnessTable` (line 11402) fills it in:
 
 ```cpp
 void lowerWitnessTable(
@@ -239,8 +247,8 @@ void lowerWitnessTable(
 ```
 
 The last parameter is the decl-ref of the *base* (interface) side of the
-conformance, obtained from `getWitnessTableBaseDeclRef` (lines 10684 and
-10695). When it is non-null, every requirement witness taken out of the
+conformance, obtained from `getWitnessTableBaseDeclRef` (lines 11219 and
+11230). When it is non-null, every requirement witness taken out of the
 AST requirement dictionary is `specialize`d through it before being
 lowered, so an entry copied from a generic interface carries the
 conforming type's substitutions. It is null only when the conformance's
@@ -251,16 +259,16 @@ no interface parameter stays flat, while one inherited from the
 interface's default implementation carries an inner `specialize` binding
 the interface's own parameters, then an outer one supplying the
 conforming type and its witness table. Names in a `-dump-ir` listing go
-through `scrubName` ([slang-ir.cpp](../../../../source/slang/slang-ir.cpp)
-line 7752), which escapes every non-alphanumeric byte as `x` plus its hex
+through `scrubName` ([slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp)
+line 7886), which escapes every non-alphanumeric byte as `x` plus its hex
 value, so `IFoo_zero` prints as `IFoox5Fzero`.
 
 Per-entry lowering is factored into `lowerWitnessEntryValue`
-(line 10713), which switches on the `RequirementWitness::Flavor`: a
+(line 11248), which switches on the `RequirementWitness::Flavor`: a
 `declRef` witness lowers through `emitDeclRef`, a `val` witness through
 `lowerSimpleVal`, and a `witnessTable` witness recursively materializes
 a nested `IRWitnessTable`, memoized in the non-owning
-`IRGenContext::mapASTWitnessTableToIRWitnessTable` (line 688) so copied
+`IRGenContext::mapASTWitnessTableToIRWitnessTable` (line 703) so copied
 contexts share the cache for the current insertion / generic environment.
 
 ### Generic interface requirements
@@ -271,11 +279,11 @@ records as a sibling `GenericDecl` whose `inner` is a
 `GenericTypeConstraintDecl`. Such an entry is not a flat value: it must
 supply the method-local generic parameters. `lowerWitnessTable`
 recognizes that shape and routes it to
-`lowerWitnessEntryValueInGenericWitnessTable` (line 10798), which
+`lowerWitnessEntryValueInGenericWitnessTable` (line 11333), which
 
 - opens a nested `IRGenEnv` and its own nested-witness-table cache,
 - emits the requirement's own generic parameters with `emitGenericDecl`
-  (lines 13016 and 13113),
+  (lines 13643 and 13740),
 - lowers the satisfying witness inside that environment, and
 - closes only the generics it opened, via the `stopBeforeGeneric`
   parameter of `finishOuterGenerics`.
@@ -283,13 +291,13 @@ recognizes that shape and routes it to
 The result is a requirement-local `IRGeneric` stored as the witness-table
 entry value, so a use site becomes
 `specialize(lookupWitness(table, key), methodArgs...)`.
-`canDeclLowerToAGeneric` (line 14917) has the matching rule on the decl
+`canDeclLowerToAGeneric` (line 15613) has the matching rule on the decl
 side: a `GenericTypeConstraintDecl` lowers to a generic exactly when it
 is the `inner` of a `GenericDecl`.
 
 Which constraint decls become *generic parameters* at all is decided by
 `isGenericConstraintParameterDecl` (declared in
-[slang-ast-decl.h](../../../../source/slang/slang-ast-decl.h) line 1244);
+[slang-ast-decl.h](../../../../source/slang/ast/slang-ast-decl.h) line 1262);
 `emitGenericDecl` and the substitution-argument walk in
 `ExprLoweringContext` both consult it. Constraints that are instead
 interface requirements are lowered as requirement keys.
@@ -313,7 +321,7 @@ representation:
   that gets its own entry. A relocated non-equality subtype constraint gets a
   `WitnessTableType(bound)` requirement value, wrapped in an `IRGeneric`
   when it is the `inner` of a `GenericDecl`.
-- `visitGenericTypeConstraintDecl` (line 10564) therefore recognizes just
+- `visitGenericTypeConstraintDecl` (line 11099) therefore recognizes just
   two interface-requirement shapes — a constraint that is a direct member
   of an `InterfaceDecl`, and a constraint that is the `inner` of a
   `GenericDecl` directly under an `InterfaceDecl` — plus the
@@ -323,8 +331,8 @@ representation:
 ### Requirement keys
 
 Each interface requirement is identified by a *requirement key*.
-`getInterfaceRequirementKey` (line 1748) in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
+`getInterfaceRequirementKey` (line 1814) in
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
 returns an `IRInst*` (cached per requirement `Decl` in
 `SharedIRGenContext::interfaceRequirementKeys`) of one of two shapes:
 
@@ -366,14 +374,14 @@ for how that representation is built. Lowering consumes it in three places:
   passes reconstruct a table from those operands if one is needed. Because
   the placeholder `LoweredValInfo` normally installed *before*
   `lowerType(subType)` is installed *after* it for a callable subtype
-  (lines 11118-11134), so lowering the callable decl-ref sees the real
+  (lines 11653-11670), so lowering the callable decl-ref sees the real
   callable.
-- **The interface members.** A `SynthesizedFuncDecl` (line 13915) — the
+- **The interface members.** A `SynthesizedFuncDecl` (line 14586) — the
   `fwd_diff` member the interface requires — is lowered by creating an
   `IRFunc`, replacing it with `emitIntrinsicInst` of the decl's stored
   `irOp` (`kIROp_ForwardDifferentiate` here), and rewriting the
   decl→value mapping to that inst.
-- **Associated values.** `lowerAssociatedVals` (line 4402) reads the
+- **Associated values.** `lowerAssociatedVals` (line 4860) reads the
   `DifferentiableAttribute` of the function being lowered and attaches
   each associated value with `IRBuilder::addAnnotation`. It skips a decl
   for which `isInterfaceRequirement` holds, and substitutes a stored
@@ -382,9 +390,9 @@ for how that representation is built. Lowering consumes it in three places:
 A function-typed conformance also changes what `this` means for the
 synthesized extension's members, but the redirect lives in checking:
 lowering asks `findEffectiveThisParamInfo` (declared in
-[slang-syntax.h](../../../../source/slang/slang-syntax.h)) for the
+[slang-syntax.h](../../../../source/slang/ast/slang-syntax.h)) for the
 recorded type and passing mode and adds it in `addThisParameter`
-(line 3961).
+(line 4407).
 
 ### Variadic pack-count witnesses
 
@@ -406,10 +414,10 @@ witness-table representation as other data-free generic witnesses:
   (concrete) instance through the `emitConcreteVariadicPackCountWitness`
   helper, which creates one module-level proof-only `IRWitnessTable` and
   caches it on
-  `SharedIRGenContext::concreteVariadicPackCountWitnessTable` (line 534)
+  `SharedIRGenContext::concreteVariadicPackCountWitnessTable` (line 535)
   so every specialized call site reuses a single table rather than
   emitting a fresh one. A global-generic-param form is handled by
-  `visitGenericVariadicPackCountConstraintDecl` (line 10635), which emits
+  `visitGenericVariadicPackCountConstraintDecl` (line 11170), which emits
   an `IRGlobalGenericParam` of the same witness type; that visitor now
   asserts up front that a pack-count constraint is never an interface
   requirement.
@@ -421,9 +429,9 @@ handful of constructs become problems only when lowering tries to
 encode them — typically because a feature is unsupported on a given
 target or a synthesized witness cannot be produced. For example, when
 the assignment-lowering switch in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
 reaches an assignment whose left-hand side it cannot encode, it emits
-`Diagnostics::UnsupportedAssignmentTarget` (line 10382), recovering the
+`Diagnostics::UnsupportedAssignmentTarget` (line 10917), recovering the
 nearest non-zero source location from the builder's source-loc info,
 rather than aborting via `SLANG_UNIMPLEMENTED_X`. The left-hand sides
 that get there are the ones the flavor table above has already collapsed
@@ -451,13 +459,13 @@ depend on facts only the lowering walk has:
   (`{ }`, `{ ; }`) stays silent.
 - **Runaway constructor-call lowering.** `visitInvokeExprImpl` counts its
   own recursion depth in `IRGenContext::invokeLoweringRecursionDepth` and,
-  past `kMaxIRInvokeLoweringRecursionDepth` (128, line 4957), diagnoses
+  past `kMaxIRInvokeLoweringRecursionDepth` (128, line 5430), diagnoses
   `Diagnostics::MaximumTypeNestingLevelExceeded` and yields
   `getPoison(type)` rather than overflowing the native stack on an
   infinitely nesting type that keeps synthesizing constructor calls.
   The counter advances once per nested `InvokeExpr` (arguments are
-  lowered from `addDirectCallArgs`, line 4605), and the guard at line 4958
-  runs before the increment, so 128 nested calls still compile and 129 is
+  lowered from `addDirectCallArgs`, line 5063), and the guard at line 5431
+  runs before the increment (line 5442), so 128 nested calls still compile and 129 is
   the first to report `fatal error[E39997]: maximum type nesting level
   exceeded`.
 
@@ -468,11 +476,11 @@ separate output object; the one other lasting effect is a mutation of
 the checked AST — when a registered entry point carries no explicit
 `EntryPointAttribute`, lowering creates one (filling its capability set
 from the entry-point profile) and calls `addModifier` on the function
-decl at line 15305, so that ordinary function lowering recognizes it as
+decl at line 16001, so that ordinary function lowering recognizes it as
 an entry point:
 
 - The entry-point IR functions and their decorations are children of
-  that module — the loop at line 15528 lowers each registered entry
+  that module — the loop at line 16282 lowers each registered entry
   point into it.
 - Layout intent on global parameters is *not* materialized here; layout
   assignment happens later, in IR passes and in the separate module of
@@ -481,31 +489,31 @@ an entry point:
 The caller in
 [slang-compile-request.cpp](../../../../source/slang/slang-compile-request.cpp)
 installs the returned module on the AST-level `Module` with
-`setIRModule` (line 774).
+`setIRModule` (line 777).
 
 Two adjacent generation paths build their own modules and are *not*
 outputs of translation-unit lowering: `generateIRForTypeConformance`
-(line 16063) and `TargetProgram::createIRModuleForLayout` (line 16434).
+(line 16830) and `TargetProgram::createIRModuleForLayout` (line 17201).
 The latter records the front-end's byte alignment as a `TypeAlignment`
-attribute through `_lowerTypeLayoutCommon` (line 16104) whenever the layout
+attribute through `_lowerTypeLayoutCommon` (line 16871) whenever the layout
 occupies the `LayoutResourceKind::Uniform` unit.
 
 ### Entry-point-scoped decorations
 
-`lowerFrontEndEntryPointToIR` (line 15280) attaches the decorations that
+`lowerFrontEndEntryPointToIR` (line 15976) attaches the decorations that
 are meaningful only on an entry point. Besides the name / module
 decorations, it lifts the `spvShader64BitIndexingEXT` capability onto the
 entry point as an `IRShader64BitIndexingDecoration` through the helper
-`lowerEntryPointShader64BitIndexingRequirement` (line 15260), which scans
+`lowerEntryPointShader64BitIndexingRequirement` (line 15956), which scans
 the atom sets of the capability set it is given (`getAtomSets()` rather
 than `implies()`, which is too strict as a presence test).
 `TargetProgram::createIRModuleForLayout` calls the same helper
-(line 16565). The requirement is lifted onto the entry point because the
+(line 17332). The requirement is lifted onto the entry point because the
 SPIR-V execution mode is entry-point scoped.
 Work-graph node attributes (`[NodeLaunch]`, `[NodeID]`,
 `[NodeMaxDispatchGrid]`, `[NodeDispatchGrid]`, `[MaxRecords]`,
 `[NodeIsProgramEntry]`) take the same route in the general function path
-(line 14545), each lowering to its matching decoration; the launch mode is
+(line 15243), each lowering to its matching decoration; the launch mode is
 kept as an `IRStringLit`. Their `attribute_syntax` declarations live in
 the `experimental.workgraph` standard module, so the shader must
 `import experimental.workgraph` and the compile must pass
@@ -514,23 +522,32 @@ the `experimental.workgraph` standard module, so the shader must
 ### Debug-info gating
 
 Lowering decides per construct whether to attach source-level debug
-information. Notably, `isSynthesizedConstructorDecl` (line 9551) in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-makes `maybeEmitDebugLine` and `maybeAddDebugLocationDecoration`
-skip a Slang-synthesized initializer (a `ConstructorDecl` with the
-`SynthesizedDefault` or `SynthesizedMemberInit` flavor). Such a function
-has no user-authored body, so a debugger should not step into it. The
-discrimination is by constructor *flavor*, not the mangled `$init` name,
-because a user-written `__init` mangles the same way but must keep its
-debug info.
+information. The old `isSynthesizedConstructorDecl` predicate no longer
+exists. The checker now adds an `ArtificialModifier` to code that it
+synthesizes (initializers, destroy functions, synthesized functions,
+accessors), and
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lowers that modifier to `kIROp_ArtificialDecoration` on the function
+(line 14577). Such a function has no user-authored body, so a debugger
+should not step into it.
 
-The same predicate has a third caller: constructor lowering (line 14342)
-names the object under construction `this` and adds an
-`IRDebugLocationDecoration` to the by-value local, since `addNameHint`
-has no internal synthesized-constructor gate.
+At `DebugInfoLevel::Minimal`, which carries only line information and
+cannot mark an entity as artificial, two functions skip the artificial
+code. `maybeEmitDebugLine` (line 10069) emits no line for a function
+that `isArtificialInst` reports as artificial. `maybeAddDebugLocationDecoration`
+(line 10111) emits no location for an artificial instruction, or for any
+instruction inside an artificial function. At higher levels the debug
+function record keeps the artificial status (line 10196), so the debug
+info itself says the function is generated. A user-written `__init`
+carries no `ArtificialModifier` and keeps its debug info.
+
+Constructor lowering (line 15031) also names the object under
+construction `this` and adds an `IRDebugLocationDecoration` to the
+by-value local when the debug level is not `None`, so a debugger stopped
+inside `__init` can inspect the members.
 
 Debug *source* records are hoistable and collapse across modules only when
-operands match byte-for-byte, so `getOrEmitDebugSource` (line 9309) spells
+operands match byte-for-byte, so `getOrEmitDebugSource` (line 9850) spells
 the filename with `PathInfo::getMostUniqueIdentity()`, matching the
 per-source-file loop in `generateIRForTranslationUnit`. It embeds source
 text when the debug level is `Standard` or above or
@@ -539,6 +556,48 @@ text when the debug level is `Standard` or above or
 
 After lowering, the IR module is the input to the IR-pass pipeline
 described in [05-ir-passes.md](05-ir-passes.md).
+
+### Conditions and condition scopes
+
+The parser gives `if` and `while` a `ConditionClause` instead of a bare
+expression (see [02-parse-ast.md](02-parse-ast.md)). `lowerConditionClause`
+(line 8340) dispatches to `visitExprConditionClause`, which lowers the
+expression with `lowerFullExpr`, or to `visitDeclConditionClause`, which
+lowers an HLSL-style declaration condition such as `if (int x = f())` and
+then tests the declared value. When the statement scope has declarations,
+`maybeEnterConditionDebugScope` (line 8368) opens a debug lexical block
+at the condition, and the caller restores the enclosing scope before it
+inserts the exit block.
+
+### Class instances and temporary lifetimes
+
+A `class` instance lives on the heap, and lowering marks the places where
+its lifetime matters. The checks below are by construction, so later IR
+passes decide the exact releases.
+
+- A class type lowers to `IRClassRefType` through `getClassRefType`
+  (line 2950); `createClassDataType` (line 13144) makes the data type.
+  A constructor of a class calls `emitAllocObj` (line 15017) and stores
+  the result in `this`.
+- The destroy function runs the user `deinit` between `emitBeginDeinit`
+  and `emitEndDeinit` when the class has a `DeinitDecl`, then calls
+  `emitFreeObject` (lines 14509-14527). The field releases are added
+  later by `insertExplicitOwnership`.
+- `addHoldsClassReferenceDecorationsOnVarOrParam` (line 3549) records
+  whether a variable, parameter or field can hold a class reference,
+  using `HeldClassReferenceKind` (`None`, `Unknown`, `Dependent`, ...).
+- `keepLocalVarAliveUntilScopeEnd` (line 3651) emits
+  `keepAliveUntilHere` as the body of a `defer` at every exit of the
+  scope that declares the variable, so a local keeps its object alive
+  until the closing brace.
+- `TempScope` (line 3689), `holdTemporary` (line 3771) and `lowerFullExpr`
+  (line 3802) bracket a full expression with `beginTempScope` and
+  `endTempScope`; each call result is held in the scope, so a temporary is
+  released only after the full expression ends.
+
+The later passes `materializeTempScopes`, `removeUnobservableKeepAliveMarkers`
+and `insertExplicitOwnership` consume these marks; see
+[05-ir-passes.md](05-ir-passes.md).
 
 ## Adjacent pipelines
 

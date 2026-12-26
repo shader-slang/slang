@@ -1,0 +1,188 @@
+name: CI WASM Build Workflow
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        required: true
+        type: string
+      build-only:
+        # Build and save the sccache data, and skip the smoke test.
+        # sccache-populate.yml sets it.
+        required: false
+        type: boolean
+        default: false
+      save-sccache:
+        description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
+        required: false
+        type: boolean
+        default: false
+
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action, as one-line JSON.
+        value: ${{ jobs.build.outputs.sccache-row }}
+
+jobs:
+  # The job runs in the clang CI container, as the sanitizer job does. The
+  # container has the workspace /__w/slang/slang and the g++ of the image on
+  # every runner. The Actions cache version includes the path of the sccache
+  # data, so a build on the host would save data with a path that depends on the
+  # runner. Then a pull request from a fork, which runs on a GitHub-hosted
+  # runner, would not find the data that sccache-populate saves on the GCP pool.
+  build:
+    outputs:
+      sccache-row: ${{ steps.sccache-report.outputs.row }}
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read # CI container images are public, so this is not strictly required; kept for consistency and in case they revert to private
+    container:
+      image: ghcr.io/shader-slang/slang-linux-clang-ci:v1.0.1
+      # The container runs as root, so there is no UID that has to match the
+      # owner of the _work directory of the runner.
+      options: --user root
+
+    env:
+      # The Actions cache holds only the hexadecimal shard directories of the
+      # sccache data, which contain the compiled objects, and not the
+      # preprocessor directory that sccache keeps in the same root. In 0.15.0,
+      # the size limit counts the restored preprocessor data against the
+      # object limit, so sccache removes restored objects that the build has
+      # not used yet and the hit rate falls (#15204). The restore and the save
+      # step use this path, so the archives match.
+      SCCACHE_ARCHIVE_PATH: /tmp/.cache/sccache/[0-9a-f]
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      # The container runs as root, but the runner owns the workspace.
+      - name: Configure Git safe directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "false"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Update submodules
+        uses: ./.github/actions/submodule-update-retry
+        timeout-minutes: 15
+        with:
+          fetch-depth: "250"
+
+      - name: Check disk space
+        uses: ./.github/actions/check-disk-space
+        with:
+          min-disk-gb: "5"
+
+      # Restore sccache local cache from master. sccache is a build
+      # accelerator, not a correctness input: a cache miss or a transient
+      # cache-service error must degrade to a slower (cold) build, never fail
+      # the job.
+      - name: Restore sccache cache
+        id: sccache-restore
+        continue-on-error: true
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
+          key: sccache-linux-gcc-wasm-release-${{ github.sha }}
+          restore-keys: |
+            sccache-linux-gcc-wasm-release-
+
+      # A restore that fails (for example a tar error) is only a warning in the
+      # step above, and the build then runs with an empty cache. Make that
+      # visible: the step is empty when no key matched or the restore failed.
+      - name: Check sccache restore
+        env:
+          MATCHED_KEY: ${{ steps.sccache-restore.outputs.cache-matched-key }}
+        run: |
+          if [[ -z "$MATCHED_KEY" ]]; then
+            echo "::warning title=sccache not restored::No sccache data was restored, so this build starts with an empty cache. Look at the 'Restore sccache cache' step for a miss or an error."
+          else
+            echo "Restored sccache data from key: $MATCHED_KEY"
+          fi
+
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
+        with:
+          platform: linux
+          key-prefix: sccache-linux-gcc-wasm-release
+
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "20.x"
+
+      - name: Install pinned TypeScript for WASM build
+        run: |
+          npm install -g typescript@5.9.3
+          TS_VERSION="$(tsc --version | awk '{print $2}')"
+          if [[ "$TS_VERSION" != "5.9.3" ]]; then
+            echo "Expected TypeScript 5.9.3, got ${TS_VERSION}"
+            exit 1
+          fi
+
+      - name: Build slang-wasm
+        run: |
+          echo "cmake version: $(cmake --version)"
+
+          echo "📊 sccache statistics (pre-build):"
+          sccache --show-stats
+
+          git clone https://github.com/emscripten-core/emsdk.git
+          pushd emsdk
+            # Pin emsdk to a known-good version. An unpinned `latest`
+            # silently broke the wasm link step when emscripten 6.0.0
+            # shipped on 2026-06-04 (see #11481). 6.0.0 is the version
+            # that fix was validated against.
+            ./emsdk install 6.0.0
+            ./emsdk activate 6.0.0
+            source ./emsdk_env.sh
+          popd
+
+          # sccache caches the native generators only. SLANG_USE_SCCACHE makes
+          # sccache their CMake compiler launcher and turns precompiled headers
+          # off. The wasm compiles stay uncached: emcc passes -Xclang arguments
+          # that sccache does not cache, and a wrapper around emcc would add
+          # complexity for little gain.
+          echo "🔧 Using sccache for the generators: ${sccache_path}"
+          SLANG_USE_SCCACHE=1 cmake --workflow --preset generators --fresh
+          mkdir generators
+          cmake --install build --config Release --component generators --prefix generators
+          emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
+          cmake --build --preset emscripten --config Release --target slang-wasm
+          [ -f "build.em/Release/bin/slang-wasm.wasm" ]
+          [ -f "build.em/Release/bin/slang-wasm.js" ]
+
+          echo "📊 sccache statistics (post-build):"
+          sccache --show-stats
+
+      - name: Report sccache size
+        id: sccache-report
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
+
+      # Save sccache cache (only when explicitly requested, e.g. from sccache-populate on master)
+      - name: Save sccache cache
+        if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
+          key: sccache-linux-gcc-wasm-release-${{ github.sha }}
+
+      # The build step activates the emsdk in its own shell, so this step
+      # activates it again to run the smoke test with the node of the emsdk.
+      - name: Run the smoke test
+        if: ${{ !inputs.build-only }}
+        run: |
+          source emsdk/emsdk_env.sh
+          mkdir build.em/Release/bin/smoke
+          cp tests/wasm/smoke/* build.em/Release/bin/smoke/
+          cd build.em/Release/bin
+          node smoke/smoke-test.js smoke/rand_float.slang computeMain

@@ -1,15 +1,15 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
-/* A test around use of an array like container. 
+/* A test around use of an array like container.
 
 Here we just fix the array size, so can test out other characteristics.
 
 indexOf can't compile because v == elements[i] cannot determine equality.
 
 It would seem like I should have an IEquality interface, that I could then make
-a T require. 
+a T require.
 
-Doesn't work because 
+Doesn't work because
 
 .slang(29): error 30019: expected an expression of type 'Type', got 'T'
             if (T::isEqual(v, elements[i]))
@@ -27,7 +27,7 @@ interface IEquality
 
 extension int : IEquality
 {
-    typedef int Type;	
+    typedef int Type;
     static bool isEqual(Type a, Type b)
     {
         return a == b;
@@ -35,10 +35,10 @@ extension int : IEquality
 };
 
 
-struct FixedArray<T : IEquality> 
+struct FixedArray<T : IEquality>
 {
     static const int SIZE = 4;
-    
+
     [mutating] void setAt(int i, T value) { elements[i] = value; }
     T getAt(int i) { return elements[i]; }
     int indexOf(T v)
@@ -62,7 +62,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     FixedArray<int> arr;
     arr.setAt(0, index);
-    
+
 	outputBuffer[index] = 1 + arr.getAt(0);
 }
 

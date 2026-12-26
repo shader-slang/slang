@@ -16,7 +16,7 @@
 // annotates the member-not-found diagnostic naming 'Color' as the host
 // type, which shows the int facet never contributed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 enum Color : int { Red, Green, Blue }
 

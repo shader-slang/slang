@@ -1,4 +1,6 @@
-//TEST:SIMPLE(filecheck=CHECK): -target wgsl -entry computeMain -stage compute
+// TODO(#13861): Remove `no-downstream-validation` when slang-test uses a newer Tint.
+// The bundled Tint (Dawn 2024-09) does not know `immediate_address_space`.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target wgsl -entry computeMain -stage compute
 
 // A push-constant buffer maps to WGSL immediate data: a `var<immediate>` with no
 // `@group`/`@binding`, enabled by `requires immediate_address_space;`.

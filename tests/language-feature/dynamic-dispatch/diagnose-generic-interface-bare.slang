@@ -1,7 +1,7 @@
 // A generic interface requires all type arguments to be specified.
 // Using a generic interface without type arguments is an error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain
 
 interface IProcessor<T : IArithmetic>
 {

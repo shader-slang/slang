@@ -15,7 +15,7 @@
 // `==`. Slang rejects it outright rather than converting the assigned value to
 // bool, and the CHECK pins that error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = 0; if (x = 1) {} }
 
 //CHECK: E30057

@@ -20,7 +20,7 @@
 [raypayload]
 struct ColorPayload
 {
-    float4 color : read(caller, anyhit) : write(closesthit);
+    float4 color : read(caller, anyhit) : write(caller, closesthit);
 };
 
 [shader("closesthit")]
@@ -31,4 +31,4 @@ void chitMain(inout ColorPayload payload, BuiltInTriangleIntersectionAttributes 
 
 //CHECK-DAG: [raypayload]
 //CHECK-DAG: read(caller, anyhit)
-//CHECK-DAG: write(closesthit)
+//CHECK-DAG: write(caller, closesthit)

@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -line-directive-mode none -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -line-directive-mode none -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target hlsl -line-directive-mode none -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target cuda -line-directive-mode none -entry computeMain -stage compute
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 

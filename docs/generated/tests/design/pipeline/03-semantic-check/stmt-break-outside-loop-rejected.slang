@@ -13,7 +13,7 @@
 // `break` has no enclosing breakable construct, a fact only the statement
 // walk knows; CHECK pins E30003 on the keyword.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

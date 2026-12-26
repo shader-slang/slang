@@ -1,0 +1,27 @@
+result code = 0
+standard error = {
+}
+standard output = {
+node: 3
+node: error 0
+optional node: 4
+optional node: none
+optional node: error 0
+holder: 5 6
+holder: error 0
+COM reference: 9
+COM reference: error 0
+name: 4 characters
+name: error 1
+native name: 6 characters
+native name: error 1
+null pointer: 1
+null pointer: error 0
+class error: 7
+class error: code 7
+class error of void function: none
+class error of void function: code 8
+propagation: 3
+propagation: error 0
+live objects: 0
+}

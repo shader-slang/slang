@@ -200,10 +200,11 @@ int exampleMain(int argc, char** argv)
 
         // Now we can use this type to create a shader object that can be bound to the root object.
         ComPtr<IShaderObject> transformer;
-        transformer =
-            device->createShaderObject(addTransformerType, ShaderObjectContainerType::None);
-        if (!transformer)
-            return SLANG_FAIL;
+        SLANG_RETURN_ON_FAIL(device->createShaderObjectFromType(
+            shaderProgram,
+            addTransformerType,
+            ShaderObjectContainerType::None,
+            transformer.writeRef()));
 
         // Set the `c` field of the `AddTransformer`.
         float c = 1.0f;

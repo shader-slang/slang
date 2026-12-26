@@ -15,7 +15,7 @@
 // no such split. CHECK asserts E30438 fires at the call, proving the compiler
 // refuses to specialize the two packs at unequal lengths.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void dotHelper(float a, float b, inout float ret)
 {

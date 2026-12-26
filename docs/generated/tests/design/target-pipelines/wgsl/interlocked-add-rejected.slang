@@ -15,7 +15,7 @@
 // atomic-add-buffer.slang). This test asserts the diagnostic
 // fires.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
 
 RWStructuredBuffer<uint> outBuf;
 

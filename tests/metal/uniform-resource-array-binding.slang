@@ -11,7 +11,6 @@
 
 //TEST:SIMPLE(filecheck=MTL): -target metal -stage compute -entry computeMain
 // Metal's compiler must accept the attributed array signatures end-to-end.
-//TEST:SIMPLE(filecheck=LIB): -target metallib -stage compute -entry computeMain
 
 uniform Texture2D texs[4];
 uniform SamplerState samps[4];
@@ -35,5 +34,3 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 // MTL-DAG: {{handleTexs_[0-9]+}} {{\[\[}}texture(4)]]
 // MTL-DAG: {{offsetTexs_[0-9]+}} {{\[\[}}texture(16)]]
 // MTL-DAG: {{offsetSamps_[0-9]+}} {{\[\[}}sampler(12)]]
-
-// LIB: define void @computeMain

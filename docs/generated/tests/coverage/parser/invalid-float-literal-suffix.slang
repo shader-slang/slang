@@ -16,7 +16,7 @@
 // (a short form and a span form), so `non-exhaustive` lets the single CHECK
 // consume one and leaves the duplicate. CHECK pins the code and message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 static const float x = 1.0z;
 //CHECK: E39999

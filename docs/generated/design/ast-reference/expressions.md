@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T07:01:06Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 69dce39dbf6b349f7f3cd835ce76adc9b75dc93c8ef91cd0955e180dfa1cd465
+generated_at: 2026-12-14T23:20:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 513e84239b4839a0641afd5db9045ea816b7ab0528b02d2a28612b6f6284ea36
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -13,17 +13,17 @@ The reference for every concrete `Expr` subclass in the Slang AST,
 written for a developer reading or modifying expression-handling code
 in the parser, the checker, or the IR-lowering pipeline. `Expr` itself
 is *not* declared in the expression header: it lives in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h) and is
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h) and is
 documented in [base.md](base.md#expr-syntaxnode).
 
 ## Source
 
 Concrete expression classes are declared in
-[slang-ast-expr.h](../../../../source/slang/slang-ast-expr.h), which
+[slang-ast-expr.h](../../../../source/slang/ast/slang-ast-expr.h), which
 derives them all from the `Expr` base in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h). Parsing
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h). Parsing
 entry points are in
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp): the
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp): the
 public entry is `Parser::ParseExpression`, which delegates to the
 precedence-climbing core `parseInfixExprWithPrecedence` and then down
 through `parsePrefixExpr`, `parsePostfixExpr`, and `parseAtomicExpr`.
@@ -96,7 +96,7 @@ flowchart TD
 | `NoneLiteralExpr` | `LiteralExpr` | (no additional state) | [none literal](../syntax-reference/grammar.md#literal-forms-vs-token-kinds) | `none` (empty optional). |
 | `StringLiteralExpr` | `LiteralExpr` | `value: String` | [string literal](../syntax-reference/grammar.md#literal-forms-vs-token-kinds) | String literal; concatenated runs of adjacent literals already merged. |
 | `MakeArrayFromElementExpr` | `Expr` | (no additional state) | (none) | Synthesized: builds an array by replicating a single element. |
-| `InitializerListExpr` | `Expr` | `args: List<Expr*>`, `useCStyleInitialization: bool` | [initializer list](../syntax-reference/grammar.md#expressions) | `{ a, b, c }` initializer list. |
+| `InitializerListExpr` | `Expr` | `args: List<Expr*>`, `useCStyleInitialization: bool`, `isDeprecatedInterfaceDefault: bool` | [initializer list](../syntax-reference/grammar.md#expressions) | `{ a, b, c }` initializer list. |
 | `GetArrayLengthExpr` | `Expr` | `arrayExpr: Expr*` | (none) | Synthesized: yields the length of an array expression. |
 | `ExpandExpr` | `Expr` | `baseExpr: Expr*` | [pack expansion](../syntax-reference/grammar.md#types) | `expand E` over a type/value pack. |
 | `EachExpr` | `Expr` | `baseExpr: Expr*` | [pack expansion](../syntax-reference/grammar.md#types) | `each E` inside an `expand`. |
@@ -177,12 +177,14 @@ flowchart TD
 | `PackBranchTypeExpr` | `Expr` | `packOperand: TypeExp`, `emptyType: TypeExp`, `nonEmptyType: TypeExp` | [`__packBranch`](../syntax-reference/grammar.md#expressions) | Pack-conditional type expression; parsed from the `__packBranch` keyword expression. |
 | `PartiallyAppliedGenericExpr` | `Expr` | `baseGenericDeclRef: DeclRef<GenericDecl>`, `providedOrdinaryArgs: List<Val*>` | (none) | A generic applied to some but not all parameters; resolved by overload resolution. |
 | `PackExpr` | `Expr` | `args: List<Expr*>` | (none) | Bundle of argument exprs matched to a pack parameter during overload resolution. |
-| `SPIRVAsmExpr` | `Expr` | `insts: List<SPIRVAsmInst>` | [`spirv_asm` block](../syntax-reference/grammar.md#expressions) | Inline-SPIRV assembly expression. |
+| `SPIRVAsmExpr` | `Expr` | `insts: List<SPIRVAsmInst>`, `assumeValidResourceOperands: bool` | [`spirv_asm` block](../syntax-reference/grammar.md#expressions) | Inline-SPIRV assembly expression. |
 
 The helper struct types `SPIRVAsmOperand`, `SPIRVAsmInst`, and
 `MatrixCoord` declared in the same header are *not* `Expr` subclasses
 and therefore do not appear above; they are FIDDLE-tagged data
 structures used as fields.
+
+Three fields added to existing classes carry compile-time bookkeeping rather than syntax. `InitializerListExpr::isDeprecatedInterfaceDefault` is set by conversion checking when a list default-initializes an interface value (`IHelper h = {};`) in a module whose language version predates Slang 2026; the checker only records it, and IR generation reports the interface-default-initializer warning (30521) when it materializes the value, because a synthesized default argument is checked once but materialized at every call that omits it. `ExprWithArgsBase::foldFailureDiagnosed` (not a FIDDLE field) records that a constant-fold failure such as `123 << -1` was already diagnosed, so lowering can mark the instruction and later passes do not repeat the diagnostic. `SPIRVAsmExpr::assumeValidResourceOperands` is set by the parser when the internal `[__assumeValidResourceOperands]` qualifier follows `spirv_asm`.
 
 Four classes in the table — `AggTypeCtorExpr`, `FuncTypeOfExpr`,
 `ThisTypeExpr`, and `PrimalSubstituteExpr` — are declared and carry
@@ -291,14 +293,14 @@ truncates to `Half`/`Float`, and `parseFloatingPointLiteralExpr` stores the
 result unchanged, so `1e50f` warns (40009, 40010, or 40019 for the
 range and precision cases) and stores `inf`. A leading `-` is a prefix
 operator, so `parsePrefixExpr` folds it into a copy of the literal, and
-`signedMinimumIntException` lets `-2147483648` be re-typed as `Int`.
+`signedMinimumIntException` lets `-2147483648` be re-typed as `Int`. For integer literals, `suffixType` records the type that `_determineIntegerLiteralType` chooses from the suffixes and the value; for GLSL source an unsuffixed literal that fits in 32 bits is an `int` that carries the raw bit pattern, so `0xf1bbcdcb` denotes a negative value. The parser does not assign `Expr::type` to a literal, so `suffixType` is the only source of the literal's type until checking, and `parsePrefixExpr` uses it to fit a folded prefix-operator result (`~0xffffffffu` folds to 0 in `uint`).
 
 ### PartiallyAppliedGenericExpr
 
 This node is produced by overload checking, not by the parser. The
 parser builds a `GenericAppExpr` for `f<...>` generic-application
 syntax (`parseGenericApp` in
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp)). When
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp)). When
 overload resolution finds a generic candidate flagged
 `IsPartiallyAppliedGeneric` — applied to fewer arguments than the
 generic declares — it rewrites that candidate into a
@@ -377,14 +379,14 @@ parses as a plain `VarExpr`, so `ThisTypeExpr` is not what `This` becomes.
 
 `HLSLUnsignedTypeExpr` is produced only for HLSL source, by
 `parseHLSLTraditionalIntegerTypeSpecifier` in
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp); the checker
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp); the checker
 types it directly as built-in `uint`. `FuncTypeExpr` requires the `functype`
 keyword (`functype(T, T) -> T combineOp` in
 [hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang)), while
 `PointerTypeExpr` (`*` suffix), `AndTypeExpr` (infix `&`), `ModifiedTypeExpr`
 (modifier prefixes) and `PackBranchTypeExpr` (`__packBranch`) have their own
 spellings. `TupleTypeExpr` is compiled out of
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp), so nothing
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp), so nothing
 constructs it at this commit.
 
 ## See also

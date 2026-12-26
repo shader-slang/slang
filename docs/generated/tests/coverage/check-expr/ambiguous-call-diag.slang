@@ -12,7 +12,7 @@
 // two candidates neither of which strictly dominates, so resolution reports an
 // ambiguous call (E39999) and lists each rejected candidate as a note (E40011).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry test -stage fragment
 
 int f(int a, float b) { return a; }
 int f(float a, int b) { return int(a); }

@@ -174,13 +174,13 @@ does not make.
 - `source/slang/slang-emit-c-like.{h,cpp}`
 - `source/slang/slang-emit-hlsl.{h,cpp}`
 - `source/slang/slang-emit-glsl.{h,cpp}`
-- `source/slang/slang-emit-spirv.cpp`
+- `source/slang/emission/slang-emit-spirv.cpp`
 - `source/slang/slang-emit-metal.{h,cpp}`
 - `source/slang/slang-emit-wgsl.{h,cpp}`
 - `source/slang/slang-emit-cpp.{h,cpp}`
 - `source/slang/slang-emit-cuda.{h,cpp}`
-- `source/slang/slang-emit-source-writer.h`
-- `source/slang/slang-emit-precedence.h`
+- `source/slang/emission/slang-emit-source-writer.h`
+- `source/slang/emission/slang-emit-precedence.h`
 
 ## Test directives
 
@@ -274,7 +274,7 @@ These are in addition to the universal lessons in `_common.md`.
       variable syntax) and use FileCheck wildcards
       (`{{[0-9]+}}`, `{{.*}}`) for mangled identifiers.
 - [ ] No test depends on a GPU. SIMPLE text-emit is the only
-      directive used in this bundle. (DIAGNOSTIC_TEST has no role
+      directive used in this bundle. (TEST has no role
       here — emit-stage diagnostics belong in
       `cross-cutting/diagnostics`.)
 - [ ] No test was written by inspecting an uncovered source line. If

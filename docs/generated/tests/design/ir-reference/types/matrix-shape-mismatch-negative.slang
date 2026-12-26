@@ -14,7 +14,7 @@
 // with different row/column shapes are distinct IR types — assignment
 // without explicit conversion fires a type-mismatch diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<float> buf;
 

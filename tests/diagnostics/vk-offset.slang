@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry vertexMain -stage vertex
+//TEST:SIMPLE(diag=CHECK): -target spirv -emit-spirv-directly -entry vertexMain -stage vertex
 
 [[vk::offset(16)]] struct S1
 /*CHECK:

@@ -15,7 +15,7 @@
 // coercion is refused. CHECK pins E30701, whose message names the expected
 // type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 RWStructuredBuffer<int> outputBuffer;
 

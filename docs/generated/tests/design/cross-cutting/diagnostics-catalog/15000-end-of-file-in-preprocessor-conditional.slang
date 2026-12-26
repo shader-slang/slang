@@ -15,7 +15,7 @@
 // The CHECK pins the end-of-file-in-conditional error, proving the preprocessor
 // tracks conditional nesting to EOF rather than closing it implicitly.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #if 1
 void main() {}
 

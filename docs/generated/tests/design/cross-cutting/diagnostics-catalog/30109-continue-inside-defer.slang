@@ -14,7 +14,7 @@
 // `continue` inside a `defer` body would re-enter the loop from a scope that is
 // already unwinding. It is rejected with its own code, which the CHECK pins.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { for (int i = 0; i < 2; i++) { defer { continue; } } }
 
 //CHECK: E30109

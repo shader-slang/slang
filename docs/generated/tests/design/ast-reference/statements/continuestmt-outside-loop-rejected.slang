@@ -14,7 +14,7 @@
 // (not a SwitchStmt). Outside any loop there is no matching target,
 // so the checker must reject it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

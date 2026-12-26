@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl
 
 // Regular (non-COM) interfaces and structs containing both COM and regular
 // interface members must still be rejected for __ref/__constref in dynamic

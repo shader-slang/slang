@@ -9,7 +9,7 @@
 // use site. This file covers a C++-family target (CUDA) and both the
 // `<invalid intrinsic>` and `<Not supported>` sentinel spellings.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target cuda -entry computeMain -stage compute
 
 RWStructuredBuffer<float> outBuf;
 

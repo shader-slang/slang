@@ -19,7 +19,9 @@
 // combined with a thread-id-derived value so the constant folder cannot remove
 // it before emit, which would leave the CHECK matching nothing.
 
-//TEST:SIMPLE(filecheck=CHECK):-target wgsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The output calls `i64(...)`, and WGSL has no 64-bit integer type.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target wgsl -entry main -stage compute
 
 RWStructuredBuffer<float> outBuf;
 

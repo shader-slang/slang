@@ -6,7 +6,7 @@
 // the nested `DefaultConstruct` (a plain `sourceLoc =` on the outer wrapper would
 // miss it and the diagnostic would fall back to `findFirstUseLoc`).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 struct Bundle
 {

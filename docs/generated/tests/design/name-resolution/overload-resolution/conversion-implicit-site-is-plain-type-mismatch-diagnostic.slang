@@ -14,7 +14,7 @@
 // __init matches float exactly and at most one initializer can apply; CHECK
 // pins the ordinary type-mismatch error rather than an ambiguity.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct T { int a; __init(int v) { a = 1; } __init(uint v) { a = 2; } }
 

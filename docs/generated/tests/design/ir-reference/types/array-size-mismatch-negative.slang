@@ -14,7 +14,7 @@
 // different `elementCount` are distinct IR types, so a cross-extent
 // assignment fires a type-mismatch diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 

@@ -1,0 +1,102 @@
+name: Install NVRTC
+description: "Install NVRTC and the CUDA headers that it needs on a runner that has no CUDA toolkit"
+
+# slang-test validates the CUDA code that a test emits with NVRTC. The
+# GitHub-hosted runners have no CUDA toolkit, so this action downloads the two
+# redistributable archives that NVRTC needs from NVIDIA, and does not install
+# the whole toolkit:
+#
+# - cuda_nvrtc: the NVRTC library.
+# - cuda_cudart: the CUDA headers that the emitted code includes, such as
+#   cuda_fp16.h.
+#
+# The action checks the SHA-256 of each archive and sets CUDA_PATH for the
+# next steps. Slang looks for NVRTC and for the CUDA headers in CUDA_PATH. On
+# Linux the action also adds the library directory to LD_LIBRARY_PATH.
+#
+# NVIDIA does not publish these archives for Windows on ARM64, so the action
+# supports Linux (x86_64 and aarch64) and Windows (x86_64) only.
+
+inputs:
+  os:
+    required: true
+    description: "Operating system: 'linux' or 'windows'"
+  platform:
+    required: true
+    description: "Platform of the runner: 'x86_64' or 'aarch64'"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install NVRTC (Linux)
+      if: inputs.os == 'linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=13.2.51
+        base=https://developer.download.nvidia.com/compute/cuda/redist
+        case "${{ inputs.platform }}" in
+          x86_64)
+            nvidia_platform=linux-x86_64
+            nvrtc_sha256=5a1897196b0276a82969db61ff4b3cd8d91fcf354f616945ed927f7224485083
+            cudart_sha256=539edc1056e44d319f2112e9971c6415d78d4dde04b3f6ffbd20ec808e718526
+            ;;
+          aarch64)
+            nvidia_platform=linux-sbsa
+            nvrtc_sha256=fae41bccac873951144119e94ab2ebd50d188d382129110eecb382c8fdefbabf
+            cudart_sha256=379363621c59c8d6faeea2f7a527eae91fc7db8cb2121cb42fe7972a48462f67
+            ;;
+          *)
+            echo "::error::NVRTC is not available for Linux ${{ inputs.platform }}"
+            exit 1
+            ;;
+        esac
+
+        cuda_dir="$RUNNER_TEMP/cuda-nvrtc"
+        mkdir -p "$cuda_dir"
+        install_archive() {
+          local package="$1" sha256="$2"
+          local name="${package}-${nvidia_platform}-${version}-archive.tar.xz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name" "$base/$package/$nvidia_platform/$name"
+          echo "$sha256  $RUNNER_TEMP/$name" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$name" -C "$cuda_dir" --strip-components=1
+          rm -f "$RUNNER_TEMP/$name"
+        }
+        install_archive cuda_nvrtc "$nvrtc_sha256"
+        install_archive cuda_cudart "$cudart_sha256"
+
+        echo "CUDA_PATH=$cuda_dir" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$cuda_dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+
+    - name: Install NVRTC (Windows)
+      if: inputs.os == 'windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ('${{ inputs.platform }}' -ne 'x86_64') {
+          throw 'NVRTC is not available for Windows ${{ inputs.platform }}'
+        }
+        $version = '13.2.51'
+        $base = 'https://developer.download.nvidia.com/compute/cuda/redist'
+        $archives = @(
+          @{ Package = 'cuda_nvrtc';  Sha256 = 'e85d74221e685fd12040b129eb0f91055b34f9149651cf5259079e21ba690897' },
+          @{ Package = 'cuda_cudart'; Sha256 = '906b430b53e6396f7cbaa6874fbe7f9307a184e830b119a4ad3f58dc6e0165c6' }
+        )
+
+        $cudaDir = Join-Path $env:RUNNER_TEMP 'cuda-nvrtc'
+        New-Item -ItemType Directory -Force -Path $cudaDir | Out-Null
+        foreach ($archive in $archives) {
+          $name = "$($archive.Package)-windows-x86_64-$version-archive"
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest -Uri "$base/$($archive.Package)/windows-x86_64/$name.zip" -OutFile $zip
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $archive.Sha256) {
+            throw "SHA-256 of $name.zip is $actual, expected $($archive.Sha256)"
+          }
+          $extractDir = Join-Path $env:RUNNER_TEMP "$name-extracted"
+          Expand-Archive -Path $zip -DestinationPath $extractDir -Force
+          Copy-Item -Path (Join-Path $extractDir "$name\*") -Destination $cudaDir -Recurse -Force
+          Remove-Item -Recurse -Force $zip, $extractDir
+        }
+
+        "CUDA_PATH=$cudaDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

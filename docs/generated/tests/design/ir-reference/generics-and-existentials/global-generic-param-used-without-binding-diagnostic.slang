@@ -16,7 +16,7 @@
 // conformance — yet the only annotations here are the short and long forms of a
 // single report against the one source declaration. The run is exhaustive, so a
 // second report for the synthesized witness parameter would fail the test.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
 
 interface IFoo { int run(int x); };
 

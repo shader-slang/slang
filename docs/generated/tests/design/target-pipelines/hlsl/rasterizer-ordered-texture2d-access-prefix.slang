@@ -17,7 +17,8 @@
 // the composed type name, and the `u` register class the
 // register-semantic mapping assigns it.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4611: RasterizerOrdered objects are only allowed in 5.0+ pixel shaders
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
 
 RasterizerOrderedTexture2D<float4> rov;
 RWStructuredBuffer<float4> outBuf;

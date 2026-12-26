@@ -14,7 +14,7 @@
 // Pin the rendered code for function-redefinition to E30201 by FileChecking
 // it on the redefinition line.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int foo(){ return 1; }
 /*CHECK:

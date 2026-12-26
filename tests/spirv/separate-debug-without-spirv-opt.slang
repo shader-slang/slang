@@ -17,13 +17,13 @@
 // information").
 //
 // `COMMAND_LINE_SIMPLE` runs a fresh `slangc` process, so the bogus path cannot leak into the
-// global session that slang-test shares between tests. `-skip-spirv-validation` keeps CI's
+// global session that slang-test shares between tests. `no-downstream-validation` keeps CI's
 // `SLANG_RUN_SPIRV_VALIDATION=1` from loading the library for validation, which would make the
 // `-O0` case depend on it again.
 
-//TEST:COMMAND_LINE_SIMPLE(filecheck=O0):-target spirv -O0 -g2 -skip-spirv-validation -separate-debug-info -separate-debug-info-output separate-debug-without-spirv-opt-O0.dbg.spv -o separate-debug-without-spirv-opt-O0.spv -spirv-opt-path separate-debug-without-spirv-opt-missing-dir
-//TEST:COMMAND_LINE_SIMPLE(filecheck=O1,exit-code=2):-target spirv -O1 -g2 -skip-spirv-validation -separate-debug-info -separate-debug-info-output separate-debug-without-spirv-opt-O1.dbg.spv -o separate-debug-without-spirv-opt-O1.spv -spirv-opt-path separate-debug-without-spirv-opt-missing-dir
-//TEST:COMMAND_LINE_SIMPLE(filecheck=BAD_PASS,exit-code=2):-target spirv -O0 -g2 -skip-spirv-validation -Xspirv-opt --separate-debug-without-spirv-opt-bogus-pass -separate-debug-info -separate-debug-info-output separate-debug-without-spirv-opt-bad-pass.dbg.spv -o separate-debug-without-spirv-opt-bad-pass.spv
+//TEST:COMMAND_LINE_SIMPLE(filecheck=O0,no-downstream-validation):-target spirv -O0 -g2 -separate-debug-info -separate-debug-info-output separate-debug-without-spirv-opt-O0.dbg.spv -o separate-debug-without-spirv-opt-O0.spv -spirv-opt-path separate-debug-without-spirv-opt-missing-dir
+//TEST:COMMAND_LINE_SIMPLE(filecheck=O1,exit-code=2):-target spirv -O1 -g2 -separate-debug-info -separate-debug-info-output separate-debug-without-spirv-opt-O1.dbg.spv -o separate-debug-without-spirv-opt-O1.spv -spirv-opt-path separate-debug-without-spirv-opt-missing-dir
+//TEST:COMMAND_LINE_SIMPLE(filecheck=BAD_PASS,exit-code=2):-target spirv -O0 -g2 -Xspirv-opt --separate-debug-without-spirv-opt-bogus-pass -separate-debug-info -separate-debug-info-output separate-debug-without-spirv-opt-bad-pass.dbg.spv -o separate-debug-without-spirv-opt-bad-pass.spv
 
 // O0: result code = 0
 // O0-NOT: E00100

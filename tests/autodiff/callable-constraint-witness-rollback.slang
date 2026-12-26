@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // A [BackwardDifferentiable] interface method adds callable constraints to
 // the requirement. A direct candidate with only a legacy backward derivative

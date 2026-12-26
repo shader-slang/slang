@@ -29,8 +29,8 @@ public:
         {
             Before = 0x1,
             After = 0x2,
-            IsMultiToken = 0x4, ///< Can use more than one token
-            IsBlock = 0x8,      ///<
+            AllowsMultipleComments = 0x4, ///< Markup can span adjacent line comments.
+            IsBlock = 0x8,                ///<
         };
     };
 
@@ -124,12 +124,13 @@ public:
         MarkupVisibility visibilty; ///< Visibility of the item
     };
 
+    /// A declaration's position in the lexeme stream for a source view.
     struct FindInfo
     {
-        SourceView* sourceView; ///< The source view the tokens were generated from
-        TokenList* tokenList;   ///< The token list
-        Index tokenIndex;       ///< The token index location (where searches start from)
-        Index lineIndex;        ///< The line number for the decl
+        SourceView* sourceView;
+        LexemeList* lexemes;
+        Index lexemeIndex; ///< The index in `lexemes` where the search starts.
+        Index lineIndex;   ///< The declaration's line index in the file.
     };
 
     void setSearchInOrdinaryComments(bool val) { m_searchInOrindaryComments = val; }
@@ -148,7 +149,7 @@ public:
         List<SearchItemOutput>& out);
 
     static MarkupFlags getFlags(MarkupType type);
-    static MarkupType findMarkupType(const Token& tok);
+    static MarkupType findMarkupType(const Lexeme& lexeme);
     static UnownedStringSlice removeStart(MarkupType type, const UnownedStringSlice& comment);
 
 protected:
@@ -171,25 +172,25 @@ protected:
         Index locCount,
         FoundMarkup& out);
 
-    /// Given the decl, the token stream, and the decls tokenIndex, try to find some associated
-    /// markup
+    /// Finds markup for a declaration starting at its lexeme in `info`.
     SlangResult _findMarkup(const FindInfo& info, SearchStyle searchStyle, FoundMarkup& out);
 
-    /// Given a found markup location extracts the contents of the tokens into out
+    /// Extracts the markup text from the found range of comment lexemes into `out`.
     SlangResult _extractMarkup(
         const FindInfo& info,
         const FoundMarkup& foundMarkup,
         StringBuilder& out);
 
-    /// Given a location, try to find the first token index that could potentially be markup
-    /// Will return -1 if not found
-    Index _findStartIndex(const FindInfo& info, Location location);
+    /// Returns the index of the first candidate markup lexeme, or -1 if none is found.
+    Index _findStartLexemeIndex(const FindInfo& info, Location location);
 
-    /// True if the tok is 'on' lineIndex. Interpretation of 'on' depends on the markup type.
-    static bool _isTokenOnLineIndex(
+    /// Tests whether the lexeme matches the requested line for this markup type.
+    ///
+    /// Block markup can also match the line at its start plus its logical spelling length.
+    static bool _isLexemeOnLineIndex(
         SourceView* sourceView,
         MarkupType type,
-        const Token& tok,
+        const Lexeme& lexeme,
         Index lineIndex);
 
     DiagnosticSink* m_sink;

@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK1,non-exhaustive): -target spirv -stage compute -entry computeMain -DNEGATIVE_CHECK_1
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK2,non-exhaustive): -target spirv -stage compute -entry computeMain -DNEGATIVE_CHECK_2
+//TEST:SIMPLE(diag=CHECK1,non-exhaustive): -target spirv -stage compute -entry computeMain -DNEGATIVE_CHECK_1
+//TEST:SIMPLE(diag=CHECK2,non-exhaustive): -target spirv -stage compute -entry computeMain -DNEGATIVE_CHECK_2
 
 RWStructuredBuffer<int> outputBuffer;
 

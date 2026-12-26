@@ -12,7 +12,7 @@
 // call arguments to infer from, the argument tail a `specialize` needs cannot
 // be built. The CHECKs pin the could-not-specialize diagnostic at the empty
 // bracket pair and the note pointing at the declaration.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
 
 interface IFoo { int run(int x); };
 

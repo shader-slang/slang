@@ -109,5 +109,8 @@ add_subdirectory(numerics)
 # Build the experimental functional module.
 add_subdirectory(functional)
 
+# Build the experimental collections module.
+add_subdirectory(collections)
+
 # Build the portable ray-tracing module.
 add_subdirectory(raytracing)

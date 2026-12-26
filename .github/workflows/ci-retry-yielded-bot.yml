@@ -30,7 +30,7 @@ jobs:
     # Actions → Variables): unset (default) → GitHub-hosted `ubuntu-latest`;
     # set to a runs-on JSON string (e.g. `["Linux", "self-hosted",
     # "analytics", "GCP"]`) → the GCP analytics pool. Same variable drives
-    # ci-health.yml, ci-analytics.yml, and the ci.yml wait-for-human-priority
+    # ci-health.yml, nightly-ci-analytics.yml, and the ci.yml wait-for-human-priority
     # gate — keep this in the same group so it doesn't get stranded on GCP.
     runs-on: ${{ vars.ANALYTICS_RUNS_ON && fromJSON(vars.ANALYTICS_RUNS_ON) || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 5

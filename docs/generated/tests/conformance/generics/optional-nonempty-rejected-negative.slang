@@ -15,7 +15,7 @@
 // the form is diagnosed rather than silently treated as an ordinary
 // non-emptiness requirement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 int maybeNonempty<each T>() where optional nonempty(T) { return 1; }
 //CHECK: E30415

@@ -1,6 +1,6 @@
 // Test E30304: 'is'/'as' on unrelated concrete types.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [anyValueSize(8)]
 interface IFoo

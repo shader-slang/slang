@@ -17,7 +17,7 @@
 // The first CHECK pins the extern decl's own E31143, the second pins the
 // member-not-found at the use site.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S { int v; }
 

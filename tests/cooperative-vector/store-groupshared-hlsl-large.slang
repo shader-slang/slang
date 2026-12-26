@@ -5,7 +5,8 @@
 // The test needs a length above both that cap and `__kMaxUnrolledElements`; it does not depend on
 // the exact value of either.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile cs_6_10 -entry main_cs -stage compute
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC rejects `vector<half,8192>`: "invalid value, valid range is between 1 and 1024 inclusive".
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -profile cs_6_10 -entry main_cs -stage compute
 
 groupshared half s_Stage[8192];
 

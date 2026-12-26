@@ -14,7 +14,7 @@
 // E30029 before WGSL emit. The diagnostic is not attached to a
 // specific source line, so we match by message text only.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
 
 RWStructuredBuffer<int> outBuf;
 

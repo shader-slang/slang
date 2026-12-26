@@ -71,6 +71,11 @@ struct LLVMBuilderOptions
     SlangFpDenormalMode fp64DenormalMode;
     SlangFloatingPointMode fpMode;
     Slice<TerminatedCharSlice> llvmArguments;
+    // When true, the builder fails with an error that has the message of the LLVM verifier if the
+    // module that it built is not valid. Otherwise, it only prints the message to the standard
+    // error stream and goes on. New fields go at the end, because the options struct is part of
+    // the interface between `slang` and `slang-llvm`.
+    bool verifyModule;
 };
 
 enum LLVMAttribute : uint32_t

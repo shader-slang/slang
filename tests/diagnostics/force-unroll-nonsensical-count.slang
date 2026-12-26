@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 // A `[ForceUnroll]` with a nonsensical negative count. The frontend does not range-check the
 // count, so the unroll pass must not loop forever on a negative attempt budget: normalization

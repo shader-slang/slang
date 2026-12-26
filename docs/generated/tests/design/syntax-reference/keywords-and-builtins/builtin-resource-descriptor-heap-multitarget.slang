@@ -22,10 +22,13 @@
 // capability). A build in which the heap type were missing would fail
 // to compile rather than mismatch a CHECK.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'ResourceDescriptorHeap'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The descriptor heap emits `array<array<u32>>`, and a WGSL array element cannot contain a runtime-sized array.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry computeMain -stage compute
 
 RWStructuredBuffer<uint> outputBuffer;
 

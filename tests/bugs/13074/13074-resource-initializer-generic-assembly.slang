@@ -2,7 +2,7 @@
 // body. The initializer analysis cannot inspect that assembly's effects, so it must reject moving
 // this call to each entry point.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment -validate-ir
 
 Texture2D<float4> inputTexture;
 

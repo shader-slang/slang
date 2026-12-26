@@ -17,7 +17,7 @@
 // canonical "too large" message and use `non-exhaustive` to skip
 // the related downstream signals.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 

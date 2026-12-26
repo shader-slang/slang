@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry computeMain -stage compute
 
 // An `extension` infers its generic parameters from the target type, so a
 // default value for such a parameter is never used. Providing one is rejected.

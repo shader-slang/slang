@@ -14,7 +14,7 @@
 // shape the validator exists to catch. The code CHECK pins the error
 // identity so a rewording of the message text does not silently pass.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<float> buf;
 

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Skipping an unrelated sibling constraint during an in-progress inheritance query must not
 // suppress its real conformance error. Normal declaration checking must still diagnose both

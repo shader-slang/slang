@@ -14,7 +14,7 @@
 // An `operator` name may only introduce a function. Declaring it as a variable
 // is rejected at parse time; the CHECK pins that code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 int operator+;
 void main() {}
 

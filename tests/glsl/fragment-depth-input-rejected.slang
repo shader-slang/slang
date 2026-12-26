@@ -7,7 +7,7 @@
 // This is why the GLSL emitter never needs to guard against a depth input
 // re-declaring `gl_FragDepth` a second time: the input shape is foreclosed here.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):
+//TEST:SIMPLE(diag=CHK):
 
 [shader("fragment")]
 void FS(inout float depth : SV_DepthGreaterEqual)

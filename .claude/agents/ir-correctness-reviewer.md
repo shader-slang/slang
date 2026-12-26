@@ -24,7 +24,7 @@ You operate **autonomously and proactively**. Read CLAUDE.md first, then systema
 
 ## IR Architecture Context
 
-Slang uses a custom SSA-based IR (not LLVM). IR instructions are defined in `source/slang/slang-ir-insts.lua` with FIDDLE annotations. The compilation pipeline is: Lexer → Parser → Semantic Checker → IR Generation → IR Passes → Code Emission.
+Slang uses a custom SSA-based IR (not LLVM). IR instructions are defined in `source/slang/ir/slang-ir-insts.lua` with FIDDLE annotations. The compilation pipeline is: Lexer → Parser → Semantic Checker → IR Generation → IR Passes → Code Emission.
 
 ## Your Review Process
 
@@ -43,7 +43,7 @@ Read `tmp/pr-diff.patch` and `tmp/pr-files.txt`. Then read each changed file in 
 
 - Changes to type checking or coercion in `slang-check-*.cpp`
 - Type legalization in `slang-ir-spirv-legalize.cpp`, `slang-legalize-types.h`, `slang-ir-lower-buffer-element-type.cpp`
-- Generic specialization: `lowerGenerics()`, `specializeIRForEntryPoint()` — witness tables correctly synthesized
+- Generic specialization: `specializeModule()`, `specializeIRForEntryPoint()` — witness tables correctly synthesized
 
 ### 4. Check New IR Instructions
 

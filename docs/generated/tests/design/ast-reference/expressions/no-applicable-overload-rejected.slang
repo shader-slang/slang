@@ -14,7 +14,7 @@
 // a struct; the CHECK pins the type-mismatch error code the checker reports
 // when the candidate set collapses to nothing.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S { int v; }
 

@@ -1,0 +1,409 @@
+// GENERATED CODE; DO NOT EDIT
+//
+// input file: compiler-core/slang-token-types.h
+
+// BEGIN FIDDLE TEMPLATE OUTPUT:
+#ifdef FIDDLE_GENERATED_OUTPUT_ID
+
+#if FIDDLE_GENERATED_OUTPUT_ID == 0
+struct LiteralToken : Token
+{
+    static constexpr LexemeType type = LexemeTypes::Literal;
+};
+
+struct NumericLiteralToken : LiteralToken
+{
+    static constexpr LexemeType type = LexemeTypes::NumericLiteral;
+};
+
+struct IntegerLiteralToken : NumericLiteralToken
+{
+    static constexpr LexemeType type = LexemeTypes::IntegerLiteral;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::IntegerLiteral;
+};
+
+struct FloatingPointLiteralToken : NumericLiteralToken
+{
+    static constexpr LexemeType type = LexemeTypes::FloatingPointLiteral;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::FloatingPointLiteral;
+};
+
+struct StringLiteralToken : LiteralToken
+{
+    static constexpr LexemeType type = LexemeTypes::StringLiteral;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::StringLiteral;
+};
+
+struct CharLiteralToken : LiteralToken
+{
+    static constexpr LexemeType type = LexemeTypes::CharLiteral;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::CharLiteral;
+};
+
+struct PunctuationToken : Token
+{
+    static constexpr LexemeType type = LexemeTypes::Punctuation;
+};
+
+struct SemicolonToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::Semicolon;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Semicolon;
+};
+
+struct CommaToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::Comma;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Comma;
+};
+
+struct DotToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::Dot;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Dot;
+};
+
+struct DotDotToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::DotDot;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::DotDot;
+};
+
+struct EllipsisToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::Ellipsis;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Ellipsis;
+};
+
+struct LBraceToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::LBrace;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::LBrace;
+};
+
+struct RBraceToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::RBrace;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::RBrace;
+};
+
+struct LBracketToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::LBracket;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::LBracket;
+};
+
+struct RBracketToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::RBracket;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::RBracket;
+};
+
+struct LParentToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::LParent;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::LParent;
+};
+
+struct RParentToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::RParent;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::RParent;
+};
+
+struct OpAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAssign;
+};
+
+struct OpAddToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpAdd;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAdd;
+};
+
+struct OpSubToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpSub;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpSub;
+};
+
+struct OpMulToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpMul;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpMul;
+};
+
+struct OpDivToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpDiv;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpDiv;
+};
+
+struct OpModToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpMod;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpMod;
+};
+
+struct OpNotToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpNot;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpNot;
+};
+
+struct OpBitNotToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpBitNot;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpBitNot;
+};
+
+struct OpLshToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpLsh;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpLsh;
+};
+
+struct OpRshToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpRsh;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpRsh;
+};
+
+struct OpEqlToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpEql;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpEql;
+};
+
+struct OpNeqToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpNeq;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpNeq;
+};
+
+struct OpGreaterToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpGreater;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpGreater;
+};
+
+struct OpLessToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpLess;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpLess;
+};
+
+struct OpGeqToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpGeq;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpGeq;
+};
+
+struct OpLeqToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpLeq;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpLeq;
+};
+
+struct OpAndToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpAnd;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAnd;
+};
+
+struct OpOrToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpOr;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpOr;
+};
+
+struct OpBitAndToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpBitAnd;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpBitAnd;
+};
+
+struct OpBitOrToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpBitOr;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpBitOr;
+};
+
+struct OpBitXorToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpBitXor;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpBitXor;
+};
+
+struct OpIncToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpInc;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpInc;
+};
+
+struct OpDecToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpDec;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpDec;
+};
+
+struct OpAddAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpAddAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAddAssign;
+};
+
+struct OpSubAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpSubAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpSubAssign;
+};
+
+struct OpMulAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpMulAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpMulAssign;
+};
+
+struct OpDivAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpDivAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpDivAssign;
+};
+
+struct OpModAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpModAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpModAssign;
+};
+
+struct OpShlAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpShlAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpShlAssign;
+};
+
+struct OpShrAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpShrAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpShrAssign;
+};
+
+struct OpAndAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpAndAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpAndAssign;
+};
+
+struct OpOrAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpOrAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpOrAssign;
+};
+
+struct OpXorAssignToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::OpXorAssign;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::OpXorAssign;
+};
+
+struct QuestionMarkToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::QuestionMark;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::QuestionMark;
+};
+
+struct ColonToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::Colon;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Colon;
+};
+
+struct RightArrowToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::RightArrow;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::RightArrow;
+};
+
+struct DoubleRightArrowToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::DoubleRightArrow;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::DoubleRightArrow;
+};
+
+struct AtToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::At;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::At;
+};
+
+struct DollarToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::Dollar;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Dollar;
+};
+
+struct DollarDollarToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::DollarDollar;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::DollarDollar;
+};
+
+struct PoundToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::Pound;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Pound;
+};
+
+struct PoundPoundToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::PoundPound;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::PoundPound;
+};
+
+struct ScopeToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::Scope;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Scope;
+};
+
+struct CompletionRequestToken : PunctuationToken
+{
+    static constexpr LexemeType type = LexemeTypes::CompletionRequest;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::CompletionRequest;
+};
+
+struct EndOfFileToken : Token
+{
+    static constexpr LexemeType type = LexemeTypes::EndOfFile;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::EndOfFile;
+};
+
+struct EndOfDirectiveToken : Token
+{
+    static constexpr LexemeType type = LexemeTypes::EndOfDirective;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::EndOfDirective;
+};
+
+struct InvalidToken : Token
+{
+    static constexpr LexemeType type = LexemeTypes::Invalid;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Invalid;
+};
+
+struct IdentifierToken : Token
+{
+    static constexpr LexemeType type = LexemeTypes::Identifier;
+    static constexpr LexemeTypeTag tag = LexemeTypeTag::Identifier;
+};
+
+
+#endif
+
+#undef FIDDLE_GENERATED_OUTPUT_ID
+#endif
+// END FIDDLE TEMPLATE OUTPUT
+
+// END OF FIDDLE-GENERATED FILE

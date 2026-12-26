@@ -14,7 +14,7 @@
 // the invocation, where category 1 (raw body tokens) would have pointed at
 // one of the `(x)` in the definition.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 #define TWICE(x) ((x) + (x))
 

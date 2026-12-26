@@ -1,4 +1,4 @@
-// TEST(smoke,shared-library):CPP_COMPILER_SHARED_LIBRARY:
+// TEST:CPP_COMPILER_SHARED_LIBRARY:
 
 // One of several CPU-tier tests (alongside cpp-compile-shared-library.cpp
 // and the -cpu host-callable COMPARE_COMPUTE path) that in-process

@@ -14,7 +14,7 @@
 // reported as an invalid swizzle rather than as a missing member, which is the
 // distinguishing behaviour this test pins.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 int test()
 {

@@ -1,4 +1,4 @@
-//TEST(compute, vulkan):SIMPLE(filecheck=CHECK_SPV): -stage compute -entry computeMain -target spirv -emit-spirv-directly -g2
+//TEST:SIMPLE(filecheck=CHECK_SPV): -stage compute -entry computeMain -target spirv -emit-spirv-directly -g2
 
 
 // CHECK_SPV: [[STRING_uint:%[1-9][0-9]*]] = OpString "uint"

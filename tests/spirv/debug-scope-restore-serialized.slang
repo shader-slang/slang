@@ -1,8 +1,8 @@
 // The early-inlined leaf leaves an ordinary scope restore inside importedOuter.
 // Serialize that one-operand IRDebugScope, then inline the imported function and
 // verify that both its entry and restored scope retain the same inline chain.
-//TEST:COMPILE: tests/spirv/debug-scope-restore-module.slang -g3 -o tests/spirv/debug-scope-restore-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -r tests/spirv/debug-scope-restore-module.slang-module -target spirv -entry main -stage compute -g3 -O0
+//TEST:COMPILE(id=compile): tests/spirv/debug-scope-restore-module.slang -g3 -o tests/spirv/debug-scope-restore-module.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-scope-restore-module.slang-module -target spirv -entry main -stage compute -g3 -O0
 
 import "debug-scope-restore-module";
 RWStructuredBuffer<int> outputBuffer;

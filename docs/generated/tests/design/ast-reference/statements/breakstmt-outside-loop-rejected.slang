@@ -14,7 +14,7 @@
 // jump against; the CHECK pins the E30003 diagnostic on the `break`
 // token itself.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

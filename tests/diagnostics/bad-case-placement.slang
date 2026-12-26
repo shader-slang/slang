@@ -3,7 +3,7 @@
 // While the parser allows only switch body placements, the various
 // tests here intend to catch potential ICEs related to bad placement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 RWStructuredBuffer<int> output;
 

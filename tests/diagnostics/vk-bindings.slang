@@ -1,6 +1,6 @@
 // vk-bindings.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-entry main -target spirv
+//TEST:SIMPLE(diag=CHECK):-entry main -target spirv
 // CHECK: warning[E39029]
 // CHECK: error[E39015]
 // CHECK: warning[E39001]

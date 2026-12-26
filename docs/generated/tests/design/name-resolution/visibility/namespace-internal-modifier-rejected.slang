@@ -15,7 +15,7 @@
 // pins E36005 with carets at the modifier, covering the keyword axis
 // the doc names explicitly.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 internal namespace Grouped
 /*CHECK:

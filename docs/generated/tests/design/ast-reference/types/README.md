@@ -33,7 +33,7 @@ axes the arithmetic leaves imply (int MIN/MAX, unsigned wrap at 2^32,
 a literal past every integer type, the smallest vector arity, the
 unsized array extent). Type claims are resolved before any back end
 runs, so `//TEST:INTERPRET` carries the value observations and
-`//DIAGNOSTIC_TEST:SIMPLE` the rejection claims;
+`//TEST:SIMPLE` the rejection claims;
 `//TEST:COMPARE_COMPUTE -cpu` stands in where the interpreter cannot
 model the claim (unsigned wrap through a buffer, raw pointers,
 `try` / `catch`, unsized-array counts). Emission directives are used

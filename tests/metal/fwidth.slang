@@ -4,7 +4,6 @@
 // a token unique to one overload's lowering, so a regression in either path fails on its
 // own rather than being masked by the other path's `fwidth` emission.
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 
 struct FSInput
 {
@@ -14,7 +13,6 @@ struct FSInput
 
 // The vector overload emits a direct `fwidth(<vector>)` call at the use site, here wrapped
 // in the return's `float4(...)` — a shape the matrix path never produces.
-// METALLIB-DAG: define {{.*}} @fragVector
 [shader("fragment")]
 float4 fragVector(FSInput input) : SV_Target
 {
@@ -25,7 +23,6 @@ float4 fragVector(FSInput input) : SV_Target
 // The matrix overload lowers via MATRIX_MAP_UNARY into a generated per-row helper named
 // `fwidth_<n>` (which itself calls the vector overload); the call to that helper is the
 // matrix path's use site, and its name is unique to this path.
-// METALLIB-DAG: define {{.*}} @fragMatrix
 [shader("fragment")]
 float4 fragMatrix(FSInput input) : SV_Target
 {

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target wgsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target wgsl -entry computeMain -stage compute
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out, name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

@@ -15,7 +15,10 @@
 // each `array<...>` parameter name to be followed directly by `,` or `)`,
 // so an attribute between name and delimiter would fail the match.
 
-//TEST:SIMPLE(filecheck=CHECK):-target metal -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when the Metal compiler accepts the output.
+// The entry point takes arrays of textures and buffers as parameters, which Metal does not allow
+// for a kernel function.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target metal -entry main -stage compute
 
 Texture2D nested[2][2];
 RWStructuredBuffer<float> bufs[2];

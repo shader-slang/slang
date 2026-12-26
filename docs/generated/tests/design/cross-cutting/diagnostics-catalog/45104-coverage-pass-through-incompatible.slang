@@ -15,7 +15,7 @@
 // pipeline that performs the instrumentation, so the option pair
 // is rejected.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target dxil -entry main -stage compute -trace-coverage -pass-through dxc
+//TEST:SIMPLE(diag=CHECK):-target dxil -entry main -stage compute -trace-coverage -pass-through dxc
 
 [numthreads(1,1,1)]
 void main() {}

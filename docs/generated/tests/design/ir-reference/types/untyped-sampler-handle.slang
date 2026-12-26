@@ -17,7 +17,8 @@
 // UntypedSamplerHandle followed by the SamplerState-typed local, so the
 // sampler-side handle is what the heap index converts through.
 
-//TEST:SIMPLE(filecheck=IR):-target hlsl -stage compute -entry main -dump-ir -o -
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'SamplerDescriptorHeap'
+//TEST:SIMPLE(filecheck=IR,no-downstream-validation):-target hlsl -stage compute -entry main -dump-ir -o -
 
 uniform uint heapIndex;
 Texture2D<float4> tex;

@@ -15,7 +15,7 @@
 // constraint declaration is rendered into the message. CHECK pins E30440, the
 // constraint-declaration note this arm adds, and the signature note.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void f<T>(T a) where T == int
 {

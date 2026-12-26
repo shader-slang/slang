@@ -27,8 +27,11 @@
 // PASSTHROUGH CHECK-NOT has to name a token that appears only in generated GLSL
 // (`layout(local_size_x`) and never in this file's own prose.
 
-//TEST:SIMPLE(filecheck=DEFAULT):-target glsl -entry main -stage compute
-//TEST:SIMPLE(filecheck=PASSTHROUGH):-target glsl -entry main -stage compute -pass-through glslang
+// TODO: Remove `no-downstream-validation` when glslang accepts the output. The local variable `b` is a resource
+// without a binding, and the GLSL uses `b_0` without a declaration.
+//TEST:SIMPLE(filecheck=DEFAULT,no-downstream-validation):-target glsl -entry main -stage compute
+// `no-downstream-validation`: the output is the Slang source as it is, and glslang rejects it as GLSL.
+//TEST:SIMPLE(filecheck=PASSTHROUGH,no-downstream-validation):-target glsl -entry main -stage compute -pass-through glslang
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

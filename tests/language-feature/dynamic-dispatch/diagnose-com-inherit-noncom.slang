@@ -4,7 +4,7 @@
 // inconsistent calling conventions, so any interface inheriting from a COM
 // interface must itself be marked as COM.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 [COM("00000000-0000-0000-0000-000000000001")]
 interface ICOMBase

@@ -13,7 +13,7 @@
 
 // A struct field with a reference (`Ref<T>`) type triggers the diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S
 {

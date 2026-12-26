@@ -14,7 +14,7 @@
 // `uint` (4 bytes) into `uint64_t` (8 bytes) cannot be a bit
 // reinterpret and Slang rejects it at semantic check.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
 
 uniform uint a;
 uniform RWStructuredBuffer<uint64_t> buf;

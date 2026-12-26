@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Test: diagnostic when IDifferentiable conformance is provided via extension
 // but no explicit dzero/dadd are given, and the struct has differentiable fields.

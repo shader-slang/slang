@@ -14,7 +14,7 @@
 // BadConvert returns float4 where float is required; CHECK pins the
 // caret-aligned "return type mismatch" message and E38106.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 interface IConverter
 {

@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: c43e0e630d51ac9b363fa905060d2361e78098b08359d47ea1f1237612ccbd70
+generated_at: 2026-12-14T23:02:48Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 4322020a58bddc7288d3252cd22d8119a405a2778e1f5df8692d2ba8894af751
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -48,6 +48,15 @@ The sink owns:
   [slang-diagnostics.lua](../../../../source/slang/slang-diagnostics.lua).
   It is parsed in `slang-preprocessor.cpp`, which this page does not
   watch.
+
+Message arguments are formatted by the `printDiagnosticArg` overloads
+declared in
+[slang-diagnostic-sink.h](../../../../source/compiler-core/slang-diagnostic-sink.h)
+(`Name*`, `TokenType`, `IRInst*`, and others). The overloads for
+`Token` and `Lexeme` print the lexeme's logical spelling
+(`getLogicalSpelling`, defined in
+[slang-token.h](../../../../source/compiler-core/slang-token.h)), and
+`getDiagnosticPos` takes a token's location with `Token::getLoc`.
 
 A nested sink can inherit settings from an enclosing one: the
 `DiagnosticSink(SourceManager*, SourceLocationLexer, DiagnosticSink*
@@ -300,7 +309,7 @@ nine a given input will actually produce.
 The second route needs no declared entry at all and is fully visible
 here: `outputExceptionDiagnostic` in
 [slang-diagnostic-sink.cpp](../../../../source/compiler-core/slang-diagnostic-sink.cpp)
-(line 981) calls `diagnoseRaw(Severity::Fatal, "An unknown exception
+(line 1026) calls `diagnoseRaw(Severity::Fatal, "An unknown exception
 occurred")`, so any C++ exception that escapes to that boundary emits
 the bare text `An unknown exception occurred`: `diagnoseRaw` writes the
 message verbatim, with no severity prefix, code, or newline, and uses
@@ -309,6 +318,16 @@ catches the resulting `AbortCompilationException` itself, deliberately,
 so the abort does not leak out through `loadModule`; the `try` is
 spelled `SLANG_EXCEPTION_TRY` and the `catch` exists only when
 `SLANG_HAS_EXCEPTIONS` is set.
+
+When `SLANG_HAS_EXCEPTIONS` is not set there is no exception to carry
+the abort to a caller that could return the output blob, so each of the
+three fatal paths (`diagnoseImpl`, `diagnoseRichImpl`, `diagnoseRaw`)
+flushes the sink's `writer` when it has one and then calls the static
+helper `_reportFatalDiagnostics`, which, for a sink with no `writer`,
+copies the text accumulated in `outputBuffer` to `stderr`. The messages reported earlier in the same
+compile, such as an error from an imported module that precedes
+`compilation-ceased`, therefore are not lost when
+`SLANG_ABORT_COMPILATION` traps.
 
 Note also that `getEffectiveMessageSeverity` (below) will not let a
 `-Wno-` style override lower a severity that has already reached
@@ -500,7 +519,7 @@ promise that some input reaches it, and its summary line does not
 identify the construct that triggers it.
 `expected-array-expression` (`30020`) is raised only by
 `SemanticsExprVisitor::visitGetArrayLengthExpr` in
-[slang-check-expr.cpp](../../../../source/slang/slang-check-expr.cpp),
+[slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp),
 and the `GetArrayLengthExpr` node it inspects has no parser
 production — its only producer is
 `ASTSynthesizer::emitGetArrayLengthExpr`, called while synthesizing a
@@ -615,7 +634,7 @@ the sink entirely. The sink-based internal-error path is the
 7. Call `sink->diagnose(Slang::Diagnostics::<Name>{...})` from the
    site that detects the condition, including
    `slang-rich-diagnostics.h` in that translation unit.
-8. Add a `DIAGNOSTIC_TEST` regression test under
+8. Add a `TEST:SIMPLE(diag=...)` regression test under
    [tests/](../../../../tests) (see
    [CLAUDE.md](../../../../CLAUDE.md) for the test directive
    conventions).

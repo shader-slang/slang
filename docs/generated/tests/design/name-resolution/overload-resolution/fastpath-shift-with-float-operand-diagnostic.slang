@@ -14,7 +14,7 @@
 // bitwise/shift operand diagnostic on the `<<` token; a fall-through would
 // instead report "no overload for 'operator<<'".
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

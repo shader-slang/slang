@@ -13,7 +13,7 @@
 // Once resolved, bit_cast<RawType>(interfaceValue) and
 // bit_cast<IFoo>(rawValue) should produce correct round-trip results.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -conformance "FooA:IFoo=0" -conformance "FooB:IFoo=1"
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -conformance "FooA:IFoo=0" -conformance "FooB:IFoo=1"
 
 [anyValueSize(16)]
 interface IFoo

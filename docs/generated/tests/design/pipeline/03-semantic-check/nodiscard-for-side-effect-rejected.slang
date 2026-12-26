@@ -13,7 +13,7 @@
 // the bare expression statement: the third clause of the loop is evaluated
 // only for effect, so its value is discarded. CHECK pins E30059.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [NoDiscard]
 int f()

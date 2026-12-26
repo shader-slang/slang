@@ -16,7 +16,8 @@
 // so that, if it were classified as a read-only resource instead, it would land
 // on `t0` rather than `u0`; the CHECKs pin the `u`/UAV classification on HLSL
 // and the equivalent StorageBuffer binding 0 on SPIR-V.
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X4611: RasterizerOrdered objects are only allowed in 5.0+ pixel shaders
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry main -stage compute
 
 RasterizerOrderedStructuredBuffer<float> ros;

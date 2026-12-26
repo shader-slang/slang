@@ -36,4 +36,4 @@ void main()
 }
 
 // CHECK: witness_table_entry(%IDerivedx5Fx24inheritance,[[W:%[0-9]+]])
-// CHECK: let  %b : %IBase = makeExistential(%a, [[W]])
+// CHECK: let  %{{[A-Za-z0-9_]+}} : %IBase = makeExistential(%a, [[W]])

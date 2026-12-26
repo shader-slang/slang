@@ -29,7 +29,7 @@ code can _see_ and what a target _emits_:
   `IRangedValue`, `IDifferentiable` / `DifferentialPair` and the diff
   attribute vocabulary are in scope with no import; standard modules
   are **not**) are target-independent, so they use `//TEST:INTERPRET`
-  or a single emission directive, plus `//DIAGNOSTIC_TEST` for the
+  or a single emission directive, plus `//TEST` for the
   three negative cases.
 - **Per-target lowering** claims (the HLSL meta-module's `dot` /
   `length` / `mul`, its buffer / texture / sampler types, the core

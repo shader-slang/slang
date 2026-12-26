@@ -14,7 +14,7 @@
 // values with different `elementCount` are different IR types and the
 // type system rejects the assignment of one to the other.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 

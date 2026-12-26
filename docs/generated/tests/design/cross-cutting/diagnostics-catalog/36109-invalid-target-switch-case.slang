@@ -14,7 +14,7 @@
 // A `__target_switch` case using a non-target capability atom
 // (e.g. sm_6_0 is a profile/feature, not a target) triggers E36109.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target glsl -entry main -stage compute -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target glsl -entry main -stage compute -profile sm_5_0
 
 void worker()
 {

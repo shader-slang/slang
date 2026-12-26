@@ -15,7 +15,7 @@
 // unexpected-body-after-semicolon branch that suggests the `;` is a typo.
 // CHECK pins E20102 and the observed message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 void foo(); {}
 //CHECK: E20102

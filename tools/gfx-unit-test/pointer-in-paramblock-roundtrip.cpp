@@ -80,7 +80,8 @@ void pointerInParamBlockRoundtripTestImpl(IDevice* device, UnitTestContext* cont
     GFX_CHECK_CALL_ABORT(device->createRootShaderObject(shaderProgram, rootObject.writeRef()));
 
     ComPtr<IShaderObject> paramsObject;
-    GFX_CHECK_CALL_ABORT(device->createShaderObject(
+    GFX_CHECK_CALL_ABORT(device->createShaderObjectFromType(
+        shaderProgram,
         slangReflection->findTypeByName("PtrParams"),
         ShaderObjectContainerType::None,
         paramsObject.writeRef()));
@@ -120,12 +121,12 @@ void pointerInParamBlockRoundtripTestImpl(IDevice* device, UnitTestContext* cont
     compareComputeResult(device, outputBuffer, std::array{38});
 }
 
-SLANG_UNIT_TEST(pointerInParamBlockRoundtripVulkan)
+SLANG_UNIT_TEST(pointerInParamBlockRoundtripVulkan, Vulkan)
 {
     runTestImpl(pointerInParamBlockRoundtripTestImpl, unitTestContext, DeviceType::Vulkan);
 }
 
-SLANG_UNIT_TEST(pointerInParamBlockRoundtripMetal)
+SLANG_UNIT_TEST(pointerInParamBlockRoundtripMetal, Metal)
 {
     runTestImpl(pointerInParamBlockRoundtripTestImpl, unitTestContext, DeviceType::Metal);
 }

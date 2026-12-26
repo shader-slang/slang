@@ -14,7 +14,7 @@
 // exists to reject. The code CHECK pins the error identity; the shader is
 // only compiled to SPIR-V text, so no mesh-capable device is needed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage mesh -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage mesh -entry main
 
 struct Vertex { float4 pos : SV_Position; }
 

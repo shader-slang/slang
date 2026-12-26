@@ -15,7 +15,7 @@
 // Placing it unconditionally at file scope fires it, and the CHECK pins the
 // user-defined-error code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #error deliberate user-defined preprocessor error
 void main() {}
 

@@ -1,0 +1,8 @@
+result code = 0
+standard error = {
+}
+standard output = {
+native holder refers to first: 1
+native holder refers to second: 0
+empty holder refers to first: 0
+}

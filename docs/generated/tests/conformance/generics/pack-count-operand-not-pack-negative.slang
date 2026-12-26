@@ -15,7 +15,7 @@
 // declaration, proving the restriction is enforced where the constraint is
 // written rather than deferred to a use site.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 int notAPack<let N : int>() where countof(N) == 2 { return N; }
 //CHECK: E30430

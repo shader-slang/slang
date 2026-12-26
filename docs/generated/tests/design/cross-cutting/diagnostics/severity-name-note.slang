@@ -14,7 +14,7 @@
 // the rendered severity word on the note line is "note", and that
 // the primary diagnostic line carries "error" per getSeverityName().
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int foo(){ return 1; }
 /*CHECK:

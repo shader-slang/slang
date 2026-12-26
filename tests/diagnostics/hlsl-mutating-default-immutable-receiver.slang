@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=CHECK): -lang hlsl tests/diagnostics/hlsl-mutating-default-immutable-receiver.slang -fhlsl-methods-mutating-by-default -no-codegen
+//TEST:SIMPLE_EX(diag=CHECK): -lang hlsl tests/diagnostics/hlsl-mutating-default-immutable-receiver.slang -fhlsl-methods-mutating-by-default -no-codegen
 
 // With the opt-in, even a method that only reads its receiver requires a writable base.
 

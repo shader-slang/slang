@@ -11,7 +11,7 @@
 //META: catalog_name=derivative-group-linear-must-be-multiple-4-for-total-thread-count
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [DerivativeGroupLinear][shader("compute")][numthreads(3,1,1)]
 void main() {}

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -conformance "NonExistent:IFoo=0"
+//TEST:SIMPLE(diag=CHECK):-target spirv -conformance "NonExistent:IFoo=0"
 
 interface IFoo { int get(); }
 struct Impl : IFoo { int get() { return 1; } }

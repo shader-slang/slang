@@ -1,5 +1,5 @@
 // gh-449.slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):
+//TEST:SIMPLE(diag=CHK):
 
 // Issue when dealing with binary operations that
 // mix scalars with vectors that have a different

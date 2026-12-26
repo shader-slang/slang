@@ -16,7 +16,7 @@
 // constant" style error is annotated, which is what makes this a
 // cascade-suppression observation rather than a plain name-lookup one.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

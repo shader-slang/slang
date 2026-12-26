@@ -1,13 +1,13 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target spirv -stage compute -entry main -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target metal -stage compute -entry main -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target wgsl -stage compute -entry main -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target glsl -stage compute -entry main -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target cuda -stage compute -entry main -experimental-feature
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target spirv -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target metal -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target wgsl -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target glsl -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target cuda -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
+//TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target spirv -stage compute -entry main -experimental-feature
+//TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target metal -stage compute -entry main -experimental-feature
+//TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target wgsl -stage compute -entry main -experimental-feature
+//TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target glsl -stage compute -entry main -experimental-feature
+//TEST:SIMPLE(diag=CHECK_BARRIER,non-exhaustive): -target cuda -stage compute -entry main -experimental-feature
+//TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target spirv -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
+//TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target metal -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
+//TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target wgsl -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
+//TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target glsl -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
+//TEST:SIMPLE(diag=CHECK_NODE,non-exhaustive): -target cuda -stage node -entry nodeMain -profile lib_6_8 -experimental-feature -DNODE_ENTRY
 
 import experimental.workgraph;
 

@@ -15,7 +15,7 @@
 // by the parser but rejected by the semantic-check nesting table:
 // instance variables may not appear in interfaces.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IFoo
 {

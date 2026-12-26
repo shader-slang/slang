@@ -2,7 +2,7 @@
 // storage. This helper returns an address into a structured buffer, so loading through the returned
 // pointer reads resource contents.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -validate-ir
 
 Texture2D<float4> textures[2];
 RWStructuredBuffer<uint> textureIndices;

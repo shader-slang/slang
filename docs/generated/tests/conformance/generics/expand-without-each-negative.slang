@@ -15,7 +15,7 @@
 // are all ordinary values. CHECK asserts E30105 fires on it, proving the empty
 // expansion is diagnosed rather than expanded zero or one times.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void addHelper(inout int acc, int v)
 {

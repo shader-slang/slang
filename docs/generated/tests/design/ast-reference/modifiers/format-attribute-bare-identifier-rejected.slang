@@ -18,7 +18,7 @@
 // sibling test format-attribute-emits-spirv-image-format.slang shows the
 // quoted spelling being accepted and reaching the emitted image type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv-asm -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK):-target spirv-asm -stage compute -entry computeMain
 
 [format(rgba32f)]
 /*CHECK:

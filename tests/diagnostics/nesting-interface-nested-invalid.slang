@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Interface inside a struct is not allowed (caught by parser).
 // Interface inside another interface is also not allowed.

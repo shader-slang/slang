@@ -26,7 +26,7 @@
 // wrong differentiability mode, which is why a plain non-[Differentiable]
 // member (E38105) does not exercise it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 interface IFoo
 {

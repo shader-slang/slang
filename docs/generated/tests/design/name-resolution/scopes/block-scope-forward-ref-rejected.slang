@@ -13,7 +13,7 @@
 // on entry to a block and cleared one decl at a time. A use that
 // precedes the decl sees the local as hidden -> undefined.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

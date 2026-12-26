@@ -13,7 +13,7 @@
 // of an assignment. `makeVal() = 10` is invalid Slang; CHECK asserts E30011 fires,
 // proving the compiler enforces this constraint at the assignment expression.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int makeVal() { return 5; }
 

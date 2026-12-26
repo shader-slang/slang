@@ -2,13 +2,14 @@ name: Nightly Slang Sascha Test
 
 on:
   workflow_dispatch:
-  schedule:
-    # Run daily at 4 AM UTC (after RTX Remix and coverage runs)
-    - cron: "0 4 * * *"
+  # Called by nightly.yml, after the RTX Remix and coverage runs.
+  workflow_call:
 
+# One run at a time for each ref. A new run waits for the running one and does not
+# cancel it. In a call from nightly.yml, `github.workflow` is the name of the caller.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read

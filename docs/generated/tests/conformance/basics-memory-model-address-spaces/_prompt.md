@@ -50,7 +50,7 @@ For each address space, the probes below confirmed the SPIRV mapping:
 | Specialization const | `[vk::specialization_constant]`                | `OpSpecConstant` + `SpecId`         |
 | Host                 | None                                           | n/a (no Slang construct)            |
 
-Remark 2 (pointer non-interchangeability between address spaces) maps to a `DIAGNOSTIC_TEST`
+Remark 2 (pointer non-interchangeability between address spaces) maps to a `TEST`
 claim if the compiler rejects mixing — but the doc does not say "is rejected", only "generally
 not interchangeable". This is an ambiguous claim; it is recorded as untested.
 

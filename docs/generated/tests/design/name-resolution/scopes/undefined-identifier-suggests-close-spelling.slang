@@ -14,7 +14,7 @@
 // the scope chain, so the E30015 diagnostic must carry a "did you mean
 // 'totalCount'?" suggestion naming the in-scope spelling.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int compute(int totalCount)
 {

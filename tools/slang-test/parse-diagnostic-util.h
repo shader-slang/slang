@@ -57,15 +57,6 @@ struct ParseDiagnosticUtil
         SlangPassThrough m_downstreamCompiler = SLANG_PASS_THROUGH_NONE;
     };
 
-    typedef uint32_t EqualityFlags;
-    struct EqualityFlag
-    {
-        enum Enum : EqualityFlags
-        {
-            IgnoreLineNos = 0x1,
-        };
-    };
-
     typedef SlangResult (*LineParser)(
         Slang::SliceAllocator& allocator,
         const Slang::UnownedStringSlice& line,
@@ -117,14 +108,6 @@ struct ParseDiagnosticUtil
     static SlangResult identifyCompiler(
         const Slang::UnownedStringSlice& in,
         CompilerIdentity& outIdentity);
-
-    /// Determines if the diagnostics in a and b (they are parsed via parseDiagnostics) are equal,
-    /// taking into account flags Note! If the parse of either a or b fails, then equality is
-    /// returns as false.
-    static bool areEqual(
-        const Slang::UnownedStringSlice& a,
-        const Slang::UnownedStringSlice& b,
-        EqualityFlags flags);
 };
 
 #endif // PARSE_DIAGNOSTIC_UTIL_H

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cpp -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cpp -stage compute -entry main
 
 interface IFoo{}
 

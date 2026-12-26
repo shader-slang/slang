@@ -1,6 +1,6 @@
 // sizeof.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int func()
 {

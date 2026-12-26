@@ -174,7 +174,11 @@ struct SimpleMaterial : Material
     {
         auto program = context->slangReflection;
         auto shaderType = program->findTypeByName("SimpleMaterial");
-        shaderObject = context->device->createShaderObject(shaderType);
+        context->device->createShaderObjectFromType(
+            context->shaderProgram,
+            shaderType,
+            ShaderObjectContainerType::None,
+            shaderObject.writeRef());
         ShaderCursor cursor(shaderObject);
         cursor["diffuseColor"].setData(&diffuseColor, sizeof(diffuseColor));
         cursor["specularColor"].setData(&specularColor, sizeof(specularColor));
@@ -545,7 +549,12 @@ struct LightEnv : public RefObject
     {
         auto specializedType = getShaderType();
 
-        auto shaderObject = context->device->createShaderObject(specializedType);
+        ComPtr<IShaderObject> shaderObject;
+        context->device->createShaderObjectFromType(
+            context->shaderProgram,
+            specializedType,
+            ShaderObjectContainerType::None,
+            shaderObject.writeRef());
         ShaderCursor cursor(shaderObject);
         // When filling in the shader object for a lighting
         // environment, we mostly follow the structure of
@@ -913,7 +922,12 @@ struct ModelViewer : WindowedAppBase
         // shader object once and use it across all draw calls.
         //
 
-        auto viewShaderObject = gDevice->createShaderObject(context.perViewShaderType);
+        ComPtr<IShaderObject> viewShaderObject;
+        gDevice->createShaderObjectFromType(
+            context.shaderProgram,
+            context.perViewShaderType,
+            ShaderObjectContainerType::None,
+            viewShaderObject.writeRef());
         {
             ShaderCursor cursor(viewShaderObject);
             cursor["viewProjection"].setData(&viewProjection, sizeof(viewProjection));
@@ -934,7 +948,12 @@ struct ModelViewer : WindowedAppBase
             // in the shader code.
             glm::mat4x4 modelTransform = identity;
             glm::mat4x4 inverseTransposeModelTransform = inverse(transpose(modelTransform));
-            auto modelShaderObject = gDevice->createShaderObject(context.perModelShaderType);
+            ComPtr<IShaderObject> modelShaderObject;
+            gDevice->createShaderObjectFromType(
+                context.shaderProgram,
+                context.perModelShaderType,
+                ShaderObjectContainerType::None,
+                modelShaderObject.writeRef());
             {
                 ShaderCursor cursor(modelShaderObject);
                 cursor["modelTransform"].setData(&modelTransform, sizeof(modelTransform));

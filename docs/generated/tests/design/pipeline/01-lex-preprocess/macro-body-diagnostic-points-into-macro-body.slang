@@ -18,7 +18,7 @@
 // use site. The follow-on compilation-ceased diagnostics carry no
 // source location of their own, so this file is non-exhaustive.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 #define BODY_REFERENCES_UNDECLARED (undeclared_in_macro_body + 1)
 //CHECK:                            ^^^^^^^^^^^^^^^^^^^^^^^^ undefined identifier

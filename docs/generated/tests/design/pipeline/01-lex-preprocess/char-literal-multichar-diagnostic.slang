@@ -15,7 +15,7 @@
 // after the first was consumed. E10001 is pinned to prove the check
 // fires, and the caret spans the whole literal token.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

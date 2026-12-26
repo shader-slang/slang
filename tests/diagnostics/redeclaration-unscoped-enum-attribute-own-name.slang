@@ -1,6 +1,6 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2018
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 202c
+//TEST:SIMPLE(diag=CHECK):-std 2018
+//TEST:SIMPLE(diag=CHECK):-std 2026
+//TEST:SIMPLE(diag=CHECK):-std 202c
 
 // A case of an `[UnscopedEnum]` enum with the same name as its enum gets a warning in every
 // language version (shader-slang/slang#13876).

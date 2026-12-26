@@ -10,9 +10,12 @@
 //
 // After loop reconvergence, WaveActiveSum should see all 4 threads:
 //   sum = 10+15+10+15 = 50
+//
+// Known driver issue: the wgpu variant passes on CI (Tesla T4, NVIDIA driver
+// 581.80), but outputs 60 on an RTX PRO 6000 Blackwell with the drivers 610.88
+// and 621.47, which miscompile the SPIR-V that Tint generates from the WGSL.
 
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cuda -shaderobj -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-dx11-cpu-llvm, filecheck-buffer=CHECK):-output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0], stride=4)
 
 RWStructuredBuffer<int> outputBuffer;

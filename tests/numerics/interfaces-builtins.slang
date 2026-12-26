@@ -2,7 +2,8 @@
 // scalars, vectors, and matrices. Keep these cases together so specialization cycles between
 // distinct builtin conformances cannot hide behind single-instantiation tests.
 
-//TEST:SIMPLE: -target hlsl -entry main -stage compute -o numeric-interfaces-builtins.hlsl -experimental-feature
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'uint64_t'
+//TEST:SIMPLE(no-downstream-validation): -target hlsl -entry main -stage compute -o numeric-interfaces-builtins.hlsl -experimental-feature
 //TEST:SIMPLE: -target spirv -entry main -stage compute -o numeric-interfaces-builtins.spv -experimental-feature
 //TEST:SIMPLE: -target wgsl -entry wgslMain -stage compute -o numeric-interfaces-builtins.wgsl -experimental-feature
 

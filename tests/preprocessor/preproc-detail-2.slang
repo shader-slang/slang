@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):-E
+//TEST:SIMPLE(diag=diag):-E
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2):-E
 
 // Macro parameters must have unique names

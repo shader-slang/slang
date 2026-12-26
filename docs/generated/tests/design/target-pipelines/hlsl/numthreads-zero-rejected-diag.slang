@@ -12,7 +12,7 @@
 // Boundary axis: numthreads with a zero dimension. The dimension
 // must be a positive integer for the attribute to be valid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> outBuf;
 

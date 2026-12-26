@@ -16,8 +16,10 @@
 // buffer declaration is what distinguishes "validation was skipped" from
 // "compilation failed before reaching emit".
 
-//TEST:SIMPLE(filecheck=WARN):-target hlsl -stage compute -entry main
-//TEST:SIMPLE(filecheck=NOWARN):-target hlsl -stage compute -entry main -disable-non-essential-validations
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3507: 'helper_0': Not all control paths return a value
+//TEST:SIMPLE(filecheck=WARN,no-downstream-validation):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3507: 'helper_0': Not all control paths return a value
+//TEST:SIMPLE(filecheck=NOWARN,no-downstream-validation):-target hlsl -stage compute -entry main -disable-non-essential-validations
 
 uniform int a;
 uniform RWStructuredBuffer<int> buf;

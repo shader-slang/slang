@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 // Testing of handling of __LINE__ in macros
 // Pasting, and some other aspects.

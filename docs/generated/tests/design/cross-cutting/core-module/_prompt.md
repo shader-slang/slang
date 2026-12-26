@@ -124,7 +124,7 @@ size_t;` so it lowers per target; observe it via a simple
    observable.
 3. Mix:
    - **multi-target SIMPLE** tests for intrinsic lowering;
-   - one or two **`DIAGNOSTIC_TEST`** tests (e.g. unimported
+   - one or two **`TEST`** tests (e.g. unimported
      standard-module name rejected);
    - **`INTERPRET`** tests where the claim is genuinely target-
      independent (e.g. `int32_t` typedef compiles and runs).
@@ -183,7 +183,7 @@ For a module-identity claim (target-independent), prefer:
 For a negative (unimported module name) test:
 
 ```
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 ```
 
 Avoid GPU-only directives. **Do not write atomic-op tests.**
@@ -227,7 +227,7 @@ Differential = This` is enough to assert front-end acceptance;
 - [ ] CHECK patterns avoid raw `[[...]]` (FileCheck variable
       syntax) and use wildcards (`{{[0-9]+}}`, `{{.*}}`) for
       mangled identifiers.
-- [ ] At least one test exercises a `DIAGNOSTIC_TEST` (e.g. the
+- [ ] At least one test exercises a `TEST` (e.g. the
       unimported standard-module name).
 - [ ] No test depends on a GPU.
 - [ ] No test was written by inspecting an uncovered source line.

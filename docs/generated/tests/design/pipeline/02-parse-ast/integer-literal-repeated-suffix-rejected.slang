@@ -17,7 +17,7 @@
 // mode means no other diagnostic is emitted, so the literals really are being
 // rejected at suffix-split time rather than later on their magnitude.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

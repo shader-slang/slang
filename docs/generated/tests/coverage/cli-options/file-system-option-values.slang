@@ -24,9 +24,12 @@
 // accepted value set and so would change if a `FileSystemType` were added or
 // renamed; BADVALUE pins it verbatim.
 
-//TEST:SIMPLE(filecheck=DEFAULTFS):-target hlsl -entry main -stage compute -file-system default
-//TEST:SIMPLE(filecheck=LOADFILE):-target hlsl -entry main -stage compute -file-system load-file
-//TEST:SIMPLE(filecheck=OSFS):-target hlsl -entry main -stage compute -file-system os
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=DEFAULTFS,no-downstream-validation):-target hlsl -entry main -stage compute -file-system default
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=LOADFILE,no-downstream-validation):-target hlsl -entry main -stage compute -file-system load-file
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=OSFS,no-downstream-validation):-target hlsl -entry main -stage compute -file-system os
 //TEST:SIMPLE(filecheck=BADVALUE,exit-code=1):-target hlsl -entry main -stage compute -file-system bogus
 
 [shader("compute")]

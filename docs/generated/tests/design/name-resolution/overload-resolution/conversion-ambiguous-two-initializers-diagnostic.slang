@@ -14,7 +14,7 @@
 // conversions are legal, so float reaches both __init(int) and __init(uint) at
 // the same cost; CHECK pins the ambiguity error and one see-declaration note.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct T { int a; __init(int v) { a = 1; } __init(uint v) { a = 2; } }
 

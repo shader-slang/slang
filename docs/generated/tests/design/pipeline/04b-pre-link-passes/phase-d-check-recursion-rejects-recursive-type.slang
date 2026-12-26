@@ -14,7 +14,7 @@
 // name token so a future misattribution to another line would fail the
 // test, and the code CHECK pins the diagnostic identity.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
 
 struct Bad { Bad next; };
 /*CHECK:

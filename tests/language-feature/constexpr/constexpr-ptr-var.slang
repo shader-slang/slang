@@ -3,7 +3,7 @@
 // allowed on C-style pointer). Both diagnostics fire: E31227 because constexpr
 // is being rewritten, then E20017 because the rewritten `const T*` is rejected.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv
 
 //CHECK: constexpr on variable declarations is not a supported Slang feature
 //CHECK: 'const' not allowed on C-style pointer declaration

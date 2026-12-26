@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -profile ps_5_0 -entry ps_main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -profile ps_5_0 -entry ps_main
 
 // Regression for #11018.  When a call with a `constexpr` parameter receives
 // an argument whose value ultimately depends on a runtime (cbuffer) value

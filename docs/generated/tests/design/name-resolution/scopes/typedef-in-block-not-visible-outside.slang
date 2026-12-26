@@ -13,7 +13,7 @@
 // the block's lifetime; using the alias outside the block is
 // undefined.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

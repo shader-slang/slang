@@ -11,7 +11,7 @@
 //META: catalog_name=any-value-size-exceeds-limit
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [anyValueSize(99999)]
 interface I {}

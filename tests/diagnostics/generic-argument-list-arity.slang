@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // An explicit generic argument list that supplies fewer arguments than the
 // generic declares under-fills the parameter list and fails specialization

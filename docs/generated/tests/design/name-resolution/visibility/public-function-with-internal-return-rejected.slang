@@ -13,7 +13,7 @@
 // visible than itself. `IS` is `internal` (modern default); a public
 // function returning it fires diagnostic 30604.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct IS {}
 

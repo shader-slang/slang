@@ -26,8 +26,10 @@
 // NEVER pins the plain rendering from the identical source, so the flag is the
 // sole cause of the delta, and BADVALUE pins the accepted-value list.
 
-//TEST:SIMPLE(filecheck=ALWAYS):-target hlsl -entry main -stage compute -diagnostic-color always
-//TEST:SIMPLE(filecheck=NEVER):-target hlsl -entry main -stage compute -diagnostic-color never
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=ALWAYS,no-downstream-validation):-target hlsl -entry main -stage compute -diagnostic-color always
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=NEVER,no-downstream-validation):-target hlsl -entry main -stage compute -diagnostic-color never
 //TEST:SIMPLE(filecheck=BADVALUE,exit-code=1):-target hlsl -entry main -stage compute -diagnostic-color bogus
 
 [shader("compute")]

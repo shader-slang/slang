@@ -13,7 +13,8 @@
 // read-write (`u`) resource registers; a ByteAddressBuffer maps
 // to register(t).
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
 
 ByteAddressBuffer inBuf;
 RWStructuredBuffer<int> outBuf;

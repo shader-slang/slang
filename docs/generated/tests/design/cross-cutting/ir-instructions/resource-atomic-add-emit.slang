@@ -17,7 +17,8 @@
 // the storage type itself became an atomic. The added amount comes from a
 // `uniform` so the operation cannot be constant-folded into a plain store.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3694: race condition writing to shared resource detected, consider making this write conditional.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry main
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry main
 //TEST:SIMPLE(filecheck=METAL):-target metal -stage compute -entry main

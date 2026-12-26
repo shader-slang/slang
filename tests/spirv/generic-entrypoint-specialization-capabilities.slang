@@ -5,8 +5,8 @@
 //TEST:SIMPLE(filecheck=VERSION): -target spirv-asm -entry genericMain -specialize NeedsSpirv16 -profile spirv_1_5
 //TEST:SIMPLE(filecheck=PLAIN): -target spirv-asm -entry genericMain<Plain> -profile spirv_1_5
 //TEST:SIMPLE(filecheck=PLAIN): -target spirv-asm -entry genericMain -specialize Plain -profile spirv_1_5
-//DIAGNOSTIC_TEST:SIMPLE(diag=RESTRICTIVE,non-exhaustive): -target spirv-asm -entry genericMain<NeedsSpirv16> -profile spirv_1_5 -restrictive-capability-check
-//DIAGNOSTIC_TEST:SIMPLE(diag=RESTRICTIVE,non-exhaustive): -target spirv-asm -entry genericMain -specialize NeedsSpirv16 -profile spirv_1_5 -restrictive-capability-check
+//TEST:SIMPLE(diag=RESTRICTIVE,non-exhaustive): -target spirv-asm -entry genericMain<NeedsSpirv16> -profile spirv_1_5 -restrictive-capability-check
+//TEST:SIMPLE(diag=RESTRICTIVE,non-exhaustive): -target spirv-asm -entry genericMain -specialize NeedsSpirv16 -profile spirv_1_5 -restrictive-capability-check
 
 //INDEXING-DAG: OpCapability Shader64BitIndexingEXT
 //INDEXING-DAG: OpExtension "SPV_EXT_shader_64bit_indexing"
