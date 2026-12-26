@@ -1,6 +1,8 @@
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -profile cs_6_10 -entry computeMain
 //TEST:SIMPLE(filecheck=HLSL_U):-target hlsl -profile cs_6_10 -entry computeMainU
 //TEST:SIMPLE(filecheck=HLSL_UNITS):-target hlsl -profile cs_6_10 -entry computeMainUnits
+//TEST:SIMPLE(filecheck=DXIL_UNITS):-target dxil-asm -profile cs_6_10 -entry computeMainUnits
+//TEST:SIMPLE(filecheck=SPIRV_UNITS):-target spirv-asm -entry computeMainUnits -stage compute
 
 // Regression test for the HLSL lowering of `CoopMat.Load/Store` on `groupshared`
 // arrays. Both must lower to the groupshared overloads of
@@ -98,3 +100,25 @@ void computeMainUnits(uint3 tid: SV_DispatchThreadID)
     GroupMemoryBarrierWithGroupSync();
     outputBuffer.Store(tid.x * 4, s_Words[tid.x]);
 }
+
+// DXC keeps the converted values in the DXIL, where the index, the stride and the layout are the
+// last three operands of the load and store operations.
+// DXIL_UNITS: @dx.op.linAlgMatrixLoadFromMemory{{.*}}, i32 0, i32 32, i32 0)
+// DXIL_UNITS: @dx.op.linAlgMatrixLoadFromMemory{{.*}}, i32 64, i32 32, i32 1)
+// DXIL_UNITS: @dx.op.linAlgMatrixLoadFromMemory{{.*}}, i32 0, i32 16, i32 0)
+// DXIL_UNITS: @dx.op.linAlgMatrixLoadFromMemory{{.*}}, i32 256, i32 16, i32 1)
+// DXIL_UNITS: @dx.op.linAlgMatrixStoreToMemory{{.*}}, i32 0, i32 16, i32 0)
+// DXIL_UNITS: @dx.op.linAlgMatrixStoreToMemory{{.*}}, i32 256, i32 16, i32 0)
+
+// SPIR-V takes the index and the stride in elements of the array, as the overloads do, so it keeps
+// the values of the calls: the matrices start at uints 0, 16 and 128, and the strides are 8 and 16
+// uints.
+// SPIRV_UNITS: OpAccessChain %_ptr_Workgroup_uint %s_Words %uint_0
+// SPIRV_UNITS: OpCooperativeMatrixLoadKHR {{.*}} %int_0 %uint_8
+// SPIRV_UNITS: OpAccessChain %_ptr_Workgroup_uint %s_Words %uint_16
+// SPIRV_UNITS: OpCooperativeMatrixLoadKHR {{.*}} %int_1 %uint_8
+// SPIRV_UNITS: OpCooperativeMatrixLoadKHR {{.*}} %int_0 %uint_8
+// SPIRV_UNITS: OpAccessChain %_ptr_Workgroup_uint %s_Words %uint_128
+// SPIRV_UNITS: OpCooperativeMatrixLoadKHR {{.*}} %int_1 %uint_8
+// SPIRV_UNITS: OpCooperativeMatrixStoreKHR {{.*}} %int_0 %uint_16
+// SPIRV_UNITS: OpCooperativeMatrixStoreKHR {{.*}} %int_0 %uint_8

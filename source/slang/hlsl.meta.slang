@@ -31147,6 +31147,9 @@ struct CoopMat
     /// @param data The groupshared array to store the matrix into.
     /// @param element The starting element index in the array.
     /// @param stride The stride in elements between consecutive rows (for row major) or columns (for column major).
+    /// @remarks On HLSL, `element` and `stride` must each amount to a multiple of 4 bytes, as its
+    /// linear algebra API requires. It takes them in elements of the matrix, so the remainder of
+    /// a value that is not a whole number of matrix elements is discarded.
     [ForceInline]
     [require(cooperative_matrix)]
     void Store<
@@ -31440,6 +31443,9 @@ $}
     /// @param element The starting element index in the array.
     /// @param stride The stride in elements between consecutive rows (for row major) or columns (for column major).
     /// @return A cooperative matrix loaded from the groupshared array.
+    /// @remarks On HLSL, `element` and `stride` must each amount to a multiple of 4 bytes, as its
+    /// linear algebra API requires. It takes them in elements of the matrix, so the remainder of
+    /// a value that is not a whole number of matrix elements is discarded.
     [ForceInline]
     [require(cooperative_matrix)]
     static This Load<
