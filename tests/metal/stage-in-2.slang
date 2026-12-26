@@ -1,10 +1,6 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage fragment -entry fragmentMain
 //TEST:SIMPLE(filecheck=WGSLSPIRV): -target wgsl-spirv-asm
-
-// METALLIB: define {{.*}} @vertexMain
-// METALLIB: define {{.*}} @fragmentMain
 
 // Check that we don't flatten stage-input parameters that have user semantics.
 

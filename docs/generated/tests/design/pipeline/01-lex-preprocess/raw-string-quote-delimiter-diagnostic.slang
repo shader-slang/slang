@@ -16,7 +16,7 @@
 // decoding happens. E10010 is pinned so the check cannot be renumbered
 // away.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 static const String bad = R"a"b(x)a"b";
 //CHECK:                     ^^^^^^^ '"' encountered before '(' in raw string literal. '"' cannot be a part of a delimiter.

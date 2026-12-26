@@ -2,7 +2,7 @@
 // mode such as `__ref`, whether its type is a struct or not. The front end rejects it before the
 // D3D hit-attribute wrapping pass would see it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -profile lib_6_6 -whole-program
+//TEST:SIMPLE(diag=CHECK):-target hlsl -profile lib_6_6 -whole-program
 
 struct Payload
 {

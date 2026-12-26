@@ -15,7 +15,8 @@
 // asserts the presence of each without depending on which handle the
 // lowering visits first.
 
-//TEST:SIMPLE(filecheck=IR):-target hlsl -dump-ir -o - -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'ResourceDescriptorHeap'
+//TEST:SIMPLE(filecheck=IR,no-downstream-validation):-target hlsl -dump-ir -o - -stage compute -entry main
 
 uniform DescriptorHandle<SamplerState> samp;
 uniform DescriptorHandle<Texture2D<float4>> tex;

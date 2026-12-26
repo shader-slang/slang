@@ -7,7 +7,7 @@
 // E30091 keeps the wording it has for functions. Its hint to mark the callee 'throws' cannot
 // yet be followed for constructors and subscripts (#13492), nor for a `functype` value.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 enum MyError
 {

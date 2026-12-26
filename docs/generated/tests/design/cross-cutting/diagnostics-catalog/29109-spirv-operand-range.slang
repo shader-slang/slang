@@ -13,7 +13,7 @@
 
 // A literal that does not fit in 0..0xFFFFFFFF fires the operand range diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
 
 [shader("compute")]
 [numthreads(1,1,1)]

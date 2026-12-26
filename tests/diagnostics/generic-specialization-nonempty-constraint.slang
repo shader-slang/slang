@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // A non-empty-pack constraint (`where nonempty(T)`) that fails while the pack
 // argument is being *inferred* from the call — here an empty argument list —

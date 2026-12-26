@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -line-directive-mode none
+//TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK): -target cuda -line-directive-mode none
 
 struct PartlyDiffable : IDifferentiable
 /*CHECK:

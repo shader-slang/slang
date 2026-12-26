@@ -15,7 +15,8 @@
 // `lowerBasicTypeOps` are set in the HLSL options, so the load
 // preserves its template parameter.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3018: invalid subscript 'Load'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
 
 ByteAddressBuffer inBuf;
 RWByteAddressBuffer outBuf;

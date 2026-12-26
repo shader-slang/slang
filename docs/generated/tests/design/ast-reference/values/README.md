@@ -35,7 +35,7 @@ recorded under `## Untested claims` instead.
 
 The values are resolved entirely in the front end, so the coverage is
 target-independent and `//TEST:INTERPRET` carries most of the bundle,
-with `//DIAGNOSTIC_TEST:SIMPLE` for the rejection claims. Two claims are
+with `//TEST:SIMPLE` for the rejection claims. Two claims are
 exceptions and use emission directives: the resource-format modifier,
 whose only user-visible surface is the emitted texture type, and the
 link-time integer value, which by definition is not resolved until

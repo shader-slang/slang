@@ -5,8 +5,8 @@
 // asks for the value's data type, which strips the rate -- as the two neighbouring checks in the
 // same pass already do.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute
 
 int addOne(int x)
 {

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):-experimental-feature
+//TEST:SIMPLE(diag=diag):-experimental-feature
 
 // A `groupshared` parameter is a reference to thread-group-shared memory (shader-slang/slang#10641).
 // With no passing-mode keyword, `groupshared` implies `__ref`, or `__ref_readonly` with `const`,

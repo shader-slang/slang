@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv
+//TEST:SIMPLE(diag=CHECK,exit-code=0):-target spirv
 
 interface IRayQuery
 {

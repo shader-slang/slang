@@ -3,7 +3,7 @@
 // fields (8 bytes total), which exceeds the 7-byte limit by exactly 1
 // byte — boundary value testing for off-by-one in the size check.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 [anyValueSize(7)]
 interface IFoo

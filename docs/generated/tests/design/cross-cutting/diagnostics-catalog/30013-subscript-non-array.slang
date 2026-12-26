@@ -15,7 +15,7 @@
 // operator. Applying `[]` to a scalar `int` has no such operation, and the
 // CHECK pins the invalid-subscript error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = 0; int y = x[0]; }
 
 //CHECK: E30013

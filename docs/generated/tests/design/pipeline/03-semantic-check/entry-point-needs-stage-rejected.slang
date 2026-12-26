@@ -14,7 +14,7 @@
 // and the function carries no stage attribute, so the checker has nothing to
 // validate the signature against. CHECK pins E38007 on the function name.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -entry main
 
 [numthreads(1, 1, 1)]
 void main()

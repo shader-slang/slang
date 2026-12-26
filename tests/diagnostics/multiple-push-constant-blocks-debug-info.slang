@@ -6,8 +6,8 @@
 // Without `-g` the parameter's block is unused and no error is reported; see
 // tests/spirv/push-constant-single-block-per-entry-point.slang.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute -g
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute -g -O0
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute -g
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry main -stage compute -g -O0
 
 struct PC
 {

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Non-static member variable inside an enum body is caught by the parser
 // as an unexpected token (enum body expects case declarations).

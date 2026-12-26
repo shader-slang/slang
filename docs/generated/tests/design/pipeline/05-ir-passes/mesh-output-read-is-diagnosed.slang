@@ -17,7 +17,7 @@
 // short and a long form of the same message at that span, so the
 // directive is `non-exhaustive` and only the short form is annotated.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage mesh -entry meshMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage mesh -entry meshMain
 
 uniform RWStructuredBuffer<float> outBuf;
 

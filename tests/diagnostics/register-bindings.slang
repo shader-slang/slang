@@ -1,5 +1,5 @@
 // register-bindings.slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 // CHECK: error[E39008]
 // CHECK: error[E39009]
 // CHECK: error[E39010]

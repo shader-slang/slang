@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 #define CONCAT(a, b) a ## b
 

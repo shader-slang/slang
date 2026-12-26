@@ -13,7 +13,7 @@
 // type has no fields. The diagnostic should name `foo` as not a
 // member of `int`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

@@ -15,7 +15,7 @@
 // invalid-suffix branch. CHECK pins the diagnostic code and the observed
 // message naming the rejected suffix.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 static const int x = 5q;
 //CHECK: E39999

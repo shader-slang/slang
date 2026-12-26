@@ -14,7 +14,7 @@
 // semantics across the signature and counts them. CHECK pins E30705, whose
 // message names both the second semantic and the earlier one.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 [shader("fragment")]
 float4 main(out float d1: SV_Depth, out float d2: SV_DepthGreaterEqual): SV_Target

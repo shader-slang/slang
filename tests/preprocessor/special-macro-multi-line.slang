@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 // Output here varies by compiler. Gcc makes the line the one with M. Clang makes it the end bracket.
 

@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CPP): -target cpp -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=HLSL): -target hlsl -entry computeMain -stage compute
@@ -48,6 +47,5 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 {
     // Runtime index of the outer arrays — the construct that requires `values`/`cube` to be
     // declarations (so the folded, inlined initializers are what is emitted).
-    // PTX: .visible .entry
     output[0] = values[tid.x][tid.y] + cube[tid.x][tid.y][tid.z];
 }

@@ -1,7 +1,7 @@
 // `import glsl` is a legacy Slang compatibility path, not a way to change the source language.
 // Slang 202c removes that path while earlier language versions retain it for source compatibility.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #language slang 202c
 

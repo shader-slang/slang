@@ -155,7 +155,7 @@ _implies_.
    - **clean, expected-shape output** → keep the test; pin the `CHECK` to
      the **real emitted text** you observed.
    - **clean rejection / diagnostic** → keep it as a **negative test**
-     anchored to the capability or type rule (`DIAGNOSTIC_TEST`, exact
+     anchored to the capability or type rule (`TEST:SIMPLE(diag=...)`, exact
      `E####`).
    - **abort / crash / internal error / malformed output** → this is a
      **finding (compiler bug), not a test** (see
@@ -261,7 +261,7 @@ Use the established patterns (full detail in [`_common.md`](_common.md)):
 - **`//TEST:SIMPLE(filecheck=CHECK):-target <backend>`** for
   emission-pinning tests. Pair with the corresponding functional test
   (§ 3).
-- **`//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):`** for "is rejected" claims,
+- **`//TEST:SIMPLE(diag=CHECK):`** for "is rejected" claims,
   with caret-anchored `^^^^` annotations and an `E####` code.
 
 ## 6. Stopping criterion

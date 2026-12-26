@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv
 //
 // Regression test for https://github.com/shader-slang/slang/issues/12330
 //

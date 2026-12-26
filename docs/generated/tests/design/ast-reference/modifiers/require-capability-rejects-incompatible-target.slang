@@ -14,7 +14,7 @@
 // because the required atom is not in that target's capability set. CHECK pins
 // the unavailable-features error code reported on the entry point.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> outBuf;
 

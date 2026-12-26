@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target metal
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl
+//TEST:SIMPLE(diag=CHECK): -target metal
+//TEST:SIMPLE(diag=CHECK): -target wgsl
 
 RWStructuredBuffer<float> outputBuffer;
 

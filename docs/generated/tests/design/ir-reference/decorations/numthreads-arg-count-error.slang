@@ -15,7 +15,7 @@
 // attribute span, showing the check happens during semantic checking rather
 // than at lowering.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -stage compute -entry main
 uniform RWStructuredBuffer<int> buf;
 
 [numthreads()]

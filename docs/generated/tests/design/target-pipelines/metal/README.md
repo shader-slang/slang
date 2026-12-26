@@ -55,7 +55,7 @@ every enumerated claim ends up either covered or listed as untested —
 yields the count below rather than a target being met.
 
 Three groups of claims are covered by something other than a plain
-positive emit check. `//DIAGNOSTIC_TEST` files pin the three Metal
+positive emit check. `//TEST` files pin the three Metal
 warnings the doc names — E45115 (counter width capped), E56005
 (`precise` dropped), E56107 (multisampled `SubpassLoad`) — by error
 code plus, where the runner reports one, a caret-anchored span. The two

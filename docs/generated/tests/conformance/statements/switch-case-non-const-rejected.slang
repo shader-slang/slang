@@ -13,7 +13,7 @@
 // rejected with E39999. The test uses `case y:` where `y` is an `int` local;
 // CHECK asserts E39999 at that token, proving the compiler requires a
 // compile-time constant integer in case expressions.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

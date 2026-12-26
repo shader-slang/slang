@@ -17,7 +17,7 @@
 // started firing on a lone `enum class`, the unannotated diagnostic would
 // fail the test rather than passing unnoticed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 enum class Scoped { A, B }
 

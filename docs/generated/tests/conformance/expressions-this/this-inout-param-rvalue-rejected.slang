@@ -14,7 +14,7 @@
 // must be rejected at check time. CHECK asserts E30047 fires, confirming the
 // l-value requirement covers `inout` arguments, not just `out`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void addOne(inout int x) { x = x + 1; }
 int makeVal() { return 5; }

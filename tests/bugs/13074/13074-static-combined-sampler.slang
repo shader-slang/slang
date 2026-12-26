@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // A combined texture-sampler value is split for some targets but not for others. The replacement
 // pass does not yet support that target-dependent representation, so the file-scope `static`

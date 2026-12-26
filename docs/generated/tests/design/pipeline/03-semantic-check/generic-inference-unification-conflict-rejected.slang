@@ -14,7 +14,7 @@
 // to the other; the arm records both candidate types for the message. CHECK
 // pins E30442 and the declaration note.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct A
 {

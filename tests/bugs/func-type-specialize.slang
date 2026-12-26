@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -profile cs_6_5 -validate-ir
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. The DXC validator rejects the shader: "Flags must match usage".
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry computeMain -profile cs_6_5 -validate-ir
 //TEST_INPUT:ubuffer(data=[0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 

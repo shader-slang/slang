@@ -24,7 +24,7 @@ observations run on `COMPARE_COMPUTE -cpu` because generic specialization is res
 codegen and is therefore target-independent; three emission tests fan the monomorphized
 result out over `hlsl / spirv-asm / glsl / metal / wgsl / cpp` so per-back-end codegen of a
 specialized generic, a specialized generic struct and a specialized pack expansion stays
-covered. Negatives use `DIAGNOSTIC_TEST` pinned to the diagnostic code the compiler actually
+covered. Negatives use `TEST` pinned to the diagnostic code the compiler actually
 emits (`E30401`, `E30402`, `E30413`, `E30415`, `E30430`, `E30433`, `E30435`, `E30436`,
 `E30437`, `E30438`, `E30104`, `E30105`, `E30440`, `E30442`, `E38029`, `E39999`). The doc's
 new **Pack count constraints** section is covered end to end — accepting form, exact-count

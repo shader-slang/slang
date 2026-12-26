@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // A `__constraint` is only meaningful as a requirement of an interface. Using it in
 // any other declaration context (here, a `struct` body) is rejected centrally by the

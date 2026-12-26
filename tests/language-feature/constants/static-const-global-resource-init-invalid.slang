@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 // A `static const` global may alias a resource or sampler shader parameter
 // (https://github.com/shader-slang/slang/issues/14378), but only when the value itself

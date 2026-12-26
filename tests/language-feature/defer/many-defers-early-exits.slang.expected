@@ -1,0 +1,47 @@
+result code = 0
+standard error = {
+}
+standard output = {
+earlyReturns 0: 1 0 -> 100
+earlyReturns 1: 2 1 0 -> 101
+earlyReturns 2: 5 4 3 2 1 0 -> 102
+earlyReturns 3: 6 5 4 3 2 1 0 -> 103
+earlyReturns 4: 6 5 4 3 2 1 0 -> 104
+earlyReturns 5: 8 7 6 5 4 3 2 1 0 -> 105
+earlyReturns 6: 12 11 10 9 8 7 6 5 4 3 2 1 0 -> 106
+earlyReturns 7: 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0 -> 107
+earlyReturns 8: 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0 -> 108
+mixedBodies 0: b-many a -> 200
+mixedBodies 1: e d0 d2 c b-many a -> 201
+mixedBodies 2: f0 f1 e d0 d2 c b-many a -> 202
+mixedBodies 3: g f0 f1 e d0 d2 c b-many a -> 203
+mixedBodies few: g f0 e d0 c b-few a -> 203
+nestedScopes 0: middle1 outer1 -> 300
+nestedScopes 1: inner1 middle2 middle1 outer1 -> 301
+nestedScopes 2: work inner2 inner1 middle2 middle1 outer1 -> 302
+nestedScopes 3: work inner2 inner1 middle3 middle2 middle1 between outer2 outer1 -> 303
+nestedScopes 4: work inner2 inner1 middle3 middle2 middle1 between last outer2 outer1 -> 304
+loops all: body0 c0 b0 a0 body1 c1 b1 a1 body2 c2 b2 a2 after end -> 499
+loops skip and stop: body0 c0 b0 a0 a1 body2 c2 b2 a2 b3 a3 after end -> 499
+loops leave: body0 c0 b0 a0 c1 b1 a1 end -> 401
+nestedLoops all: w00 i00 i01 w02 i02 p0 o0 w10 i10 i11 w12 i12 p1 o1 end -> 501
+nestedLoops leave: w00 i00 i01 w02 i02 p0 o0 w10 i10 i11 w12 i12 o1 end -> 500
+nestedDefers 0: a1 a2 a3 -> 600
+nestedDefers 1: c b1 b2 b-stop b3 a1 a2 a3 -> 601
+nestedDefers 2: c b1 b2 b3 a1 a2 a3 -> 601
+switchCases 0: zero1 zero2 after end -> 701
+switchCases 1: one end -> 700
+switchCases 2: default other after end -> 701
+manyLocals 0: +0 +1 -1 -0 -> 800
+manyLocals 1: +0 +1 +2 +3 -3 d1 -2 -1 -0 -> 801
+manyLocals 2: +0 +1 +2 +3 +4 +5 +6 -6 d2-stop -5 -4 -3 d1 -2 -1 -0 -> 802
+manyLocals 3: +0 +1 +2 +3 +4 +5 +6 +7 +8 +9 -9 -8 -7 -6 d2 -5 -4 -3 d1 -2 -1 -0 -> 803
+manyLocals 4: +0 +1 +2 +3 +4 +5 +6 +7 +8 +9 +10 -10 -9 -8 -7 -6 d2 -5 -4 -3 d1 -2 -1 -0 -> 804
+localsInLoops skip and stop: +100 +1 +2 +3 +4 -4 -3 +5 -5 d0 -2 -1 +11 -11 +21 +22 +23 +24 -24 -23 +25 -25 d2 -22 -21 +31 +32 d3 -32 -31 +200 -200 -100 -> 999
+localsInLoops leave: +100 +1 +2 +3 +4 -4 -3 +5 -5 d0 -2 -1 +11 +12 +13 -13 d1 -12 -11 -100 -> 901
+localsInDeferBody 0: +1 +2 body -2 -1 -> 1000
+localsInDeferBody 1: +1 +3 -3 +2 body -2 -1 -> 1001
+localsAndErrors 0: +1 d1 -1 -> error
+localsAndErrors 1: +1 +2 +3 -3 -2 d1 -1 -> error
+localsAndErrors 2: +1 +2 +3 -3 +4 -4 -2 d1 -1 -> 1100
+}

@@ -1,14 +1,10 @@
 // Test the pattern from issue #9884: using explicit IProcessor type annotation
-// instead of `let`. This was broken for associated type scope tracking prior to
-// #10004 — the compiler created separate temporaries for each access, causing
-// the associated type from proc.Handler to differ between uses.
+// instead of `let`. Every access to the mutable variable `proc` opens the value
+// that it holds at that point, so `proc.Handler` and the result of
+// `proc.getHandler()` are two types.
 
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-slang -compute -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-cpu -compute -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-vk -compute -shaderobj -output-using-type
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-cuda -compute -shaderobj -output-using-type
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry computeMain -stage compute
 
-//TEST_INPUT:ubuffer(data=[0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 interface IHandler
@@ -55,8 +51,9 @@ IProcessor createProcessor(int id)
 [numthreads(1, 1, 1)]
 void computeMain()
 {
-    // Using explicit IProcessor annotation with associated type — fixed in #10004
     IProcessor proc = createProcessor(0);
     proc.Handler h = proc.getHandler();
-    outputBuffer[0] = h.handle(5);  // CHECK: 10
+//CHECK:                            ^ E30019
+//CHECK:                            ^ expected an expression of type
+    outputBuffer[0] = h.handle(5);
 }

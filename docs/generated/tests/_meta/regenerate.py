@@ -2599,17 +2599,18 @@ def _lint_test_file(spec: BundleSpec, tf: Path) -> list[LintIssue]:
                             f" {target}: #{anchor}",
                         )
                     )
-    # Every test file must contain at least one //TEST or //DIAGNOSTIC_TEST
+    # Every test file must contain at least one //TEST
     # directive — otherwise slang-test will silently skip it.
-    if "//TEST" not in text and "//DIAGNOSTIC_TEST" not in text:
+    if "//TEST" not in text:
         issues.append(
             LintIssue(
                 rel,
                 "error",
-                "no //TEST or //DIAGNOSTIC_TEST directive; slang-test would skip this file",
+                "no //TEST directive; slang-test would skip this file",
             )
         )
-    # Diagnostic tests (//DIAGNOSTIC_TEST) must pin the diagnostic
+    # Diagnostic tests (a //TEST line with a diag= option) must pin
+    # the diagnostic
     # to source either by error-code substring or by a position-based
     # caret annotation. A pure message-text substring check would
     # silently pass through a diagnostic renumbering AND through a
@@ -2626,7 +2627,7 @@ def _lint_test_file(spec: BundleSpec, tf: Path) -> list[LintIssue]:
     #     annotations" output produces.
     #   - For diagnostics-catalog bundles, a bare numeric (slang codes
     #     emit without an `E` prefix in some legacy paths).
-    if "//DIAGNOSTIC_TEST" in text:
+    if re.search(r"^//(DISABLE_)?TEST:[A-Z_]*\([^)]*diag=", text, re.MULTILINE):
         has_prefixed_code = bool(
             re.search(r"CHECK[^:]*:\s*[^\n]*\b[EWNI]\d+\b", text)
         )
@@ -2658,7 +2659,7 @@ def _lint_test_file(spec: BundleSpec, tf: Path) -> list[LintIssue]:
                 LintIssue(
                     rel,
                     "error",
-                    "DIAGNOSTIC_TEST file does not pin the diagnostic to"
+                    "a file with a diag= test does not pin the diagnostic to"
                     " source: needs either an explicit code (E####/W####)"
                     " or a caret-anchored CHECK line. Pure message-text"
                     " checks would silently pass through a diagnostic"
@@ -2666,14 +2667,14 @@ def _lint_test_file(spec: BundleSpec, tf: Path) -> list[LintIssue]:
                 )
             )
 
-    # Each //TEST or //DIAGNOSTIC_TEST directive that declares a
+    # Each //TEST directive that declares a
     # matcher (filecheck=NAME, filecheck-buffer=NAME, or diag=NAME)
     # must have at least one matching `// NAME:` / `//NAME:` /
     # `/*NAME:` line in the file. Otherwise the directive runs but
     # verifies nothing.
     matcher_names = set()
     for m in re.finditer(
-        r"//(?:DIAGNOSTIC_)?TEST[^\n]*?(?:filecheck|filecheck-buffer|diag)=([A-Za-z_][A-Za-z0-9_-]*)",
+        r"//(?:DISABLE_)?TEST[^\n]*?(?:filecheck|filecheck-buffer|diag)=([A-Za-z_][A-Za-z0-9_-]*)",
         text,
     ):
         matcher_names.add(m.group(1))
@@ -3118,7 +3119,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
     This is the local-verify step prompts call out before commit. It
     surfaces the two failure modes agents miss most often: unnecessary
-    `non-exhaustive` on DIAGNOSTIC_TEST, and CHECK lines that don't
+    `non-exhaustive` on a `diag=` TEST line, and CHECK lines that don't
     match actual compiler output. Tests whose target backend the
     runner lacks (e.g. `-target dxil` with no DXC) are reported as
     `ignored` and do not fail this command — CI nightly validates
@@ -3293,7 +3294,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
             "Fix every FAILED test before commit. Most common causes:"
         )
         print(
-            "  - DIAGNOSTIC_TEST with unnecessary 'non-exhaustive' (omit it"
+            "  - a diag= TEST with unnecessary 'non-exhaustive' (omit it"
         )
         print(
             "    by default; the runner errors when all diagnostics match)."

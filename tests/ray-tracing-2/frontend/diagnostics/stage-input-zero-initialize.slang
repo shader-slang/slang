@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature -zero-initialize -no-codegen
+//TEST:SIMPLE(diag=CHECK): -experimental-feature -zero-initialize -no-codegen
 
 import slang.raytracing.portable;
 

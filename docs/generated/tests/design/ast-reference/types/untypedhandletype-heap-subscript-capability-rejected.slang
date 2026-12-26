@@ -17,7 +17,7 @@
 // repeating the gate on the subscript — without it the note would point into
 // the core module, where the user has nothing to fix.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target metal -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target metal -stage compute -entry computeMain
 
 RWStructuredBuffer<float> outputBuffer;
 uniform uint idx;

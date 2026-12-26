@@ -15,7 +15,7 @@
 // the generic's parameter list; CHECK pins that message with both counts. The
 // declaration is indented so the reported caret column clears the CHECK prefix.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Pair<T, U> { T a; U b; }
 

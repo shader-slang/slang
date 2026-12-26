@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 7003d9ffd97f502ef36deaf8cec832320bcf008e9a79f32f8c5f2570288a7ffc
+generated_at: 2026-12-14T23:13:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: c495ee6db6a92cd5f2c5a384b6890bd9ca83e542c2626bfd2b60867b5a75e7e7
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -11,8 +11,8 @@ warning: "Auto-generated. May drift from source. Do not edit by hand."
 
 This page is the per-opcode reference for the `Decoration` family —
 the largest single family in
-[slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua),
-spanning lines 1763-2738 and holding 201 concrete opcodes at
+[slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua),
+spanning lines 1932-2978 and holding 209 concrete opcodes at
 `source_commit`. Decorations attach metadata to other IR
 instructions: names, layout binding, control-flow hints,
 target-specific intrinsic spellings, capability requirements,
@@ -23,45 +23,45 @@ variable and trying to identify what each decoration says about it.
 ## Source
 
 The opcodes live under the top-level `Decoration` entry of
-[slang-ir-insts.lua](../../../../source/slang/slang-ir-insts.lua) at
-line 1763. Per-opcode info (mnemonics, fixed operand counts, op
+[slang-ir-insts.lua](../../../../source/slang/ir/slang-ir-insts.lua) at
+line 1932. Per-opcode info (mnemonics, fixed operand counts, op
 flags) is registered in the generated `kIROps` table in
-[slang-ir-insts-info.cpp](../../../../source/slang/slang-ir-insts-info.cpp).
+[slang-ir-insts-info.cpp](../../../../source/slang/ir/slang-ir-insts-info.cpp).
 C++ wrappers are declared in
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h). Of the
-201 wrappers, 64 are hand-written there and marked `‡` in the
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h). Of the
+209 wrappers, 64 are hand-written there and marked `‡` in the
 `C++ wrapper` column; the generator
-([slang-ir.h.lua](../../../../source/slang/slang-ir.h.lua)) skips any
-struct already defined and emits only the remaining 137 (see
+([slang-ir.h.lua](../../../../source/slang/ir/slang-ir.h.lua)) skips any
+struct already defined and emits only the remaining 145 (see
 [../cross-cutting/ir-instructions.md](../cross-cutting/ir-instructions.md)).
 Infrastructure (op flags, `IRBuilder` helpers such as
 `addSimpleDecoration<T>` and the per-decoration `add*Decoration`
 emitters) is split between
-[slang-ir.h](../../../../source/slang/slang-ir.h) for the op flags,
-[slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) for
+[slang-ir.h](../../../../source/slang/ir/slang-ir.h) for the op flags,
+[slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) for
 `addSimpleDecoration<T>` and most inline `add*Decoration` helpers, and
-[slang-ir.cpp](../../../../source/slang/slang-ir.cpp) for the
+[slang-ir.cpp](../../../../source/slang/ir/slang-ir.cpp) for the
 out-of-line helper definitions such as `addLayoutDecoration`.
 
 Most decorations originate from AST-side modifiers and attributes.
 In
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-the main producers are `addVarDecorations` (line 3160) for
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+the main producers are `addVarDecorations` (line 3268) for
 parameters, fields, and global variables; `addLinkageDecoration`
-(line 1431) for the import / export / public / extern family;
-`addTargetIntrinsicDecorations` (line 13451),
-`addSpecializedForTargetDecorations` (line 13432), and
-`addTargetRequirementDecorations` (line 13531) for the
-target-specific group; `lowerFuncDeclInContext` (line 13862) for
+(line 1491) for the import / export / public / extern family;
+`addTargetIntrinsicDecorations` (line 14078),
+`addSpecializedForTargetDecorations` (line 14059), and
+`addTargetRequirementDecorations` (line 14158) for the
+target-specific group; `lowerFuncDeclInContext` (line 14530) for
 function- and entry-point-level attributes; and
-`lowerFrontEndEntryPointToIR` (line 15280) for decorations that are
+`lowerFrontEndEntryPointToIR` (line 15976) for decorations that are
 meaningful only on an entry point. The primal/diff transcription
 markers, varying-parameter legalization markers, and SPIR-V backend
 hints are introduced by the IR passes themselves, but some autodiff
 markers do come from lowering: `visitTreatAsDifferentiableExpr` (line
-5341) emits `TreatCallAsDifferentiableDecoration` and
+5823) emits `TreatCallAsDifferentiableDecoration` and
 `DifferentiableCallDecoration`, and the `[PreferCheckpoint]` /
-`[PreferRecompute]` attributes lower at line 14684.
+`[PreferRecompute]` attributes lower at line 15382.
 
 ## Family hierarchy
 
@@ -117,6 +117,7 @@ semantic buckets of this page, not Lua nodes.
 | --- | --- | --- | --- | --- | --- |
 | `layout` | `IRLayoutDecoration`‡ | (1 unnamed) | | Layout-pass output | Attaches a `Layout` opcode (see [metadata.md](metadata.md)) to a parameter or type. |
 | `AlignedAddressDecoration` | `IRAlignedAddressDecoration` | `alignment` | | SPIR-V legalization pass (`slang-ir-spirv-legalize.cpp`) | Marks an address inst as aligned to a specific byte boundary. |
+| `AlignmentDecoration` | `IRAlignmentDecoration` | `alignmentOperand: IRIntLit` | | `addAlignmentDecoration`, called by the CUDA immutable-load pass (`slang-ir-cuda-immutable-load.cpp` line 137) on its aligned wrapper type | Requests that the target declare a struct with at least this alignment (CUDA emits `__align__(a)`); the alignment of one load or store is an `AlignedAttr` operand instead. |
 | `SizeAndAlignment` | `IRSizeAndAlignmentDecoration`‡ | `layoutNameOperand, sizeOperand: IRIntLit, alignmentOperand: IRIntLit` | | `getSizeAndAlignment` (`slang-ir-layout.cpp`) | Records size/alignment of a type under a named layout. |
 | `Offset` | `IROffsetDecoration`‡ | `layoutNameOperand, offsetOperand: IRIntLit` | | layout computation in `slang-ir-layout.cpp` | Records the offset of a struct field under a named layout. |
 | `packoffset` | `IRPackOffsetDecoration`‡ | `registerOffset: IRIntLit, componentOffset: IRIntLit` | | `packoffset(...)` HLSL semantic (`HLSLPackOffsetSemantic`) | HLSL packoffset binding. |
@@ -139,6 +140,7 @@ semantic buckets of this page, not Lua nodes.
 | `flatten` | `IRFlattenDecoration` | — | | `[flatten]` attribute | Hints the backend to flatten a conditional. |
 | `loopControl` | `IRLoopControlDecoration`‡ | `modeOperand: IRConstant` | | `[unroll]` / `[loop]` attributes | Records loop-control mode (unroll, loop, ...). |
 | `loopMaxIters` | `IRLoopMaxItersDecoration`‡ | (1 unnamed) | | `[MaxIters(count)]` attribute (`MaxItersAttribute`) | Records the maximum-iteration bound for a loop. |
+| `loopIndependentIterations` | `IRLoopIndependentIterationsDecoration` | — | | `lowerGenerateAndMapComposite` (`slang-ir-lower-generate-and-map-composite.cpp` line 101), on the `loop` it builds | States that no iteration of the `loop` uses a value another iteration computes; the loop-unrolling pass unrolls such a loop when it runs a constant number of at most 8 iterations. |
 | `loopExitPrimalValue` | `IRLoopExitPrimalValueDecoration`‡ | `targetInst, loopExitValInst` | | no producer at HEAD (only the `IRBuilder` helper) | Records the primal value of an exit-condition for reverse-mode use. |
 | `ForceUnroll` | `IRForceUnrollDecoration` | — (builder appends `count: IRIntLit`) | | `[ForceUnroll(count = 0)]` attribute (`ForceUnrollAttribute`), declared `__attributeTarget(LoopStmt)` and so valid only on a loop statement | Forces loop unrolling; the operand is the requested count, `0` when omitted. |
 | `loopCounterDecoration` | `IRLoopCounterDecoration` | — | | `ensurePrimalAvailability` (autodiff primal hoisting) | Marks an instruction as a loop counter. |
@@ -192,7 +194,7 @@ semantic buckets of this page, not Lua nodes.
 | `precise` | `IRPreciseDecoration` | — | | `precise` modifier (`PreciseModifier`) | Requests bit-precise math. |
 | `format` | `IRFormatDecoration`‡ | `formatOperand: IRConstant` | | `[format("rgba32f")]` / `[vk_image_format("rgba32f")]` attribute (`FormatAttribute`); the argument is a format-name *string*, not a bare identifier | Records the UAV image format as an integer `ImageFormat` value, never the string. |
 | `perprimitive` | `IRGLSLPrimitivesRateDecoration` | — | | (synthesized by GLSL legalization in `slang-ir-glsl-legalize.cpp`) | GLSL `per_primitiveEXT` rate qualifier. |
-| `glslPatch` | `IRGLSLPatchDecoration` | — | | (synthesized by GLSL legalization, `slang-ir-glsl-legalize.cpp` line 307, on each non-system-value leaf of a legalized patch varying) | Marks a global as part of a tessellation patch-constant interface (hull outputs, domain inputs); SPIR-V emits `Patch`, GLSL emits the `patch` qualifier. |
+| `glslPatch` | `IRGLSLPatchDecoration` | — | | (synthesized by GLSL legalization, `slang-ir-glsl-legalize.cpp` line 308, on each non-system-value leaf of a legalized patch varying) | Marks a global as part of a tessellation patch-constant interface (hull outputs, domain inputs); SPIR-V emits `Patch`, GLSL emits the `patch` qualifier. |
 
 ### Mesh shader, geometry shader, and per-vertex
 
@@ -203,7 +205,7 @@ semantic buckets of this page, not Lua nodes.
 | `trianglePrimitiveType` | `IRTriangleInputPrimitiveTypeDecoration` | — | | Geometry shader `triangle` variant | Marks a geometry input as `triangle`. |
 | `lineAdjPrimitiveType` | `IRLineAdjInputPrimitiveTypeDecoration` | — | | Geometry shader `lineadj` | Marks a geometry input as `lineadj`. |
 | `triangleAdjPrimitiveType` | `IRTriangleAdjInputPrimitiveTypeDecoration` | — | | Geometry shader `triangleadj` | Marks a geometry input as `triangleadj`. |
-| `streamOutputTypeDecoration` | `IRStreamOutputTypeDecoration`‡ | `streamType: IRHLSLStreamOutputType` | | (synthesized by GLSL legalization in `slang-ir-glsl-legalize.cpp`, line 4182, from a geometry entry point's stream-output parameter) | Records the stream-output type on the entry-point function. |
+| `streamOutputTypeDecoration` | `IRStreamOutputTypeDecoration`‡ | `streamType: IRHLSLStreamOutputType` | | (synthesized by GLSL legalization in `slang-ir-glsl-legalize.cpp`, line 4205, from a geometry entry point's stream-output parameter) | Records the stream-output type on the entry-point function. |
 | `vertices` | `IRVerticesDecoration` | (1 unnamed) | | Mesh-shader vertex output | Marks a parameter as the mesh-shader vertex output. |
 | `indices` | `IRIndicesDecoration` | (1 unnamed) | | Mesh-shader index output | Marks a parameter as the mesh-shader index output. |
 | `primitives` | `IRPrimitivesDecoration` | (1 unnamed) | | Mesh-shader primitive output | Marks a parameter as the mesh-shader primitive output. |
@@ -245,9 +247,9 @@ The work-graph attributes are declared as `attribute_syntax` in
 rather than in `core.meta.slang`; see
 [../ast-reference/modifiers.md](../ast-reference/modifiers.md) for the
 AST classes. The function-level ones are lowered by
-`lowerFuncDeclInContext` (line 14545 onward) and the parameter-level
-ones by `addVarDecorations` (line 3304 onward) in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp).
+`lowerFuncDeclInContext` (line 15243 onward) and the parameter-level
+ones by `addVarDecorations` (line 3412 onward) in
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp).
 
 | Opcode | C++ wrapper | Operands | Flags | AST origin | Summary |
 | --- | --- | --- | --- | --- | --- |
@@ -287,6 +289,7 @@ ones by `addVarDecorations` (line 3304 onward) in
 | `PyExportDecoration` | `IRPyExportDecoration`‡ | `exportNameOperand: IRStringLit` | | `[PyExport(...)]` attribute | Marks a function as exported to Python. |
 | `dependsOn` | `IRDependsOnDecoration` | (1 unnamed) | | (synthesized by GLSL legalization when a function must keep a global parameter alive) | Adds an extra dependency edge to the parent inst. |
 | `keepAlive` | `IRKeepAliveDecoration` | — | | (synthesized: `addLinkageDecoration`, witness-table lowering, and IR passes) | Prevents DCE from eliminating the inst. |
+| `ObjectDestroyFunctionDecoration` | `IRObjectDestroyFunctionDecoration` | `destroyFunc` | | `visitAggTypeDecl` (`slang-lower-to-ir.cpp` line 13361), via `addObjectDestroyFunctionDecoration` | Names the function that destroys an instance of the decorated class; `release` calls it when the last reference is dropped. |
 | `TargetBuiltinVar` | `IRTargetBuiltinVarDecoration`‡ | `builtinVarOperand: IRIntLit` | | GLSL legalization (`legalizeTargetBuiltinVar`, `createVarLayoutForLegalizedGlobalParam`) | Marks a global variable as a target builtin variable. |
 
 ### Inlining and optimization
@@ -365,6 +368,7 @@ ones by `addVarDecorations` (line 3304 onward) in
 | `spvBlock` | `IRSPIRVBlockDecoration` | — | | (synthesized for SPIR-V) | Requests SPIR-V `Block` decoration on a struct. |
 | `NonUniformResource` | `IRSPIRVNonUniformResourceDecoration`‡ | `SPIRVNonUniformResourceOperand: IRConstant` | | `NonUniformResourceIndex` lowering | Marks a SPIR-V inst as `NonUniform`. |
 | `MemoryQualifierSetDecoration` | `IRMemoryQualifierSetDecoration`‡ | (1 unnamed) | | Memory-qualifier modifiers | Records memory-qualifier flag bits. |
+| `assumeValidResourceOperands` | `IRAssumeValidResourceOperandsDecoration` | — | | `SPIRVAsmExpr` via `visitSPIRVAsmExpr` (`slang-lower-to-ir.cpp` line 6088), when the `__assumeValidResourceOperands` qualifier is present | Marks a `SPIRVAsm` block whose whole execution has undefined behavior when an opaque resource value operand is undefined; `slang-ir-eliminate-undefined-opaque-handles.cpp` reads it. |
 
 ### Debug and reflection
 
@@ -381,10 +385,14 @@ ones by `addVarDecorations` (line 3304 onward) in
 | `BitFieldAccessorDecoration` | `IRBitFieldAccessorDecoration`‡ | (3 unnamed) | | `BitFieldModifier` on the field owning an `AccessorDecl` (`int x : 3` syntax) | Records bitfield accessor info (backing key, width, offset). |
 | `constructor` | `IRConstructorDecoration`‡ | (1 unnamed: an `IRBoolLit`, read by `getSynthesizedStatus()`) | | `__init` declaration | Marks a function as a constructor; `true` means the compiler-synthesized default rather than a user-written `__init`. |
 | `method` | `IRMethodDecoration` | — | | Member-function declaration | Marks a function as a method. |
+| `Artificial` | `IRArtificialDecoration` | — | | `ArtificialModifier` on a declaration, in `lowerFuncDeclInContext` (`slang-lower-to-ir.cpp` line 14578); also added to a `DebugFunction` callee for an artificial function | Marks a compiler-generated entity with no user-written declaration. |
+| `HoldsClassReference` | `IRHoldsClassReferenceDecoration` | (variadic: field keys) | | `addHoldsClassReferenceDecorationsOnVarOrParam` (`slang-lower-to-ir.cpp` line 3549), for a struct field, an `out` parameter, or a local variable | States that a part of the storage holds a class reference; the operands are the keys of the fields that lead to that part, none when it is all of the storage. |
+| `MayHoldClassReference` | `IRMayHoldClassReferenceDecoration` | (variadic: field keys) | | `addHoldsClassReferenceDecorations` (`slang-lower-to-ir.cpp` line 3495) | Same as `HoldsClassReference`, for a part whose type (such as `T` or `Optional<T>`) holds a class reference only for some type arguments. |
+| `ConstantFoldFailureDiagnosed` | `IRConstantFoldFailureDiagnosed` | — | | `lowerBuiltinOperatorExpr` (`slang-lower-to-ir.cpp` line 5406) from `ExprWithArgsBase::foldFailureDiagnosed`, and `emitCallToDeclRef`; also added by SCCP (`slang-ir-sccp.cpp` line 644) | Marks that the constant-fold failure of the instruction was already diagnosed, so later SCCP passes do not report it again. |
 | `FloatingPointModeOverride` | `IRFloatingPointModeOverrideDecoration`‡ | (1 unnamed) | | (synthesized: forward-mode autodiff forces `FloatingPointMode::Fast` on the generated derivative function) | Overrides the floating-point mode for one function. |
-| `experimentalModule` | `IRExperimentalModuleDecoration` | — | | `[ExperimentalModule]` attribute, emitted on the module inst at `slang-lower-to-ir.cpp` line 15485 | Marks a module as experimental; kept as derived metadata because import validation uses the checked AST attribute while the serialized-module path reads this marker to emit E00104. |
-| `fileOrNamespaceScopeMutableVar` | `IRFileOrNamespaceScopeMutableVarDecoration` | — | | file- or namespace-scope `static` variable, or a mutable uniform-parameter shadow (`slang-lower-to-ir.cpp` lines 11619 and 11690) | Records membership in that combined category for linked-type storage validation; not set on static data members or locals. |
-| `uninitializedGlobalCheckFoundPossibleWrite` | `IRUninitializedGlobalCheckFoundPossibleWriteDecoration` | — | | (synthesized by the uninitialized-global check, `slang-ir-use-uninitialized-values.cpp` line 1674) | Records that the pre-link check found a possible write to the global, so a later analysis does not treat its reads as uninitialized after linking removes the writer. |
+| `experimentalModule` | `IRExperimentalModuleDecoration` | — | | `[ExperimentalModule]` attribute, emitted on the module inst at `slang-lower-to-ir.cpp` line 16239 | Marks a module as experimental; kept as derived metadata because import validation uses the checked AST attribute while the serialized-module path reads this marker to emit E00104. |
+| `fileOrNamespaceScopeMutableVar` | `IRFileOrNamespaceScopeMutableVarDecoration` | — | | file- or namespace-scope `static` variable, or a mutable uniform-parameter shadow (`slang-lower-to-ir.cpp` lines 12160 and 12236) | Records membership in that combined category for linked-type storage validation; not set on static data members or locals. |
+| `uninitializedGlobalCheckFoundPossibleWrite` | `IRUninitializedGlobalCheckFoundPossibleWriteDecoration` | — | | (synthesized by the uninitialized-global check, `slang-ir-use-uninitialized-values.cpp` line 1728) | Records that the pre-link check found a possible write to the global, so a later analysis does not treat its reads as uninitialized after linking removes the writer. |
 | `DisallowSpecializationWithExistentialsDecoration` | `IRDisallowSpecializationWithExistentialsDecoration` | — | | `addDecorationsForGenericsSpecializedWithExistentialsRec` | Prevents specialization with existential arguments. |
 
 ## Notable opcodes
@@ -415,8 +423,8 @@ and an `IRStringLit` operand carrying the target-language source
 code or instruction name. A predicate-bearing target intrinsic adds
 two more: an `IRStringLit` predicate and a type scrutinee, so
 `IRBuilder::addTargetIntrinsicDecoration`
-([slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) lines
-4938-4981) builds either the two- or the four-operand form. The same
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) lines
+5035-5078) builds either the two- or the four-operand form. The same
 function inst can carry
 several `targetIntrinsic` decorations — one per target. Backends
 walk these decorations to pick the right spelling. See the
@@ -455,7 +463,7 @@ that need to preserve insts across rewrites.
 operands are the profile (an `IRIntLit` tag), the user-visible
 name, and an optional module name. The tag is a `Profile::RawVal`,
 not a bare stage code: `IREntryPointDecoration::getProfile`
-([slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) line
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) line
 382) rebuilds a `Profile` from it, and `Profile`
 ([slang-profile.h](../../../../source/slang/slang-profile.h) lines
 68-116) packs the `ProfileVersion` in the high 16 bits and the
@@ -508,7 +516,7 @@ These two opcodes are declared but have no producer or consumer at
 "reserved for stable IR serialization" because newer work-graph records
 use the dedicated `Type.WorkGraphRecordTypeBase` opcodes instead. Both
 have entries in
-[slang-ir-insts-stable-names.lua](../../../../source/slang/slang-ir-insts-stable-names.lua),
+[slang-ir-insts-stable-names.lua](../../../../source/slang/ir/slang-ir-insts-stable-names.lua),
 which is what makes the reservation meaningful — a stable name is
 assigned once and never reused, so retaining the entries keeps those
 identities from being handed to a future, unrelated opcode.
@@ -517,10 +525,10 @@ identities from being handed to a future, unrelated opcode.
 
 `shader64BitIndexing` is nullary and is attached only to an entry-point
 function, by `lowerFrontEndEntryPointToIR`
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-line 15280, via `lowerEntryPointShader64BitIndexingRequirement`
-at line 15260, which `TargetProgram::createIRModuleForLayout` also
-calls at line 16565). It is not lowered from the `[Shader64BitIndexing]`
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+line 15976, via `lowerEntryPointShader64BitIndexingRequirement`
+at line 15956, which `TargetProgram::createIRModuleForLayout` also
+calls at line 17332). It is not lowered from the `[Shader64BitIndexing]`
 attribute directly. Instead lowering reads the entry point's
 `inferredCapabilityRequirements` and looks for the
 `spvShader64BitIndexingEXT` atom in *any* alternative of the capability
@@ -540,8 +548,8 @@ No AST modifier lowers directly to `requireCapabilityAtom`. A
 decoration on that function; it feeds the entry point's
 `inferredCapabilityRequirements`. The decoration is added only while
 `TargetProgram::createIRModuleForLayout` builds the layout IR module
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-lines 16563-16577): for each entry point it walks every atom of every
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lines 17330-17344): for each entry point it walks every atom of every
 alternative in that set and calls `addRequireCapabilityAtomDecoration`
 for those in the SPIR-V version range (`_spirv_1_0` through the latest
 SPIR-V atom) or the Metal library range (`metallib_2_3` through the
@@ -567,8 +575,8 @@ decoration on `computeMain`.
 ### `BuiltinDecoration`
 
 `BuiltinDecoration` is attached by `visitInterfaceDecl`
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-lines 12423-12425) and only to an `interface` carrying `[builtin]`;
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lines 13015-13017) and only to an `interface` carrying `[builtin]`;
 the core and HLSL modules declare it on interfaces such as
 `__BuiltinType` and `IBufferDataLayout`. It is therefore absent from
 structs, functions, and user declarations, but present on every such
@@ -584,7 +592,7 @@ code of interest.
 This nullary decoration marks a parameter-group element struct that the
 compiler built itself — for example the struct produced when
 entry-point `uniform` parameters are collected
-(`slang-ir-entry-point-uniforms.cpp`, line 550) or when global uniforms
+(`slang-ir-entry-point-uniforms.cpp`, line 557) or when global uniforms
 are wrapped (`slang-ir-collect-global-uniforms.cpp`, line 157). Diagnostics that only
 make sense for a source-authored group, such as the warning that a
 special type leaks out of a parameter group, are suppressed when it is
@@ -600,7 +608,7 @@ file scope as a global `uniform float scale` moves it to
 `GlobalParams` — but only because that global is *ordinary* data,
 since global collection is skipped when the global scope holds nothing
 but resources
-([slang-ir-collect-global-uniforms.cpp](../../../../source/slang/slang-ir-collect-global-uniforms.cpp)
+([slang-ir-collect-global-uniforms.cpp](../../../../source/slang/ir-passes/slang-ir-collect-global-uniforms.cpp)
 lines 120-122). Both passes run during target lowering rather than AST
 lowering, so neither struct is in the `LOWER-TO-IR` snapshot of a
 `-dump-ir` trace; the decoration first appears under
@@ -612,10 +620,10 @@ lowering, so neither struct is in the `LOWER-TO-IR` snapshot of a
 The `modeOperand` is a plain integer `IRInterpolationMode` value, not
 a bit mask: `Linear` 0, `NoPerspective` 1, `NoInterpolation` 2,
 `Centroid` 3, `Sample` 4, `PerVertex` 5
-([slang-ir-insts.h](../../../../source/slang/slang-ir-insts.h) lines
+([slang-ir-insts.h](../../../../source/slang/ir/slang-ir-insts.h) lines
 181-190). `addVarDecorations`
-([slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
-lines 3165-3187) maps one source modifier to one value —
+([slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+lines 3273-3295) maps one source modifier to one value —
 `linear`, `noperspective`, `nointerpolation`, `centroid`, `sample`,
 and Slang's own `pervertex` respectively — so a dump that shows
 `[interpolationMode(2 : Int)]` was written `nointerpolation`.
@@ -625,7 +633,7 @@ and Slang's own `pervertex` respectively — so a dump that shows
 These two nullary decorations record a *constrained* `gl_FragDepth`
 output. They are not produced from a modifier directly; instead the
 GLSL legalization pass in
-[slang-ir-glsl-legalize.cpp](../../../../source/slang/slang-ir-glsl-legalize.cpp)
+[slang-ir-glsl-legalize.cpp](../../../../source/slang/ir-passes/slang-ir-glsl-legalize.cpp)
 recognizes the HLSL `SV_DepthGreaterEqual` / `SV_DepthLessEqual`
 system-value semantics on a fragment output and attaches the
 matching decoration to the *entry-point function* (not the
@@ -663,7 +671,7 @@ the built-in requirement it stands for — for example the
 `Differential` type or differential-witness requirements of
 `IDifferentiable`. It is attached during requirement-key lowering
 in
-[slang-lower-to-ir.cpp](../../../../source/slang/slang-lower-to-ir.cpp)
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
 to the `IRBuiltinRequirementKey` produced for a requirement decl
 that carries an AST `BuiltinRequirementModifier`. Unlike an
 ordinary requirement, a recognized built-in requirement is keyed
@@ -674,6 +682,37 @@ construction from its `kind` operand) rather than a per-decl
 position in the interface's (semantically unordered) requirement
 list. See [../glossary.md](../glossary.md) for `witness` and
 requirement-key terminology.
+
+### `HoldsClassReference` / `MayHoldClassReference`
+
+Both decorations sit on a struct-field key, an `out` parameter, or a local
+variable, and state that some part of that storage holds a class
+reference. Consider a local `Pair<Counter> pair;` where `Counter` is a
+`class`: `addHoldsClassReferenceDecorationsOnVarOrParam` in
+[slang-lower-to-ir.cpp](../../../../source/slang/lower-to-ir/slang-lower-to-ir.cpp)
+walks the AST type of the variable, and for each part that holds a
+reference it adds one decoration whose operands are the keys of the fields
+that lead there, so `pair` carries one decoration for `first` and one for
+`second`. A part whose type, such as `T` or `Optional<T>`, holds a class
+reference only for some type arguments gets `MayHoldClassReference`
+instead. The IR type cannot supply this information once the AST type
+is gone, which is why the check
+([slang-ir-check-class-reference-initialization.cpp](../../../../source/slang/ir-passes/slang-ir-check-class-reference-initialization.cpp))
+reads the decorations to require that each such part is assigned before it
+is read. For storage whose type depends on a type parameter the check
+emits a `DeferredClassReferenceCheck` instruction instead, which
+`checkSpecializedClassReferenceInitialization` reports or removes after
+specialization.
+
+### `ObjectDestroyFunctionDecoration`
+
+The decoration attaches to a class declaration and names the function that
+destroys one instance: it runs the class's deinitializer, releases the
+fields, and frees the storage. `visitAggTypeDecl` adds it after lowering the
+destroy member that semantic checking synthesizes for the class, and the
+`release` instruction calls the function when the last reference is
+dropped. The `C`-like and C++ emitters read it as well; see
+[../pipeline/06-emit.md](../pipeline/06-emit.md).
 
 ### `Differentiable` / `BackwardDifferentiable`
 

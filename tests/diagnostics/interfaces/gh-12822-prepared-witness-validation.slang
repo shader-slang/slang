@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Forcing `Container.Element` may publish the nested `IBase` witness table before the outer
 // `IDerived : IBase` requirement has been fully validated. The compilation must still diagnose

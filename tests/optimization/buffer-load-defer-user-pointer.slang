@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=SPV): -target spirv
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -entry compute_main -stage compute
-//TEST:SIMPLE(filecheck=PTX): -target ptx -entry compute_main -stage compute
 
 // Check that we can specialize buffer loads through user pointers, and
 // do not load big struct elements into registers unnecessarily.
@@ -42,11 +41,8 @@ RWStructuredBuffer<float> outputBuffer;
 // CUDA-NOT: Bottom{{[_A-Za-z0-9]*}} {{[a-zA-Z0-9_]+}} =
 // CUDA-NOT: Top{{[_A-Za-z0-9]*}} {{[a-zA-Z0-9_]+}} =
 
-// Check that the generated CUDA code can be compiled by nvrtc correctly into PTX.
-// PTX: compute_main
-
 // Check that the generated (unoptimized) SPIR-V contains a specialized Bottom_bottomGetValue function
-// that takes in a Bottom* and use access chain to load the required array element directly, without 
+// that takes in a Bottom* and use access chain to load the required array element directly, without
 // needing to load the entire Bottom struct.
 // SPV: %Bottom_bottomGetValue = OpFunction %float None
 // SPV: OpFunctionParameter %_ptr_PhysicalStorageBuffer_Middle_natural

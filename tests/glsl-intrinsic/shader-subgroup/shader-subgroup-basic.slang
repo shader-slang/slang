@@ -1,21 +1,20 @@
 //TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-basic.slang -stage compute -entry computeMain -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-basic.slang -stage compute -entry computeMain -target spirv -emit-spirv-directly
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-basic.slang -stage compute -entry computeMain -target hlsl -DTARGET_HLSL
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveIsFirstLane'
+//TEST:SIMPLE_EX(filecheck=CHECK_HLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-basic.slang -stage compute -entry computeMain -target hlsl -DTARGET_HLSL
 
 // not testing cuda due to missing impl
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CUDA): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-basic.slang -stage compute -entry computeMain -target cuda -DTARGET_CUDA
 // not testing cpp due to missing impl
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-basic.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl -emit-spirv-directly
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-wgpu -compute -entry computeMain -source-language glsl -xslang -DWGPU
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-metal -compute -entry computeMain -source-language glsl
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal, filecheck-buffer=BUF):-entry computeMain -source-language glsl
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl
 
 #version 430
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
-buffer MyBlockName2 
+buffer MyBlockName2
 {
     uint data[];
 } outputBuffer;
@@ -27,7 +26,7 @@ shared uint shareMem;
 [[ForceInline]]
 void _barrier()
 {
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
     subgroupBarrier();
 #else
     GroupMemoryBarrier();
@@ -37,7 +36,7 @@ void _barrier()
 [[ForceInline]]
 void _memoryBarrier()
 {
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
     subgroupMemoryBarrier();
 #else
     GroupMemoryBarrier();
@@ -47,7 +46,7 @@ void _memoryBarrier()
 [[ForceInline]]
 void _memoryBarrierShared()
 {
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
     subgroupMemoryBarrierShared();
 #else
     GroupMemoryBarrier();
@@ -57,7 +56,7 @@ void _memoryBarrierShared()
 [[ForceInline]]
 void _memoryBarrierBuffer()
 {
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
     subgroupMemoryBarrierBuffer();
 #else
     GroupMemoryBarrier();

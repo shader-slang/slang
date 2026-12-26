@@ -14,7 +14,7 @@
 // shape that bypasses the finalize re-check and reports the aggregate error.
 // CHECK pins that error together with the argument-type list it prints.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Custom { int v; }
 

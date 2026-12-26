@@ -14,7 +14,7 @@
 // the rejection has to happen before the marker-driven gate, and this test
 // pins it there.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -profile sm_6_0 -trace-coverage -trace-coverage-bindless-index 3
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry computeMain -profile sm_6_0 -trace-coverage -trace-coverage-bindless-index 3
 
 [numthreads(1, 1, 1)]
 void computeMain()

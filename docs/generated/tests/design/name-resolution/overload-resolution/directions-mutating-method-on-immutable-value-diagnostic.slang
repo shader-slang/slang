@@ -14,7 +14,7 @@
 // `this` is immutable, and calling the `[mutating]` `bump` from inside it is
 // rejected. CHECK pins the mutating-method diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S
 {

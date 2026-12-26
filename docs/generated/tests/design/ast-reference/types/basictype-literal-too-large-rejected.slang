@@ -14,7 +14,7 @@
 // reject it instead of wrapping. CHECK pins the too-large-literal
 // diagnostic and the conversion-overflow companion on the same span.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

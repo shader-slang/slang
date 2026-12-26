@@ -14,7 +14,7 @@
 // Applying `no_diff` to a non-call, non-subscript expression
 // triggers E38031.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [Differentiable]
 float f(float x)

@@ -15,7 +15,7 @@
 // and division by zero there is a diagnosed error rather than undefined
 // behaviour. The CHECK pins the divide-by-zero code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #if 1/0
 #endif
 void main() {}

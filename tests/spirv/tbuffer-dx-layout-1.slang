@@ -1,4 +1,4 @@
-//IGNORE_TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -fvk-use-dx-layout
+//DISABLE_TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -fvk-use-dx-layout
 
 // 'tbuffer' is not implemented for SPIRV targets currently.
 

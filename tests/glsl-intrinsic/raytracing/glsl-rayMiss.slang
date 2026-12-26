@@ -1,4 +1,6 @@
-//TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayMiss.slang -stage miss -entry main -target glsl
+// TODO(#15042): Remove `no-downstream-validation` when #15042 is fixed.
+// glslang rejects the declaration `hitObjectAttributeEXT vec4 attrMain_0;` with a syntax error.
+//TEST:SIMPLE_EX(filecheck=CHECK_GLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayMiss.slang -stage miss -entry main -target glsl
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/raytracing/glsl-rayMiss.slang -emit-spirv-directly -stage miss -entry main -target spirv-assembly
 
 layout(binding = 0) uniform accelerationStructureEXT as;

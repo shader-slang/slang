@@ -13,7 +13,7 @@
 // `T` is only in scope inside the generic's body. A sibling free
 // function declared at file scope cannot see `T`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 T gen<T>(T x) { return x; }
 

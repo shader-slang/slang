@@ -19,6 +19,8 @@ import slang.neural;
 static const int SubgroupSize = 32;
 static const int WARPS = 4;
 
+// 64 seems to be reasonable max value for the hidden layer; if we go 128 or
+// above, slang-test will timeout.
 typealias ShMemSizeLayer = SharedMemorySize<
     half,
     TargetEnum.CUDA,
@@ -26,12 +28,12 @@ typealias ShMemSizeLayer = SharedMemorySize<
     SubgroupSize,
     WARPS,
     2,
-    128,
-    128,
-    128,
+    64,
+    64,
+    64,
     3>;
 typealias InVec = WaveTangledVector<half, ShMemSizeLayer, 2, SubgroupSize, WARPS>;
-typealias HidVec = WaveTangledVector<half, ShMemSizeLayer, 128, SubgroupSize, WARPS>;
+typealias HidVec = WaveTangledVector<half, ShMemSizeLayer, 64, SubgroupSize, WARPS>;
 typealias OutVec = WaveTangledVector<half, ShMemSizeLayer, 3, SubgroupSize, WARPS>;
 typealias L1 = FFLayer<half, InVec, HidVec, LinearLayout, LeakyReLU<half>, true>;
 typealias L2 = FFLayer<half, HidVec, OutVec, LinearLayout, Sigmoid<half>, true>;

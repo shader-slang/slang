@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):
+//TEST:SIMPLE(diag=CHK):
 // bad type for `while` predicate
 
 struct S {};

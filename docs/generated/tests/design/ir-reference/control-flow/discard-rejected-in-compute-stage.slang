@@ -13,7 +13,7 @@
 // it should be rejected with E36107 before IR lowering produces any
 // `discard` opcode.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage compute
 
 uniform float threshold;
 uniform RWStructuredBuffer<float> buf;

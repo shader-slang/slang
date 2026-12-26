@@ -1,6 +1,6 @@
 // Test that an invalid stage name in ray payload access qualifier produces an error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct [raypayload] MyPayload
 {

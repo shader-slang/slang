@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // Regression test for issue #12965: an overload error must explain a generic candidate that
 // matched the argument shape but failed an interface-conformance constraint, instead of listing

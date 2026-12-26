@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // Companion to overload-generic-constraint-note (issue #12965): the same generic requirement is
 // inherited through two specializations of a generic base interface, so overload resolution sees

@@ -1,0 +1,2 @@
+tests/diagnostics/module-format-not-finalized/
+slang-unit-test-tool/moduleFormatNotFinalizedCliGate.internal

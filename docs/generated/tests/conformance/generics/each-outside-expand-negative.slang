@@ -15,7 +15,7 @@
 // each-expression, proving a bare `each` is diagnosed instead of being treated
 // as a reference to the whole pack.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 void addHelper(inout int acc, int v)
 {

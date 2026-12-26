@@ -41,7 +41,9 @@
 // so there is no token for a CHECK to assert. WGSL is not pinned because it cannot
 // compile these declarations: the `int16_t4` and `uint8_t4` rows fail with E41400
 // ("static assertion failed") and E38203 ("disallowed vector element type").
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when glslang accepts the output. The GLSL declares images of the
+// types `i16image2D` and `u8image2D`, which GLSL does not have.
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -entry computeMain -stage compute
 
 RWTexture2D<float> f1;

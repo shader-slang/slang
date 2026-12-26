@@ -17,8 +17,11 @@
 
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-dx12 -output-using-type
 
+//TEST_INPUT:ubuffer(data=[0], stride=4):name=payload
 RWStructuredBuffer<uint> payload;
+//TEST_INPUT:ubuffer(data=[0], stride=4):name=flag
 RWStructuredBuffer<Atomic<uint>> flag;
+//TEST_INPUT:ubuffer(data=[0], stride=4):out,name=result
 RWStructuredBuffer<uint> result;
 
 [numthreads(2,1,1)]

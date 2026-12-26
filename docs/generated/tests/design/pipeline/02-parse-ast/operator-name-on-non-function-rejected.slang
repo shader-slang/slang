@@ -16,7 +16,7 @@
 // implemented per kind instead of at the shared declarator unwrap, at least one
 // of these sites would go silent.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int operator+ = 3;
 //CHECK:    ^ error E20020

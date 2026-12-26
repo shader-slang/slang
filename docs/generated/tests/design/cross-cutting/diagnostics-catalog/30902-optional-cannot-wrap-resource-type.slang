@@ -11,7 +11,7 @@
 //META: catalog_name=optional-cannot-wrap-resource-type
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 Optional<Texture2D> t;
 [shader("compute")][numthreads(1,1,1)]

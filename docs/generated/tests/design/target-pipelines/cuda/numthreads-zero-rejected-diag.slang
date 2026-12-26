@@ -13,7 +13,7 @@
 // must be a positive integer for the attribute to be valid, and
 // the check fires before any target-specific emit.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target cuda -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target cuda -entry main -stage compute
 
 RWStructuredBuffer<int> outBuf;
 

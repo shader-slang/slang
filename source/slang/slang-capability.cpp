@@ -3,8 +3,8 @@
 
 #include "core/slang-dictionary.h"
 #include "core/slang-performance-profiler.h"
-#include "slang-ast-builder.h"
-#include "slang-capability-val.h"
+#include "slang/ast/slang-ast-builder.h"
+#include "slang/ast/slang-capability-val.h"
 
 #include <ranges>
 
@@ -138,7 +138,7 @@ bool isDirectChildOfAbstractAtom(CapabilityAtom name)
 
 bool isStageAtom(CapabilityName name, CapabilityName& outCanonicalStage)
 {
-    auto& info = _getInfo(name);
+    const auto& info = _getInfo(name);
     if (info.abstractBase == CapabilityName::stage)
     {
         outCanonicalStage = name;
@@ -226,7 +226,7 @@ static CapabilityAtom getHighestTargetVersionAtomInFamily(
 {
     SLANG_ASSERT(isTargetVersionAtom(family));
     CapabilityAtom highest = CapabilityAtom::Invalid;
-    for (auto& atomSet : capabilities.getAtomSets())
+    for (const auto& atomSet : capabilities.getAtomSets())
     {
         for (auto atomVal : atomSet)
         {
@@ -408,7 +408,7 @@ CapabilityAtomSet CapabilityAtomSet::newSetWithoutImpliedAtoms() const
 CapabilityAtomSet getTargetAtomsInSet(const CapabilitySet& set)
 {
     CapabilityAtomSet out;
-    for (auto i : set.getCapabilityTargetSets())
+    for (const auto& i : set.getCapabilityTargetSets())
         out.add((UInt)i.first);
     return out;
 }
@@ -416,14 +416,14 @@ CapabilityAtomSet getTargetAtomsInSet(const CapabilitySet& set)
 CapabilityAtomSet getStageAtomsInSet(const CapabilityTargetSet& set)
 {
     CapabilityAtomSet out;
-    for (auto i : set.getShaderStageSets())
+    for (const auto& i : set.getShaderStageSets())
         out.add((UInt)i.first);
     return out;
 }
 
 CapabilityAtom getTargetAtomInSet(const CapabilityAtomSet& atomSet)
 {
-    auto targetSet = getAtomSetOfTargets();
+    const auto& targetSet = getAtomSetOfTargets();
     CapabilityAtomSet out;
     CapabilityAtomSet::calcIntersection(out, targetSet, atomSet);
     auto iter = out.begin();
@@ -434,7 +434,7 @@ CapabilityAtom getTargetAtomInSet(const CapabilityAtomSet& atomSet)
 
 CapabilityAtom getStageAtomInSet(const CapabilityAtomSet& atomSet)
 {
-    auto stageSet = getAtomSetOfStages();
+    const auto& stageSet = getAtomSetOfStages();
     CapabilityAtomSet out;
     CapabilityAtomSet::calcIntersection(out, stageSet, atomSet);
     auto iter = out.begin();
@@ -624,13 +624,13 @@ bool CapabilitySet::isIncompatibleWith(CapabilitySet const& other) const
 
     // Incompatible means there are 0 intersecting abstract nodes from sets in `other` with sets in
     // `this`
-    for (auto& otherSet : other.m_targetSets)
+    for (const auto& otherSet : other.m_targetSets)
     {
         auto targetSet = this->m_targetSets.tryGetValue(otherSet.first);
         if (!targetSet)
             continue;
 
-        for (auto& otherStageSet : otherSet.second.shaderStageSets)
+        for (const auto& otherStageSet : otherSet.second.shaderStageSets)
         {
             auto stageSet = targetSet->shaderStageSets.tryGetValue(otherStageSet.first);
             if (!stageSet)
@@ -742,7 +742,7 @@ CapabilitySet::ImpliesReturnFlags CapabilitySet::_implies(
             // all stage sets that are in 'other' must be contained by 'this'
             if (thisStage->atomSet)
             {
-                auto& thisStageSet = thisStage->atomSet.value();
+                const auto& thisStageSet = thisStage->atomSet.value();
                 if (otherStage.atomSet)
                 {
                     auto contained = thisStageSet.contains(otherStage.atomSet.value());
@@ -785,7 +785,7 @@ bool CapabilitySet::joinWithOtherWillChangeThis(CapabilitySet const& other) cons
 
 void CapabilityTargetSet::unionWith(const CapabilityTargetSet& other)
 {
-    for (auto otherStageSet : other.shaderStageSets)
+    for (const auto& otherStageSet : other.shaderStageSets)
     {
         auto& thisStageSet = this->shaderStageSets[otherStageSet.first];
         thisStageSet.stage = otherStageSet.first;
@@ -832,7 +832,7 @@ void CapabilitySet::unionWith(const CapabilitySet& other)
         return;
 
     this->m_targetSets.reserve(other.m_targetSets.getCount());
-    for (auto otherTargetSet : other.m_targetSets)
+    for (const auto& otherTargetSet : other.m_targetSets)
     {
         CapabilityTargetSet& thisTargetSet = this->m_targetSets[otherTargetSet.first];
         thisTargetSet.target = otherTargetSet.first;
@@ -911,7 +911,7 @@ bool CapabilitySet::operator==(CapabilitySet const& that) const
     if (this->m_targetSets.getCount() != that.m_targetSets.getCount())
         return false;
 
-    for (auto set : this->m_targetSets)
+    for (const auto& set : this->m_targetSets)
     {
         auto thatSet = that.m_targetSets.tryGetValue(set.first);
         if (!thatSet)
@@ -921,7 +921,7 @@ bool CapabilitySet::operator==(CapabilitySet const& that) const
         if (set.second.shaderStageSets.getCount() != thatSet->shaderStageSets.getCount())
             return false;
 
-        for (auto stageSet : set.second.shaderStageSets)
+        for (const auto& stageSet : set.second.shaderStageSets)
         {
             auto thatStageSet = thatSet->shaderStageSets.tryGetValue(stageSet.first);
             if (!thatStageSet)
@@ -961,7 +961,7 @@ HashCode64 CapabilitySet::getHashCode() const
 CapabilitySet CapabilitySet::getTargetsThisHasButOtherDoesNot(const CapabilitySet& other)
 {
     CapabilitySet newSet{};
-    for (auto& i : this->m_targetSets)
+    for (const auto& i : this->m_targetSets)
     {
         if (other.m_targetSets.tryGetValue(i.first))
             continue;
@@ -974,16 +974,19 @@ CapabilitySet CapabilitySet::getTargetsThisHasButOtherDoesNot(const CapabilitySe
 CapabilitySet CapabilitySet::getStagesThisHasButOtherDoesNot(const CapabilitySet& other)
 {
     CapabilitySet newSet{};
-    for (auto& i : this->m_targetSets)
+    for (const auto& i : this->m_targetSets)
     {
         if (auto otherTarget = other.m_targetSets.tryGetValue(i.first))
         {
-            auto& thisTarget = m_targetSets[i.first];
-            for (auto& stage : thisTarget.shaderStageSets)
+            for (const auto& stage : i.second.shaderStageSets)
             {
                 if (otherTarget->shaderStageSets.containsKey(stage.first))
                     continue;
-                newSet.m_targetSets[i.first].shaderStageSets[stage.first] = stage.second;
+                // A target set records the target that is its key in `m_targetSets`, and
+                // `join` uses that member to find the matching target set of the other operand.
+                auto& newTargetSet = newSet.m_targetSets[i.first];
+                newTargetSet.target = i.first;
+                newTargetSet.shaderStageSets[stage.first] = stage.second;
             }
         }
     }
@@ -1103,7 +1106,7 @@ bool CapabilityTargetSet::tryJoin(const CapabilitySetVal& other)
 /// Are the two CapabilityTargetSet equal?
 bool CapabilityTargetSet::operator==(CapabilityTargetSet const& that) const
 {
-    for (auto stageSet : shaderStageSets)
+    for (const auto& stageSet : shaderStageSets)
     {
         auto thatStageSet = that.shaderStageSets.tryGetValue(stageSet.first);
         if (!thatStageSet)
@@ -1319,7 +1322,7 @@ bool CapabilitySet::isBetterForTarget(
     }
 
     // required to have target.
-    for (auto& targetWeNeed : targetCaps.m_targetSets)
+    for (const auto& targetWeNeed : targetCaps.m_targetSets)
     {
         auto thisTarget = this->m_targetSets.tryGetValue(targetWeNeed.first);
         if (!thisTarget)
@@ -1335,7 +1338,7 @@ bool CapabilitySet::isBetterForTarget(
         }
 
         // required to have shader stage
-        for (auto& shaderStageSetsWeNeed : targetWeNeed.second.shaderStageSets)
+        for (const auto& shaderStageSetsWeNeed : targetWeNeed.second.shaderStageSets)
         {
             auto thisStageSets =
                 thisTarget->shaderStageSets.tryGetValue(shaderStageSetsWeNeed.first);
@@ -1354,7 +1357,7 @@ bool CapabilitySet::isBetterForTarget(
             // specialized)
             if (shaderStageSetsWeNeed.second.atomSet)
             {
-                auto& shaderStageSetWeNeed = shaderStageSetsWeNeed.second.atomSet.value();
+                const auto& shaderStageSetWeNeed = shaderStageSetsWeNeed.second.atomSet.value();
 
                 CapabilityAtomSet tmp_set{};
                 Index tmpCount = 0;
@@ -1367,7 +1370,7 @@ bool CapabilitySet::isBetterForTarget(
                 // `this/that` is less specialized for"
                 if (thisStageSets->atomSet)
                 {
-                    auto& thisStageSet = thisStageSets->atomSet.value();
+                    const auto& thisStageSet = thisStageSets->atomSet.value();
                     // if `thisStageSet` is more specialized than the target, `thisStageSet` should
                     // not be a candidate
                     if (thisStageSet == shaderStageSetWeNeed)
@@ -1388,7 +1391,7 @@ bool CapabilitySet::isBetterForTarget(
                 }
                 if (thatStageSets->atomSet)
                 {
-                    auto& thatStageSet = thatStageSets->atomSet.value();
+                    const auto& thatStageSet = thatStageSets->atomSet.value();
                     if (thatStageSet == shaderStageSetWeNeed)
                         return false;
                     if (shaderStageSetWeNeed.contains(thatStageSet))
@@ -1479,8 +1482,8 @@ void CapabilitySet::checkCapabilityRequirement(
         return;
     }
 
-    auto availableTargetSets = available.getCapabilityTargetSets();
-    auto requiredTargetSets = required.getCapabilityTargetSets();
+    const auto& availableTargetSets = available.getCapabilityTargetSets();
+    const auto& requiredTargetSets = required.getCapabilityTargetSets();
     if (options == CheckCapabilityRequirementOptions::MustHaveEqualAbstractAtoms)
     {
         // If we have a mismatch in capability-target count we clearly have a
@@ -1510,7 +1513,7 @@ void CapabilitySet::checkCapabilityRequirement(
 
     // if all sets in `available` are not a superset to `required` then we have an
     // error.
-    for (auto& availableTarget : availableTargetSets)
+    for (const auto& availableTarget : availableTargetSets)
     {
         auto reqTarget = requiredTargetSets.tryGetValue(availableTarget.first);
         if (!reqTarget)
@@ -1547,7 +1550,7 @@ void CapabilitySet::checkCapabilityRequirement(
             }
         }
 
-        for (auto& availableStage : availableTarget.second.getShaderStageSets())
+        for (const auto& availableStage : availableTarget.second.getShaderStageSets())
         {
             auto reqStage = reqTarget->getShaderStageSets().tryGetValue(availableStage.first);
             if (!reqStage)
@@ -1611,7 +1614,7 @@ void CapabilitySet::addSpirvVersionFromOtherAsGlslSpirvVersion(CapabilitySet& ot
         if (!thisTargetSet)
             return;
 
-        for (auto& otherStageSet : otherTargetSet->shaderStageSets)
+        for (const auto& otherStageSet : otherTargetSet->shaderStageSets)
         {
             if (!otherStageSet.second.atomSet)
                 continue;
@@ -1681,7 +1684,7 @@ struct CompressedCapabilitySet
     Dictionary<CapabilityAtom, List<StageAndAtomSet>> atomSetsOfTargets;
     CompressedCapabilitySet(const CapabilitySet& capabilitySet)
     {
-        for (auto& atomSet : capabilitySet.getAtomSets())
+        for (const auto& atomSet : capabilitySet.getAtomSets())
         {
             auto target = getTargetAtomInSet(atomSet);
 
@@ -1721,11 +1724,11 @@ void printDiagnosticArg(StringBuilder& sb, const CompressedCapabilitySet& capabi
     ////Secondly we will print our new list of atomSet's.
     sb << "{";
     bool firstSet = true;
-    for (auto targetSets : capabilitySet.atomSetsOfTargets)
+    for (const auto& targetSets : capabilitySet.atomSetsOfTargets)
     {
         if (!firstSet)
             sb << " || ";
-        for (auto targetSet : targetSets.second)
+        for (const auto& targetSet : targetSets.second)
         {
             bool firstStage = true;
             for (auto stageAtom : targetSet.stages)
@@ -1947,7 +1950,7 @@ CapabilitySet CapabilitySetVal::thaw() const
     // Convert each target set, maintaining sorted order
     List<CapabilityAtom> sortedTargets;
     sortedTargets.reserve(m_targetSets.getCount());
-    for (auto& targetPair : m_targetSets)
+    for (const auto& targetPair : m_targetSets)
     {
         sortedTargets.add(targetPair.first);
     }
@@ -1955,13 +1958,13 @@ CapabilitySet CapabilitySetVal::thaw() const
 
     for (auto targetAtom : sortedTargets)
     {
-        auto& targetSet = m_targetSets.getValue(targetAtom);
+        const auto& targetSet = m_targetSets.getValue(targetAtom);
         List<CapabilityStageSetVal*> stageSetVals;
 
         // Convert each stage set, maintaining sorted order
         List<CapabilityAtom> sortedStages;
         sortedStages.reserve(targetSet.shaderStageSets.getCount());
-        for (auto& stagePair : targetSet.shaderStageSets)
+        for (const auto& stagePair : targetSet.shaderStageSets)
         {
             sortedStages.add(stagePair.first);
         }
@@ -1969,7 +1972,7 @@ CapabilitySet CapabilitySetVal::thaw() const
 
         for (auto stageAtom : sortedStages)
         {
-            auto& stageSet = targetSet.shaderStageSets.getValue(stageAtom);
+            const auto& stageSet = targetSet.shaderStageSets.getValue(stageAtom);
 
             // Convert CapabilityAtomSet to UIntSetVal
             UIntSetVal* atomSetVal;
@@ -2131,7 +2134,7 @@ bool CapabilitySetVal::isIncompatibleWith(CapabilitySet const& other) const
     // Two capability sets are incompatible if there are no intersecting target/stage combinations
     // Since Dictionary doesn't guarantee order, we iterate through the CapabilitySet's targets
     // But we can still optimize by avoiding repeated linear searches in this CapabilitySetVal
-    for (auto& otherTargetPair : other.getCapabilityTargetSets())
+    for (const auto& otherTargetPair : other.getCapabilityTargetSets())
     {
         auto otherTarget = otherTargetPair.first;
 
@@ -2141,7 +2144,7 @@ bool CapabilitySetVal::isIncompatibleWith(CapabilitySet const& other) const
             continue;
 
         // Convert Dictionary to sorted iteration for stages
-        for (auto& otherStagePair : otherTargetPair.second.getShaderStageSets())
+        for (const auto& otherStagePair : otherTargetPair.second.getShaderStageSets())
         {
             auto otherStage = otherStagePair.first;
 

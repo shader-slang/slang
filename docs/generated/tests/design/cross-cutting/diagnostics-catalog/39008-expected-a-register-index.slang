@@ -13,7 +13,7 @@
 
 // A bare register class without a numeric index triggers E39008.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_5_0
 
 Texture2D<float> tex : register(t);
 

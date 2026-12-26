@@ -1,4 +1,5 @@
-//TEST:SIMPLE(filecheck=CHECK_HLSL): -target hlsl -stage fragment -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'EvaluateAttributeAtCentroid'
+//TEST:SIMPLE(filecheck=CHECK_HLSL,no-downstream-validation): -target hlsl -stage fragment -entry main
 //TEST:SIMPLE(filecheck=CHECK_SPV): -target spirv -emit-spirv-directly -stage fragment -entry main
 
 struct VertexOut
@@ -7,7 +8,7 @@ struct VertexOut
     float3 color;
 }
 
-// CHECK_SPV: %v_color = OpVariable %_ptr_Input_v3float Input 
+// CHECK_SPV: %v_color = OpVariable %_ptr_Input_v3float Input
 // CHECK_SPV: %{{.*}} = OpExtInst %v3float %{{.*}} InterpolateAtCentroid %v_color
 // CHECK_HLSL: EvaluateAttributeAtCentroid(v_0.color_0)
 

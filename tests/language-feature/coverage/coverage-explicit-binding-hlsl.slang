@@ -14,7 +14,8 @@
 // not support the default uint64 path (no `uint64_t` type, no SM 6.6
 // `InterlockedAdd(uint64_t*, ...)` overload). The binding-steer being
 // tested here is independent of the counter width.
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -stage compute -entry computeMain -trace-coverage-binding 7 3 -profile cs_5_0 -trace-coverage-counter-width 32
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3721: space is only supported for shader targets 5.1 and higher
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -stage compute -entry computeMain -trace-coverage-binding 7 3 -profile cs_5_0 -trace-coverage-counter-width 32
 
 [numthreads(1, 1, 1)]
 void computeMain(uint3 tid : SV_DispatchThreadID)

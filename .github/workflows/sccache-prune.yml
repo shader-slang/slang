@@ -1,0 +1,98 @@
+name: Prune sccache keys
+
+# The sccache keys end with the commit hash, so every master commit saves a
+# new key for each configuration. A pull request restores only the newest key
+# of its configuration. The older keys are dead weight in the 10 GB repository
+# limit, and when the cache is full GitHub deletes the least recently used
+# entries without regard to what a job needs. This workflow runs for one
+# configuration right after its build job has saved the key of the current
+# commit. It deletes the older keys of that configuration, so that the cache
+# holds one key for each configuration.
+
+on:
+  workflow_call:
+    inputs:
+      key-prefix:
+        description: "The sccache key of the configuration without the commit hash, for example sccache-linux-gcc-x86_64-release"
+        required: true
+        type: string
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Delete the older keys of the configuration
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          KEY_PREFIX: ${{ inputs.key-prefix }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          repository = os.environ["REPOSITORY"]
+          prefix = os.environ["KEY_PREFIX"]
+          current_key = f"{prefix}-{os.environ['COMMIT']}"
+          mib = 1024 * 1024
+
+          def gh(*args):
+              result = subprocess.run(["gh", *args], capture_output=True, text=True)
+              if result.returncode != 0:
+                  sys.exit(f"gh {' '.join(args)} failed:\n{result.stderr}")
+              return result.stdout
+
+          # The key parameter matches a prefix. A prefix such as
+          # sccache-macos-clang-aarch64-release must not match the keys of
+          # another configuration, so the pattern requires the commit hash
+          # directly after the prefix.
+          listing = gh(
+              "api", "--paginate",
+              f"repos/{repository}/actions/caches?per_page=100&key={prefix}-",
+              "--jq", ".actions_caches[]",
+          )
+          pattern = re.compile(re.escape(prefix) + r"-[0-9a-f]{40}")
+          entries = [json.loads(line) for line in listing.splitlines() if line.strip()]
+          entries = [entry for entry in entries if pattern.fullmatch(entry["key"])]
+
+          current = next((entry for entry in entries if entry["key"] == current_key), None)
+          if current is None:
+              # The build job did not save a key, so the older key is the best one that we have.
+              print(f"The key {current_key} does not exist. Keep the older keys.")
+              sys.exit(0)
+
+          # Delete only the keys that are older than the key of this commit. A newer key
+          # belongs to a later run and must stay.
+          older = [entry for entry in entries if entry["created_at"] < current["created_at"]]
+          kept = len(entries) - len(older)
+          freed = 0
+          failed = 0
+          for entry in sorted(older, key=lambda entry: entry["created_at"]):
+              size = entry["size_in_bytes"]
+              print(f"delete {entry['key']} created {entry['created_at']} ({size / mib:.0f} MiB)")
+              result = subprocess.run(
+                  ["gh", "api", "-X", "DELETE", f"repos/{repository}/actions/caches/{entry['id']}"],
+                  capture_output=True, text=True,
+              )
+              # A cache that is already gone is not an error.
+              if result.returncode == 0 or "404" in result.stderr:
+                  freed += size
+              else:
+                  failed += 1
+                  print(f"  failed: {result.stderr.strip()}")
+
+          summary = (f"{prefix}: the key of this commit has {current['size_in_bytes'] / mib:.0f} MiB. "
+                     f"Kept {kept} key(s), deleted {len(older)} older, freed {freed / mib:.0f} MiB")
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(summary + "\n")
+          if failed:
+              sys.exit(f"{failed} delete call(s) failed")

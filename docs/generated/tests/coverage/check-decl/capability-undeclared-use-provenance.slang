@@ -16,7 +16,7 @@
 // `diagnoseCapabilityProvenance` walks back to the callee that requires it. The
 // check is exhaustive, so it also pins that no note is emitted for `main`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 [require(spvGroupNonUniformBallot)]
 void needsBallot()

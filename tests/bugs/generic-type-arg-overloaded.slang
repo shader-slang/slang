@@ -1,6 +1,6 @@
 // generic-type-arg-overloaded.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // Regression test to confirm that type checker
 // doesn't crash when an overloaded identifier

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 #if 0
 // Octal warning

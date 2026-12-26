@@ -1,5 +1,5 @@
 // mismatching-types.slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK):-target hlsl
+//TEST:SIMPLE(diag=CHK):-target hlsl
 
 Texture1D<float> tex;
 

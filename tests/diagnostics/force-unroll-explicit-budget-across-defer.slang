@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 // A `[ForceUnroll(1)]` loop promises at most one iteration, but this loop needs two before its
 // runtime-seeded header settles (`current` becomes `next`, then `next`'s pinned `false`). Because

@@ -12,7 +12,7 @@
 // Container-level cap: the public field `member` references the
 // internal type `IS`, so `checkVisibility` rejects with 30604.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct IS {}
 

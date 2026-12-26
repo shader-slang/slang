@@ -13,7 +13,7 @@
 // check-recursion pass. The diagnostic attaches to the first call
 // site in the cycle (`fa` calls `fb`).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 

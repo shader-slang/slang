@@ -14,7 +14,7 @@
 // A geometry shader entry point with no output stream parameter
 // triggers E38045.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage geometry -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage geometry -entry main -profile sm_5_0
 
 [maxvertexcount(1)]
 void main(triangle float4 verts[3] : SV_Position) {}

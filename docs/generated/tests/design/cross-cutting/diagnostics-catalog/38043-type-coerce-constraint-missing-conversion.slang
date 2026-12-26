@@ -14,7 +14,7 @@
 // A `where T(U)` type-coerce constraint is not satisfiable
 // because no conversion exists.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct A {}
 struct B {}

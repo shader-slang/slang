@@ -1,6 +1,6 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK_WGSL): -target wgsl
+//TEST:SIMPLE(filecheck=CHECK_SPIRV): -target spirv
+//TEST:SIMPLE(filecheck=CHECK_GLSL): -target glsl
+//TEST:SIMPLE(filecheck=CHECK_WGSL): -target wgsl
 
 // CHECK_SPIRV: warning{{.*}}Image format 'bgra8' is not explicitly supported by the SPIRV backend
 // CHECK_GLSL: warning{{.*}}Image format 'bgra8' is not explicitly supported by the GLSL backend

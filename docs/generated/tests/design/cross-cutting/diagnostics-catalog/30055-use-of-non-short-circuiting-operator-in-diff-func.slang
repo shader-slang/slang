@@ -16,7 +16,7 @@
 // path of `SemanticsExprVisitor::visitSelectExpr`; a scalar (`bool`) condition
 // early-returns with no diagnostic, so the example must use a `bool`N condition.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 [Differentiable]
 float3 f(float3 x, bool3 b)

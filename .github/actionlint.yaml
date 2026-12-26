@@ -21,3 +21,8 @@ self-hosted-runner:
     # label, not a self-hosted one — allowlisting it here is the
     # supported workaround until actionlint's dataset catches up.
     - windows-11-vs2026-arm
+    # Hosted GitHub label for the macOS 27 (Xcode 27) image, GA since
+    # 2026-10-15 (used by nightly-slang-build.yml). It is a hosted label that
+    # actionlint's bundled dataset does not list yet; allowlist it here until
+    # the dataset catches up.
+    - xcode-27

@@ -8,7 +8,7 @@
 // exercises the ray-payload and hit-attribute branches. `non-exhaustive`
 // because Metal emits the same diagnostic for several parameters.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive): -target metal
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -target metal
 
 //CHECK: E39032
 //CHECK: the current compilation target does not support ray tracing entry point parameters for the 'callable' stage

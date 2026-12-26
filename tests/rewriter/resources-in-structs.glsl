@@ -1,5 +1,5 @@
 #version 450 core
-//TEST_DISABLED:COMPARE_GLSL:-profile glsl_fragment
+//DISABLE_TEST:COMPARE_GLSL:-profile glsl_fragment
 
 #if defined(__SLANG__)
 

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 // Companion to overload-generic-constraint-note (issue #12965) for an overload set with no
 // concrete candidates. Every candidate is a constraint-failed generic, so they share the worst

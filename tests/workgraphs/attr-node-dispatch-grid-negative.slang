@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_FIXED_GENERIC): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DFIXED_GENERIC
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK_MAX_GENERIC): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMAX_GENERIC
+//TEST:SIMPLE(diag=CHECK_FIXED_GENERIC): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DFIXED_GENERIC
+//TEST:SIMPLE(diag=CHECK_MAX_GENERIC): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature -DMAX_GENERIC
 import experimental.workgraph;
 
 struct GridData

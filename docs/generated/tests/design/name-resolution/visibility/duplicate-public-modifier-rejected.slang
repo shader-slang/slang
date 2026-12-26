@@ -15,7 +15,7 @@
 // duplicate-modifier diagnostic emits a title row and a span row, both
 // carrying the code, so both rows are matched.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 public public int twice() { return 2; }
 //CHECK: E31202

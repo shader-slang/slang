@@ -14,8 +14,11 @@
 // to be used as a shader parameter type. The diagnostic's location is worth
 // pinning too — the arm prefers `context.layoutDeclForDiagnostics`, and with
 // none set it falls back to `classDeclRef.getLoc()`, which is why the caret
-// lands on `C` in the class declaration and not on `cb`.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+// lands on `C` in the class declaration and not on `cb`. The target is
+// `host-cpp` because a class is available only on the host C++ target; on
+// every other target the capability check rejects the class with E36107
+// before layout runs.
+//TEST:SIMPLE(diag=CHECK):-target host-cpp -entry main -stage compute
 
 class C { float x; }
 /*CHECK:

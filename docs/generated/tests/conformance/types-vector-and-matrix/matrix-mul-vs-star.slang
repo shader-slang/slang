@@ -24,9 +24,12 @@
 //TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type
 //TEST_INPUT: set outputBuffer = out ubuffer(data=[0 0 0 0 0 0 0 0], stride=4)
 //TEST:SIMPLE(filecheck=HLSL):-target hlsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=GLSL):-target glsl -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` from the GLSL, Metal and WGSL lines when the downstream compilers
+// accept the output. An integer matrix becomes an array of vectors on these targets, and the output of
+// `mul(a, b)` applies `*` to two such arrays.
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target glsl -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=METAL,no-downstream-validation):-target metal -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CUDA):-target cuda -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CPP):-target cpp -entry computeMain -stage compute
 //TEST:INTERPRET(filecheck=ICHECK):

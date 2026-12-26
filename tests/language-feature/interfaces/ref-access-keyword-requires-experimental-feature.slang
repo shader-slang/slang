@@ -2,7 +2,7 @@
 // code must enable `-experimental-feature` to use them. The legacy alias `const __ref` remains
 // available without it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
 int readOne(__ref_readonly int x) { return x; }
 //CHECK:    ^^^^^^^^^^^^^^ E30133

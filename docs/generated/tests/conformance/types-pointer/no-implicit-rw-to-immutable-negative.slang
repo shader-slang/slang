@@ -13,7 +13,7 @@
 // an explicit cast is rejected. Declares both types, attempts a bare assignment,
 // and checks that E30019 fires; proves the type system enforces the no-implicit-
 // conversion rule.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cpp
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cpp
 
 void main()
 {

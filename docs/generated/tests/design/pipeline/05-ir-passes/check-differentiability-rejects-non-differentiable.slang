@@ -14,7 +14,7 @@
 // code is actually differentiable. Calling a non-`[Differentiable]`
 // function from inside `fwd_diff(...)` triggers a warning.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<float> buf;
 

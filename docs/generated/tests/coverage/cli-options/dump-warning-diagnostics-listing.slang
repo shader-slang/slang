@@ -20,7 +20,8 @@
 // checks that the compile still produced HLSL afterwards. Both name strings were
 // copied verbatim from a real slangc run.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute -dump-warning-diagnostics
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute -dump-warning-diagnostics
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

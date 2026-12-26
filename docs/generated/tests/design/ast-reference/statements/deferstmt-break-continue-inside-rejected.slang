@@ -11,7 +11,7 @@
 
 // Verifies `break` and `continue` may not exit a `defer` statement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 RWStructuredBuffer<int> outputBuffer;
 

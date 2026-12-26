@@ -13,7 +13,7 @@
 
 // Defining the same %id twice within one spirv_asm block triggers redefinition.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv
 
 [shader("compute")]
 [numthreads(1,1,1)]

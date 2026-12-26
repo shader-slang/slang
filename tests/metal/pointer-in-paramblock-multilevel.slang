@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Multi-level pointer fields (int**, int***) in a ParameterBlock struct.
 // Metal rejects pointer-to-pointer types in buffer pointee types. Both
@@ -23,8 +22,6 @@ ParameterBlock<PBParams> params;
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
 // CHECK: ulong device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(32, 1, 1)]

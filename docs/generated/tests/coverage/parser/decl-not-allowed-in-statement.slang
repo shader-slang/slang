@@ -15,7 +15,7 @@
 // and drives the decl-not-allowed branch when seen as a statement. CHECK
 // pins E30102 and the observed message naming the offending declaration kind.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 [numthreads(1, 1, 1)]
 void main()

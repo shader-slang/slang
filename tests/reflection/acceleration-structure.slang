@@ -1,4 +1,4 @@
-//TEST(64-bit):REFLECTION(filecheck=CHECK): -target cuda
+//TEST:REFLECTION(filecheck=CHECK): -target cuda
 
 // CHECK: "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0},
 uniform RaytracingAccelerationStructure accel;

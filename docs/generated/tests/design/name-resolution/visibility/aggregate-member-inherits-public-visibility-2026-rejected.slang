@@ -16,7 +16,7 @@
 // type. The CHECKs pin E30604 on the field and on the synthesized `Box.init`
 // that also has to name `Hidden`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026
+//TEST:SIMPLE(diag=CHECK):-std 2026
 
 struct Hidden { int v; }
 

@@ -64,6 +64,6 @@ void computeMain()
 
 // SPIRV: %computeMain = OpFunction
 // SPIRV: OpLoopMerge
-// SPIRV: OpSLessThan %bool %{{[0-9]+}} %int_3
+// SPIRV: OpSLessThan %bool %{{[A-Za-z0-9_]+}} %int_3
 // SPIRV: OpLoopMerge
-// SPIRV: OpSLessThan %bool %{{[0-9]+}} %int_5
+// SPIRV: OpSLessThan %bool %{{[A-Za-z0-9_]+}} %int_5

@@ -21,7 +21,7 @@ static String getTypeFullName(slang::TypeReflection* type)
 // Lookup on the importing module must find static methods supplied by an imported extension.
 // This uses the same findDeclFromString path as entry-name lookup, without requiring the method
 // to be an entry point declared in the importing module.
-SLANG_UNIT_TEST(functionReflectionImportedExtension)
+SLANG_UNIT_TEST(functionReflectionImportedExtension, NoRenderApi)
 {
     const char* librarySource = R"(
         namespace Pixel
@@ -159,7 +159,7 @@ static String resolveFunctionReturnTypeForLanguageVersion(
 
 // Test that the reflection API provides correct info about entry point and ordinary functions.
 
-SLANG_UNIT_TEST(functionReflection)
+SLANG_UNIT_TEST(functionReflection, NoRenderApi)
 {
     // Source for a module that contains an undecorated entrypoint.
     const char* userSourceBody = R"(
@@ -360,7 +360,7 @@ SLANG_UNIT_TEST(functionReflection)
 // Reflection overload resolution has no primary source module, but it still needs an effective
 // Slang language version. Verify that it uses the session option: Slang 2026 applies the deprecated
 // final fallback, while Slang 202c leaves the otherwise-tied candidates ambiguous.
-SLANG_UNIT_TEST(reflectionOverloadUsesSessionLanguageVersion)
+SLANG_UNIT_TEST(reflectionOverloadUsesSessionLanguageVersion, NoRenderApi)
 {
     SLANG_CHECK(
         resolveFunctionReturnTypeForLanguageVersion(SLANG_LANGUAGE_VERSION_2026, "choose") ==
@@ -381,7 +381,7 @@ SLANG_UNIT_TEST(reflectionOverloadUsesSessionLanguageVersion)
 // Legacy compile requests can process command-line options after reflection has initialized its
 // ad hoc semantic context. Verify that changing `-std` replaces that context instead of retaining
 // overload rules from its originally cached language version.
-SLANG_UNIT_TEST(reflectionRefreshesChangedLanguageVersion)
+SLANG_UNIT_TEST(reflectionRefreshesChangedLanguageVersion, NoRenderApi)
 {
     auto session = spCreateSession();
     auto request = spCreateCompileRequest(session);
@@ -418,7 +418,7 @@ SLANG_UNIT_TEST(reflectionRefreshesChangedLanguageVersion)
 // structural queries see the inner type, regardless of whether they reach
 // the boundary via a function return, a function parameter, or a struct
 // field — every accessor flows through the same `convert(Type*)` helper.
-SLANG_UNIT_TEST(functionReflectionNoDiffSpecializedReturn)
+SLANG_UNIT_TEST(functionReflectionNoDiffSpecializedReturn, NoRenderApi)
 {
     const char* source = R"(
         [Differentiable]
@@ -519,7 +519,7 @@ SLANG_UNIT_TEST(functionReflectionNoDiffSpecializedReturn)
     SLANG_CHECK(getTypeFullName(snormField) == "float");
 }
 
-SLANG_UNIT_TEST(functionReflectionSpecializeGroupSharedAndOutParams)
+SLANG_UNIT_TEST(functionReflectionSpecializeGroupSharedAndOutParams, NoRenderApi)
 {
     const char* source = R"(
         public T readShared<T>(groupshared T x) { return x; }
@@ -564,9 +564,118 @@ SLANG_UNIT_TEST(functionReflectionSpecializeGroupSharedAndOutParams)
     SLANG_CHECK(getTypeFullName(specWriteBack->getReturnType()) == "float");
 }
 
+// Verify reflection specialization for parameter modes that can use the caller's storage. We
+// use interface metadata from both a name and a field and test inference and explicit `IFoo`.
+SLANG_UNIT_TEST(functionReflectionSpecializeInterfaceArgumentsAcrossParameterModes, NoRenderApi)
+{
+    const char* source = R"(
+        // Overload resolution opens arguments of type `IFoo` before inferring `T`.
+        interface IFoo { int get(); }
+
+        // We reflect `Holder.value` to obtain the interface type through a field lookup.
+        struct Holder { IFoo value; }
+
+        public int readShared<T : IFoo>(int value, groupshared T x) { return value; }
+        public int readSharedConst<T : IFoo>(int value, const groupshared T x) { return value; }
+
+        // The test only inspects function metadata, so the body leaves `x` uninitialized.
+        #pragma warning(disable: 41018)
+        public int passOut<T : IFoo>(int value, out T x) { return value; }
+        #pragma warning(default: 41018)
+
+        public int passInOut<T : IFoo>(int value, inout T x) { return value; }
+        public int passRef<T : IFoo>(int value, __ref T x) { return value; }
+        public int passRefReadOnly<T : IFoo>(int value, __ref_readonly T x) { return value; }
+        public int passRefWriteOnly<T : IFoo>(int value, __ref_writeonly T x) { return value; }
+        public int passConstRef<T : IFoo>(int value, __constref T x) { return value; }
+        )";
+
+    ComPtr<slang::IGlobalSession> globalSession;
+    SLANG_CHECK_ABORT(
+        slang_createGlobalSession(SLANG_API_VERSION, globalSession.writeRef()) == SLANG_OK);
+    slang::TargetDesc targetDesc = {};
+    targetDesc.format = SLANG_HLSL;
+    targetDesc.profile = globalSession->findProfile("sm_5_0");
+
+    // The read-only and write-only reference modifiers are experimental.
+    slang::CompilerOptionEntry experimentalFeature = {};
+    experimentalFeature.name = slang::CompilerOptionName::ExperimentalFeature;
+    experimentalFeature.value.kind = slang::CompilerOptionValueKind::Int;
+    experimentalFeature.value.intValue0 = 1;
+    slang::SessionDesc sessionDesc = {};
+    sessionDesc.targetCount = 1;
+    sessionDesc.targets = &targetDesc;
+    sessionDesc.compilerOptionEntryCount = 1;
+    sessionDesc.compilerOptionEntries = &experimentalFeature;
+    ComPtr<slang::ISession> session;
+    SLANG_CHECK_ABORT(globalSession->createSession(sessionDesc, session.writeRef()) == SLANG_OK);
+
+    auto module = session->loadModuleFromSourceString(
+        "groupsharedInterface",
+        "groupshared-interface.slang",
+        source);
+    SLANG_CHECK_ABORT(module != nullptr);
+    auto layout = module->getLayout();
+    SLANG_CHECK_ABORT(layout != nullptr);
+
+    auto interfaceType = layout->findTypeByName("IFoo");
+    SLANG_CHECK_ABORT(interfaceType != nullptr);
+    auto holderType = layout->findTypeByName("Holder");
+    SLANG_CHECK_ABORT(holderType != nullptr);
+    auto valueField = holderType->getFieldByIndex(0);
+    SLANG_CHECK_ABORT(valueField != nullptr);
+    auto fieldType = valueField->getType();
+    SLANG_CHECK_ABORT(fieldType != nullptr);
+    auto intType = layout->findTypeByName("int");
+    SLANG_CHECK_ABORT(intType != nullptr);
+
+    slang::TypeReflection* reflectedTypes[] = {interfaceType, fieldType};
+    const char* functionNames[] = {
+        "readShared",
+        "readSharedConst",
+        "passOut",
+        "passInOut",
+        "passRef",
+        "passRefReadOnly",
+        "passRefWriteOnly",
+        "passConstRef",
+    };
+    for (auto functionName : functionNames)
+    {
+        for (bool specifyInterfaceType : {true, false})
+        {
+            String lookupName = functionName;
+            if (specifyInterfaceType)
+                lookupName.append("<IFoo>");
+            auto function = layout->findFunctionByName(lookupName.getBuffer());
+            SLANG_CHECK_ABORT(function != nullptr);
+
+            for (auto reflectedType : reflectedTypes)
+            {
+                slang::TypeReflection* argTypes[] = {intType, reflectedType};
+                auto specializedFunction = function->specializeWithArgTypes(2, argTypes);
+                SLANG_CHECK_ABORT(specializedFunction != nullptr);
+                auto returnType = specializedFunction->getReturnType();
+                SLANG_CHECK_ABORT(returnType != nullptr);
+                SLANG_CHECK(getTypeFullName(returnType) == "int");
+
+                // Inference selects the opened type, a strict subtype of `IFoo`.
+                // An explicit specialization uses `IFoo` itself as the parameter type.
+                auto parameter = specializedFunction->getParameterByIndex(1);
+                SLANG_CHECK_ABORT(parameter != nullptr);
+                auto parameterType = parameter->getType();
+                SLANG_CHECK_ABORT(parameterType != nullptr);
+                SLANG_CHECK(layout->isSubType(parameterType, interfaceType));
+                SLANG_CHECK(
+                    layout->isSubType(interfaceType, parameterType) == specifyInterfaceType);
+            }
+        }
+    }
+}
+
 // Test that findFunctionByNameInType finds all functions with the same name but different
 // signatures
-SLANG_UNIT_TEST(findFunctionByNameInType)
+SLANG_UNIT_TEST(findFunctionByNameInType, NoRenderApi)
 {
     // Test shader with extensions that have functions with same name but different signatures
     const char* userSourceBody = R"(
@@ -674,7 +783,7 @@ SLANG_UNIT_TEST(findFunctionByNameInType)
 }
 
 
-SLANG_UNIT_TEST(findFunctionByNameGenericOverload)
+SLANG_UNIT_TEST(findFunctionByNameGenericOverload, NoRenderApi)
 {
     // Test shader with extensions that have functions with same name but different signatures
     const char* userSourceBody = R"(

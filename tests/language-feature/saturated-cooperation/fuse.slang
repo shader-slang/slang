@@ -1,5 +1,5 @@
-//DISABLED_TEST(compute, vulkan):COMPARE_COMPUTE_EX():-vk -compute -shaderobj -output-using-type -render-features wave-ops
-//DISABLED_TEST(compute):COMPARE_COMPUTE_EX():-dx12 -profile sm_6_5 -compute -shaderobj -output-using-type -render-features wave-ops
+//DISABLE_TEST:COMPARE_COMPUTE_EX():-vk -compute -shaderobj -output-using-type -render-features wave-ops
+//DISABLE_TEST:COMPARE_COMPUTE_EX():-dx12 -profile sm_6_5 -compute -shaderobj -output-using-type -render-features wave-ops
 
 //
 // This test checks whether adjacent calls to saturated_cooperation are fused
@@ -43,7 +43,7 @@ void computeMain(uint tig : SV_GroupIndex)
     // that at index 0
     //
     // If these are not fused, then we'd expect count to be incremented three
-    // times then doubled three times. What we want to see is 
+    // times then doubled three times. What we want to see is
     // 0, +1, *2, +1, *2, +1, *2 = 14
     let i = tig < 4 ? float(outputBuffer[tig]) : 0;
     let y = saturated_cooperation(cooperate, fallback, i, 1);

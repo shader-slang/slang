@@ -16,7 +16,7 @@
 // E30402 for the resulting invalid left-hand side -- proving the constraint is
 // diagnosed at the declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 int constrainedValue<let N : int>() where N : IInteger { return N; }
 //CHECK: E30060

@@ -14,7 +14,7 @@
 // `bit_cast` cannot produce an interface-typed (existential) value
 // because the layout is not concrete — error fires.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 interface IFoo { int get(); }
 struct A : IFoo { int v; int get() { return v; } }

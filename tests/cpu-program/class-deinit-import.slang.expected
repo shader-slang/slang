@@ -1,0 +1,16 @@
+result code = 0
+standard error = {
+}
+standard output = {
+imported class
+  open 1
+  open 2
+  open 3
+  open 4
+  work 1 2 3
+  close 3
+  close 4
+  close 2
+  close 1
+live objects: 0
+}

@@ -28,7 +28,8 @@
 // bundle README's `## Untested claims` row (`unsupported-on-target`).
 
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry main
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'int8_t'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry main
 //TEST:SIMPLE(filecheck=METAL):-target metal -stage compute -entry main
 

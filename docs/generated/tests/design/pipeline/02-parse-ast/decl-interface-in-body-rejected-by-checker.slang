@@ -14,7 +14,7 @@
 // an `interface` inside a function, so E31400 is reported (the parser-side
 // E30102 is not). CHECK pins the code and the wording.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int main()
 {

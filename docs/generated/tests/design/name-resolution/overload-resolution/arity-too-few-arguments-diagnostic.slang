@@ -14,7 +14,7 @@
 // so the ForReal re-check reports the arity failure; CHECK pins that message
 // at the call site.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int add(int a, int b) { return a + b; }
 

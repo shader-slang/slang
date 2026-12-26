@@ -14,7 +14,7 @@
 // candidate stalls at GenericArgumentInferenceFailed and the finalize phase
 // prints the captured counts. CHECK pins the message naming both counts.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void load<let N : int, each TIndex>(TIndex indices) where countof(TIndex) == N
 {

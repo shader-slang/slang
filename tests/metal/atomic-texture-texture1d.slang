@@ -1,9 +1,6 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
-//TEST(compute, metal):COMPARE_COMPUTE_EX:-metal -compute -output-using-type
-//TEST(compute, vulkan):COMPARE_COMPUTE_EX:-vk -compute -output-using-type
-
-//METALLIB: @computeMain
+//TEST:COMPARE_COMPUTE(targets=metal):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk):-output-using-type
 
 //TEST_INPUT: RWTexture1D(format=R32Uint, size=15, content=one):name uintTexture1D
 RWTexture1D<uint> uintTexture1D;

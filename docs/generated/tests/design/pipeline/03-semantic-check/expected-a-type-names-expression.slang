@@ -15,7 +15,7 @@
 // type and its name. CHECK pins E30060 and the rendered message text carrying
 // both pieces.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int notAType = 3;
 

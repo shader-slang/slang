@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -capability optix_coopvec -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target cuda -capability optix_coopvec -entry computeMain -stage compute
 
 using namespace linalg;
 

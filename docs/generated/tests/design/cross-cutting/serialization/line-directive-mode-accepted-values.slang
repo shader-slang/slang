@@ -21,7 +21,9 @@
 //TEST:SIMPLE(filecheck=NONE):-target hlsl -entry main -stage compute -line-directive-mode source-map
 //TEST:SIMPLE(filecheck=STANDARD):-target glsl -entry main -stage compute -line-directive-mode standard
 //TEST:SIMPLE(filecheck=STANDARD):-target metal -entry main -stage compute -line-directive-mode standard
-//TEST:SIMPLE(filecheck=STANDARD):-target wgsl -entry main -stage compute -line-directive-mode standard
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The output has `#line` directives, which WGSL does not have.
+//TEST:SIMPLE(filecheck=STANDARD,no-downstream-validation):-target wgsl -entry main -stage compute -line-directive-mode standard
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry main -stage compute -line-directive-mode standard
 //TEST:SIMPLE(filecheck=BAD, exit-code=1):-target hlsl -entry main -stage compute -line-directive-mode bogus
 

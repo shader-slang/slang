@@ -15,7 +15,7 @@
 // leading underscore) triggers E36113. Public users are expected
 // to use `sm_4_0` instead.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target glsl -entry main -stage compute -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target glsl -entry main -stage compute -profile sm_5_0
 
 [require(glsl, _sm_4_0)]
 public void helper() {}

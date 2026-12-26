@@ -4,7 +4,7 @@ See [`_common.md`](_common.md) for universal rules. Those rules apply.
 
 ## Target
 
-Produce a comprehensive catalog of `DIAGNOSTIC_TEST` files — one test
+Produce a comprehensive catalog of `TEST` files — one test
 per diagnostic code that the Slang compiler can emit — at
 `docs/generated/tests/design/cross-cutting/diagnostics-catalog/`.
 
@@ -86,7 +86,7 @@ exactly as the catalog spells it; it also makes grep trivial:
 **The test body is the minimum input that fires the diagnostic:**
 
 ```slang
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // <minimum reproduction here>
 

@@ -13,7 +13,9 @@
 // signed-underflow corner. The doc states no runtime behavior at this
 // boundary (see Doc gaps observed in README.md).
 
-//TEST:SIMPLE(filecheck=IR):-target spirv-asm -dump-ir -o - -stage compute -entry main
+// `no-downstream-validation`: the literal index `-1` gives an `OpAccessChain` with a negative index,
+// which the SPIR-V validator rejects. The test only reads the IR dump.
+//TEST:SIMPLE(filecheck=IR,no-downstream-validation):-target spirv-asm -dump-ir -o - -stage compute -entry main
 
 uniform RWStructuredBuffer<int> rwbuf;
 

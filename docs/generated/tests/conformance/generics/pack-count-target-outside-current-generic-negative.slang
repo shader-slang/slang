@@ -17,7 +17,7 @@
 // spelling is not, "because the left-side pack `D` is not declared by
 // `inner`". This test pins the rejected direction.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 struct Outer<let each D : int>
 {

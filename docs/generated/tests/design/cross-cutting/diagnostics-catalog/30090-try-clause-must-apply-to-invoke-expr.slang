@@ -15,7 +15,7 @@
 // expression. Applying it to a plain variable reference is rejected, which the
 // CHECK observes by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = 0; try x; }
 
 //CHECK: E30090

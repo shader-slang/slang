@@ -15,7 +15,7 @@
 // -trace-coverage collides with the synthesized counter buffer and
 // produces a reserved-name warning.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage compute -trace-coverage
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage compute -trace-coverage
 
 RWStructuredBuffer<int> __slang_coverage;
 

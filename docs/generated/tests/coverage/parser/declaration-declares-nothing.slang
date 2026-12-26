@@ -14,7 +14,7 @@
 // not a tag-defining struct/enum produces no declared entity; the parser
 // drives the declares-nothing branch. CHECK pins the code and message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 int;
 /*CHECK: E39999

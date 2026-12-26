@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Using `each` on a regular type parameter (not a type pack) should produce
 // error 30103 because `each` requires a type pack or tuple operand.

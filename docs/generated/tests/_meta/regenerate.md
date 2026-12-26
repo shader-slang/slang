@@ -186,8 +186,8 @@ Then `regenerate.py mark-fresh <bundle>`.
 
 The intended attachment points:
 
-- **Nightly run.** `nightly-slang-test.yml`, scheduled
-  `0 4 * * *` (after `nightly-slang-coverage-test.yml`'s `02:00` slot), runs
+- **Nightly run.** `nightly-slang-test.yml`, called by
+  `nightly.yml` (after `nightly-slang-coverage-test.yml`), runs
   `regenerate.py verify` which wraps
   `slang-test -test-dir docs/generated/tests`. Advisory only; never
   blocks PRs.

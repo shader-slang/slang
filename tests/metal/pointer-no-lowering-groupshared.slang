@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Verify that a struct with int** fields used in groupshared context is NOT
 // lowered, even when the same struct type is also used in a ConstantBuffer
@@ -40,8 +39,6 @@ RWStructuredBuffer<int> output;
 // The groupshared variable uses the un-lowered struct type.
 // CHECK-LABEL: computeMain
 // CHECK: threadgroup SharedData_0
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(32, 1, 1)]

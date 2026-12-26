@@ -15,7 +15,7 @@
 // zero divisor is caught before codegen. The CHECK pins the divide-by-zero
 // error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 void main() { int x = 1 / 0; }
 
 //CHECK: E30002

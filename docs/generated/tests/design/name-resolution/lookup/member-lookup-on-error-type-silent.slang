@@ -17,7 +17,7 @@
 // diagnostic and fail the run, which is what makes the silence
 // observable.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

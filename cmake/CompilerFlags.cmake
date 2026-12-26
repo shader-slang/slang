@@ -287,12 +287,20 @@ function(set_default_compile_options target)
     # once their PDB records become relative. Coverage builds are CI-only and
     # never shipped, so leaking dev paths into __FILE__ there is harmless --
     # skip the flag entirely when SLANG_ENABLE_COVERAGE is on.
+    #
+    # sccache accepts -fmacro-prefix-map but rejects /d1trimfile as "multiple
+    # input files" and does not cache those compiles. CI builds that use sccache
+    # set SLANG_INTERNAL_ALLOW_MSVC_TRIMFILE to OFF to leave /d1trimfile out.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(
             ${target}
             PRIVATE "-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/="
         )
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "MSVC" AND NOT SLANG_ENABLE_COVERAGE)
+    elseif(
+        CMAKE_CXX_COMPILER_ID MATCHES "MSVC"
+        AND NOT SLANG_ENABLE_COVERAGE
+        AND SLANG_INTERNAL_ALLOW_MSVC_TRIMFILE
+    )
         target_compile_options(
             ${target}
             PRIVATE "/d1trimfile:${CMAKE_SOURCE_DIR}\\"

@@ -6,7 +6,7 @@
 // rather than being emitted verbatim, and the placeholder fallback value must
 // not be C++-only `{}` syntax for this target.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target wgsl -entry computeMain -stage compute
 
 RWStructuredBuffer<float> outBuf;
 

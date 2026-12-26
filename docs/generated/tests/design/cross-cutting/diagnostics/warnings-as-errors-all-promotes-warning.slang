@@ -14,7 +14,7 @@
 // severity steps. Two unrelated warnings are triggered in one file and the
 // annotations assert both are reported at severity `error`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-warnings-as-errors all
+//TEST:SIMPLE(diag=CHECK):-warnings-as-errors all
 int main()
 {
     int x = (1, 2);

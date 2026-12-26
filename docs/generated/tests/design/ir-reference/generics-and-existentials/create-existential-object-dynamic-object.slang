@@ -30,4 +30,4 @@ void main()
     buf[0] = i.run(inVal);
 }
 
-// CHECK: let  %i : %IFoo = createExistentialObject(0 : UInt, %{{[0-9]+}})
+// CHECK: let  %{{[A-Za-z0-9_]+}} : %IFoo = createExistentialObject(0 : UInt, %{{[A-Za-z0-9_]+}})

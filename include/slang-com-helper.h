@@ -6,10 +6,7 @@
 
 #include "slang.h"
 
-#include <algorithm>
 #include <assert.h>
-#include <atomic>
-#include <iterator>
 
 /* !!!!!!!!!!!!!!!!!!!!! Macros to help checking SlangResult !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!*/
 
@@ -102,7 +99,10 @@ typedef SlangUUID Guid;
 SLANG_FORCE_INLINE bool operator==(const Slang::Guid& aIn, const Slang::Guid& bIn)
 {
     return aIn.data1 == bIn.data1 && aIn.data2 == bIn.data2 && aIn.data3 == bIn.data3 &&
-           std::equal(aIn.data4, aIn.data4 + std::size(aIn.data4), bIn.data4);
+           aIn.data4[0] == bIn.data4[0] && aIn.data4[1] == bIn.data4[1] &&
+           aIn.data4[2] == bIn.data4[2] && aIn.data4[3] == bIn.data4[3] &&
+           aIn.data4[4] == bIn.data4[4] && aIn.data4[5] == bIn.data4[5] &&
+           aIn.data4[6] == bIn.data4[6] && aIn.data4[7] == bIn.data4[7];
 }
 
 SLANG_FORCE_INLINE bool operator!=(const Slang::Guid& a, const Slang::Guid& b)

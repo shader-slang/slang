@@ -16,7 +16,7 @@
 // which it only does if that binding worked. At file scope the same bare
 // `triple` must fail, and the annotated E30015 pins that boundary.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 namespace Util
 {

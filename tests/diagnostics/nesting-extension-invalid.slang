@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Non-static member variable is not allowed inside an extension (issue #9599).
 // The parser allows VarDecl in ExtensionDecl, but the semantic nesting

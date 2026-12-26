@@ -1,6 +1,6 @@
 //TEST:EXECUTABLE:
-__target_intrinsic(cpp, "printf(\"%s\\n\", ($0).getBuffer())")
-void writeln(String text);
+__target_intrinsic(cpp, "printf(\"%s\\n\", $0)")
+void writeln(NativeString text);
 
 [COM("BE18F5D2-4522-4AB0-A6EE-1D157FA2B083")]
 interface IFoo

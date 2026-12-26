@@ -15,7 +15,7 @@
 // which is only possible if the two type arguments supplied at the call site
 // were substituted into the message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct A {};
 struct B {};

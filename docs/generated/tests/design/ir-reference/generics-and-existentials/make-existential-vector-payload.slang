@@ -4,7 +4,7 @@
 //META: source_commit=7e725f15572c6589ee6d738a8856fb3348f11617
 //META: doc_ref=docs/generated/design/ir-reference/generics-and-existentials.md#makeexistential
 //META: doc_section_digest=3c0cd4082bd3266d446667eea23ba12280943a5a887c659045a3b6337aa076b0
-//META: purpose=A makeExistential whose concrete-type payload contains a vector field still produces a let %i : %IFoo with the two-operand value/witness shape.
+//META: purpose=A makeExistential whose concrete-type payload contains a vector field still produces a makeExistential of type %IFoo with the two-operand value/witness shape.
 //META: intent=boundary
 //META: pipeline_stage=lower
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
@@ -34,4 +34,4 @@ void main()
     buf[0] = i.run(inVal);
 }
 
-// CHECK: let  %i : %IFoo = makeExistential(%{{[A-Za-z0-9_]+}}, %{{[0-9]+}})
+// CHECK: let  %{{[A-Za-z0-9_]+}} : %IFoo = makeExistential(%{{[A-Za-z0-9_]+}}, %{{[A-Za-z0-9_]+}})

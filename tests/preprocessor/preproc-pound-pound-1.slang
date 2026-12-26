@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):-E
+//TEST:SIMPLE(diag=diag):-E
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2):-E
 
 // GCC: <source>:1:9: error: '##' cannot appear at either end of a macro expansion.

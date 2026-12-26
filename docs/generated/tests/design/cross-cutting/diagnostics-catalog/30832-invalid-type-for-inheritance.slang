@@ -11,7 +11,7 @@
 //META: catalog_name=invalid-type-for-inheritance
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S<T> : T {}
 

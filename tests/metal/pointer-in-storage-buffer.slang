@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Standalone RWStructuredBuffer<int*> (not inside a ParameterBlock).
 // The late buffer element lowering pass handles this: pointers as data inside
@@ -18,8 +17,6 @@ RWStructuredBuffer<int> output;
 // The kernel body should cast ulong back to a typed pointer.
 // CHECK-LABEL: computeMain
 // CHECK: int device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

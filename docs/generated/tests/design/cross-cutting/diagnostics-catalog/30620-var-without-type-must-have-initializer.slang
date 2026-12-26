@@ -11,7 +11,7 @@
 //META: catalog_name=var-without-type-must-have-initializer
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 var x;
 [shader("compute")][numthreads(1,1,1)]

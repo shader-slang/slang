@@ -13,7 +13,8 @@
 // path is a built-in DXC intrinsic and does not require the
 // NVAPI extension include. The guard stays conditional.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveSum'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<uint> outBuf;
 

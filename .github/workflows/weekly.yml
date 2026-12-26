@@ -1,0 +1,68 @@
+name: Weekly
+
+# Runs the weekly workflows one after another from a single start time, in
+# place of each of them having its own cron slot.
+#
+# Each step is a reusable-workflow call (`workflow_call`) of a weekly-*.yml
+# file. These files keep their `workflow_dispatch` trigger, so any one of them
+# can still be run alone from the Actions tab. Only their `schedule` trigger
+# moved here.
+#
+# A step runs after the one before it finishes, whether that one passed or
+# failed (`!cancelled()`), so one red workflow does not hide the result of the
+# workflow behind it. The run is red if any step failed.
+#
+# The Slack notification inside weekly-cmake-options.yml tests
+# `github.event_name == 'schedule'`. In a called workflow `github.event_name` is
+# the event of this workflow, so it still notifies for the scheduled run and
+# stays quiet for a manual one.
+
+on:
+  schedule:
+    # The one place that sets the start time of the weekly chain.
+    # Saturday 08:00 UTC = Saturday 00:00 PST (01:00 PDT)
+    #                    = Saturday 03:00 EST (04:00 EDT)
+    #                    = Saturday 16:00 China Standard Time (UTC+8)
+    - cron: "0 8 * * 6"
+  workflow_dispatch: {}
+
+# One run at a time in the whole repository, on any branch: a manual run must not
+# overlap a scheduled one. A new run waits for the run in progress and does not
+# cancel it, because a run can take several days. The group name has to differ
+# from the groups of the called workflows, because a called workflow that shares
+# the group of its caller is cancelled.
+concurrency:
+  group: weekly-chain
+  cancel-in-progress: false
+
+# Each job below sets the permissions that its called workflow needs. A called
+# workflow cannot ask for more than the job that calls it grants.
+permissions: {}
+
+jobs:
+  # 1. Builds the matrix of non-default CMake options. It only builds, so it is
+  # the lighter of the two.
+  cmake-options:
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/weekly-cmake-options.yml
+    secrets: inherit
+
+  # 2. Runs the slang-test jobs of ci.yml for each slangc option, including the
+  # GPU tiers.
+  #
+  # OFF until the repository variable ENABLE_WEEKLY_SLANG_OPTIONS is `true`,
+  # because the workflow has not been tested yet. To enable it, set the variable
+  # (Settings > Secrets and variables > Actions > Variables). To disable it
+  # again, delete the variable or set it to any other value. A manual run of
+  # weekly-slang-options.yml (`workflow_dispatch`) works at any time.
+  slang-options:
+    needs: [cmake-options]
+    if: ${{ !cancelled() && vars.ENABLE_WEEKLY_SLANG_OPTIONS == 'true' }}
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    uses: ./.github/workflows/weekly-slang-options.yml
+    secrets: inherit

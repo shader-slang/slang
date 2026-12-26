@@ -16,7 +16,7 @@
 // both fail the test. (The multi-character side of the same rule is
 // probed by negative-multi-char-literal.slang.)
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

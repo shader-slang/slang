@@ -1,6 +1,6 @@
 // Test that arrays of structs containing unbounded arrays are not allowed
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -stage compute -entry computeMain
 
 // Struct containing unbounded array (must be last member)
 struct StructWithUnbounded

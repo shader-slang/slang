@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Verify a PackBranch that forwards the same pack unchanged is rejected as
 // a cyclic type when the recursive structure is concretely observed.

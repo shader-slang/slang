@@ -1,6 +1,6 @@
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=CHECK): -lang hlsl tests/diagnostics/hlsl-methods-mutating-by-default.slang -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=CHECK): -lang slang tests/diagnostics/hlsl-methods-mutating-by-default.slang -fhlsl-methods-mutating-by-default -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/diagnostics/hlsl-methods-mutating-by-default.slang -fhlsl-methods-mutating-by-default -no-codegen
+//TEST:SIMPLE_EX(diag=CHECK): -lang hlsl tests/diagnostics/hlsl-methods-mutating-by-default.slang -no-codegen
+//TEST:SIMPLE_EX(diag=CHECK): -lang slang tests/diagnostics/hlsl-methods-mutating-by-default.slang -fhlsl-methods-mutating-by-default -no-codegen
+//TEST:SIMPLE_EX(diag=CHECK): -lang glsl tests/diagnostics/hlsl-methods-mutating-by-default.slang -fhlsl-methods-mutating-by-default -no-codegen
 //TEST:SIMPLE_EX: -lang hlsl tests/diagnostics/hlsl-methods-mutating-by-default.slang -fhlsl-methods-mutating-by-default -no-codegen
 
 // Only HLSL with the opt-in allows an unannotated method to modify its receiver.

@@ -1,6 +1,6 @@
 // Test that __subscript without return type produces proper error message
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 struct MyType
 {

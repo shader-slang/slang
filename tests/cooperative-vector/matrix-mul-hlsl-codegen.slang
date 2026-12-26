@@ -1,5 +1,7 @@
-//TEST:SIMPLE(filecheck=CHECK609): -target hlsl -entry computeMain -profile cs_6_9
-//TEST:SIMPLE(filecheck=CHECK610): -target hlsl -entry computeMain -profile cs_6_10
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC does not have `dx::linalg` (shader model 6.9 and higher), so it rejects the emitted code.
+//TEST:SIMPLE(filecheck=CHECK609,no-downstream-validation): -target hlsl -entry computeMain -profile cs_6_9
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC does not have `dx::linalg` (shader model 6.9 and higher), so it rejects the emitted code.
+//TEST:SIMPLE(filecheck=CHECK610,no-downstream-validation): -target hlsl -entry computeMain -profile cs_6_10
 
 // CHECK609: __builtin_MatVecMul(__slang_r,
 // CHECK609: __builtin_MatVecMulAdd(__slang_r,
@@ -7,6 +9,9 @@
 // CHECK609: ByteAddressBuffer bias_0 : register
 // CHECK609-COUNT-4: __slang_linalg_Mul
 
+// DXC 1.10.2611 resolves only the angle-bracket form to its built-in header.
+// CHECK610-NOT: #include "dx/linalg.h"
+// CHECK610: #include <dx/linalg.h>
 // CHECK610: dx::linalg::MultiplyAdd<
 
 RWStructuredBuffer<int32_t> outputBuffer;

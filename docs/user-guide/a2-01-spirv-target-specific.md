@@ -236,6 +236,23 @@ Alternatively, the GLSL `layout` syntax is also supported by Slang:
 layout(constant_id = 1) const int MyConst = 1;
 ```
 
+SPIR-V stores the default value of a specialization constant as a literal, so the default value must be a compile-time constant.
+The compiler reports error 57008 when the default value depends on another specialization constant or on a call to a function.
+The check applies to SPIR-V and to GLSL output, including `-emit-spirv-via-glsl`.
+A value that is computed from specialization constants can be a `static const` instead:
+
+```csharp
+[SpecializationConstant]
+const bool useHighQuality = true;
+
+// error 57008: the default value depends on `useHighQuality`.
+// [SpecializationConstant]
+// const int sampleCount = useHighQuality ? 16 : 4;
+
+// Computed from the value that `useHighQuality` is specialized to.
+static const int sampleCount = useHighQuality ? 16 : 4;
+```
+
 ## SPIR-V specific Attributes
 
 DXC supports a few attributes and command-line arguments for targeting SPIR-V. Similar to DXC, Slang supports a few of the attributes as follows:

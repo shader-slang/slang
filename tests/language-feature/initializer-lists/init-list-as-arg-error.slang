@@ -7,7 +7,7 @@
 // `float2` values (six scalar components) being passed where a `float3` is
 // expected, which over-populates the vector and must error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 float encode3(float3 v)
 {

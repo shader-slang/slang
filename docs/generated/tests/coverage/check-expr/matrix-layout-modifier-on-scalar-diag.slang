@@ -15,7 +15,7 @@
 // what lets the alias below still be used as an ordinary `int` without a
 // follow-on error, which is the behaviour this test pins.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 typedef row_major int RowMajorInt;
 //CHECK:^^^^^^^^^ E39026

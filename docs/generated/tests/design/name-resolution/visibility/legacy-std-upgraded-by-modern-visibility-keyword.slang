@@ -17,7 +17,7 @@
 // resolved to a modern language version (default `internal`) because the file
 // uses the `public` keyword.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2018
+//TEST:SIMPLE(diag=CHECK):-std 2018
 
 struct IS { int v; }
 

@@ -15,7 +15,7 @@
 // members are only reachable through the type name. An anonymous `enum class`
 // drives the anonymous-scoped-enum branch. CHECK pins E32001.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 enum class { A, B }
 //CHECK: E32001

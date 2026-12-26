@@ -14,7 +14,7 @@
 // one past the N=2 edge with `.z` and verifies that the frontend
 // rejects the surface (no `swizzle` IR is produced).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform float2 v;
 uniform RWStructuredBuffer<float> buf;

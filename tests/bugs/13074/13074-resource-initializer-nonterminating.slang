@@ -3,7 +3,7 @@
 // initializer into `main` could instead make the write observable, so we reject the move unless the
 // initializer and every function it can call return normally for all possible inputs.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -O0 -validate-ir
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage compute -O0 -validate-ir
 
 Texture2D<float4> inputTexture;
 RWStructuredBuffer<uint> output;

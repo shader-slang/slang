@@ -14,7 +14,7 @@
 // them. CHECK pins the type-mismatch pair, whose rendered types spell
 // out both shapes.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

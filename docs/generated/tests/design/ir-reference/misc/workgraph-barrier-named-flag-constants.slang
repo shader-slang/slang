@@ -16,7 +16,9 @@
 // CHECKs are in source order and spell out the exact expected argument text,
 // so a baked-in integer or a wrong bit-to-name mapping fails immediately.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC does not know the named constant
+// `REORDER` of `Barrier`.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
 import experimental.workgraph;
 
 [shader("node")]

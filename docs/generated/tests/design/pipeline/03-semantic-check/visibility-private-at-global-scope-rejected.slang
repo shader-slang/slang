@@ -15,7 +15,7 @@
 // to a later failed access. CHECK pins E30603 and the message explaining that
 // the declaration is not a member of a type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 private int g = 1;
 //CHECK: E30603

@@ -13,7 +13,7 @@
 
 // countof applied to a non-tuple non-pack scalar is invalid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

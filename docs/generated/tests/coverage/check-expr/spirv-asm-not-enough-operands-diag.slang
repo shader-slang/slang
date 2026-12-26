@@ -14,7 +14,7 @@
 // register anything. `OpLoad` has a result id but is written here with no
 // operands at all, which is the shortest input that reaches that branch.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry test -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry test -stage compute
 
 [numthreads(1, 1, 1)]
 void test()

@@ -1,0 +1,11 @@
+result code = 0
+standard error = {
+}
+standard output = {
+make counter
+read counter
+value 7
+read native
+native 1
+tagged 8
+}

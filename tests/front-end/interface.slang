@@ -1,4 +1,4 @@
-//TEST_DISABLED:SIMPLE:
+//DISABLE_TEST:SIMPLE:
 
 // Note: This test is disabled because we don't currently
 // have support for generating code from files that use

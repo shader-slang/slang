@@ -15,7 +15,7 @@
 // `Outer::k` while `x`, an instance member, cannot be reached with
 // only the type: the checker reports E30100.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct Outer
 {

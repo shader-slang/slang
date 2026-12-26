@@ -17,7 +17,7 @@
 // which compiles the identical surface with `-conformance A:IFoo=0` supplied;
 // the only difference is the missing option, so the E50100 the caret pins is
 // attributable to the empty conformance set and nothing else.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target spirv-asm -entry main -stage compute
 
 interface IFoo { int run(int x); };
 struct A : IFoo { int v; int run(int x) { return v + x; } };

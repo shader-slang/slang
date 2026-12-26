@@ -14,7 +14,7 @@
 // An [outputtopology] string that is not one of the supported
 // values (line/triangle) is rejected at mesh-stage code-gen.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage mesh
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage mesh
 
 struct V { float4 pos : SV_POSITION; };
 

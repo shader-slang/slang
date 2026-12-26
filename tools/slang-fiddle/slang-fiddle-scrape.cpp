@@ -52,7 +52,7 @@ public:
 
     TokenWithTrivia const& peek() { return *_cursor; }
 
-    SourceLoc const& peekLoc() { return peek().getLoc(); }
+    SourceLoc peekLoc() { return peek().getLoc(); }
 
     TokenType peekType() { return peek().getType(); }
 
@@ -288,7 +288,7 @@ public:
 
         if (peekType() == TokenType::OpRsh)
         {
-            peek().setType(TokenType::OpGreater);
+            peek().consumeFirstGreater();
 
             return;
         }
@@ -939,7 +939,7 @@ public:
                 // these lines, so we will read until the next end-of-line.
                 //
                 read();
-                while (!(peek().getToken().flags & TokenFlag::AtStartOfLine))
+                while (!(peek().getToken().getFlags() & TokenFlag::AtStartOfLine))
                 {
                     if (peekType() == TokenType::EndOfFile)
                         break;
@@ -1434,52 +1434,17 @@ bool AggTypeDecl::isSubTypeOf(char const* name)
     return false;
 }
 
-bool isTrivia(TokenType lexemeType)
+// The scraper keeps its delimiter matching state beside each immutable token.
+static List<TokenWithTrivia> readParserTokens(Lexer& lexer)
 {
-    switch (lexemeType)
-    {
-    default:
-        return false;
-
-    case TokenType::LineComment:
-    case TokenType::BlockComment:
-    case TokenType::NewLine:
-    case TokenType::WhiteSpace:
-        return true;
-    }
-}
-
-List<TokenWithTrivia> collectTokensWithTrivia(TokenList const& lexemes)
-{
-    TokenReader reader(lexemes);
-
-    List<TokenWithTrivia> allTokensWithTrivia;
+    List<TokenWithTrivia> tokens;
     for (;;)
     {
-        RefPtr<TokenWithTriviaNode> currentTokenWithTriviaNode = new TokenWithTriviaNode();
-        TokenWithTrivia currentTokenWithTrivia = currentTokenWithTriviaNode;
-        allTokensWithTrivia.add(currentTokenWithTrivia);
-
-        while (isTrivia(reader.peekTokenType()))
-        {
-            auto trivia = reader.advanceToken();
-            currentTokenWithTriviaNode->leadingTrivia.add(trivia);
-        }
-
-        auto token = reader.advanceToken();
-        currentTokenWithTriviaNode->token = token;
-
-        if (token.type == TokenType::EndOfFile)
-            return allTokensWithTrivia;
-
-        while (isTrivia(reader.peekTokenType()))
-        {
-            auto trivia = reader.advanceToken();
-            currentTokenWithTriviaNode->trailingTrivia.add(trivia);
-
-            if (trivia.type == TokenType::NewLine)
-                break;
-        }
+        RefPtr<TokenWithTriviaNode> node = new TokenWithTriviaNode();
+        node->token = lexer.readToken();
+        tokens.add(node);
+        if (node->token.getTypeTag() == TokenType::EndOfFile)
+            return tokens;
     }
 }
 
@@ -1594,7 +1559,6 @@ RefPtr<SourceUnit> parseSourceUnit(
     LogicalModule* logicalModule,
     NamePool* namePool,
     DiagnosticSink* sink,
-    SourceManager* sourceManager,
     String outputFileName)
 {
     Lexer lexer;
@@ -1603,10 +1567,9 @@ RefPtr<SourceUnit> parseSourceUnit(
     // so that we can ignore any files we don't understand.
     //
     DiagnosticSink lexerSink;
-    lexer.initialize(inputSourceView, &lexerSink, namePool, sourceManager->getMemoryArena());
+    lexer.initialize(inputSourceView, &lexerSink, namePool, &logicalModule->tokenPool);
 
-    auto inputTokens = lexer.lexAllTokens();
-    auto tokensWithTrivia = collectTokensWithTrivia(inputTokens);
+    auto tokensWithTrivia = readParserTokens(lexer);
     matchBalancedTokens(tokensWithTrivia);
 
     Parser parser(*sink, tokensWithTrivia, logicalModule);

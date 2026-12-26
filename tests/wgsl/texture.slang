@@ -1,5 +1,7 @@
 // WGSL supports "textureSample()" only in fragment shader
-//TEST:SIMPLE(filecheck=WGSL): -stage fragment -entry fragMain -target wgsl
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The 1D array texture emits `texture_1d_array`, which WGSL does not have.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation): -stage fragment -entry fragMain -target wgsl
 
 //TEST_INPUT: ubuffer(data=[0], stride=4):out,name outputBuffer
 RWStructuredBuffer<int> outputBuffer;

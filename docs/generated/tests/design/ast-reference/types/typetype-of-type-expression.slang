@@ -15,7 +15,7 @@
 // `got 'typeof(float)'`, which is only printable if the type expression
 // had a type of its own.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

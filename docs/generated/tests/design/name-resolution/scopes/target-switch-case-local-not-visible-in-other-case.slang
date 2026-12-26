@@ -17,7 +17,7 @@
 // (E30015) at the use site rather than accepting it the way the plain form
 // does.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int f()
 {

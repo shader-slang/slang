@@ -14,7 +14,7 @@
 // so declaring both must be an error rather than an intersection of the two.
 // CHECK pins E31202 and the message naming `uniform` against `static`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 static uniform int g = 1;
 //CHECK: E31202

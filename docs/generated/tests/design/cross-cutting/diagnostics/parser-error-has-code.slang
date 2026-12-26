@@ -14,7 +14,7 @@
 // caret-anchored CHECK pins the rendered code E20001 at the offending column,
 // so a renumbering out of the parser range would fail the test.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int main(
 {

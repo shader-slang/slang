@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHK,exit-code=0): -target spirv -entry computeMain
+//TEST:SIMPLE(diag=CHK,exit-code=0): -target spirv -entry computeMain
 
 RWStructuredBuffer<float> output;
 RWStructuredBuffer<Atomic<uint> > atomicOut;

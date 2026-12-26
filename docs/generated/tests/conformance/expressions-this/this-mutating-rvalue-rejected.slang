@@ -14,7 +14,7 @@
 // r-value as the implicit `this`. CHECK asserts E30050 fires, confirming the
 // compiler enforces the l-value requirement for `[mutating]` receivers.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Counter
 {

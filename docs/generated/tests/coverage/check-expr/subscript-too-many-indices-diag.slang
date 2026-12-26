@@ -14,7 +14,7 @@
 // ever looks up `operator[]`, so the error names the subscript itself rather
 // than a candidate signature.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
 
 int test()
 {

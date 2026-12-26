@@ -1,4 +1,6 @@
-//TEST:SIMPLE(filecheck=WGSL): -target wgsl -conformance "Circle:IShape=0" -conformance "Rectangle:IShape=1"
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// A function takes a runtime-sized array as a parameter, which WGSL allows only in the `storage` address space.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation): -target wgsl -conformance "Circle:IShape=0" -conformance "Rectangle:IShape=1"
 
 [anyValueSize(16)]
 interface IShape
@@ -9,7 +11,7 @@ interface IShape
 struct Circle : IShape
 {
     float radius;
-    
+
     float getArea() { return 3.14159 * radius * radius; }
 }
 
@@ -17,7 +19,7 @@ struct Rectangle : IShape
 {
     float width;
     float height;
-    
+
     float getArea() { return width * height; }
 }
 
@@ -53,7 +55,7 @@ func vs_main( input: VertexInput, shapes: ShapeBuffer)->VertexOutput
     VertexOutput output;
     output.position = float4(input.position, 0.0, 1.0);
     output.color = input.color;
-    output.area = shapes.getShape(0).getArea(); 
+    output.area = shapes.getShape(0).getArea();
     return output;
 }
 

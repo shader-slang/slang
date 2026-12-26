@@ -16,7 +16,7 @@
 // at the point of conformance. Each violation is a separate type so none masks
 // another, and `-std 2026` opens the gate. CHECK pins one code per restriction.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -std 2026
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -std 2026
 
 dyn interface IFoo
 {

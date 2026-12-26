@@ -3,7 +3,7 @@
 // not support the pointer-based object model COM requires, so structs cannot
 // implement COM interfaces.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 [COM("00000000-0000-0000-0000-000000000001")]
 interface ICOMService

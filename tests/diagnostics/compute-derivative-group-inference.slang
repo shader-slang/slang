@@ -1,11 +1,11 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=LINEAR): -target spirv-asm -DX=3 -DY=1 -DTEST_LINEAR
-//DIAGNOSTIC_TEST:SIMPLE(diag=LINEAR_GLSL): -target glsl -DX=3 -DY=1 -DTEST_LINEAR
-//DIAGNOSTIC_TEST:SIMPLE(diag=EXPLICIT): -target spirv-asm -DX=16 -DY=1 -DEXPLICIT_QUAD
-//DIAGNOSTIC_TEST:SIMPLE(diag=EXPLICIT): -target glsl -DX=16 -DY=1 -DEXPLICIT_QUAD
-//DIAGNOSTIC_TEST:SIMPLE(diag=QUAD): -target spirv-asm -DX=16 -DY=specY
-//DIAGNOSTIC_TEST:SIMPLE(diag=QUAD_GLSL): -target glsl -DX=16 -DY=specY
-//DIAGNOSTIC_TEST:SIMPLE(diag=QUAD): -target spirv-asm -DX=4 -DY=3
-//DIAGNOSTIC_TEST:SIMPLE(diag=QUAD_GLSL): -target glsl -DX=4 -DY=3
+//TEST:SIMPLE(diag=LINEAR): -target spirv-asm -DX=3 -DY=1 -DTEST_LINEAR
+//TEST:SIMPLE(diag=LINEAR_GLSL): -target glsl -DX=3 -DY=1 -DTEST_LINEAR
+//TEST:SIMPLE(diag=EXPLICIT): -target spirv-asm -DX=16 -DY=1 -DEXPLICIT_QUAD
+//TEST:SIMPLE(diag=EXPLICIT): -target glsl -DX=16 -DY=1 -DEXPLICIT_QUAD
+//TEST:SIMPLE(diag=QUAD): -target spirv-asm -DX=16 -DY=specY
+//TEST:SIMPLE(diag=QUAD_GLSL): -target glsl -DX=16 -DY=specY
+//TEST:SIMPLE(diag=QUAD): -target spirv-asm -DX=4 -DY=3
+//TEST:SIMPLE(diag=QUAD_GLSL): -target glsl -DX=4 -DY=3
 
 //LINEAR_GLSL: E31211
 //LINEAR_GLSL: compute derivative group linear requires total thread dispatch count to be at a multiple of 4

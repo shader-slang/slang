@@ -15,7 +15,7 @@
 // error code and its caret at the `;` that stands where the expression should
 // have been.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry notMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry notMain -stage compute
 
 void notMain()
 {

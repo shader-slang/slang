@@ -29,8 +29,9 @@ void main()
     buf[0] = i.run(inVal);
 }
 
-// CHECK: extractExistentialType(%i)
-// CHECK: extractExistentialValue(%i)
-// CHECK: extractExistentialWitnessTable(%i)
+// CHECK: let  [[E:%[A-Za-z0-9_]+]] : %IFoo = makeExistential(
+// CHECK: extractExistentialType([[E]])
+// CHECK: extractExistentialValue([[E]])
+// CHECK: extractExistentialWitnessTable([[E]])
 // CHECK: lookupWitness(
 // CHECK: call %{{[0-9]+}}(

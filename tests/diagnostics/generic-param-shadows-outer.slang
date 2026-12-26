@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // Test that a generic type parameter shadowing an outer generic parameter
 // produces a warning diagnostic.

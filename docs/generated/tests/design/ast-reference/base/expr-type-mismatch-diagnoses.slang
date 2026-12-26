@@ -15,7 +15,7 @@
 // names the argument type it computed, which is only possible because
 // the type travels with the expression.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void take(int v) {}
 void take(float v) {}

@@ -1,6 +1,6 @@
 // Disabled because generic type capability requirements are not propagated to this call.
 // Re-enable when https://github.com/shader-slang/slang/issues/13579 is fixed.
-//DISABLE_DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry main -stage raygeneration -target hlsl -profile sm_6_5 -no-codegen
+//DISABLE_TEST:SIMPLE(diag=CHECK,non-exhaustive): -experimental-feature -entry main -stage raygeneration -target hlsl -profile sm_6_5 -no-codegen
 
 import slang.raytracing.portable;
 

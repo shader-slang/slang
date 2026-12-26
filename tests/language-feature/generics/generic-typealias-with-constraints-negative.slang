@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Verify that a generic typealias with interface constraints
 // rejects types that do not implement the required interface.

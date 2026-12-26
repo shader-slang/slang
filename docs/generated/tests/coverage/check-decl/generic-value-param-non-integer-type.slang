@@ -14,7 +14,7 @@
 // (`let`) parameters to integer and enum types. A `float`-typed value
 // parameter drives the unsupported-type branch. CHECK pins E30624.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct S<let N : float> {}
 //CHECK:     ^ generic value parameter type 'float' is not supported; only integer and enum types are allowed
