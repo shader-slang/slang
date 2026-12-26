@@ -5,8 +5,7 @@
 
 // `WaveGetWaveIndex` and `WaveGetNumWaves` lower to the `GetGroupWaveIndex` and
 // `GetGroupWaveCount` intrinsics of Shader Model 6.10. Earlier shader models have no wave index,
-// so we compute it from the group index and take the value of the first lane, which tells the
-// downstream compiler that it is the same for all lanes of a wave.
+// so we compute it from the group index, and the wave count from the workgroup size.
 
 RWStructuredBuffer<uint> outputBuffer;
 
@@ -47,14 +46,15 @@ void amplificationMain()
     DispatchMesh(1, 1, 1, payload);
 }
 
+// Both computations divide by the wave size, which the intrinsics do not need.
 // SM6_0-NOT: GetGroupWave
-// SM6_0: WaveReadLaneFirst(
+// SM6_0: WaveGetLaneCount()
 // SM6_0-NOT: GetGroupWave
 
-// SM6_10-NOT: WaveReadLaneFirst
+// SM6_10-NOT: WaveGetLaneCount()
 // SM6_10-DAG: GetGroupWaveIndex()
 // SM6_10-DAG: GetGroupWaveCount()
-// SM6_10-NOT: WaveReadLaneFirst
+// SM6_10-NOT: WaveGetLaneCount()
 
 // MESH-DAG: GetGroupWaveIndex()
 // MESH-DAG: GetGroupWaveCount()
