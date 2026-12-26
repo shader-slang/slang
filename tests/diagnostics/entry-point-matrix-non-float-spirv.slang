@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry mainParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK2,non-exhaustive):-target spirv -entry mainReturn -stage vertex
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry mainParam -stage vertex
+//TEST:SIMPLE(diag=CHECK2,non-exhaustive):-target spirv -entry mainReturn -stage vertex
 
 // Test that non-float matrix element types are diagnosed on SPIR-V targets
 // when used as entry-point varying parameters or return types (issue #9451).

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE:
+//TEST:SIMPLE:
 // This test just needs to compile without crashing the compiler.
 
 void f()

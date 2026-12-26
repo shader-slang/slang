@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute
 
 struct Params
 {

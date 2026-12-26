@@ -15,7 +15,7 @@
 // missing interface, which shows both halves were checked rather than
 // the conjunction collapsing to its first member.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IA { int a(); }
 interface IB { int b(); }

@@ -18,10 +18,40 @@ on:
         required: false
         type: string
         default: "1001:1001"
+      save-sccache:
+        description: "Save sccache to GitHub Actions cache (for sccache-populate on master)"
+        required: false
+        type: boolean
+        default: false
+      platform:
+        description: >-
+          CPU architecture of the build, x86_64 or aarch64. It selects the CI
+          container image, the sccache key, the LLVM prebuilt and the artifact
+          name. The runner in runs-on must have the same architecture.
+        required: false
+        type: string
+        default: x86_64
+      build-only:
+        description: >-
+          Build and save the sccache data, and skip the checks that do not
+          depend on the architecture: the IR stable names table, the IR
+          version constants, the third-party notices and the documented
+          compiler version. sccache-populate.yml and weekly-slang-options.yml
+          set it. ci.yml leaves it off.
+        required: false
+        type: boolean
+        default: false
+
+    outputs:
+      sccache-row:
+        description: The numbers of the sccache-report action, as one-line JSON.
+        value: ${{ jobs.build.outputs.sccache-row }}
 
 jobs:
   # Uses nvidia/cuda container for CUDA support.
   build:
+    outputs:
+      sccache-row: ${{ steps.sccache-report.outputs.row }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 120
     permissions:
@@ -29,7 +59,11 @@ jobs:
       contents: read
       packages: read # CI container images are public, so this is not strictly required; kept for consistency and in case they revert to private
     container:
-      image: ghcr.io/shader-slang/slang-linux-gpu-ci:v1.7.0
+      # Each architecture has its own image: the x86_64 image has CUDA and the
+      # Vulkan SDK, and the aarch64 image has CUDA only (LunarG ships no arm64
+      # Vulkan SDK). check-container-consistency.yml checks that every
+      # workflow uses the same tag of an image.
+      image: ${{ inputs.platform == 'aarch64' && 'ghcr.io/shader-slang/slang-linux-aarch64-ci:v1.0.0' || 'ghcr.io/shader-slang/slang-linux-gpu-ci:v1.7.0' }}
       # Drop --user root and -v /:/host_root mount; host cleanup step removed
       # below. If disk pressure resurfaces, slim the container image (issue
       # #11339) rather than bringing host-root access back. The UID:GID is an
@@ -39,6 +73,14 @@ jobs:
 
     env:
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
+      # The Actions cache holds only the hexadecimal shard directories of the
+      # sccache data, which contain the compiled objects, and not the
+      # preprocessor directory that sccache keeps in the same root. In 0.15.0,
+      # the size limit counts the restored preprocessor data against the
+      # object limit, so sccache removes restored objects that the build has
+      # not used yet and the hit rate falls (#15204). The restore and the save
+      # step use this path, so the archives match.
+      SCCACHE_ARCHIVE_PATH: /tmp/.cache/sccache/[0-9a-f]
 
     defaults:
       run:
@@ -50,11 +92,13 @@ jobs:
           echo "=== Disk space at job start (container view) ==="
           df -h || true
 
+      # The IR version check compares the commit with its base branch, and it
+      # needs more history than a build-only job.
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
           persist-credentials: false
           submodules: "false"
-          fetch-depth: "2"
+          fetch-depth: ${{ inputs.build-only && '2' || '250' }}
 
       - name: Update submodules
         uses: ./.github/actions/submodule-update-retry
@@ -74,6 +118,32 @@ jobs:
           echo "GIT_CONFIG_GLOBAL=$git_config_global" >> "$GITHUB_ENV"
           GIT_CONFIG_GLOBAL="$git_config_global" git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
+      # Debug builds only: the check does not depend on the configuration.
+      - name: Check Stable Names Table
+        if: inputs.config == 'debug' && !inputs.build-only
+        run: ./extras/check-ir-stable-names-gh-actions.sh
+
+      # Only the x86_64 build runs this check. The debug builds of both
+      # platforms would upload the same artifact name, and the second upload
+      # would fail.
+      - name: Check Version Constants
+        id: check-ir-versions
+        if: inputs.platform == 'x86_64' && inputs.config == 'debug' && github.event_name == 'pull_request' && !inputs.build-only
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: ./extras/check-inst-version-changes.sh
+
+      - name: Upload IR version check results
+        if: steps.check-ir-versions.outputs.artifact_created == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ir-version-check-results
+          path: ir-version-check-artifact/
+          retention-days: 1
+
       - name: Check disk space
         uses: ./.github/actions/check-disk-space
         with:
@@ -87,10 +157,10 @@ jobs:
         continue-on-error: true
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /tmp/.cache/sccache
-          key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
+          key: sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
           restore-keys: |
-            sccache-linux-gcc-x86_64-${{ inputs.config }}-
+            sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}-
 
       # Authenticate to Google Cloud for LLVM downloads (skip for fork PRs)
       - name: Authenticate to Google Cloud
@@ -105,13 +175,18 @@ jobs:
         uses: ./.github/actions/setup-sccache
         with:
           platform: linux
+          key-prefix: sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}
 
       - name: Setup LLVM from GCS
         uses: ./.github/actions/setup-llvm-from-gcs
         with:
           os: linux
           compiler: gcc
-          platform: x86_64
+          platform: ${{ inputs.platform }}
+          # The aarch64 prebuilt is built on Ubuntu 22.04, like the container.
+          # The Ubuntu 24.04 prebuilt references glibc 2.38 symbols that the
+          # container does not have. The x86_64 key has no suffix.
+          toolset: ${{ inputs.platform == 'aarch64' && 'ubuntu22.04' || '' }}
           llvm-hash: ${{ hashFiles('external/build-llvm.sh', 'external/llvm-*.patch') }}
           build-if-missing: "true"
           github-token: ${{ github.token }}
@@ -133,9 +208,12 @@ jobs:
           fi
           echo "cmake_config=$cmake_config" >> $GITHUB_ENV
 
+          # -DSLANG_DXC_BUILD_FROM_SOURCE=OFF: the DXC build is tested by the weekly
+          # CMake Options workflow (weekly-cmake-options.yml), not by the per-PR builds.
           # Configure with CUDA support, use LLVM from GCS, use sccache
           # Disable PCH when using sccache (known incompatibility causes linker errors)
           cmake --preset default --fresh \
+            -DSLANG_DXC_BUILD_FROM_SOURCE=OFF \
             -DSLANG_ENABLE_CUDA=ON \
             -DSLANG_ENABLE_PCH=OFF \
             -DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM \
@@ -173,6 +251,33 @@ jobs:
           EOF
             exit 1
           fi
+
+      - name: Verify third-party notices ship in the metadata component
+        if: ${{ !inputs.build-only }}
+        run: |
+          # The third-party-notices install rules live in the metadata CPack
+          # component (EXCLUDE_FROM_ALL), otherwise materialized only by
+          # release-time cpack. Install just that component here so a bad path,
+          # RENAME, or guard is caught on every PR rather than at a release tag.
+          # The notices are configuration-independent files, so installing the
+          # Release config is valid regardless of which config was built.
+          # mimalloc-LICENSE is intentionally excluded here: SLANG_ENABLE_MIMALLOC
+          # and SLANG_ENABLE_SPIRV_TOOLS_MIMALLOC both default OFF on Linux
+          # (CMakeLists.txt), so the default config used by this job does not
+          # install it. The other five notices below are all installed by
+          # default (miniz/unordered_dense unconditionally; glslang/spirv-tools
+          # under the default-ON SLANG_ENABLE_SLANG_GLSLANG).
+          cmake --install build --config Release --component metadata --prefix install-metadata
+          for f in cmark-COPYING lz4-LICENSE glslang-LICENSE.txt miniz-LICENSE unordered_dense-LICENSE spirv-tools-LICENSE; do
+            test -f "install-metadata/third-party-notices/$f" || {
+              echo "::error::third-party notice missing from metadata component: $f"
+              exit 1
+            }
+          done
+
+      - name: Check documented compiler versions
+        if: ${{ !inputs.build-only }}
+        run: bash extras/verify-documented-compiler-version.sh
 
       - name: Prepare artifacts for upload
         run: |
@@ -231,17 +336,22 @@ jobs:
             exit 1
           fi
 
-      # Save sccache cache (master only, for sccache-populate workflow)
-      - name: Save sccache cache (master only)
-        if: github.ref == 'refs/heads/master'
+      - name: Report sccache size
+        id: sccache-report
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/sccache-report
+
+      # Save sccache cache (only when explicitly requested, e.g. from sccache-populate on master)
+      - name: Save sccache cache
+        if: inputs.save-sccache && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /tmp/.cache/sccache
-          key: sccache-linux-gcc-x86_64-${{ inputs.config }}-${{ github.sha }}
+          path: ${{ env.SCCACHE_ARCHIVE_PATH }}
+          key: sccache-linux-gcc-${{ inputs.platform }}-${{ inputs.config }}-${{ github.sha }}
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: slang-tests-linux-x86_64-gcc-${{ inputs.config }}
+          name: slang-tests-linux-${{ inputs.platform }}-gcc-${{ inputs.config }}
           path: artifacts-staging/
           retention-days: 1
 

@@ -1,13 +1,9 @@
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -compute -cpu
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -vk -compute
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -cuda -compute
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu+llvm, filecheck-buffer=CHK):
 //TODO: metal was previously failing but should work now after fixing vector type names
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -mtl -compute -profile metallib_2_4
+//TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=CHK):-profile metallib_2_4
 // Not testing the following:
 // -dx12/hlsl, No support for uint8_t with hlsl
 // -wgpu, only has 32-bit support
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -vk -compute -emit-spirv-via-glsl
-//TEST(compute):COMPARE_COMPUTE_EX(filecheck-buffer=CHK):-slang -llvm -compute
 
 //CHK:1
 
@@ -27,8 +23,8 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     uint3 r7 = countbits(int8_t3(int8_t(0b0) << 4, int8_t(0b1) << 4, int8_t(0b11) << 4));
     uint4 r8 = countbits(int8_t4(int8_t(0b0) << 4, int8_t(0b1) << 4, int8_t(0b11) << 4, int8_t(0b111) << 4));
 
-    uint8_t smallShiftU8 = uint8_t(0b111) << 8;
-    int8_t smallShiftI8 = int8_t(0b1111) << 8;
+    uint8_t smallShiftU8 = uint8_t(0b1110) << 7;
+    int8_t smallShiftI8 = int8_t(0b11110) << 7;
 
     uint bitCountBigShiftU8 = countbits(smallShiftU8);
     uint bitCountBigShiftI8 = countbits(smallShiftI8);

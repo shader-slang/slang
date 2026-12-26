@@ -17,7 +17,7 @@
 // which is only reachable if the conjunction is treated as
 // incompatible rather than as a disjunction.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 [require(hlsl, glsl)]
 /*CHECK:

@@ -19,7 +19,8 @@
 // warning together with CHECK-NOTs for both of those emission landmarks.
 // Everything else about the two runs is identical, so the flag is the sole cause.
 
-//TEST:SIMPLE(filecheck=DEFAULT):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=DEFAULT,no-downstream-validation):-target hlsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=NOCODEGEN):-target hlsl -entry main -stage compute -no-codegen
 
 [shader("compute")]

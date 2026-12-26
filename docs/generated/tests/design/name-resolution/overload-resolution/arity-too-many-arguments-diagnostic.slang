@@ -13,7 +13,7 @@
 // with three arguments, past `allowed` because there are no trailing defaults
 // to pad with. CHECK pins the too-many-arguments message at the call site.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int neg(int a) { return -a; }
 

@@ -2,7 +2,8 @@
 //TEST:COMPILE: tests/bugs/13306/resources.hlsl -Gec -target spirv -entry main -validate-ir
 //TEST:COMPILE: tests/bugs/13306/resources.hlsl -Gec -target metal -entry main -validate-ir
 //TEST:COMPILE: tests/bugs/13306/resources.hlsl -Gec -target cpp -entry main -validate-ir
-//TEST:COMPILE: tests/bugs/13306/resources.hlsl -Gec -target hlsl -entry main -validate-ir -no-mangle -DREAD_WHOLE_BUFFER
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token '$'
+//TEST:COMPILE(no-downstream-validation): tests/bugs/13306/resources.hlsl -Gec -target hlsl -entry main -validate-ir -no-mangle -DREAD_WHOLE_BUFFER
 //TEST:COMPILE: tests/bugs/13306/resources.hlsl -Gec -target spirv -entry main -validate-ir -no-mangle -DREAD_WHOLE_BUFFER
 
 // Compatibility creates mutable shadows for direct resource values and fixed-size resource arrays.

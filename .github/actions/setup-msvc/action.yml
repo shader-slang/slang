@@ -1,0 +1,112 @@
+name: Set up MSVC dev tools
+description: >-
+  Run vcvarsall.bat of the latest Visual Studio, and export the environment
+  variables that it changes (PATH, INCLUDE, LIB, ...) to the later steps of the
+  job. The action does the job of ilammy/msvc-dev-cmd. We do not use that
+  action, because it has no release for Node.js 24, and every run that uses it
+  prints a Node.js 20 deprecation warning. Like that action, this action does
+  nothing on a runner that is not Windows, so `common-setup` can call it on
+  every platform.
+
+inputs:
+  arch:
+    description: >-
+      The architecture argument of vcvarsall.bat, for example `x64`, `arm64`, or
+      `amd64_arm64` for cross-compilation. The aliases `x86_64`, `x86-64` and
+      `win64` mean `x64`, and `win32` means `x86`. Without this input, the
+      action selects `x64`, even on an ARM64 host.
+    required: false
+    default: x64
+  toolset:
+    description: >-
+      The MSVC toolset version, for example `14.44`. It becomes the
+      `-vcvars_ver` argument of vcvarsall.bat. Empty selects the default
+      toolset.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up MSVC dev tools
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        MSVC_ARCH: ${{ inputs.arch }}
+        MSVC_TOOLSET: ${{ inputs.toolset }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+
+        $aliases = @{ 'win32' = 'x86'; 'win64' = 'x64'; 'x86_64' = 'x64'; 'x86-64' = 'x64' }
+        $arch = $env:MSVC_ARCH
+        if ($aliases.ContainsKey($arch)) { $arch = $aliases[$arch] }
+        $vcvarsArgs = @($arch)
+        if ($env:MSVC_TOOLSET) { $vcvarsArgs += "-vcvars_ver=$($env:MSVC_TOOLSET)" }
+
+        # vswhere is installed together with Visual Studio, in a fixed place.
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+        if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found: $vswhere" }
+        $installPath = & $vswhere -products * -latest -prerelease -property installationPath | Select-Object -First 1
+        if (-not $installPath) { throw 'Microsoft Visual Studio not found' }
+        $vcvarsall = Join-Path $installPath 'VC\Auxiliary\Build\vcvarsall.bat'
+        if (-not (Test-Path $vcvarsall)) { throw "vcvarsall.bat not found: $vcvarsall" }
+        Write-Host "Found: $vcvarsall"
+
+        # vcvarsall.bat changes the environment of its own cmd.exe only. A batch
+        # file writes the environment before and after the call, and the
+        # difference is what the later steps need. A wrong argument makes
+        # vcvarsall.bat print an error and still exit with code 0, so the batch
+        # file also writes the output of vcvarsall.bat, to look for errors.
+        $dir = Join-Path $env:RUNNER_TEMP 'setup-msvc'
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $before = Join-Path $dir 'before.txt'
+        $after = Join-Path $dir 'after.txt'
+        $log = Join-Path $dir 'vcvarsall.log'
+        $bat = Join-Path $dir 'run.bat'
+        @(
+          '@echo off',
+          "set > `"$before`"",
+          "call `"$vcvarsall`" $($vcvarsArgs -join ' ') > `"$log`" 2>&1",
+          "set > `"$after`""
+        ) | Set-Content -Path $bat -Encoding ascii
+        & $env:ComSpec /d /c $bat
+        if ($LASTEXITCODE -ne 0) { throw "cmd.exe failed with exit code $LASTEXITCODE" }
+
+        $output = Get-Content $log
+        $output | ForEach-Object { Write-Host $_ }
+        if ($output -match '^\[ERROR') {
+          throw "vcvarsall.bat failed with arguments: $($vcvarsArgs -join ' ')"
+        }
+
+        # Split at the first `=` only: the value of a variable can contain `=`.
+        # PowerShell hashtables ignore the case of keys, as Windows does for
+        # the names of environment variables.
+        function Read-Environment($file) {
+          $table = @{}
+          foreach ($line in Get-Content $file) {
+            $i = $line.IndexOf('=')
+            if ($i -gt 0) { $table[$line.Substring(0, $i)] = $line.Substring($i + 1) }
+          }
+          return $table
+        }
+        $old = Read-Environment $before
+        $new = Read-Environment $after
+
+        # vcvarsall.bat puts its paths in front of the old value without a
+        # check for a path that is already there. The duplicates make the value
+        # grow with every call of this action, so we remove them and keep the
+        # first copy, to keep the order of the paths.
+        $pathLike = @('PATH', 'INCLUDE', 'LIB', 'LIBPATH')
+        $lines = foreach ($name in $new.Keys) {
+          if ($old[$name] -ceq $new[$name]) { continue }
+          $value = $new[$name]
+          if ($pathLike -contains $name.ToUpperInvariant()) {
+            $value = ($value -split ';' | Select-Object -Unique) -join ';'
+          }
+          Write-Host "Setting $name"
+          "$name=$value"
+        }
+        # The file must not start with a byte order mark, and PowerShell 5.1
+        # writes one for -Encoding utf8, so we write the bytes directly.
+        [System.IO.File]::AppendAllText($env:GITHUB_ENV, (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding $false))
+        Write-Host 'Configured Developer Command Prompt'

@@ -1,6 +1,6 @@
 // setter-method.slang
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 // Make sure we provide a user a diagnostic if they
 // try to declare a setter method without `mutating`

@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T07:02:26Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: b01b225b8bde27c3d88361d42256af2a347366a98b51c393066f46d210f81d54
+generated_at: 2026-12-14T23:30:00Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: a4fa84af5705574e73b17452b51118c8bce6af83d4527c1d618a6c13314caf52
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -33,21 +33,21 @@ Both are linked off `ModifiableSyntaxNode::modifiers` and walked with
 ## Source
 
 Modifier classes are declared in
-[slang-ast-modifier.h](../../../../source/slang/slang-ast-modifier.h),
+[slang-ast-modifier.h](../../../../source/slang/ast/slang-ast-modifier.h),
 on top of the `Modifier` / `ModifiableSyntaxNode` pair in
-[slang-ast-base.h](../../../../source/slang/slang-ast-base.h).
+[slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h).
 Parsing happens in
-[slang-parser.cpp](../../../../source/slang/slang-parser.cpp):
+[slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp):
 `parseAttributeName` and `ParseSquareBracketAttributes` handle the
 `[name(args)]` form, and `parseUncheckedGLSLLayoutAttribute` handles
 the valued entries of a GLSL `layout(...)` group. Attributes are
 dispatched through the `AttributeDecl` table documented in
 [../syntax-reference/keywords-and-builtins.md](../syntax-reference/keywords-and-builtins.md).
 
-The *surface spelling* of an attribute is not declared in the C++
-modifier header at all. It comes from `attribute_syntax` declarations in
-four sources — three core-module `.meta.slang` files and one
-experimental standard module: the bulk in
+The surface spelling of an attribute is not declared in the C++
+modifier header; it comes from `attribute_syntax` declarations in
+four files — three core-module `.meta.slang` files and one
+experimental module: the bulk in
 [core.meta.slang](../../../../source/slang/core.meta.slang), the
 differentiability attributes (the markers in `core.meta.slang`, the
 derivative bindings in
@@ -56,8 +56,7 @@ Vulkan pointer attributes in
 [hlsl.meta.slang](../../../../source/slang/hlsl.meta.slang), and the
 work-graph attributes in the experimental standard module
 [workgraph.slang](../../../../source/standard-modules/experimental/workgraph.slang).
-The spellings quoted below were read from those four files, all of which
-this page watches, so renaming a spelling marks the page stale.
+The spellings quoted below come from those four files, which this page watches.
 
 ## Family hierarchy
 
@@ -165,6 +164,7 @@ no data at all.
 | `InternalModifier` | `VisibilityModifier` | (no additional state) | [visibility](../syntax-reference/grammar.md#modifiers) | `internal` visibility keyword. |
 | `OverrideModifier` | `Modifier` | (no additional state) | [modifier](../syntax-reference/grammar.md#modifiers) | `override` for interface-default overrides. |
 | `IsOverridingModifier` | `Modifier` | `overridedDecl: Decl*` | (none) | Internal marker set by checking once an override is bound to the decl it overrides. |
+| `DefaultArgFromMemberInitializerModifier` | `Modifier` | `sourceMember: VarDeclBase*` | (none) | On a synthesized member-wise constructor parameter: its default is the checked initializer of `sourceMember`, so diagnostics are not reported twice. |
 | `RequireModifier` | `Modifier` | (no additional state) | [modifier](../syntax-reference/grammar.md#modifiers) | `require` (interface requirement marker). |
 | `BuiltinModifier` | `Modifier` | (no additional state) | [modifier](../syntax-reference/grammar.md#modifiers) | Marks a declaration as part of the core module. |
 | `HLSLExportModifier` | `Modifier` | (no additional state) | [modifier](../syntax-reference/grammar.md#modifiers) | HLSL-style `export` keyword. |
@@ -237,6 +237,7 @@ no data at all.
 | `BitFieldModifier` | `Modifier` | `width: IntegerLiteralValue`, `offset: IntegerLiteralValue`, `backingDeclRef: DeclRef<VarDecl>` | (none) | C-style bitfield specification on a member variable; `offset` and `backingDeclRef` are filled in during checking. |
 | `DynamicUniformModifier` | `Modifier` | (no additional state) | [modifier](../syntax-reference/grammar.md#modifiers) | Marks a parameter as dynamic-uniform. |
 | `ToBeSynthesizedModifier` | `Modifier` | (no additional state) | (none) | Placeholder marking a decl that the checker should synthesize. |
+| `ArtificialModifier` | `Modifier` | (no additional state) | (none) | Marks a compiler-generated entity with no user-written declaration; lowering emits an `ArtificialDecoration`. |
 | `SynthesizedModifier` | `Modifier` | `op: uint32_t`, `operands: List<Val*>` | (none) | Marks decls produced by checker synthesis. |
 | `SynthesizedStaticLambdaFuncModifier` | `Modifier` | (no additional state) | (none) | Marks the static-lambda function synthesized for `LambdaDecl`. |
 | `SynthesizedParamPassingModeModifier` | `Modifier` | `mode: ParamPassingMode` | (none) | Records the passing mode a synthesized declaration must preserve. No source spelling. |
@@ -272,6 +273,7 @@ no data at all.
 | `HasInterfaceDefaultImplModifier` | `Modifier` | `defaultImplDecl: Decl*` | (none) | Marks an interface as having default-implementation requirements. |
 | `UncheckedAttribute` | `AttributeBase` | `scope: Scope*`, plus inherited `args` | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | Attribute as parsed before checking has resolved it to a concrete subclass; `scope` records where to look the name up. |
 | `Attribute` | `AttributeBase` | `intArgVals: List<Val*>`, plus inherited `args` | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | Base for all checker-resolved attribute classes. |
+| `HLSLForLoopInitializerAttribute` | `Attribute` | (no additional state) | (none) | Parser-added marker on a variable declared in an HLSL `for` initializer; lookup lets it shadow an earlier local in the same scope. No shader spelling. |
 | `UserDefinedAttribute` | `Attribute` | `attributeDecl: AttributeDecl*` (on `AttributeBase`) | [user attribute](../syntax-reference/grammar.md#attributes-and-decorations) | A user-declared attribute (introduced via `attribute_syntax`). |
 | `AttributeUsageAttribute` | `Attribute` | `targetSyntaxClass: SyntaxClass<NodeBase>` | [AttributeUsage](../syntax-reference/grammar.md#attributes-and-decorations) | `[__AttributeUsage(target)]` declaring where an attribute may be applied. |
 | `UnrollAttribute` | `Attribute` | `args: List<Expr*>` (inherited) | [unroll](../syntax-reference/grammar.md#attributes-and-decorations) | `[unroll(N)]`; a hint forwarded to the downstream compiler that does not change Slang's own behaviour, so the loop survives into the emitted code carrying the hint. |
@@ -298,7 +300,7 @@ no data at all.
 | `AlwaysFoldIntoUseSiteAttribute` | `Attribute` | (no additional state) | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | `[__AlwaysFoldIntoUseSiteAttribute]`. |
 | `OverloadRankAttribute` | `Attribute` | `rank: int32_t` | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | `[OverloadRank(N)]`. |
 | `SpecializeAttribute` | `Attribute` | (no additional state) | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | `[Specialize]`. |
-| `KnownBuiltinAttribute` | `Attribute` | `name: IntVal*` | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | `[KnownBuiltin(name)]`; marks a decl as a known builtin. |
+| `KnownBuiltinAttribute` | `Attribute` | `name: IntVal*` | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | `[KnownBuiltin(name)]`; marks a decl as a known builtin. The argument is an enum value or a string such as `"RayTracingMissInput"`; checking stores the same integer for both. |
 | `ReadNoneAttribute` | `Attribute` | (no additional state) | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | `[__readNone]`. |
 | `MaximallyReconvergesAttribute` | `Attribute` | (no additional state) | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | `[MaximallyReconverges]`. |
 | `QuadDerivativesAttribute` | `Attribute` | (no additional state) | [attribute](../syntax-reference/grammar.md#attributes-and-decorations) | `[QuadDerivatives]`. |
@@ -422,9 +424,8 @@ no data at all.
 
 ### Modifiers vs Attributes
 
-The split is by syntax: a *modifier* is a bare keyword that the
-parser knows by name and immediately constructs the appropriate
-`Modifier` subclass for; an *attribute* is an `[ident(args)]`
+The split is by syntax: a *modifier* is a bare keyword for which the
+parser constructs the `Modifier` subclass directly; an *attribute* is an `[ident(args)]`
 construct that the parser builds as an `UncheckedAttribute` and that
 the checker then resolves to a concrete `Attribute` subclass by
 looking up an `AttributeDecl` (see
@@ -432,21 +433,20 @@ looking up an `AttributeDecl` (see
 off `ModifiableSyntaxNode::modifiers`, so most consumer code does
 not need to distinguish.
 
-`ParseSquareBracketAttributes` accepts a few surface spellings that are
-easy to miss. A group may be written either `[a]` or `[[a]]`, several
+`ParseSquareBracketAttributes` accepts a few less obvious spellings: a group may be written either `[a]` or `[[a]]`, several
 attributes may share one group, and the comma between them is optional,
-so `[a, b]` and `[a b]` parse the same way. `parseAttributeName`
-flattens a `::`-qualified name into a single identifier by replacing
+so `[a, b]` and `[a b]` parse alike. `parseAttributeName`
+flattens a `::`-qualified name into one identifier by replacing
 each `::` with `_`, which is why the user-facing `[vk::binding(0)]`
 resolves against an `AttributeDecl` registered under the name
-`vk_binding`. A leading `::` becomes a leading `_`.
+`vk_binding`. A leading `::` becomes `_`.
 
 ### IntrinsicOpModifier and the core module binding
 
 `IntrinsicOpModifier` binds a core-module function declaration to the
 Slang IR opcode it lowers to. For example,
 `__intrinsic_op(select) T select(bool condition, T ifTrue, T ifFalse)` in
-[core.meta.slang](../../../../source/slang/core.meta.slang) (line 1117)
+[core.meta.slang](../../../../source/slang/core.meta.slang) 
 carries an `IntrinsicOpModifier` whose `op` is the `select` opcode, so
 lowering emits that opcode without recognizing the function by name. By
 contrast, `sin` in `hlsl.meta.slang` has no opcode binding; it uses
@@ -461,9 +461,8 @@ intrinsic on a specific backend (e.g. `"fma"` on HLSL,
 capabilities select the binding. Separately, it can carry an optional
 predicate, which guards the intrinsic using the declaration its
 `scrutineeDeclRef` resolves to.
-`SpecializedForTargetModifier` is a per-target marker placed on
-function declarations that are specifically intended for a target
-backend; the checker prefers them when emitting.
+`SpecializedForTargetModifier` is a per-target marker on
+function declarations intended for one target backend; the checker prefers them when emitting.
 
 ### GLSLLayout*Modifier family
 
@@ -477,14 +476,13 @@ parser-time representation; the checker resolves each entry to an
 `Attribute`-rooted equivalent (e.g.
 `GLSLBindingAttribute`, `GLSLLocationAttribute`).
 
-These modifiers are how a parameter's binding is *represented* in the
-AST. A checked `GLSLBindingAttribute` holds the resolved
+These modifiers represent a parameter's binding in the AST. A checked `GLSLBindingAttribute` holds the resolved
 `binding: int32_t` and `set: int32_t` pair, and the HLSL side stores the
 same information as tokens: `HLSLLayoutSemantic` holds
 `registerName: Token` and `componentMask: Token`, and
 `HLSLRegisterSemantic` adds `spaceName: Token` for the register space.
-A modifier records only what the declaration said; the rules that turn
-those values into an actual binding belong to checking and layout, see
+A modifier records only what the declaration said; checking and layout
+turn those values into a binding, see
 [../pipeline/03-semantic-check.md](../pipeline/03-semantic-check.md).
 
 ### Matrix layout modifiers
@@ -496,8 +494,7 @@ type specifier.
 
 ### Visibility modifiers and language version
 
-Whether a decl is `public`, `internal`, or `private` is encoded as a
-`VisibilityModifier` subclass attached to the declaration. The
+A `VisibilityModifier` subclass (`public`, `internal`, `private`) encodes a declaration's visibility. The
 default depends on the module's `ModuleDecl::languageVersion` and
 `defaultVisibility`: legacy Slang treats everything as `public`, the
 modern language defaults to `internal`. See [declarations.md](declarations.md)
@@ -508,15 +505,14 @@ for visibility resolution.
 ### RequireCapabilityAttribute
 
 `[require(...)]` ties a declaration to one or more
-capability atoms; the checker uses these to verify that calls into
-this declaration are well-formed under the surrounding capability
-set. See [../cross-cutting/targets.md](../cross-cutting/targets.md)
+capability atoms; the checker verifies that calls into
+it are well-formed under the surrounding capability set. See [../cross-cutting/targets.md](../cross-cutting/targets.md)
 for the capability system.
 
 ### Differentiable attribute family
 
 The differentiability attributes form a small hierarchy under
-`DifferentiableAttribute` (declared at line 1754 of the header): marker
+`DifferentiableAttribute`: marker
 attributes (`[ForwardDifferentiable]`, `[BackwardDifferentiable]`)
 describe *that* a function is differentiable,
 `UserDefinedDerivativeAttribute` subclasses
@@ -525,16 +521,15 @@ derivative function explicitly, and the `DerivativeOf` subclasses
 (`[ForwardDerivativeOf(fn)]`, etc.) declare a function as the
 derivative of another.
 
-The class-to-spelling mapping is not one-to-one, which is easy to get
-wrong when reading only the header. `DifferentiableAttribute` is an
-abstract-in-practice base with no `attribute_syntax` of its own; the
-plain `[Differentiable(order = 0)]` that most user code writes maps to
-`BackwardDifferentiableAttribute`, exactly like the explicit
+The class-to-spelling mapping is not one-to-one.
+`DifferentiableAttribute` is an abstract-in-practice base with no
+`attribute_syntax` of its own; the plain `[Differentiable(order = 0)]`
+maps to `BackwardDifferentiableAttribute`, exactly like the explicit
 `[BackwardDifferentiable(order = 0)]`. Only `[ForwardDifferentiable]`
 maps to `ForwardDifferentiableAttribute`.
 
-The attribute is a front-end marker, not a fact that later stages
-re-read. When checking accepts a `[Differentiable]` function `f`, it
+The attribute is a front-end marker that later stages do not re-read.
+When checking accepts a `[Differentiable]` function `f`, it
 synthesizes a conformance of the form
 `extension __func_as_type(f) : IForwardDifferentiable<__func_as_type(f)>`,
 and the checker's differentiability queries
@@ -554,19 +549,16 @@ experimental
 standard module; the derivative-binding attributes
 (`diff.meta.slang`) and the Vulkan pointer attributes
 (`hlsl.meta.slang`) are other groups outside it. Reading only
-`slang-ast-modifier.h` therefore gives no hint of how they are spelled. Two of them are near-twins that are easy
-to confuse: `NodeDispatchGridAttribute` records a grid size fixed in
+`slang-ast-modifier.h` gives no hint of how they are spelled. Two are near-twins: `NodeDispatchGridAttribute` records a grid size fixed in
 the source, while `NodeMaxDispatchGridAttribute` records only an upper
-bound for a grid supplied at launch. Both carry the same `x`/`y`/`z`
-`IntVal*` triple, so the class, not the field shape, is what tells the
-two apart.
+bound for a grid supplied at launch. Both carry the same `x`/`y`/`z` `IntVal*` triple, so only the class tells them apart.
 
 ### Receiver parameter modes
 
 A declaration's receiver (`this`) mode is spelled by a
 `ReceiverParamModeSpecifierAttribute` subclass (`[mutating]`,
 `[nonmutating]`, `[constref]`, `[__ref]`) or by trailing `const`. Checking
-attaches a single `ThisParamInfoAttribute` recording the result; a
+attaches one `ThisParamInfoAttribute` recording the result; a
 synthesized declaration carries `SynthesizedParamPassingModeModifier`
 instead. The mapping rules live in
 [../pipeline/03-semantic-check.md](../pipeline/03-semantic-check.md).
@@ -582,43 +574,36 @@ are covered in
 ### HLSL semantics
 
 HLSL semantics (`: SV_Target`, `: register(t0)`, `: packoffset(c0)`)
-are modeled as a small hierarchy under `HLSLSemantic`. The simple
-form (`HLSLSimpleSemantic`) just stores a name; the layout-bearing
+form a small hierarchy under `HLSLSemantic`. `HLSLSimpleSemantic` stores a name; the layout-bearing
 forms (`HLSLRegisterSemantic`, `HLSLPackOffsetSemantic`) carry a
-register class, index, or offset. Ray-payload accessor semantics
-(`RayPayloadReadSemantic`, `RayPayloadWriteSemantic`) sit alongside
-the standard variants under `RayPayloadAccessSemantic`.
+register class, index, or offset; ray-payload accessors
+(`RayPayloadReadSemantic`, `RayPayloadWriteSemantic`) sit under `RayPayloadAccessSemantic`.
 
 ### Synthesized modifiers and checker state
 
-Several modifiers carry no user-visible state and exist purely to
-let the checker tag declarations with derived properties:
-`ToBeSynthesizedModifier`, `SynthesizedModifier`,
+Several modifiers carry no user-visible state; the checker uses them
+to tag declarations with derived properties:
+`ToBeSynthesizedModifier`, `SynthesizedModifier`, `ArtificialModifier`,
 `IgnoreForLookupModifier`, `VarReassignedModifier`, and
 `ExistentialOpenedOnVarModifier` are examples. These never come from
-user syntax; they are added by the checker and inspected later.
+user syntax; they are added by the checker and inspected later. `ArtificialModifier` is set on synthesized constructors, accessors, and class `$destroy` functions. The checker also rejects `__magic_type`, `__builtin_type` and builtin-requirement modifiers on a declaration outside the core module, with one exception: a portable ray-tracing stage interface or trace-program descriptor struct may carry `__magic_type`.
 
 ### MemoryQualifierSetModifier and GLSL memory qualifiers
 
 GLSL allows several memory qualifiers (`coherent`, `volatile`,
 `readonly`, `writeonly`, `restrict`) to be applied to the same
-declaration. Rather than carrying each as a separate modifier, the
-checker may aggregate them into a single `MemoryQualifierSetModifier`
+declaration. The checker may aggregate them into a single `MemoryQualifierSetModifier`
 with a bitmask of flags. The individual GLSL-prefixed modifiers
 (`GLSLReadOnlyModifier`, `GLSLWriteOnlyModifier`, etc.) still exist
-and may appear at parse time; checking merges them into the
-aggregated form when convenient.
+at parse time and are merged into the aggregated form when convenient.
 
 ### Absent groupings: no HLSLAttribute or LayoutModifier base
 
-There is no `HLSLAttribute`, `LayoutModifier`, or `HLSLLayoutModifier`
-class; none of the three names appears anywhere under `source/`. HLSL
-shader-stage attributes such as `NumThreadsAttribute` and
-`EntryPointAttribute` derive directly from `Attribute` with no
-HLSL-specific intermediate, and the layout-related roles are split
-between `HLSLLayoutSemantic` (semantics that affect layout),
-`MatrixLayoutModifier` (matrix storage layout), and the
-`GLSLLayout*Modifier` group described above.
+No `HLSLAttribute`, `LayoutModifier`, or `HLSLLayoutModifier` class
+exists under `source/`. HLSL shader-stage attributes such as
+`NumThreadsAttribute` derive directly from `Attribute`, and layout roles
+are split between `HLSLLayoutSemantic`, `MatrixLayoutModifier`, and the
+`GLSLLayout*Modifier` group above.
 
 ## See also
 

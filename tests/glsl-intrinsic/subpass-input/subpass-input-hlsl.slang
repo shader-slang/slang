@@ -1,6 +1,7 @@
 //TEST:SIMPLE_EX(filecheck=CHECK_GLSL): -lang glsl tests/glsl-intrinsic/subpass-input/subpass-input-hlsl.slang -target glsl -stage fragment -entry main
 //TEST:SIMPLE_EX(filecheck=CHECK_SPV): -lang glsl tests/glsl-intrinsic/subpass-input/subpass-input-hlsl.slang -target spirv -emit-spirv-directly -stage fragment -entry main
-//TEST:SIMPLE_EX(filecheck=CHECK_HLSL): -lang glsl tests/glsl-intrinsic/subpass-input/subpass-input-hlsl.slang -target hlsl -stage fragment -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token '['
+//TEST:SIMPLE_EX(filecheck=CHECK_HLSL,no-downstream-validation): -lang glsl tests/glsl-intrinsic/subpass-input/subpass-input-hlsl.slang -target hlsl -stage fragment -entry main
 
 // CHECK_SPV-DAG: OpEntryPoint
 // CHECK_SPV-DAG: OpCapability InputAttachment

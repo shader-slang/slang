@@ -15,7 +15,7 @@
 // diagnostic — the inverse of the widening case covered by `vector-
 // size-mismatch-negative.slang`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
 
 uniform RWStructuredBuffer<int> buf;
 

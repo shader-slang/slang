@@ -14,7 +14,7 @@
 // WGSL does not have a 16-bit integer type. Using `int16_t` for
 // any value visible in the emitted code is rejected.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -entry main -stage compute
 
 RWStructuredBuffer<int16_t> buf;
 

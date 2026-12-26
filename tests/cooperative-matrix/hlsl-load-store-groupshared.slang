@@ -27,6 +27,9 @@ void computeMain(uint3 tid: SV_DispatchThreadID)
         s_Stage[i] = inputBuffer[i];
     GroupMemoryBarrierWithGroupSync();
 
+    // DXC 1.10.2611 resolves only the angle-bracket form to its built-in header.
+    // HLSL-NOT: #include "dx/linalg.h"
+    // HLSL: #include <dx/linalg.h>
     // The loads, the multiply-accumulate and the stores must all survive to the output.
     // HLSL: ::Load((s_Stage_0), (0U), (16U), dx::linalg::MatrixLayout::RowMajor)
     // HLSL: ::Load((s_Stage_0), (256U), (16U), dx::linalg::MatrixLayout::ColMajor)

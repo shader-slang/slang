@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag): -target spirv -emit-spirv-directly
+//TEST:SIMPLE(diag=diag): -target spirv -emit-spirv-directly
 
 struct Type
 {

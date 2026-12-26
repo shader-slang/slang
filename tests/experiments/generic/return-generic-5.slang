@@ -1,6 +1,6 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
-/* A test of a generic function returning a generic struct (of built in type). 
+/* A test of a generic function returning a generic struct (of built in type).
 
 Note somewhat silly example because could just use float4(2.0f)
 
@@ -17,13 +17,13 @@ vector<T, N> broadcast<T, let N : int>(T v)
     {
         vec[i] = v;
     }
- 	
+
     return vec;
 }
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
     let vec = broadcast<float, 4>(2.0f);
 	outputBuffer[index] = dot(vec, vec);

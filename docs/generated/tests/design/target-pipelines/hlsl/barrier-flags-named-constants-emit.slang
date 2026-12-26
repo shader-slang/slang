@@ -20,7 +20,9 @@
 // ALL_MEMORY, `5` for UAV_MEMORY|NODE_INPUT_MEMORY) never appear — which is
 // the whole point of routing the value through the emit-side name table.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC does not know the named constant
+// `REORDER` of `Barrier`.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
 
 import experimental.workgraph;
 

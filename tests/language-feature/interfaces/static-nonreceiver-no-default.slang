@@ -5,7 +5,7 @@
 // conformance fails with a diagnostic (E38105, reported on the excluded instance `value()`) rather
 // than miscompiling.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 struct Packed { uint instance; float2 uv; }
 

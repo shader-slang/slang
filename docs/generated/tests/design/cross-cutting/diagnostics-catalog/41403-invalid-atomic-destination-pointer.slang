@@ -14,7 +14,7 @@
 // InterlockedAdd targeting a private local (neither groupshared nor
 // a device buffer) is rejected by the atomic-pointer check.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> o;
 

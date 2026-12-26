@@ -1,7 +1,7 @@
-//TEST(windows):SIMPLE(filecheck=CHECK_NONE): -target dxil -g0 -entry computeMain -stage compute -profile cs_6_0
-//TEST(windows):SIMPLE(filecheck=CHECK_MINIMAL): -target dxil -g1 -entry computeMain -stage compute -profile cs_6_0
-//TEST(windows):SIMPLE(filecheck=CHECK_STANDARD): -target dxil -g2 -entry computeMain -stage compute -profile cs_6_0
-//TEST(windows):SIMPLE(filecheck=CHECK_MAXIMAL): -target dxil -g3 -entry computeMain -stage compute -profile cs_6_0
+//TEST:SIMPLE(filecheck=CHECK_NONE): -target dxil -g0 -entry computeMain -stage compute -profile cs_6_0
+//TEST:SIMPLE(filecheck=CHECK_MINIMAL): -target dxil -g1 -entry computeMain -stage compute -profile cs_6_0
+//TEST:SIMPLE(filecheck=CHECK_STANDARD): -target dxil -g2 -entry computeMain -stage compute -profile cs_6_0
+//TEST:SIMPLE(filecheck=CHECK_MAXIMAL): -target dxil -g3 -entry computeMain -stage compute -profile cs_6_0
 
 // Test that verifies different debug information levels for DXC compiler:
 // - g0/none: No debug info at all
@@ -59,11 +59,11 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
     // Local variables that should appear in debug info at standard level and above
     float localValue = computeValue(float(tid.x), float(tid.y));
     int localIndex = processIndex(tid.y, tid.z);
-    
+
     MyStruct result;
     result.value = float4(localValue, tid.y, tid.z, 1.0);
     result.index = localIndex;
-    
+
     outputBuffer[tid.x + tid.y * 8] = result;
 }
 

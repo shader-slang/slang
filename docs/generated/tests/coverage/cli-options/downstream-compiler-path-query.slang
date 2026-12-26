@@ -33,7 +33,8 @@
 // The trailing `void main(` is the observable proof that this arm reports and
 // continues rather than terminating the parse.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute -get-glslang-path -get-clang-path -get-fxc-path -get-spirv-dis-path
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute -get-glslang-path -get-clang-path -get-fxc-path -get-spirv-dis-path
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

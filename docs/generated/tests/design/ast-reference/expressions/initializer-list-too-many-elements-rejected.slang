@@ -13,7 +13,7 @@
 // upper side: a 3-field struct receives 5 elements; the checker
 // must diagnose the overflow.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct R { int a; int b; int c; }
 

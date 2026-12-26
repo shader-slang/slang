@@ -1,6 +1,6 @@
 // Test that mesh shader outputs must be arrays.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry meshMain -stage mesh
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry meshMain -stage mesh
 
 struct VertexOutput
 {

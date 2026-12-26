@@ -40,7 +40,7 @@ test axis:
 - Default address space = `AddressSpace.Device`; default access mode = `Access.ReadWrite`.
 - No implicit conversion from read-write (`Ptr<T>`) to read-only (`ImmutablePtr<T>`).
 
-### Documented limitations (negative / `DIAGNOSTIC_TEST`)
+### Documented limitations (negative / `TEST`)
 
 - `const int*` is rejected (E20017 — `const` not allowed on C-style pointer).
 - Assigning `Ptr<T>` (RW) to `ImmutablePtr<T>` (immutable) is rejected (E30019).
@@ -51,7 +51,7 @@ Every statement that uses "is", "may", "can", "must", or the pattern
 "X is rejected" in the doc body is treated as a claim. Remarks (📝)
 that describe concrete observable behavior count as claims; warnings
 (⚠️) that describe current limitations count as negative claims
-(DIAGNOSTIC_TEST or `## Untested claims` with `compiler-bug-pending`
+(TEST or `## Untested claims` with `compiler-bug-pending`
 / `gpu-other`).
 
 The "TODO" notes (e.g. "pointer expressions (TODO)") are not claims.

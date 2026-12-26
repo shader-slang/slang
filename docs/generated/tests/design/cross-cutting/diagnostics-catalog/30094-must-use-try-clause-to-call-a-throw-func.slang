@@ -13,7 +13,7 @@
 
 // A throws-function must be called inside a try clause.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int may_fail() throws int { throw 1; }
 

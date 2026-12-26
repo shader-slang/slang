@@ -2,8 +2,8 @@
 // that declares exactly one depth output must still compile without error. This guards against
 // the multiplicity check (added in validateEntryPoint) firing on the legal single-depth case.
 //
-// Uses the FileCheck runner rather than DIAGNOSTIC_TEST so the negation has real force: under
-// DIAGNOSTIC_TEST a `//<prefix>-NOT:` line is parsed as an ordinary comment (the annotation parser
+// Uses the FileCheck runner rather than a `diag=` test so the negation has real force: under
+// a `diag=` test a `//<prefix>-NOT:` line is parsed as an ordinary comment (the annotation parser
 // only recognizes exactly `//<prefix>:`), so it would assert nothing. The positive OpEntryPoint
 // match below additionally proves real SPIR-V was produced — impossible if E30705 had aborted
 // compilation. (Do not spell the FileCheck prefix + colon literally anywhere in this prose:

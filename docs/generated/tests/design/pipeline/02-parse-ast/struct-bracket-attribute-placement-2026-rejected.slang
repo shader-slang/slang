@@ -16,7 +16,7 @@
 // separates this rule from an ordinary syntax error, and why the whole thing is
 // decided by the module's language version rather than by the grammar.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026
+//TEST:SIMPLE(diag=CHECK):-std 2026
 
 struct [__NonCopyableType] Foo { int x; };
 /*CHECK:

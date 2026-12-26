@@ -14,7 +14,7 @@
 // pins the not-modifiable error code, proving the checker treats the `const`
 // declaration as a non-l-value target.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

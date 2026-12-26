@@ -19,7 +19,7 @@
 // `__attributeTarget` line is what tells the checker where the spelling may
 // be placed; without it every use is rejected with E31002 instead.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 __attributeTarget(FunctionDeclBase)
 attribute_syntax [MyNoDiscard] : NoDiscardAttribute;

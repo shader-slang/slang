@@ -152,7 +152,7 @@ module-versions` (no input file needed).
    - **multi-target `TEST:SIMPLE`** tests that observe source-location
      round-trip across backends.
 4. **Do not use** `INTERPRET` for any claim here — `slangi` does not
-   exercise serialized-module loading. `DIAGNOSTIC_TEST` is also not
+   exercise serialized-module loading. `TEST` is also not
    the natural fit; the serialization layer's user-facing diagnostics
    are about malformed modules, which we cannot construct.
 
@@ -171,8 +171,8 @@ You may look at these to confirm a CLI spelling or to spot-check that
 the chunk markers in `-dump-module` output are stable. You may **not**
 mine them for behavioural claims the doc does not make.
 
-- `source/slang/slang-serialize-container.cpp` (chunk codes)
-- `source/slang/slang-ir-insts.lua` (`Unrecognized`, `module_version`)
+- `source/slang/serialization/slang-serialize-container.cpp` (chunk codes)
+- `source/slang/ir/slang-ir-insts.lua` (`Unrecognized`, `module_version`)
 - `tests/ir/dump-module.slang`, `tests/ir/dump-module-info.slang`
 - `tests/modules/multi-target-module.slang`
 - `tests/feature/source-map/emit-source-map.slang`
@@ -182,9 +182,15 @@ mine them for behavioural claims the doc does not make.
 The standard pattern for "compile a module then inspect it":
 
 ```
-//TEST:COMPILE: docs/generated/tests/design/cross-cutting/serialization/<src>.slang -o docs/generated/tests/design/cross-cutting/serialization/<out>.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -dump-module docs/generated/tests/design/cross-cutting/serialization/<out>.slang-module
+//TEST:COMPILE(id=compile): docs/generated/tests/design/cross-cutting/serialization/<src>.slang -o docs/generated/tests/design/cross-cutting/serialization/<out>.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -dump-module docs/generated/tests/design/cross-cutting/serialization/<out>.slang-module
 ```
+
+`slang-test` runs the test lines of one file in parallel. The `id=compile` on the line
+that writes the module and the `wait=compile` on each line that reads it make the
+reader start after the writer finishes. Without them, the reader can run before the
+module file exists. See "The options `id=` and `wait=`" in
+`tools/slang-test/README.md`.
 
 For a no-input CLI probe:
 

@@ -1,11 +1,11 @@
 // The unselected method's ClosestHitInput parameter must conflict with its any-hit-only body.
 // Re-enable when generic parameter-type requirements propagate correctly:
 // https://github.com/shader-slang/slang/issues/13579
-//DISABLE_DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -experimental-feature -no-codegen
+//DISABLE_TEST:SIMPLE(filecheck=CHECK): -experimental-feature -no-codegen
 //CHECK: error[E361
 
 // Selecting the same method already rejects its any-hit-only body during entry-point checking.
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=ENTRY,exit-code=2): -experimental-feature -entry TestClosestHit -target hlsl -no-codegen
+//TEST:SIMPLE(filecheck=ENTRY,exit-code=2): -experimental-feature -entry TestClosestHit -target hlsl -no-codegen
 //ENTRY: error[E36107]: unavailable features in entry point
 
 import slang.raytracing.portable;

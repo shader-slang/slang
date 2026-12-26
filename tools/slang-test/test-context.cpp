@@ -64,6 +64,7 @@ void TestContext::setThreadIndex(int index)
 void TestContext::setMaxTestRunnerThreadCount(int count)
 {
     m_jsonRpcConnections.setCount(count);
+    m_languageServerConnections.setCount(count);
     m_rpcRequestOrdinals.setCount(count);
     for (auto& ordinal : m_rpcRequestOrdinals)
     {
@@ -136,11 +137,14 @@ Result TestContext::init(const char* inExePath)
 
 TestContext::~TestContext()
 {
-    if (m_languageServerConnection)
+    for (auto& connection : m_languageServerConnections)
     {
-        m_languageServerConnection->sendCall(
-            LanguageServerProtocol::ExitParams::methodName,
-            JSONValue::makeInt(0));
+        if (connection)
+        {
+            connection->sendCall(
+                LanguageServerProtocol::ExitParams::methodName,
+                JSONValue::makeInt(0));
+        }
     }
 }
 
@@ -301,6 +305,23 @@ SlangResult TestContext::createLanguageServerJSONRPCConnection(RefPtr<JSONRPCCon
     return SLANG_OK;
 }
 
+JSONRPCConnection* TestContext::getOrCreateLanguageServerConnection()
+{
+    auto& connection = m_languageServerConnections[slangTestThreadIndex];
+    if (!connection)
+    {
+        // Starting a process takes the lock, as every other start of a process does (see
+        // `spawnAndWaitExe`). The tests that use the server run without the lock.
+        std::lock_guard<std::mutex> lock(mutex);
+        if (SLANG_FAILED(createLanguageServerJSONRPCConnection(connection)))
+        {
+            connection = nullptr;
+            return nullptr;
+        }
+    }
+    return connection;
+}
+
 void TestContext::destroyRPCConnection()
 {
     if (m_jsonRpcConnections[slangTestThreadIndex])
@@ -341,15 +362,26 @@ Slang::IDownstreamCompiler* TestContext::getDefaultCompiler(SlangSourceLanguage 
     return set ? set->getDefaultCompiler(sourceLanguage) : nullptr;
 }
 
-bool TestContext::canRunTestWithRenderApiFlags(Slang::RenderApiFlags requiredFlags)
+bool TestContext::canRunTestWithRenderApiFlags(
+    Slang::RenderApiFlags requiredFlags,
+    bool isNeededByGpuTests)
 {
-    // If only allow tests that use API - then the requiredFlags must be 0
-    if (options.apiOnly && requiredFlags == 0)
+    // A compile test does not run with `-compile-test false`, unless GPU tests need it.
+    if (requiredFlags == 0 && !options.compileTest && !isNeededByGpuTests)
     {
         return false;
     }
     // Are the required rendering APIs enabled from the -api command line switch
     return (requiredFlags & options.enabledApis) == requiredFlags;
+}
+
+bool TestContext::canRunUnitTestUsingRenderApis(Slang::RenderApiFlags usedApis)
+{
+    if (usedApis == 0)
+    {
+        return options.compileTest;
+    }
+    return (usedApis & options.enabledApis) != 0;
 }
 
 SpawnType TestContext::getFinalSpawnType(SpawnType spawnType)

@@ -1,5 +1,5 @@
 // pp-bug-1.slang
-//DIAGNOSTIC_TEST:SIMPLE:-E
+//TEST:SIMPLE:-E
 
 // The bug in this case was related to a use-after-free
 // where the list of "busy" macros for a function-like

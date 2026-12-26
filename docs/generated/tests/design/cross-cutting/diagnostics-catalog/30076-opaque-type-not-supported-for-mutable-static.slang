@@ -14,7 +14,7 @@
 // Constant buffers have a target-dependent legalized representation that resource-global
 // replacement does not support, so the front end rejects this declaration.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 struct MaterialState
 {
     float value;

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // The members of a `cbuffer` or `tbuffer` are visible in the enclosing scope, so they
 // conflict with other declarations of the same name in that scope (shader-slang/slang#13876).

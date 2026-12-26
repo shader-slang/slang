@@ -15,7 +15,7 @@
 // claimed. CHECK pins E31202 and the message naming both modifiers, which is
 // what distinguishes a group collision from a plain duplicate.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void f(out inout int x)
 //CHECK: E31202

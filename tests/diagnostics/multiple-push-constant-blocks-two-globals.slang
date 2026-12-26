@@ -3,8 +3,8 @@
 // `ConstantBuffer<T>` that the entry point reaches only through a helper
 // function, and for a non-compute stage.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv -entry vmain -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target glsl -entry vmain -stage vertex
+//TEST:SIMPLE(diag=CHECK):-target spirv -entry vmain -stage vertex
+//TEST:SIMPLE(diag=CHECK):-target glsl -entry vmain -stage vertex
 
 struct PC
 {

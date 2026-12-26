@@ -1,7 +1,7 @@
 // All source files in one translation unit share one effective language. Content directives are
 // allowed to override the request-level fallback only when they agree with one another.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #language 2026
 /*CHECK:

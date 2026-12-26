@@ -2,7 +2,7 @@
 
 // Test the specific scenario from the issue (array of size 3, accessing index 3)
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 
 struct SH3_t
 {

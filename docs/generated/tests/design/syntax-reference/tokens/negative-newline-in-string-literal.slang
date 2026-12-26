@@ -16,7 +16,7 @@
 // diagnostics is left open because recovery re-enters the literal on the
 // following line.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

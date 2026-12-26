@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Case 1: Constrained generic parameter as enum underlying type (was segfault)
 enum class TestEnum1<T : IArithmetic> : T

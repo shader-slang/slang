@@ -13,7 +13,7 @@
 
 // A stage name used as a target_switch case fires this diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int main()
 {

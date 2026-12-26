@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK,exit-code=2): -stage compute -entry computeMain -target hlsl
+//TEST:SIMPLE(filecheck=CHECK,exit-code=2): -stage compute -entry computeMain -target hlsl
 
 RWStructuredBuffer<int> outputBuffer;
 

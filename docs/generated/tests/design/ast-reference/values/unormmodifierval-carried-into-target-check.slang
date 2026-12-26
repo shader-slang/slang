@@ -17,7 +17,7 @@
 // module's texture check, so no caret annotation is possible in this
 // file and the match is on the code plus its message text.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -stage compute -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target wgsl -stage compute -entry main
 
 Texture2D<unorm float4> tex;
 RWStructuredBuffer<float4> outBuf;

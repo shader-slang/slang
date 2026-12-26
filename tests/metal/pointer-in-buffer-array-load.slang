@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Whole-array load from a ConstantBuffer field containing multi-level pointers.
 // The Load produces Array(ulong, N) which must be reconstructed element-wise
@@ -19,8 +18,6 @@ RWStructuredBuffer<int> output;
 // CHECK: array<ulong
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

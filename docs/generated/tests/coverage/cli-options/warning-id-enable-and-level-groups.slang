@@ -27,11 +27,16 @@
 // still comes out. That is a weaker claim than a delta, so the run is here to hold
 // the parse arm rather than to assert a behavioural difference.
 
-//TEST:SIMPLE(filecheck=DEFAULT):-target hlsl -entry main -stage compute
-//TEST:SIMPLE(filecheck=DISABLED):-target hlsl -entry main -stage compute -Wno-41016
-//TEST:SIMPLE(filecheck=REENABLED):-target hlsl -entry main -stage compute -Wno-41016 -W41016
-//TEST:SIMPLE(filecheck=WALL):-target hlsl -entry main -stage compute -Wall
-//TEST:SIMPLE(filecheck=WPEDANTIC):-target hlsl -entry main -stage compute -Wpedantic
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=DEFAULT,no-downstream-validation):-target hlsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=DISABLED,no-downstream-validation):-target hlsl -entry main -stage compute -Wno-41016
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=REENABLED,no-downstream-validation):-target hlsl -entry main -stage compute -Wno-41016 -W41016
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=WALL,no-downstream-validation):-target hlsl -entry main -stage compute -Wall
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=WPEDANTIC,no-downstream-validation):-target hlsl -entry main -stage compute -Wpedantic
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

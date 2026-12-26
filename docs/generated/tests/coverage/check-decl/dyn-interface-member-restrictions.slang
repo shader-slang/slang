@@ -15,7 +15,7 @@
 // message for every arm. The diagnostic test is exhaustive, so it also pins
 // that the trailing plain method produces no diagnostic at all.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-std 2026 -target hlsl
+//TEST:SIMPLE(diag=CHECK):-std 2026 -target hlsl
 
 dyn interface IFoo
 {

@@ -1,8 +1,8 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Test here is to try and associate a value with a type
 
-This does work. 
+This does work.
 
 Note that it *requires* the getType<T> function as if we try to call say int.getType(), we get an error around
 swizzling.
@@ -37,10 +37,10 @@ Type getType<T : IHasType>() { return T::getType(); }
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
-    
+
     let type = getType<float>();
-    
+
     outputBuffer[dispatchThreadID.x] = int(type);
 }

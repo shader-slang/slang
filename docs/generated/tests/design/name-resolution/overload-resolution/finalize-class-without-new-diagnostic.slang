@@ -13,7 +13,7 @@
 // class constructor but the surface form is a plain call. The mismatch is only
 // detected in the finalize re-check; CHECK pins the resulting diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 class C { int v; __init() { v = 7; } }
 

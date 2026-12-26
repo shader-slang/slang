@@ -1,4 +1,4 @@
-//TEST_DISABLED:CROSS_COMPILE: -profile ps_5_0 -entry main -target spirv-assembly
+//DISABLE_TEST:CROSS_COMPILE: -profile ps_5_0 -entry main -target spirv-assembly
 
 // Note: disabled pending IR-based translation of the `Sample()`
 // operation for Vulkan.

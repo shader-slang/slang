@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 //
 // Regression test for #11829: a quote-form `import` names a module/file path, not a string
 // literal, so a backslash separator that begins what looks like an escape sequence (here

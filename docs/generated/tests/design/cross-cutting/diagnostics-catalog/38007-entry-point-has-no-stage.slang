@@ -15,7 +15,7 @@
 // attribute. With neither, the compiler cannot classify the entry point, and
 // the CHECK pins the no-stage-specified error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main
 [numthreads(1,1,1)]
 void main() {}
 

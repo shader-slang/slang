@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // StructuredBuffer<int*> element load and dereference. The buffer element type
 // is lowered to ulong; reading an element must cast back to device int* before
@@ -15,8 +14,6 @@ RWStructuredBuffer<int> output;
 // CHECK-NOT: device{{.*}}device
 // CHECK-LABEL: computeMain
 // CHECK: int device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

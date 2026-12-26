@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 // re-use parameter name
 
 int foo( int a, float a ) { return 0; }

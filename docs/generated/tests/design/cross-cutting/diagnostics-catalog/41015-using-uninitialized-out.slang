@@ -14,7 +14,9 @@
 // Reading from an `out` parameter before assigning to it produces
 // the uninitialized-out-parameter warning.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+// `no-downstream-validation` is permanent here: FXC rejects the read of an uninitialized
+// value (X4575), and this test makes that read on purpose.
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0,no-downstream-validation):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> o;
 

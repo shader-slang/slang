@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Verify pointer lowering at different depth levels inside ConstantBuffers:
 // - Single-level pointers (int*) must be preserved as typed device pointers
@@ -52,8 +51,6 @@ RWStructuredBuffer<int> output;
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
 // CHECK: ulong device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

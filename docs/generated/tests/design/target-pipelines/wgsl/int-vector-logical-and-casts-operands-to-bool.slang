@@ -25,7 +25,7 @@ RWStructuredBuffer<int> outBuf;
 void main(uint3 tid : SV_DispatchThreadID)
 {
     int3 a = int3(int(tid.x), int(tid.y), int(tid.z));
-    int3 b = int3(1, 0, 1);
+    int3 b = int3(int(tid.z), int(tid.x), int(tid.y));
     bool3 r = a && b;
     outBuf[tid.x] = r.x ? 1 : 0;
 }

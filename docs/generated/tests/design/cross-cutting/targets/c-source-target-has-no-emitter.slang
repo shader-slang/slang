@@ -15,7 +15,7 @@
 // kernel touches no buffer so the capability check does not fire first
 // and the diagnostic under test is the only error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target c -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target c -entry main -stage compute
 //CHECK: unable to generate code for target 'c'
 // CHECK: E00028
 

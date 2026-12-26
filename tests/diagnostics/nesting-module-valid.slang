@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,exit-code=0,non-exhaustive):
 
 // All declaration kinds allowed at module (file) scope.
 

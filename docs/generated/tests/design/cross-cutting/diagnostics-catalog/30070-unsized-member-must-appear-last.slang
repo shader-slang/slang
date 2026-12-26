@@ -15,7 +15,7 @@
 // second member declared behind `int a[]` triggers the ordering error, which
 // the CHECK pins.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 struct S { int a[]; int b; }
 void main() { S s; }
 

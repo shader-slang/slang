@@ -14,7 +14,7 @@
 // an unannotated diagnostic and fail the test. `suggest-constraint/applied-compiles.slang`
 // checks that each suggested constraint, once applied, compiles and runs.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target spirv
 
 interface IHasNormal
 {

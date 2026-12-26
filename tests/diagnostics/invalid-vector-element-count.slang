@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -stage compute -entry computeMain -target spirv
+//TEST:SIMPLE(diag=CHECK): -stage compute -entry computeMain -target spirv
 
 RWStructuredBuffer<vector<float, 8>> bufferIn1;
 RWStructuredBuffer<vector<float, 0>> bufferIn2;

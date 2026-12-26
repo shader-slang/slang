@@ -18,7 +18,7 @@
 // reported at the declaration rather than at the use site - which is what
 // tells a reader the declaration is the thing missing an argument.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry computeMain
 
 interface IProducer
 {

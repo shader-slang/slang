@@ -8,8 +8,8 @@
 // "DebugSource %path" (dropping the text), which is the regression this test guards. The CHECK
 // block below rejects any such filename-only record (see its own comment for how).
 
-//TEST:COMPILE: tests/spirv/debug-source-separate-compilation-module.slang -g2 -o tests/spirv/debug-source-separate-compilation-module.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -r tests/spirv/debug-source-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2 -emit-spirv-directly
+//TEST:COMPILE(id=compile): tests/spirv/debug-source-separate-compilation-module.slang -g2 -o tests/spirv/debug-source-separate-compilation-module.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -r tests/spirv/debug-source-separate-compilation-module.slang-module -target spirv-asm -entry main -stage fragment -g2 -emit-spirv-directly
 
 import "debug-source-separate-compilation-module";
 

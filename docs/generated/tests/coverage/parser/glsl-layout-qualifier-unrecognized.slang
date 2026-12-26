@@ -15,7 +15,7 @@
 // neither a known keyword nor an `= value` assignment drives the
 // unrecognized-qualifier branch. CHECK pins E31217 and the observed message.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 layout(bogusqualifier) uniform float x;
 //CHECK: E31217

@@ -3,7 +3,7 @@
 // a `kIROp_CountOf` that no pass folds and no backend emits (which previously
 // produced an internal "unexpected IR opcode" error at emit). (shader-slang/slang#13093)
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 RWStructuredBuffer<int> outBuf;
 int gArr[];

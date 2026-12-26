@@ -2,7 +2,7 @@
 
 // Diagnostic messages related to property/subscript accessor declarations.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 
 struct Test
 {

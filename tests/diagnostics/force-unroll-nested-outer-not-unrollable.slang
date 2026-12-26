@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry computeMain -stage compute
 
 // Termination guard for the deferral: the inner `[ForceUnroll]` loop depends on the outer
 // loop's index and is deferred, but the outer loop is itself `[ForceUnroll]` with a *runtime*

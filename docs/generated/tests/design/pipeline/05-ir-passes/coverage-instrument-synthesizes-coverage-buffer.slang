@@ -17,7 +17,8 @@
 // 64-bit element type and the atomic add that replaced the marker op.
 
 //TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -stage compute -entry main -trace-coverage
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main -trace-coverage
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: syntax error: unexpected token 'uint64_t'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main -trace-coverage
 
 RWStructuredBuffer<int> outBuf;
 

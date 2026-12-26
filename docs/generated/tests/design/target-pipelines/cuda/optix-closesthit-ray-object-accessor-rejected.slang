@@ -17,7 +17,7 @@
 // unavailable-features code on the entry-point signature line, where the
 // diagnostic is reported.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry chMain -stage closesthit
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target cuda -entry chMain -stage closesthit
 
 struct Payload
 {

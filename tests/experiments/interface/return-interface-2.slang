@@ -1,4 +1,4 @@
-//TEST_TEST:SIMPLE:-target dxil -entry computeMain -profile cs_6_2
+//DISABLE_TEST:SIMPLE:-target dxil -entry computeMain -profile cs_6_2
 
 /* 
 Testing returning an interface type.

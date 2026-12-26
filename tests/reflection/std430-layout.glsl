@@ -1,5 +1,5 @@
 #version 450
-//TEST_DISABLED(smoke):REFLECTION:-profile ps_4_0 -target glsl
+//DISABLE_TEST:REFLECTION:-profile ps_4_0 -target glsl
 
 // Note: disabled because we don't support GLSL input any more
 // (kept around so we can replace with an equivalent

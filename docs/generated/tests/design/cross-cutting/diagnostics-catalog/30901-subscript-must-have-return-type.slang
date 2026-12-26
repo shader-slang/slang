@@ -11,7 +11,7 @@
 //META: catalog_name=subscript-must-have-return-type
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct S {
     __subscript(int i) { get { return 1; } }

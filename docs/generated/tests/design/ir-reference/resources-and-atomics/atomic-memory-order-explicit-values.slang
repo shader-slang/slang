@@ -16,7 +16,10 @@
 // first non-zero value to its maximum, which is the boundary the enum
 // listing commits to.
 
-//TEST:SIMPLE(filecheck=IR):-target spirv-asm -dump-ir -o - -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when the SPIR-V validator accepts the output. The memory orders
+// `AcquireRelease` and `SeqCst` give memory semantics that the Vulkan rules do not allow. See
+// `_meta/findings/atomic-load-acqrel-invalid-spirv-semantics.yaml`. The test only reads the IR dump.
+//TEST:SIMPLE(filecheck=IR,no-downstream-validation):-target spirv-asm -dump-ir -o - -stage compute -entry main
 
 RWStructuredBuffer<Atomic<int>> abuf;
 uniform RWStructuredBuffer<int> rwbuf;

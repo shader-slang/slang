@@ -5,7 +5,7 @@
 // calls `getAtomFromStage()` with `Stage::Unknown`, which is outside that helper's contract. The
 // otherwise independent `SV_Foo` error is intentionally deferred until a stage is available.
 
-//DIAGNOSTIC_TEST:SIMPLE_EX(diag=CHECK): -lang hlsl tests/diagnostics/explicit-language-drops-extension-stage.vert -entry main -no-codegen
+//TEST:SIMPLE_EX(diag=CHECK): -lang hlsl tests/diagnostics/explicit-language-drops-extension-stage.vert -entry main -no-codegen
 
 float4 main(float4 position : POSITION, uint foo : SV_Foo) : SV_Position
 /*CHECK:

@@ -4,8 +4,8 @@
 // the emit-time abort differs by target — E99997 on SPIR-V, E99999 on HLSL —
 // so each target guards its own crash form. `*p` consumes the result so that a
 // reachable intrinsic reaches emit rather than being dead-code-eliminated.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target spirv
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 RWStructuredBuffer<float> gOut;
 

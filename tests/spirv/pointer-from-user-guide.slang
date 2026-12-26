@@ -1,4 +1,4 @@
-//TEST(compute, vulkan):SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target spirv -emit-spirv-directly
+//TEST:SIMPLE(filecheck=SPV): -stage compute -entry computeMain -target spirv -emit-spirv-directly
 
 // This test is to verify the example on the user guide
 // and prevent any regressions.

@@ -87,23 +87,22 @@ ranges.
     return comment;
 }
 
-static Index _findTokenIndex(SourceLoc loc, const Token* toks, Index numToks)
+static Index _findLexemeIndex(SourceLoc loc, const Lexeme* lexemes, Index lexemeCount)
 {
-    // Use a binary search to find the token
     Index lo = 0;
-    Index hi = numToks;
+    Index hi = lexemeCount;
 
     while (lo + 1 < hi)
     {
         const Index mid = (hi + lo) >> 1;
-        const Token& midToken = toks[mid];
+        const Lexeme& midLexeme = lexemes[mid];
 
-        if (midToken.loc == loc)
+        if (midLexeme.getLoc() == loc)
         {
             return mid;
         }
 
-        if (midToken.loc.getRaw() <= loc.getRaw())
+        if (midLexeme.getLoc().getRaw() <= loc.getRaw())
         {
             lo = mid;
         }
@@ -132,28 +131,28 @@ static Index _findTokenIndex(SourceLoc loc, const Token* toks, Index numToks)
         return MarkupFlag::Before | MarkupFlag::IsBlock;
 
     case MarkupType::LineBangBefore:
-        return MarkupFlag::Before | MarkupFlag::IsMultiToken;
+        return MarkupFlag::Before | MarkupFlag::AllowsMultipleComments;
     case MarkupType::LineSlashBefore:
-        return MarkupFlag::Before | MarkupFlag::IsMultiToken;
+        return MarkupFlag::Before | MarkupFlag::AllowsMultipleComments;
     case MarkupType::OrdinaryLineBefore:
-        return MarkupFlag::Before | MarkupFlag::IsMultiToken;
+        return MarkupFlag::Before | MarkupFlag::AllowsMultipleComments;
 
     case MarkupType::LineBangAfter:
-        return MarkupFlag::After | MarkupFlag::IsMultiToken;
+        return MarkupFlag::After | MarkupFlag::AllowsMultipleComments;
     case MarkupType::LineSlashAfter:
-        return MarkupFlag::After | MarkupFlag::IsMultiToken;
+        return MarkupFlag::After | MarkupFlag::AllowsMultipleComments;
     case MarkupType::OrdinaryLineAfter:
-        return MarkupFlag::After | MarkupFlag::IsMultiToken;
+        return MarkupFlag::After | MarkupFlag::AllowsMultipleComments;
     }
 }
 
-/* static */ DocMarkupExtractor::MarkupType DocMarkupExtractor::findMarkupType(const Token& tok)
+/* static */ DocMarkupExtractor::MarkupType DocMarkupExtractor::findMarkupType(const Lexeme& lexeme)
 {
-    switch (tok.type)
+    switch (lexeme.getTypeTag())
     {
     case TokenType::BlockComment:
         {
-            UnownedStringSlice slice = tok.getContent();
+            UnownedStringSlice slice = lexeme.getLogicalSpelling();
             if (slice.getLength() >= 3 && (slice[2] == '!' || slice[2] == '*'))
             {
                 return (slice.getLength() >= 4 && slice[3] == '<') ? MarkupType::BlockAfter
@@ -167,7 +166,7 @@ static Index _findTokenIndex(SourceLoc loc, const Token* toks, Index numToks)
         }
     case TokenType::LineComment:
         {
-            UnownedStringSlice slice = tok.getContent();
+            UnownedStringSlice slice = lexeme.getLogicalSpelling();
             if (slice.getLength() >= 3)
             {
                 if (slice[2] == '!')
@@ -182,8 +181,9 @@ static Index _findTokenIndex(SourceLoc loc, const Token* toks, Index numToks)
                                : MarkupType::LineSlashBefore;
                 }
             }
-            return (tok.flags & TokenFlag::AtStartOfLine) != 0 ? MarkupType::OrdinaryLineBefore
-                                                               : MarkupType::OrdinaryLineAfter;
+            return (lexeme.getFlags() & TokenFlag::AtStartOfLine) != 0
+                       ? MarkupType::OrdinaryLineBefore
+                       : MarkupType::OrdinaryLineAfter;
             break;
         }
     default:
@@ -233,8 +233,7 @@ SlangResult DocMarkupExtractor::_extractMarkup(
     SourceView* sourceView = info.sourceView;
     SourceFile* sourceFile = sourceView->getSourceFile();
 
-    // Here we want to produce the text that is implied by the markup tokens.
-    // We want to removing surrounding markup, and to also keep appropriate indentation
+    // We strip the comment delimiters and preserve the relative indentation.
 
     switch (foundMarkup.type)
     {
@@ -242,15 +241,15 @@ SlangResult DocMarkupExtractor::_extractMarkup(
     case MarkupType::BlockAfter:
     case MarkupType::OrdinaryBlockBefore:
         {
-            // We should only have a single line
+            // Block markup comes from a single comment lexeme.
             SLANG_ASSERT(foundMarkup.range.getCount() == 1);
 
-            const auto& tok = info.tokenList->m_tokens[foundMarkup.range.start];
-            uint32_t offset = sourceView->getRange().getOffset(tok.loc);
+            const auto& lexeme = (*info.lexemes)[foundMarkup.range.start];
+            uint32_t offset = sourceView->getRange().getOffset(lexeme.getLoc());
 
             const UnownedStringSlice startLine = sourceFile->getLineContainingOffset(offset);
 
-            UnownedStringSlice content = tok.getContent();
+            UnownedStringSlice content = lexeme.getLogicalSpelling();
 
             // Split into lines
             List<UnownedStringSlice> lines;
@@ -269,14 +268,14 @@ SlangResult DocMarkupExtractor::_extractMarkup(
 
                 if (i == 0)
                 {
-                    if (startLine.isMemoryContained(line.begin()))
+                    // A line splice shortens the logical spelling. When the lengths
+                    // agree, we use the location to measure indentation in the file.
+                    const auto* commentStart = sourceFile->getContent().begin() + offset;
+                    if (content.getLength() == lexeme.getSpellingRange().getSize() &&
+                        startLine.isMemoryContained(commentStart))
                     {
-                        // For now we'll ignore tabs, and that the indent amount is, the amount of
-                        // *byte* NOTE! This is only appropriate for ASCII without tabs.
                         maxIndent =
-                            _calcIndent(UnownedStringSlice(startLine.begin(), line.begin()));
-
-                        // Let's strip the start stuff
+                            _calcIndent(UnownedStringSlice(startLine.begin(), commentStart));
                         line = removeStart(foundMarkup.type, line);
                     }
                 }
@@ -325,8 +324,8 @@ SlangResult DocMarkupExtractor::_extractMarkup(
             const auto& range = foundMarkup.range;
             for (Index i = range.start; i < range.end; ++i)
             {
-                const auto& tok = info.tokenList->m_tokens[i];
-                UnownedStringSlice line = tok.getContent();
+                const auto& lexeme = (*info.lexemes)[i];
+                UnownedStringSlice line = lexeme.getLogicalSpelling();
                 line = removeStart(foundMarkup.type, line);
 
                 // If the first or last line are all white space, just ignore them
@@ -365,21 +364,21 @@ SlangResult DocMarkupExtractor::_extractMarkup(
     return SLANG_OK;
 }
 
-Index DocMarkupExtractor::_findStartIndex(const FindInfo& info, Location location)
+Index DocMarkupExtractor::_findStartLexemeIndex(const FindInfo& info, Location location)
 {
     Index openCount = 0;
 
-    const TokenList& toks = *info.tokenList;
-    const Index tokIndex = info.tokenIndex;
+    const auto& lexemes = *info.lexemes;
+    const Index lexemeIndex = info.lexemeIndex;
 
     Index direction = isBefore(location) ? -1 : 1;
 
-    const Index count = toks.m_tokens.getCount();
-    for (Index i = tokIndex; i >= 0 && i < count; i += direction)
+    const Index count = lexemes.getCount();
+    for (Index i = lexemeIndex; i >= 0 && i < count; i += direction)
     {
-        const Token& tok = toks.m_tokens[i];
+        const Lexeme& lexeme = lexemes[i];
 
-        switch (tok.type)
+        switch (lexeme.getTypeTag())
         {
         case TokenType::LBrace:
         case TokenType::LBracket:
@@ -438,7 +437,7 @@ Index DocMarkupExtractor::_findStartIndex(const FindInfo& info, Location locatio
                 if (openCount == 0)
                 {
                     // Determine the markup type
-                    const MarkupType markupType = findMarkupType(tok);
+                    const MarkupType markupType = findMarkupType(lexeme);
                     if (!m_searchInOrindaryComments &&
                         (markupType == MarkupType::OrdinaryBlockBefore ||
                          markupType == MarkupType::OrdinaryLineBefore))
@@ -496,14 +495,14 @@ Index DocMarkupExtractor::_findStartIndex(const FindInfo& info, Location locatio
     return -1;
 }
 
-/* static */ bool DocMarkupExtractor::_isTokenOnLineIndex(
+/* static */ bool DocMarkupExtractor::_isLexemeOnLineIndex(
     SourceView* sourceView,
     MarkupType type,
-    const Token& tok,
+    const Lexeme& lexeme,
     Index lineIndex)
 {
     SourceFile* sourceFile = sourceView->getSourceFile();
-    const int offset = sourceView->getRange().getOffset(tok.loc);
+    const int offset = sourceView->getRange().getOffset(lexeme.getLoc());
 
     auto const flags = getFlags(type);
 
@@ -511,7 +510,9 @@ Index DocMarkupExtractor::_findStartIndex(const FindInfo& info, Location locatio
     {
         // Either the start or the end of the block have to be on the specified line
         return sourceFile->isOffsetOnLine(offset, lineIndex) ||
-               sourceFile->isOffsetOnLine(offset + tok.charsCount, lineIndex);
+               sourceFile->isOffsetOnLine(
+                   offset + uint32_t(lexeme.getLogicalSpellingLength()),
+                   lineIndex);
     }
     else
     {
@@ -527,10 +528,9 @@ SlangResult DocMarkupExtractor::_findMarkup(
 {
     out.reset();
 
-    const auto& toks = info.tokenList->m_tokens;
+    const auto& lexemes = *info.lexemes;
 
-    // The starting token index
-    Index startIndex = _findStartIndex(info, location);
+    Index startIndex = _findStartLexemeIndex(info, location);
     if (startIndex <= 0)
     {
         return SLANG_E_NOT_FOUND;
@@ -540,7 +540,7 @@ SlangResult DocMarkupExtractor::_findMarkup(
     SourceFile* sourceFile = sourceView->getSourceFile();
 
     // Let's lookup the line index where this occurred
-    const int startOffset = sourceView->getRange().getOffset(toks[startIndex].loc);
+    const int startOffset = sourceView->getRange().getOffset(lexemes[startIndex].getLoc());
 
     // The line index that the markoff starts from
     Index lineIndex = sourceFile->calcLineIndexFromOffset(startOffset);
@@ -552,7 +552,7 @@ SlangResult DocMarkupExtractor::_findMarkup(
     const Index searchDirection = isBefore(location) ? -1 : 1;
 
     // Get the type and flags
-    const MarkupType type = findMarkupType(toks[startIndex]);
+    const MarkupType type = findMarkupType(lexemes[startIndex]);
     const MarkupFlags flags = getFlags(type);
 
     const MarkupFlag::Enum requiredFlag =
@@ -563,8 +563,7 @@ SlangResult DocMarkupExtractor::_findMarkup(
     }
 
 #if 0
-    // The token still isn't accepted, unless it's on the expected line
-    if (_isTokenOnLineIndex(info.sourceView, type, toks[startIndex], expectedLineIndex))
+    if (_isLexemeOnLineIndex(info.sourceView, type, lexemes[startIndex], expectedLineIndex))
     {
         return SLANG_E_NOT_FOUND;
     }
@@ -572,8 +571,8 @@ SlangResult DocMarkupExtractor::_findMarkup(
 
     Index endIndex = startIndex;
 
-    // If it's multiline, so look for the end index
-    if (flags & MarkupFlag::IsMultiToken)
+    // Line markup can extend across successive comment lexemes.
+    if (flags & MarkupFlag::AllowsMultipleComments)
     {
         Index expectedLineIndex = lineIndex;
 
@@ -587,19 +586,18 @@ SlangResult DocMarkupExtractor::_findMarkup(
             expectedLineIndex += searchDirection;
             if (expectedLineIndex < 0)
                 break;
-            if (endIndex < 0 || endIndex >= toks.getCount())
+            if (endIndex < 0 || endIndex >= lexemes.getCount())
             {
                 break;
             }
 
-            // Do we find a token of the right type?
-            if (findMarkupType(toks[endIndex]) != type)
+            if (findMarkupType(lexemes[endIndex]) != type)
             {
                 break;
             }
 
             // Is it on the right line?
-            if (!_isTokenOnLineIndex(info.sourceView, type, toks[endIndex], expectedLineIndex))
+            if (!_isLexemeOnLineIndex(info.sourceView, type, lexemes[endIndex], expectedLineIndex))
             {
                 break;
             }
@@ -706,7 +704,7 @@ SlangResult DocMarkupExtractor::_findMarkup(
     case SearchStyle::Attribute:
         {
             FindInfo newInfo = info;
-            newInfo.tokenIndex -= 2;
+            newInfo.lexemeIndex -= 2;
             return _findMarkup(newInfo, Location::Before, out);
         }
     case SearchStyle::Variable:
@@ -724,7 +722,7 @@ SlangResult DocMarkupExtractor::_findMarkup(
 
 static void _calcLineVisibility(
     SourceView* sourceView,
-    const TokenList& toks,
+    const LexemeList& lexemes,
     List<MarkupVisibility>& outLineVisibility)
 {
     SourceFile* sourceFile = sourceView->getSourceFile();
@@ -735,11 +733,11 @@ static void _calcLineVisibility(
     MarkupVisibility lastVisibility = MarkupVisibility::Public;
     Index lastLine = 0;
 
-    for (const auto& tok : toks)
+    for (const auto& lexeme : lexemes)
     {
-        if (tok.type == TokenType::LineComment)
+        if (lexeme.getTypeTag() == TokenType::LineComment)
         {
-            UnownedStringSlice contents = tok.getContent();
+            UnownedStringSlice contents = lexeme.getLogicalSpelling();
 
             MarkupVisibility newVisibility = lastVisibility;
 
@@ -764,7 +762,7 @@ static void _calcLineVisibility(
             if (newVisibility != lastVisibility)
             {
                 // Work up the line it's on
-                const int offset = sourceView->getRange().getOffset(tok.loc);
+                const int offset = sourceView->getRange().getOffset(lexeme.getLoc());
                 Index line = sourceFile->calcLineIndexFromOffset(offset);
 
                 // Fill in the span
@@ -880,10 +878,10 @@ SlangResult DocMarkupExtractor::extract(
     }
 
     {
-        TokenList tokens;
+        LexemeList lexemes;
         List<MarkupVisibility> lineVisibility;
 
-        MemoryArena memoryArena(4096);
+        RefPtr<TokenPool> tokenPool;
 
         NamePool namePool;
 
@@ -914,19 +912,19 @@ SlangResult DocMarkupExtractor::extract(
                 viewIndex = entry.viewIndex;
                 sourceView = outViews[viewIndex];
 
-                // Make all memory free again
-                memoryArena.reset();
+                // The markup copied out of the previous view no longer needs its lexemes.
+                lexemes.clear();
+                tokenPool = new TokenPool();
 
                 // Run the lexer
                 Lexer lexer;
-                lexer.initialize(sourceView, sink, &namePool, &memoryArena);
+                lexer.initialize(sourceView, sink, &namePool, tokenPool);
 
-                // Lex everything
-                tokens = lexer.lexAllMarkupTokens();
+                lexemes = lexer.readAllMarkupLexemes();
 
                 // Let's work out the access
 
-                _calcLineVisibility(sourceView, tokens, lineVisibility);
+                _calcLineVisibility(sourceView, lexemes, lineVisibility);
             }
 
             dst.viewIndex = viewIndex;
@@ -934,8 +932,7 @@ SlangResult DocMarkupExtractor::extract(
             // Get the offset within the source file
             const uint32_t offset = entry.locOrOffset;
 
-            // We need to get the loc in the source views space, so we look up appropriately in the
-            // list of tokens (which uses the views loc range)
+            // Convert the file offset to a location in the view that produced the lexemes.
             const SourceLoc loc = sourceView->getRange().getSourceLocFromOffset(offset);
 
             // Work out the line number
@@ -944,15 +941,13 @@ SlangResult DocMarkupExtractor::extract(
 
             dst.visibilty = lineVisibility[lineIndex];
 
-            // Okay, lets find the token index with a binary chop
-            Index tokenIndex =
-                _findTokenIndex(loc, tokens.m_tokens.getBuffer(), tokens.m_tokens.getCount());
-            if (tokenIndex >= 0 && lineIndex >= 0)
+            Index lexemeIndex = _findLexemeIndex(loc, lexemes.getBuffer(), lexemes.getCount());
+            if (lexemeIndex >= 0 && lineIndex >= 0)
             {
                 FindInfo findInfo;
-                findInfo.tokenIndex = tokenIndex;
+                findInfo.lexemeIndex = lexemeIndex;
                 findInfo.lineIndex = lineIndex;
-                findInfo.tokenList = &tokens;
+                findInfo.lexemes = &lexemes;
                 findInfo.sourceView = sourceView;
 
                 // Okay let's see if we extract some documentation then for this.

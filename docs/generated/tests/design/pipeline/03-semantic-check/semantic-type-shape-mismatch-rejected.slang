@@ -14,7 +14,7 @@
 // test can reject it. CHECK pins E30701, whose message lists the vector forms
 // the semantic accepts.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl
+//TEST:SIMPLE(diag=CHECK): -target hlsl
 
 [shader("fragment")]
 float4 main(float pos: SV_Position): SV_Target

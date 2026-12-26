@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // A member that repeats an earlier member of the same `cbuffer` is reported against that
 // member only, not also against a declaration in the enclosing scope (shader-slang/slang#13876).

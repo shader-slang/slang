@@ -16,7 +16,7 @@
 // the call, naming NotArith and IArithmetic (non-exhaustive skips the trailing
 // "see declaration" note).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl
 
 struct NotArith
 {

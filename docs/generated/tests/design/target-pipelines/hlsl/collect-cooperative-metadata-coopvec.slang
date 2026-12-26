@@ -17,7 +17,9 @@
 // reach the HLSL text, so the module really did carry the cooperative
 // capability the gate keys on.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -profile cs_6_9
+// TODO: Remove `no-downstream-validation` when DXC accepts the output. DXC does not have `dx::linalg` (shader
+// model 6.9 and higher), so it rejects the emitted code.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -profile cs_6_9
 
 RWByteAddressBuffer reduceSumOutput;
 

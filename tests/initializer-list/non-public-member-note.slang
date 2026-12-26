@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Test 1: private member in public struct blocks initializer list; note names the member.
 public struct HasPrivateMember

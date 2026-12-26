@@ -15,7 +15,7 @@
 // value into a non-differentiable RWStructuredBuffer location loses
 // the derivative — error fires.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<float> o;
 

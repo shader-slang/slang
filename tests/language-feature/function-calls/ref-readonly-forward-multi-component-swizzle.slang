@@ -3,7 +3,7 @@
 // form a pointer to several vector components, so it rejects the argument, as it does for
 // `__ref`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -experimental-feature
 
 struct S { int4 v; }
 

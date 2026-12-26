@@ -16,7 +16,7 @@
 // E30019 on the returned literal; a checker that skipped the match
 // for void functions would accept this silently.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void f()
 {

@@ -14,7 +14,7 @@
 // a one-parameter constructor; the CHECK pins the resolution failure, showing
 // the constructor is not a catch-all initializer.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Wrap
 {

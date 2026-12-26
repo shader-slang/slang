@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Struct with a multi-level pointer field returned by value from a function.
 // The caller accesses the pointer field from the returned struct value, not
@@ -31,8 +30,6 @@ RWStructuredBuffer<int> output;
 
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

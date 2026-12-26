@@ -15,7 +15,7 @@
 // calling the query is rejected at check time; the CHECK pins the E36107
 // stage/target mismatch, so misuse never reaches SPIR-V emission.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -entry main -stage fragment
 
 [shader("fragment")]
 float4 main() : SV_Target

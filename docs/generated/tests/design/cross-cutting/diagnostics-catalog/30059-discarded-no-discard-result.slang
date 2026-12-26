@@ -15,7 +15,7 @@
 // a bare expression statement discards it, and the CHECK pins the
 // discarded-result error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 [NoDiscard] int f() { return 1; }
 void main() { f(); }
 

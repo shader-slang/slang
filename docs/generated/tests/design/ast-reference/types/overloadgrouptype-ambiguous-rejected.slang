@@ -15,7 +15,7 @@
 // CHECK pins the ambiguity diagnostic plus one note per candidate,
 // which shows the set was carried to the point of resolution.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 int f(int x, float y) { return 1; }
 /*CHECK:

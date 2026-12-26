@@ -13,7 +13,7 @@
 
 // An entry point that returns a Texture2D triggers E38011.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage vertex -entry main -profile sm_5_0
 
 Texture2D<float> g;
 Texture2D<float> main() : COLOR

@@ -14,7 +14,7 @@
 // CHECK pins the undefined-identifier diagnostic, which is the observable
 // consequence of the header scope having ended.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

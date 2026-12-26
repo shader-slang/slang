@@ -15,7 +15,7 @@
 // attribute's own line, two lines above the struct name. CHECK pins
 // E31002 and the attribute-keyword span.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 [ForceInline]
 /*CHECK:

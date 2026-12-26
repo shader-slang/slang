@@ -12,7 +12,9 @@
 // comma sequence in a parenthesized expression triggers the
 // CommaOperatorUsedInExpression warning (E41024); CHECK pins the warning text.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry test -stage fragment
+// TODO: Remove `no-downstream-validation` when the entry point has semantics on its
+// parameters. FXC rejects the parameters without semantics (X3502).
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation):-target hlsl -entry test -stage fragment
 
 int test(int a, int b) { return (a, b); }
 //CHECK:                          ^ comma operator used in expression

@@ -16,7 +16,8 @@
 // The CHECKs assert two wave-match regions survive, in contrast to the one
 // the independent version produces.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveCountBits'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main
 
 RWStructuredBuffer<int> outBuf;
 

@@ -3,7 +3,7 @@
 // Generic extension targets are also rejected for now: the check sees T before it can validate
 // the concrete implementations. Supporting them is tracked in
 // https://github.com/shader-slang/slang/issues/13618.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -experimental-feature -no-codegen
+//TEST:SIMPLE(diag=CHECK): -experimental-feature -no-codegen
 
 import slang.raytracing.portable;
 
@@ -30,11 +30,16 @@ interface IClosestHitContract : rt::IClosestHitShader
 {
 }
 
+// A class also requires host C++, which is none of the targets that a ray-tracing stage
+// supports, so the conformance of the class reports the missing targets as well.
 class InvalidClosestHit : rt::IClosestHitShader
 /*CHECK:
       ^^^^^^^^^^^^^^^^^ invalid structural ray-tracing stage implementation
       ^^^^^^^^^^^^^^^^^ structural ray-tracing stage implementation 'InvalidClosestHit' must be declared as a struct
+      ^^^^^^^^^^^^^^^^^ subtype missing target/stage support
+      ^^^^^^^^^^^^^^^^^ subtype 'InvalidClosestHit' must have the same target/stage support as the supertype
 */
+//CHECK: see declaration of 'IClosestHitShader'
 {
     typealias Context = HitContext;
     static void invoke(rt::ClosestHitInput<Context> input) {}

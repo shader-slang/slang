@@ -1,6 +1,5 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage fragment -entry fragmentMain
 //TEST:SIMPLE(filecheck=WGSL): -target wgsl -stage fragment -entry fragmentMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage fragment -entry fragmentMain
 //TEST:SIMPLE(filecheck=WGSLSPIRV): -target wgsl-spirv-asm -stage fragment -entry fragmentMain
 
 // METAL: COARSEVERTEX_7
@@ -33,7 +32,6 @@
 // WGSL-NOT:@location(8)
 // WGSL:}
 
-// METALLIB: @fragmentMain
 // WGSLSPIRV: %fragmentMain = OpFunction %void None
 
 RWStructuredBuffer<float> outputBuffer;

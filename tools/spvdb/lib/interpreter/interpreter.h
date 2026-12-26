@@ -183,6 +183,11 @@ private:
     // Maps DebugLocalVariable result-id → most recently assigned Value.
     std::unordered_map<uint32_t, Value> debug_var_values_;
 
+    // Debug variables placed in storage by DebugDeclare instructions.
+    // Maps DebugLocalVariable result-id → logical pointer to the storage, such as
+    // the caller's variable that an `inout` parameter refers to.
+    std::unordered_map<uint32_t, Value> debug_var_storage_;
+
     // Current NonSemantic DebugScope state.
     uint32_t current_scope_id_ = 0;      // DebugFunction result-id
     uint32_t current_inlined_at_id_ = 0; // DebugInlinedAt result-id (0 = not inlined)

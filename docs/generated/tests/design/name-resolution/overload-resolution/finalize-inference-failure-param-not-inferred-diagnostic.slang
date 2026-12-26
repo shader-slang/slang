@@ -14,7 +14,7 @@
 // T stays undetermined. CHECK pins the parameter-specific message rather than
 // the blanket "could not specialize generic" fallback.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct Box<T> { T inner; }
 

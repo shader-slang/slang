@@ -12,9 +12,9 @@
 // Left in exhaustive mode deliberately: `//CHECK-NOT:` is inert in a `diag=` test, so
 // exhaustive matching is the only thing asserting that one mistake yields one error. Adding
 // `non-exhaustive` to quiet a future cascading diagnostic would silently drop that.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target shader-sharedlib -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target host-callable -entry computeMain -stage compute
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target llvm-shader-ir -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target shader-sharedlib -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target host-callable -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target llvm-shader-ir -entry computeMain -stage compute
 
 int addOne(int x)
 {

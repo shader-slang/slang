@@ -13,7 +13,8 @@
 // 64 threads per X dimension surfaces in the per-target entry-point
 // marker.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3694: race condition writing to shared resource detected, consider making this write conditional.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry main
 
 uniform RWStructuredBuffer<uint> buf;

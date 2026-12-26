@@ -6,12 +6,12 @@
 // existential tuple in a struct field would bypass the pack/unpack
 // marshalling required for dynamic dispatch.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cuda -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target wgsl -stage compute -entry computeMain
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target cpp -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target cuda -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target metal -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target wgsl -stage compute -entry computeMain
+//TEST:SIMPLE(diag=CHECK): -target cpp -stage compute -entry computeMain
 
 [anyValueSize(16)]
 interface IFoo

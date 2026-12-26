@@ -1,0 +1,393 @@
+// GENERATED CODE; DO NOT EDIT
+//
+// input file: compiler-core/slang-lexeme-defs.h
+
+// BEGIN FIDDLE TEMPLATE OUTPUT:
+#ifdef FIDDLE_GENERATED_OUTPUT_ID
+
+#if FIDDLE_GENERATED_OUTPUT_ID == 0
+/// A concrete lexeme kind or the sentinel for an empty lexical value.
+enum class LexemeTypeTag : uint8_t
+{
+    LineComment,
+    BlockComment,
+    WhiteSpace,
+    NewLine,
+    IntegerLiteral,
+    FloatingPointLiteral,
+    StringLiteral,
+    CharLiteral,
+    Semicolon,
+    Comma,
+    Dot,
+    DotDot,
+    Ellipsis,
+    LBrace,
+    RBrace,
+    LBracket,
+    RBracket,
+    LParent,
+    RParent,
+    OpAssign,
+    OpAdd,
+    OpSub,
+    OpMul,
+    OpDiv,
+    OpMod,
+    OpNot,
+    OpBitNot,
+    OpLsh,
+    OpRsh,
+    OpEql,
+    OpNeq,
+    OpGreater,
+    OpLess,
+    OpGeq,
+    OpLeq,
+    OpAnd,
+    OpOr,
+    OpBitAnd,
+    OpBitOr,
+    OpBitXor,
+    OpInc,
+    OpDec,
+    OpAddAssign,
+    OpSubAssign,
+    OpMulAssign,
+    OpDivAssign,
+    OpModAssign,
+    OpShlAssign,
+    OpShrAssign,
+    OpAndAssign,
+    OpOrAssign,
+    OpXorAssign,
+    QuestionMark,
+    Colon,
+    RightArrow,
+    DoubleRightArrow,
+    At,
+    Dollar,
+    DollarDollar,
+    Pound,
+    PoundPound,
+    Scope,
+    CompletionRequest,
+    EndOfFile,
+    EndOfDirective,
+    Invalid,
+    Identifier,
+    Count,
+    Unknown = Count, ///< The tag of an empty lexical value.
+};
+
+namespace LexemeTypes
+{
+inline constexpr LexemeType Lexeme{
+    LexemeTypeTag::LineComment,
+    67};
+inline constexpr LexemeType Trivia{
+    LexemeTypeTag::LineComment,
+    4};
+inline constexpr LexemeType Comment{
+    LexemeTypeTag::LineComment,
+    2};
+inline constexpr LexemeType LineComment{
+    LexemeTypeTag::LineComment,
+    1};
+inline constexpr LexemeType BlockComment{
+    LexemeTypeTag::BlockComment,
+    1};
+inline constexpr LexemeType WhiteSpace{
+    LexemeTypeTag::WhiteSpace,
+    1};
+inline constexpr LexemeType NewLine{
+    LexemeTypeTag::NewLine,
+    1};
+inline constexpr LexemeType Token{
+    LexemeTypeTag::IntegerLiteral,
+    63};
+inline constexpr LexemeType Literal{
+    LexemeTypeTag::IntegerLiteral,
+    4};
+inline constexpr LexemeType NumericLiteral{
+    LexemeTypeTag::IntegerLiteral,
+    2};
+inline constexpr LexemeType IntegerLiteral{
+    LexemeTypeTag::IntegerLiteral,
+    1};
+inline constexpr LexemeType FloatingPointLiteral{
+    LexemeTypeTag::FloatingPointLiteral,
+    1};
+inline constexpr LexemeType StringLiteral{
+    LexemeTypeTag::StringLiteral,
+    1};
+inline constexpr LexemeType CharLiteral{
+    LexemeTypeTag::CharLiteral,
+    1};
+inline constexpr LexemeType Punctuation{
+    LexemeTypeTag::Semicolon,
+    55};
+inline constexpr LexemeType Semicolon{
+    LexemeTypeTag::Semicolon,
+    1};
+inline constexpr LexemeType Comma{
+    LexemeTypeTag::Comma,
+    1};
+inline constexpr LexemeType Dot{
+    LexemeTypeTag::Dot,
+    1};
+inline constexpr LexemeType DotDot{
+    LexemeTypeTag::DotDot,
+    1};
+inline constexpr LexemeType Ellipsis{
+    LexemeTypeTag::Ellipsis,
+    1};
+inline constexpr LexemeType LBrace{
+    LexemeTypeTag::LBrace,
+    1};
+inline constexpr LexemeType RBrace{
+    LexemeTypeTag::RBrace,
+    1};
+inline constexpr LexemeType LBracket{
+    LexemeTypeTag::LBracket,
+    1};
+inline constexpr LexemeType RBracket{
+    LexemeTypeTag::RBracket,
+    1};
+inline constexpr LexemeType LParent{
+    LexemeTypeTag::LParent,
+    1};
+inline constexpr LexemeType RParent{
+    LexemeTypeTag::RParent,
+    1};
+inline constexpr LexemeType OpAssign{
+    LexemeTypeTag::OpAssign,
+    1};
+inline constexpr LexemeType OpAdd{
+    LexemeTypeTag::OpAdd,
+    1};
+inline constexpr LexemeType OpSub{
+    LexemeTypeTag::OpSub,
+    1};
+inline constexpr LexemeType OpMul{
+    LexemeTypeTag::OpMul,
+    1};
+inline constexpr LexemeType OpDiv{
+    LexemeTypeTag::OpDiv,
+    1};
+inline constexpr LexemeType OpMod{
+    LexemeTypeTag::OpMod,
+    1};
+inline constexpr LexemeType OpNot{
+    LexemeTypeTag::OpNot,
+    1};
+inline constexpr LexemeType OpBitNot{
+    LexemeTypeTag::OpBitNot,
+    1};
+inline constexpr LexemeType OpLsh{
+    LexemeTypeTag::OpLsh,
+    1};
+inline constexpr LexemeType OpRsh{
+    LexemeTypeTag::OpRsh,
+    1};
+inline constexpr LexemeType OpEql{
+    LexemeTypeTag::OpEql,
+    1};
+inline constexpr LexemeType OpNeq{
+    LexemeTypeTag::OpNeq,
+    1};
+inline constexpr LexemeType OpGreater{
+    LexemeTypeTag::OpGreater,
+    1};
+inline constexpr LexemeType OpLess{
+    LexemeTypeTag::OpLess,
+    1};
+inline constexpr LexemeType OpGeq{
+    LexemeTypeTag::OpGeq,
+    1};
+inline constexpr LexemeType OpLeq{
+    LexemeTypeTag::OpLeq,
+    1};
+inline constexpr LexemeType OpAnd{
+    LexemeTypeTag::OpAnd,
+    1};
+inline constexpr LexemeType OpOr{
+    LexemeTypeTag::OpOr,
+    1};
+inline constexpr LexemeType OpBitAnd{
+    LexemeTypeTag::OpBitAnd,
+    1};
+inline constexpr LexemeType OpBitOr{
+    LexemeTypeTag::OpBitOr,
+    1};
+inline constexpr LexemeType OpBitXor{
+    LexemeTypeTag::OpBitXor,
+    1};
+inline constexpr LexemeType OpInc{
+    LexemeTypeTag::OpInc,
+    1};
+inline constexpr LexemeType OpDec{
+    LexemeTypeTag::OpDec,
+    1};
+inline constexpr LexemeType OpAddAssign{
+    LexemeTypeTag::OpAddAssign,
+    1};
+inline constexpr LexemeType OpSubAssign{
+    LexemeTypeTag::OpSubAssign,
+    1};
+inline constexpr LexemeType OpMulAssign{
+    LexemeTypeTag::OpMulAssign,
+    1};
+inline constexpr LexemeType OpDivAssign{
+    LexemeTypeTag::OpDivAssign,
+    1};
+inline constexpr LexemeType OpModAssign{
+    LexemeTypeTag::OpModAssign,
+    1};
+inline constexpr LexemeType OpShlAssign{
+    LexemeTypeTag::OpShlAssign,
+    1};
+inline constexpr LexemeType OpShrAssign{
+    LexemeTypeTag::OpShrAssign,
+    1};
+inline constexpr LexemeType OpAndAssign{
+    LexemeTypeTag::OpAndAssign,
+    1};
+inline constexpr LexemeType OpOrAssign{
+    LexemeTypeTag::OpOrAssign,
+    1};
+inline constexpr LexemeType OpXorAssign{
+    LexemeTypeTag::OpXorAssign,
+    1};
+inline constexpr LexemeType QuestionMark{
+    LexemeTypeTag::QuestionMark,
+    1};
+inline constexpr LexemeType Colon{
+    LexemeTypeTag::Colon,
+    1};
+inline constexpr LexemeType RightArrow{
+    LexemeTypeTag::RightArrow,
+    1};
+inline constexpr LexemeType DoubleRightArrow{
+    LexemeTypeTag::DoubleRightArrow,
+    1};
+inline constexpr LexemeType At{
+    LexemeTypeTag::At,
+    1};
+inline constexpr LexemeType Dollar{
+    LexemeTypeTag::Dollar,
+    1};
+inline constexpr LexemeType DollarDollar{
+    LexemeTypeTag::DollarDollar,
+    1};
+inline constexpr LexemeType Pound{
+    LexemeTypeTag::Pound,
+    1};
+inline constexpr LexemeType PoundPound{
+    LexemeTypeTag::PoundPound,
+    1};
+inline constexpr LexemeType Scope{
+    LexemeTypeTag::Scope,
+    1};
+inline constexpr LexemeType CompletionRequest{
+    LexemeTypeTag::CompletionRequest,
+    1};
+inline constexpr LexemeType EndOfFile{
+    LexemeTypeTag::EndOfFile,
+    1};
+inline constexpr LexemeType EndOfDirective{
+    LexemeTypeTag::EndOfDirective,
+    1};
+inline constexpr LexemeType Invalid{
+    LexemeTypeTag::Invalid,
+    1};
+inline constexpr LexemeType Identifier{
+    LexemeTypeTag::Identifier,
+    1};
+} // namespace LexemeTypes
+
+/// Return the diagnostic description of `tag`, or `"<unknown>"` for an empty lexeme.
+inline const char* getLexemeTypeTagDescription(LexemeTypeTag tag)
+{
+    static constexpr const char* descriptions[] = {
+        "line comment",
+        "block comment",
+        "whitespace",
+        "end of line",
+        "integer literal",
+        "floating-point literal",
+        "string literal",
+        "character literal",
+        "';'",
+        "','",
+        "'.'",
+        "'..'",
+        "'...'",
+        "'{'",
+        "'}'",
+        "'['",
+        "']'",
+        "'('",
+        "')'",
+        "'='",
+        "'+'",
+        "'-'",
+        "'*'",
+        "'/'",
+        "'%'",
+        "'!'",
+        "'~'",
+        "'<<'",
+        "'>>'",
+        "'=='",
+        "'!='",
+        "'>'",
+        "'<'",
+        "'>='",
+        "'<='",
+        "'&&'",
+        "'||'",
+        "'&'",
+        "'|'",
+        "'^'",
+        "'++'",
+        "'--'",
+        "'+='",
+        "'-='",
+        "'*='",
+        "'/='",
+        "'%='",
+        "'<<='",
+        "'>>='",
+        "'&='",
+        "'|='",
+        "'^='",
+        "'?'",
+        "':'",
+        "'->'",
+        "'=>'",
+        "'@'",
+        "'$'",
+        "'$$'",
+        "'#'",
+        "'##'",
+        "'::'",
+        "'#?'",
+        "end of file",
+        "end of line",
+        "invalid character",
+        "identifier",
+    };
+    if (tag == LexemeTypeTag::Unknown)
+        return "<unknown>";
+    SLANG_RELEASE_ASSERT(uint32_t(tag) < uint32_t(LexemeTypeTag::Count));
+    return descriptions[uint32_t(tag)];
+}
+
+#endif
+
+#undef FIDDLE_GENERATED_OUTPUT_ID
+#endif
+// END FIDDLE TEMPLATE OUTPUT
+
+// END OF FIDDLE-GENERATED FILE

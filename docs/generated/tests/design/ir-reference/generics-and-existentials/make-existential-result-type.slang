@@ -29,4 +29,4 @@ void main()
     buf[0] = i.run(inVal);
 }
 
-// CHECK: let  %i : %IFoo = makeExistential(
+// CHECK: let  %{{[A-Za-z0-9_]+}} : %IFoo = makeExistential(

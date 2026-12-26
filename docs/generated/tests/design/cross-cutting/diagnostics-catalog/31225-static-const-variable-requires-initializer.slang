@@ -13,7 +13,7 @@
 
 // A static const global without an initializer triggers E31225.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 static const int g;
 

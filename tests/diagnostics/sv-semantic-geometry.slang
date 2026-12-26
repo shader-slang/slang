@@ -1,5 +1,5 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK1): -target spirv -entry vsInvalidGSInstanceID -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK2): -target spirv -entry fsInvalidGSInstanceID -stage fragment
+//TEST:SIMPLE(diag=CHECK1): -target spirv -entry vsInvalidGSInstanceID -stage vertex
+//TEST:SIMPLE(diag=CHECK2): -target spirv -entry fsInvalidGSInstanceID -stage fragment
 
 // Test geometry shader specific semantic validation.
 // SV_GSInstanceID is only valid as input in geometry shaders.

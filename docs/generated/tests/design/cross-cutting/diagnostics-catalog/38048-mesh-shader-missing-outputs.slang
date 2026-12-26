@@ -14,7 +14,7 @@
 // A mesh shader entry point missing `OutputVertices`/
 // `OutputIndices` output parameters triggers E38048.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -O0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -O0
 
 [shader("mesh")]
 [outputtopology("triangle")]

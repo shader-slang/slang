@@ -14,7 +14,7 @@
 // (`xyz`) must be rejected with an explicit diagnostic from the
 // checker.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

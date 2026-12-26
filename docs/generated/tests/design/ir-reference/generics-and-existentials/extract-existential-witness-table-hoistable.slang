@@ -33,6 +33,7 @@ void main()
     buf[1] = i.walk(inVal);
 }
 
-// CHECK: let  [[W:%[0-9]+]] : witness_table_t(%IFoo) = extractExistentialWitnessTable(%i)
+// CHECK: let  [[E:%[A-Za-z0-9_]+]] : %IFoo = makeExistential(
+// CHECK: let  [[W:%[A-Za-z0-9_]+]] : witness_table_t(%IFoo) = extractExistentialWitnessTable([[E]])
 // CHECK: lookupWitness([[W]],
 // CHECK: lookupWitness([[W]],

@@ -14,7 +14,7 @@
 // interfaces. A struct base drives the interface-inheritance branch.
 // CHECK pins E30810 and the `'NotIface'` substitution.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct NotIface {}
 interface I : NotIface {}

@@ -18,7 +18,7 @@
 // it. The CHECK pins E30102 at the declaration, which is what proves the
 // rejection comes from placement rather than from the subject type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 interface IBar
 {

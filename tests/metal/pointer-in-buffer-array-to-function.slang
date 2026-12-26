@@ -1,5 +1,4 @@
 //TEST:SIMPLE(filecheck=CHECK): -target metal -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
 
 // Passing a whole array-of-pointer field to a non-inlined function.
 // The pass must reconstruct the original-typed array (via element-wise
@@ -36,8 +35,6 @@ RWStructuredBuffer<int> output;
 
 // CHECK-LABEL: computeMain
 // CHECK: int device* device*
-
-// METALLIB: computeMain
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

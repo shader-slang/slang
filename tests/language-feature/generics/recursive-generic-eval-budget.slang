@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // Verify frontend generic value evaluation stops with a diagnostic when
 // recursive constant folding exceeds the evaluation budget.

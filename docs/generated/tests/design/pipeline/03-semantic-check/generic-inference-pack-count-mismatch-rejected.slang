@@ -14,7 +14,7 @@
 // two, and the recorded counts are what the lazily formatted message prints.
 // CHECK pins E30433 plus the "see declaration" note the arm emits with it.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void takesTwo<each T>(expand each T args) where countof(T) == 2
 {

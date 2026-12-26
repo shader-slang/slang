@@ -14,7 +14,7 @@
 // Using a `[shader("...")]` value that resolves to a multi-stage
 // capability triggers E36116.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -entry main -allow-glsl -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -entry main -allow-glsl -profile sm_5_0
 
 [shader("compute_fragment")]
 void main()

@@ -15,7 +15,7 @@
 // overloads. Two variables differing only in type are not overloads, so the
 // CHECK pins the redeclaration error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 int gDup;
 float gDup;
 void main() {}

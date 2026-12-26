@@ -16,7 +16,7 @@
 // the CHECK annotations do not consume fails the test — so a single annotated
 // error at the first `@` is what proves the following two were suppressed.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

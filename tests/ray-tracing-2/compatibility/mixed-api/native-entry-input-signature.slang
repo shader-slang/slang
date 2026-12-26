@@ -1,8 +1,8 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=ALIAS): -experimental-feature -entry nativeAlias -stage closesthit -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=COMPUTE): -experimental-feature -ignore-capabilities -entry nativeAlias -stage compute -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=GENERIC): -experimental-feature -entry nativeGeneric<InputCarrier> -stage closesthit -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=HELPER): -experimental-feature -entry Stage.helper -stage closesthit -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=PLAIN): -experimental-feature -entry Plain.invoke -stage closesthit -no-codegen
+//TEST:SIMPLE(diag=ALIAS): -experimental-feature -entry nativeAlias -stage closesthit -no-codegen
+//TEST:SIMPLE(diag=COMPUTE): -experimental-feature -ignore-capabilities -entry nativeAlias -stage compute -no-codegen
+//TEST:SIMPLE(diag=GENERIC): -experimental-feature -entry nativeGeneric<InputCarrier> -stage closesthit -no-codegen
+//TEST:SIMPLE(diag=HELPER): -experimental-feature -entry Stage.helper -stage closesthit -no-codegen
+//TEST:SIMPLE(diag=PLAIN): -experimental-feature -entry Plain.invoke -stage closesthit -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry Stage.invoke -stage closesthit -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry Stage -stage closesthit -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry nativePhantom -stage closesthit -no-codegen

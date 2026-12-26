@@ -8,12 +8,10 @@
 // not testing cpp due to missing impl
 //DISABLE_TEST:SIMPLE_EX(filecheck=CHECK_CPP): -lang glsl tests/glsl-intrinsic/shader-subgroup/shader-subgroup-ballot.slang -stage compute -entry computeMain -target cpp -DTARGET_CPP
 
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl
-//TEST(compute, vulkan):COMPARE_COMPUTE(filecheck-buffer=BUF):-vk -compute -entry computeMain -source-language glsl -emit-spirv-directly
-//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-wgpu -compute -entry computeMain -source-language glsl -xslang -DWGPU -render-feature half
+//TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF):-entry computeMain -source-language glsl
+//TEST:COMPARE_COMPUTE(targets=wgpu, filecheck-buffer=BUF):-entry computeMain -source-language glsl -render-feature half
 
 // Not testing because CI runners may not support Metal's intrinsics.
-//DISABLE_TEST(compute):COMPARE_COMPUTE(filecheck-buffer=BUF):-metal -compute -entry computeMain -source-language glsl -xslang -DMETAL
 
 #version 430
 
@@ -81,7 +79,7 @@ bool testBroadcastX() {
         & testVBroadcastX<uint, 4>()
 
         // Disabled on WGPU and Metal as these built-in types are not supported as of time of writing.
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & test1BroadcastX<double>() // WARNING: intel GPU's lack FP64 support
         & testVBroadcastX<double, 2>()
         & testVBroadcastX<double, 3>()
@@ -109,7 +107,7 @@ bool testBroadcastX() {
 #endif
 
         // Disabled on WGPU as these built-in types are not supported as of time of writing.
-#if !defined(WGPU)
+#if !defined(TARGETS_WGPU)
         & test1BroadcastX<int16_t>()
         & testVBroadcastX<int16_t, 2>()
         & testVBroadcastX<int16_t, 3>()
@@ -126,7 +124,7 @@ bool testBallot() {
     return true
         & (subgroupBallot(true).x == 0xFFFFFFFF)
 
-#if !defined(WGPU) && !defined(METAL)
+#if !defined(TARGETS_WGPU) && !defined(METAL)
         & (subgroupInverseBallot(uvec4(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF)) == true)
         & (subgroupBallotBitExtract(uvec4(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF), 0) == true)
         & (subgroupBallotBitCount(uvec4(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF)) == 32)

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv
+//TEST:SIMPLE(diag=CHECK): -target spirv
 
 // Regression test for https://github.com/shader-slang/slang/issues/9200
 // When an overload group is used where a type is expected, the diagnostic

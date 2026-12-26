@@ -13,7 +13,7 @@
 // of a conversion function. When no conversion exists from a struct
 // type to int, the checker reports a type-mismatch diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 struct S { int a; }
 

@@ -15,7 +15,7 @@
 // for compile-time-constant storage. CHECK pins the observed E31225 code
 // and message text emitted by slang-check-decl.cpp.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 static const int x;
 //CHECK:         ^ missing initializer for static const

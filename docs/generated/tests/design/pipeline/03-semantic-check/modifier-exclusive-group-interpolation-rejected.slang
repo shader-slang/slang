@@ -15,7 +15,7 @@
 // the group rule has to reject the pair rather than let the later one win.
 // CHECK pins E31202 and the message naming `linear` against `nointerpolation`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct V
 {

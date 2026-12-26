@@ -24,9 +24,12 @@
 // while `slang` is not a source-embedding output language and is rejected during
 // option parsing before any compilation happens (BADLANG).
 
-//TEST:SIMPLE(filecheck=DEFAULT):-target hlsl -entry main -stage compute -source-embed-style text
-//TEST:SIMPLE(filecheck=NAMED):-target hlsl -entry main -stage compute -source-embed-style text -source-embed-name myBlob
-//TEST:SIMPLE(filecheck=CLANG):-target hlsl -entry main -stage compute -source-embed-style text -source-embed-language c
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=DEFAULT,no-downstream-validation):-target hlsl -entry main -stage compute -source-embed-style text
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=NAMED,no-downstream-validation):-target hlsl -entry main -stage compute -source-embed-style text -source-embed-name myBlob
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3690: Resource being indexed is uninitialized.
+//TEST:SIMPLE(filecheck=CLANG,no-downstream-validation):-target hlsl -entry main -stage compute -source-embed-style text -source-embed-language c
 //TEST:SIMPLE(filecheck=BADLANG,exit-code=1):-target hlsl -entry main -stage compute -source-embed-style text -source-embed-language slang
 
 [shader("compute")]

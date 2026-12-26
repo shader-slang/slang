@@ -1,4 +1,4 @@
-//TEST(smoke):SIMPLE(diag=diag):
+//TEST:SIMPLE(diag=diag):
 // support for function-like macros
 
 #define FOO(x) 1.0 + x

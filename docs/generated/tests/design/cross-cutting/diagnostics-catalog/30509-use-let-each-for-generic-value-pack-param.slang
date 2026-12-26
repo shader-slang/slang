@@ -11,7 +11,7 @@
 //META: catalog_name=use-let-each-for-generic-value-pack-param
 //META: warning=Auto-generated. May drift from source. Do not edit by hand.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void f<each T : int>() {}
 

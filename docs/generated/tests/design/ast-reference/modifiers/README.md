@@ -38,7 +38,7 @@ whose members must behave differently: `[ForceInline]` against `[noinline]`,
 that produce a runtime value, `COMPARE_COMPUTE -cpu` for the three claims the
 interpreter cannot host (function-`static` storage, bitfield widths,
 reverse-mode autodiff), `SIMPLE -target ...` on the target where the
-modifier's spelling actually lives for emission claims, and `DIAGNOSTIC_TEST`
+modifier's spelling actually lives for emission claims, and `TEST`
 with a pinned `E####` code for the eight rejection claims. Per the
 co-located `_prompt.md`, emission tests pick the one back end where the
 documented spelling is observable rather than fanning out across all of them;

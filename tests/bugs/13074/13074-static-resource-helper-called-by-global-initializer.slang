@@ -2,7 +2,7 @@
 // resource-global pass added a parameter to that helper, no function-local replacement value would
 // exist for the initializer call to pass. We reject the helper before changing its signature.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -stage fragment
 
 Texture2D<float4> inputTexture;
 static Texture2D<float4> cachedTexture = inputTexture;

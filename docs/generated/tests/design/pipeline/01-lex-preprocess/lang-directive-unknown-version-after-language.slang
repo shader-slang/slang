@@ -17,7 +17,7 @@
 // `UnknownLanguageVersion` instead. This pins the second arm, which is the one
 // that distinguishes the current handler from its predecessor.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 #lang slang nosuchver
 /*CHECK:

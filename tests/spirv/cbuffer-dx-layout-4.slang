@@ -1,5 +1,5 @@
 // For some reason CI fails this compute test by not loading data correctly
-//IGNORE_TEST(compute, vulkan):COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-vk -compute -xslang -fvk-use-dx-layout
+//DISABLE_TEST:COMPARE_COMPUTE_EX(filecheck-buffer=CHECK):-vk -compute -xslang -fvk-use-dx-layout
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -fvk-use-dx-layout
 
 //TEST_INPUT: set Test.v0 = 1;
@@ -40,8 +40,8 @@ void computeMain()
     outputBuffer[2] = v1.v0;
     outputBuffer[3] = v1.v1;
     outputBuffer[4] = v2;
-    
-    
+
+
 
     outputBuffer[0] = (true
             && v0 == 1

@@ -21,10 +21,13 @@
 // heap variable. The index feeding the subscript is a uniform so it cannot be
 // folded away before emission.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry computeMain
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'ResourceDescriptorHeap'
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=SPV):-target spirv-asm -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry computeMain
-//TEST:SIMPLE(filecheck=WGSL):-target wgsl -stage compute -entry computeMain
+// TODO: Remove `no-downstream-validation` when Tint accepts the output.
+// The output uses the type `binding_array`, which Tint does not know.
+//TEST:SIMPLE(filecheck=WGSL,no-downstream-validation):-target wgsl -stage compute -entry computeMain
 
 RWStructuredBuffer<float> outputBuffer;
 uniform uint idx;

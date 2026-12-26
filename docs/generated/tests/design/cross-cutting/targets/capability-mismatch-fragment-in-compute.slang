@@ -17,7 +17,7 @@
 // emits a "uses features that are not available in 'compute' stage"
 // diagnostic at the entry-point signature.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -profile cs_6_1
+//TEST:SIMPLE(diag=CHECK): -target hlsl -entry main -profile cs_6_1
 void helper()
 {
     discard;

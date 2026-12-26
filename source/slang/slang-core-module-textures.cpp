@@ -84,6 +84,9 @@ void TextureTypeInfo::writeFuncBody(
         if (glsl.getLength())
         {
             sb << i << "case glsl:\n";
+            // GLSL versions before 4.00 need GL_ARB_texture_cube_map_array for a cube array.
+            if (base.baseShape == SLANG_TEXTURE_CUBE && isArray)
+                sb << i << "__glsl_requireCubeMapArray<__ShapeCube, 1>();\n";
             if (glsl.startsWith("if"))
                 sb << glsl;
             else

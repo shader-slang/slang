@@ -1,9 +1,9 @@
 //TEST:SIMPLE: -experimental-feature -entry PortableMiss -target hlsl -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry PortableMiss -target metal -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry NativeRayOriginMiss -target hlsl -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=NATIVE_ORIGIN,non-exhaustive): -experimental-feature -entry NativeRayOriginMiss -target metal -no-codegen
+//TEST:SIMPLE(diag=NATIVE_ORIGIN,non-exhaustive): -experimental-feature -entry NativeRayOriginMiss -target metal -no-codegen
 //TEST:SIMPLE: -experimental-feature -entry NativeCallableMiss -target hlsl -no-codegen
-//DIAGNOSTIC_TEST:SIMPLE(diag=NATIVE_CALL,non-exhaustive): -experimental-feature -entry NativeCallableMiss -target metal -no-codegen
+//TEST:SIMPLE(diag=NATIVE_CALL,non-exhaustive): -experimental-feature -entry NativeCallableMiss -target metal -no-codegen
 
 import slang.raytracing.portable;
 

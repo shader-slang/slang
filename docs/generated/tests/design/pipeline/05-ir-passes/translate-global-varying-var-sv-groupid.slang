@@ -14,7 +14,8 @@
 // `SV_GroupID` and `SV_GroupThreadID`. Each routes through the
 // per-target stage-input shape.
 
-//TEST:SIMPLE(filecheck=HLSL):-target hlsl -stage compute -entry main
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3694: race condition writing to shared resource detected, consider making this write conditional.
+//TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -stage compute -entry main
 //TEST:SIMPLE(filecheck=GLSL):-target glsl -stage compute -entry main
 
 uniform RWStructuredBuffer<uint> buf;

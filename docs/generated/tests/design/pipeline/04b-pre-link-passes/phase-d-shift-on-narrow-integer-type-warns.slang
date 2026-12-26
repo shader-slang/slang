@@ -17,7 +17,9 @@
 // still an Lsh when the validator runs. The caret pins the warning to the
 // shift operator and the annotated text names the operand type.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -stage compute -entry main
+// `no-downstream-validation` is permanent here: without a shader model 6 profile,
+// `slang-test` validates HLSL with FXC, and FXC has no 16-bit integer types (X3000).
+//TEST:SIMPLE(diag=CHECK,exit-code=0,no-downstream-validation):-target hlsl -stage compute -entry main
 
 uniform int16_t s;
 uniform int n;

@@ -14,7 +14,7 @@
 // a constraint failure rather than an argument type mismatch; CHECK pins the
 // constraint message with the constraint text.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 int only<T>(T v) where T == int { return 1; }
 

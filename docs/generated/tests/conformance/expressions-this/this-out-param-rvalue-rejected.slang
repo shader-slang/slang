@@ -14,7 +14,7 @@
 // be rejected at compile time. CHECK confirms E30047 fires at the call site,
 // proving the l-value requirement for `out` arguments is enforced.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void fill(out int x) { x = 42; }
 int makeVal() { return 5; }

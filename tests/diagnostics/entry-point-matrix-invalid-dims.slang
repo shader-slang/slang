@@ -3,10 +3,10 @@
 // range matrix types can still be declared and used internally on targets
 // that can support them.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=PARAM,non-exhaustive):-target spirv -entry matDimParam -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=RET,non-exhaustive):-target spirv -entry matDimReturn -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=FIELD,non-exhaustive):-target spirv -entry matDimField -stage vertex
-//DIAGNOSTIC_TEST:SIMPLE(diag=ZERO,non-exhaustive):-target spirv -entry matDimZero -stage vertex
+//TEST:SIMPLE(diag=PARAM,non-exhaustive):-target spirv -entry matDimParam -stage vertex
+//TEST:SIMPLE(diag=RET,non-exhaustive):-target spirv -entry matDimReturn -stage vertex
+//TEST:SIMPLE(diag=FIELD,non-exhaustive):-target spirv -entry matDimField -stage vertex
+//TEST:SIMPLE(diag=ZERO,non-exhaustive):-target spirv -entry matDimZero -stage vertex
 //TEST:SIMPLE(filecheck=BOUNDS): -target hlsl -entry matDimBounds -stage vertex
 
 // R=4, C=5 (from issue #9450 reproducer)

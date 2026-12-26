@@ -1,0 +1,34 @@
+result code = 0
+standard error = {
+}
+standard output = {
+breakFromEndlessLoop 0: a0 after end -> 100
+breakFromEndlessLoop 1: b0 a0 a1 after end -> 100
+breakFromEndlessLoop 2: b0 a0 b1 a1 a2 after end -> 100
+loopThatAlwaysLeaves 0: a end -> 200
+loopThatAlwaysLeaves 1: b a after end -> 201
+continueInLoops: test0 w0 test1 body1 w1 test2 d0 test1 body1 d1 test2 -> 300
+breakWithLabel inner: body00 i00 i01 o0 after end -> 400
+breakWithLabel none: body00 i00 body01 i01 between0 o0 body10 i10 body11 i11 between1 o1 after end -> 400
+bothBranchesLeave 0: then a0 else a1 end -> 500
+bothBranchesLeave 1: else a0 end -> 501
+exitsInDeferBody 0: start i0 after-loop -> 600
+exitsInDeferBody 1: start i0 i1 after-loop -> 600
+exitsInDeferBody 2: start i0 body1 i1 i2 after-loop -> 600
+switchExits 0: zero behind-switch iter0 zero-second zero behind-switch iter1 end -> 701
+switchExits 1: one iter0 one iter1 end -> 700
+switchExits 2: default other behind-switch iter0 other behind-switch iter1 end -> 701
+doCatch 0: not-thrown body2 body1 after end -> 800
+doCatch 1: body1 caught handler after end -> 800
+doCatchAll 0: not-thrown first body0 body1 -> 900
+doCatchAll 1: first body0 body1 caught -> 900
+throwInBody 0: a caught -> 1000
+throwInBody 1: b a caught -> 1000
+throwInBody 2: b not-thrown a -> 1000
+errorInLoop thrown: i0 i1 body caught end -> 1100
+errorInLoop not thrown: i0 i1 i2 not-thrown body end -> 1100
+unreachableDefers 0: b a -> 1200
+unreachableDefers 1: c a -> 1201
+localsInEndlessLoop 0: +100 +0 -0 after -100 -> 1300
+localsInEndlessLoop 1: +100 +0 -0 +1 -1 after -100 -> 1300
+}

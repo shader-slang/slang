@@ -11,7 +11,7 @@
 // Verifies that a generic argument must name a resolvable type before a
 // `specialize` can be built. The identifier does not resolve, so the CHECK
 // pins the undefined-identifier diagnostic under the argument's caret span.
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
 
 T identity<T>(T x) { return x; }
 

@@ -1,9 +1,9 @@
 ---
 generated: true
 model: claude-sonnet-5-5
-generated_at: 2026-11-03T00:00:00Z
-source_commit: 2518a942d59b1228fc8cc70a37739baab82b6002
-watched_paths_digest: 8ab8bbe9091c2f5b7cdba8789fd7fe31e3c94786be663f97327c6d08d614df5b
+generated_at: 2026-12-14T23:11:52Z
+source_commit: c952aaa8327db8c55b9718e82f5434a6d52d9248
+watched_paths_digest: 75b560c8e6886a946ac7ba207fe6c00f55252c0ceeb9185674ca957a06743c78
 warning: "Auto-generated. May drift from source. Do not edit by hand."
 ---
 
@@ -49,10 +49,10 @@ assuming a mechanism lives wholly on one page.
 
 | Page | Topic | Primary source |
 | --- | --- | --- |
-| [scopes.md](scopes.md) | The `Scope` record, which AST nodes own a scope, sibling scopes, and the order scopes are consulted | [slang-ast-base.h](../../../../source/slang/slang-ast-base.h), [slang-parser.cpp](../../../../source/slang/slang-parser.cpp), [slang-check-decl.cpp](../../../../source/slang/slang-check-decl.cpp) |
-| [lookup.md](lookup.md) | The lookup entry points; masks and option bits, inheritance and transparent-member walks, breadcrumbs, shadowing | [slang-lookup.h](../../../../source/slang/slang-lookup.h), [slang-lookup.cpp](../../../../source/slang/slang-lookup.cpp) |
-| [visibility.md](visibility.md) | `public` / `internal` / `private`, the per-language-version defaults, and where the visibility filter runs | [slang-ast-modifier.h](../../../../source/slang/slang-ast-modifier.h), [slang-check-decl.cpp](../../../../source/slang/slang-check-decl.cpp), [slang-check-expr.cpp](../../../../source/slang/slang-check-expr.cpp) |
-| [overload-resolution.md](overload-resolution.md) | Candidate filtering, conversion-cost ranking, partial generic application, operator overloading | [slang-check-overload.cpp](../../../../source/slang/slang-check-overload.cpp), [slang-check-expr.cpp](../../../../source/slang/slang-check-expr.cpp) |
+| [scopes.md](scopes.md) | The `Scope` record, which AST nodes own a scope, sibling scopes, and the order scopes are consulted | [slang-ast-base.h](../../../../source/slang/ast/slang-ast-base.h), [slang-parser.cpp](../../../../source/slang/parser/slang-parser.cpp), [slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp) |
+| [lookup.md](lookup.md) | The lookup entry points; masks and option bits, inheritance and transparent-member walks, breadcrumbs, shadowing | [slang-lookup.h](../../../../source/slang/semantic-checking/slang-lookup.h), [slang-lookup.cpp](../../../../source/slang/semantic-checking/slang-lookup.cpp) |
+| [visibility.md](visibility.md) | `public` / `internal` / `private`, the per-language-version defaults, and where the visibility filter runs | [slang-ast-modifier.h](../../../../source/slang/ast/slang-ast-modifier.h), [slang-check-decl.cpp](../../../../source/slang/semantic-checking/slang-check-decl.cpp), [slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp) |
+| [overload-resolution.md](overload-resolution.md) | Candidate filtering, conversion-cost ranking, partial generic application, operator overloading | [slang-check-overload.cpp](../../../../source/slang/semantic-checking/slang-check-overload.cpp), [slang-check-expr.cpp](../../../../source/slang/semantic-checking/slang-check-expr.cpp) |
 
 ## Flow diagram
 
@@ -115,7 +115,7 @@ flowchart TD
   not all built by the parser: namespaces and `using` decls acquire
   their `nextSibling` links when a decl is driven to
   `DeclCheckState::ScopesWired`
-  ([slang-ast-support-types.h](../../../../source/slang/slang-ast-support-types.h)),
+  ([slang-ast-support-types.h](../../../../source/slang/ast/slang-ast-support-types.h)),
   a state that sits between modifier checking and signature checking.
   Imported modules are spliced in later, by
   `SemanticsDeclHeaderVisitor::visitImportDecl` at

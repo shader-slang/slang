@@ -1,8 +1,8 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* A test for equality around interface types
 
-This does work. 
+This does work.
 
 It is here, because it seems like an awkward to do things, and only applys to struct like types.
  */
@@ -33,7 +33,7 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 
     A a = { 1 };
     A b = { 2 };
-    
+
     bool isEqual = a.isEqual(b);
 
 	outputBuffer[index] = 1 + int(isEqual);

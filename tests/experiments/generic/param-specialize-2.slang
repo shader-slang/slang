@@ -1,8 +1,8 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
-/* This test trys to specialize an algorithm through generic parameters. 
+/* This test trys to specialize an algorithm through generic parameters.
 
-Using parameters in this way ensures the algorithm in function form 
+Using parameters in this way ensures the algorithm in function form
 will have those values known at compile time, and presumably lead to a specialized version.
 
 Here (with 1 == 1) it's testing if a compile time knowable expression can be used.
@@ -35,10 +35,10 @@ int doThing<a : bool, b : int, c : Enum>()
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
-    
+
     let v = doThing<1 == 1, false, Enum::A>();
-    
+
     outputBuffer[dispatchThreadID.x] = v;
 }

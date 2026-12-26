@@ -2,7 +2,7 @@
 // conflict with each other, with `__ref`, with themselves, and with `const`, because `const __ref`
 // is the legacy spelling of `__ref_readonly`. That spelling, in either order, remains valid.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -experimental-feature
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry main -stage compute -experimental-feature
 
 void readOnlyThenRef(__ref_readonly __ref int x) {}
 //CHECK:                            ^^^^^ E31202

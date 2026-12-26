@@ -14,7 +14,7 @@
 // A static_assert(false, expr) whose message argument is not a
 // literal string falls into the without-message diagnostic path.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 String getMsg() { return "fail"; }
 

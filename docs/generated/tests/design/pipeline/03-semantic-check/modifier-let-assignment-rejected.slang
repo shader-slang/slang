@@ -13,7 +13,7 @@
 // the complementary observation to the mutating-method rule. The binding has a
 // value but no assignable storage. CHECK pins E30011 at the assignment.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

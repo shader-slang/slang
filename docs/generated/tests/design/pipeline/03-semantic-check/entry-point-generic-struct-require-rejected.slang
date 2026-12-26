@@ -16,7 +16,7 @@
 // cannot provide it. CHECK pins E36107 and the note naming `Foo` as the
 // contributing use.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry main -stage vertex
+//TEST:SIMPLE(diag=CHECK,non-exhaustive): -target spirv -emit-spirv-directly -entry main -stage vertex
 
 [require(cpp)]
 struct Foo<T>

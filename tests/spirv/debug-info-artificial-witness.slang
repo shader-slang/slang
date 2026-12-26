@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -g2 -O0 -validate-ir
 //TEST:SIMPLE(filecheck=IR): -no-codegen -dump-ir -g0
-//TEST:COMPILE: tests/spirv/debug-info-artificial-witness.slang -g2 -o tests/spirv/debug-info-artificial-witness.slang-module
-//TEST:SIMPLE_EX(filecheck=CHECK): tests/spirv/debug-info-artificial-witness.slang-module -entry main -stage compute -target spirv-asm -g2 -O0 -validate-ir
+//TEST:COMPILE(id=compile): tests/spirv/debug-info-artificial-witness.slang -g2 -o tests/spirv/debug-info-artificial-witness.slang-module
+//TEST:SIMPLE_EX(filecheck=CHECK, wait=compile): tests/spirv/debug-info-artificial-witness.slang-module -entry main -stage compute -target spirv-asm -g2 -O0 -validate-ir
 
 // Check that synthesized method witnesses are artificial while their authored callees and
 // direct interface implementations remain unflagged, including generic methods and accessors.

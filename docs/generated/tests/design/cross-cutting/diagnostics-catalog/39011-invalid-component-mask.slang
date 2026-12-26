@@ -14,7 +14,7 @@
 // `packoffset(c0.q)` uses an invalid component letter and
 // triggers E39011.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_5_0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -stage compute -entry main -profile sm_5_0
 
 cbuffer Cb
 {

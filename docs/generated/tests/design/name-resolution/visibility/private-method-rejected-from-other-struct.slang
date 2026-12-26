@@ -14,7 +14,7 @@
 // Two unrelated structs are not in each other's parent chain, so
 // access is rejected.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct A
 {

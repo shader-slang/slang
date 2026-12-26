@@ -15,7 +15,7 @@
 // suggestion must appear. CHECK pins E30015 and the suggestion note naming the
 // intended identifier.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 void main()
 {

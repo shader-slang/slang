@@ -14,7 +14,9 @@
 // without an explicit LOD argument (contrast with SampleLevel
 // which lowers to textureSampleLevel and an explicit LOD).
 
-//TEST:SIMPLE(filecheck=CHECK):-target wgsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The output calls `textureSample` in a compute shader, which WGSL allows only in a fragment shader.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target wgsl -entry main -stage compute
 
 Texture2D<float4> tex;
 SamplerState samp;

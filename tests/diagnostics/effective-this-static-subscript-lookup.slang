@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 // A static subscript has no receiver. Lookup from its accessor must therefore use a type base and
 // reject an implicit reference to an instance member.

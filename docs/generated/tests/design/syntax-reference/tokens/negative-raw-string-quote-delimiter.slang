@@ -17,7 +17,7 @@
 // rejected literal then runs to end of file, so the follow-on
 // end-of-file-in-literal diagnostic is annotated too.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 void main()
 {

@@ -14,7 +14,7 @@
 // the annotation supplies exactly 18 carets; the runner compares the annotated
 // column range against the reported one, so a one-column span would fail.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 void main()
 {
     int a = longUndeclaredName;

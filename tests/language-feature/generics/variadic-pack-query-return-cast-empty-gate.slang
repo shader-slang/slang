@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 // `__first`/`__last` are partial operations: applied to a value pack that is not known non-empty
 // (no `where nonempty` constraint), they must be rejected with diagnostic code E30412. This asserts

@@ -1,4 +1,4 @@
-//DISABLE_TEST(compute):COMPARE_COMPUTE_EX:-slang -compute -shaderobj
+//DISABLE_TEST:COMPARE_COMPUTE_EX:-slang -compute -shaderobj
 
 /* Test here is to try and associate a value with a type
 
@@ -13,13 +13,13 @@ enum class Enum
     A, B
 };
 
-struct A 
+struct A
 {
     typedef A Type;
     static const Enum kE = Enum::A;
 };
 
-struct B 
+struct B
 {
     typedef B Type;
     static const Enum kE = Enum::B;
@@ -27,8 +27,8 @@ struct B
 
 [numthreads(4, 1, 1)]
 void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
-{    
+{
     int index = dispatchThreadID.x;
-    let e = B::Type::kE;    
+    let e = B::Type::kE;
     outputBuffer[index] = int(e);
 }

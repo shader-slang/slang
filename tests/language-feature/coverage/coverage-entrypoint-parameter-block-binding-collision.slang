@@ -3,7 +3,7 @@
 // parameters are flattened after coverage instrumentation, so the
 // collision check must scan `IREntryPointLayout`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -trace-coverage-binding 0 0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -stage compute -entry computeMain -profile spirv_1_5 -trace-coverage-binding 0 0
 
 struct Params
 {

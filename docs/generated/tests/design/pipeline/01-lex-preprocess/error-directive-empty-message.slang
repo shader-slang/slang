@@ -13,7 +13,7 @@
 // axis. The diagnostic must still be produced; its formatted text
 // just has nothing after `#error:`.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 #error
 /*CHECK:

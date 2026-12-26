@@ -30,7 +30,7 @@ testable claim. The translation rule is:
 
 - **Testable** ⇔ "if the doc's claim were false, the program-text
   behaviour `slangc` produces would change in a way a `//TEST` or
-  `//DIAGNOSTIC_TEST` directive can observe."
+  `//TEST` directive can observe."
 - **Not testable through slangc** ⇔ "the claim is about the lexer's
   internal tokenization, the AST node class allocated, or a parser
   helper invoked — none of which surface at the CLI."
@@ -106,10 +106,10 @@ The doc enumerates concrete, testable claims:
   the `__check_type<T>(value)` idiom if the bundle is allowed to
   invoke compile-time helpers (see siblings under
   `ast-reference/types`).
-- For **deprecation warnings** (octal), use `//DIAGNOSTIC_TEST` with
+- For **deprecation warnings** (octal), use `//TEST` with
   a diagnostic-code CHECK or a position-anchored CHECK at the literal.
 - For **errors** (e.g. `08` — invalid octal digit), use
-  `//DIAGNOSTIC_TEST` and pin the diagnostic.
+  `//TEST` and pin the diagnostic.
 
 ### What NOT to test
 

@@ -15,7 +15,7 @@
 // conformance rather than against the member. CHECK pins E38029 naming the
 // conforming type and the interface.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 
 interface IBar
 {

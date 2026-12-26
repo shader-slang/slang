@@ -15,7 +15,7 @@
 // the constraining position rejects a non-interface type rather than treating
 // it as a base-class requirement.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl
+//TEST:SIMPLE(diag=CHECK):-target hlsl
 
 struct Base
 {

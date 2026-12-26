@@ -13,7 +13,7 @@
 // fixed-size local array is rejected by checkForOutOfBoundAccess
 // (Phase B, table row 23). The error fires before SPIR-V emit.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv-asm -entry main -stage compute
 
 RWStructuredBuffer<int> outBuf;
 

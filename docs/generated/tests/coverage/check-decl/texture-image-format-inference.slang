@@ -16,7 +16,9 @@
 // qualifier GLSL emission writes for each declaration, which is the only
 // user-visible evidence of what the inference chose.
 
-//TEST:SIMPLE(filecheck=CHECK):-target glsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when glslang accepts the output. The GLSL declares images of the
+// types `u8image2D` and `i8image2D`, which GLSL does not have.
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target glsl -entry main -stage compute
 
 RWTexture2D<uint8_t> a0;
 RWTexture2D<vector<uint8_t, 2> > a1;

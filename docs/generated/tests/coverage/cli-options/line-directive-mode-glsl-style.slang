@@ -25,11 +25,17 @@
 // spirv-asm never emits `#line` (debug info is carried by OpLine under `-g`),
 // so it is recorded in the README Untested-claims table.
 
-//TEST:SIMPLE(filecheck=GLSL):-target hlsl -line-directive-mode glsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X1500: syntax error: unexpected integer '0l'
+//TEST:SIMPLE(filecheck=GLSL,no-downstream-validation):-target hlsl -line-directive-mode glsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=GLNUM):-target glsl -line-directive-mode glsl -entry main -stage compute
-//TEST:SIMPLE(filecheck=MTNUM):-target metal -line-directive-mode glsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when the Metal compiler accepts the output.
+// `-line-directive-mode glsl` makes `#line` directives with a number in place of the file name,
+// which the Metal compiler rejects.
+//TEST:SIMPLE(filecheck=MTNUM,no-downstream-validation):-target metal -line-directive-mode glsl -entry main -stage compute
 //TEST:SIMPLE(filecheck=MTCSTY):-target metal -entry main -stage compute
-//TEST:SIMPLE(filecheck=WGNUM):-target wgsl -line-directive-mode glsl -entry main -stage compute
+// TODO: Remove `no-downstream-validation` when the WGSL output is valid.
+// The output has `#line` directives, which WGSL does not have.
+//TEST:SIMPLE(filecheck=WGNUM,no-downstream-validation):-target wgsl -line-directive-mode glsl -entry main -stage compute
 
 [shader("compute")]
 [numthreads(1, 1, 1)]

@@ -19,8 +19,8 @@
 // qualified "Pair.sum" of the member function) shows each child landed
 // under a parent instead of being dropped or flattened to module scope.
 
-//TEST:COMPILE: docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-rebuilds-nested-children.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-rebuilds-nested-children.slang-module
-//TEST:SIMPLE(filecheck=CHECK): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-rebuilds-nested-children.slang-module
+//TEST:COMPILE(id=compile): docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-rebuilds-nested-children.slang -o docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-rebuilds-nested-children.slang-module
+//TEST:SIMPLE(filecheck=CHECK, wait=compile): -dump-module docs/generated/tests/design/cross-cutting/serialization/module-roundtrip-rebuilds-nested-children.slang-module
 
 module module_roundtrip_rebuilds_nested_children;
 

@@ -14,7 +14,8 @@
 // SPIR-V emits `SubgroupSize`, confirming the wave-size query is mapped to the
 // target-defined built-in rather than being folded away.
 
-//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry computeMain -stage compute
+// TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveGetLaneCount'
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-SPV):-target spirv-asm -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-GLSL):-target glsl -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=CHECK-METAL):-target metal -entry computeMain -stage compute

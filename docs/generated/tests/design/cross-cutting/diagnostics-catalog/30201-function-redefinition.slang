@@ -14,7 +14,7 @@
 // A function may be declared many times but defined once. A second body for the
 // same signature is a redefinition, which the CHECK pins by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void f() {}
 void f() {}
 void main() { f(); }

@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
+//TEST:SIMPLE(diag=CHECK, non-exhaustive): -experimental-feature
 
 // Verify that builtin scalar numeric constraints exclude Boolean and user-defined values.
 
@@ -25,6 +25,11 @@ struct CustomNumeric : IScalarNumeric, INumericExtrema
     static This fromScalar(This value)
     {
         return value;
+    }
+
+    static This selectComponents(Mask condition, This ifTrue, This ifFalse)
+    {
+        return condition ? ifTrue : ifFalse;
     }
 
     static This zero()

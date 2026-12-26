@@ -57,7 +57,7 @@ that **the identifier is in fact bound to its documented role**.
      reaches the corresponding parse path (`if (c) { ... } else { ... }`,
      `for (...) { break; }`, `do { ... } while (c)`, `switch / case /
 default`, etc.) and observe the runtime effect. Negative form:
-     `//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK):` to verify the
+     `//TEST:SIMPLE(filecheck=CHECK):` to verify the
      keyword's misuse is rejected (e.g. `let x = ...; x = ...;` for
      immutability).
    - **decl keywords** — declare a `typealias`, `typedef`,
@@ -122,9 +122,9 @@ spelling of a modifier as it appears in the parser's syntax table).
 You may **not** mine them for behavioral claims that the doc does not
 make.
 
-- `source/slang/slang-parser.cpp`
-- `source/slang/slang-syntax.h`
-- `source/slang/slang-syntax.cpp`
+- `source/slang/parser/slang-parser.cpp`
+- `source/slang/ast/slang-syntax.h`
+- `source/slang/ast/slang-syntax.cpp`
 
 ## Test directives
 
@@ -144,7 +144,7 @@ by the type of claim:
   `groupshared` becomes `groupshared` in HLSL and `shared` in GLSL),
   add one `//TEST:SIMPLE` line per feasible text-emit target with
   distinct `CHECK_<TARGET>` blocks.
-- `//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK):` — use for "the
+- `//TEST:SIMPLE(filecheck=CHECK):` — use for "the
   keyword's misuse is rejected" claims (e.g. `let` immutability,
   `private` member of a `public` struct).
 - `//TEST:SIMPLE(filecheck=CHECK):-target cpp -entry main -stage compute` —

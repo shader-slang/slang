@@ -359,6 +359,11 @@
       "title": "[slangi] VM constants-OOB on printf after short-circuit logic-and/or",
       "url": "https://github.com/shader-slang/slang/issues/11375"
     },
+    "slangi-vm-matrix-mij-swizzle-working-set-oob": {
+      "fixed_at": "dc047df10e50",
+      "note": "Re-ran docs/generated/tests/conformance/expressions-member-access/matrix-mij-zero-based.slang (INTERPRET); it passes on Linux CI (nightly run 49712016824) and on a local Windows release build.",
+      "title": "[slangi] matrix `_mij` swizzle triggers working-set OOB"
+    },
     "slangi-vm-ternary-short-circuits-against-spec": {
       "issue": 11403,
       "labels": [

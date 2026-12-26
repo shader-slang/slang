@@ -14,7 +14,7 @@
 // HLSL-style mesh outputs must be arrays. A scalar output parameter
 // triggers the must-be-array error.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage mesh
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage mesh
 
 struct V { float4 pos : SV_POSITION; };
 

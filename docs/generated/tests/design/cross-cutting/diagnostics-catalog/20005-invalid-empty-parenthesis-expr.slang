@@ -15,7 +15,7 @@
 // the dedicated empty-parentheses error rather than a generic syntax error,
 // showing the parser recognises this shape specifically.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void main() { int x = (); }
 
 //CHECK: E20005

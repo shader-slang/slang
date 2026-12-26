@@ -14,7 +14,9 @@
 // -stage vertex on the command line but [shader("fragment")] on
 // the entry point triggers E38006.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive): -target hlsl -stage vertex -entry main -profile sm_5_0
+// `no-downstream-validation` is permanent here: the test compiles a fragment entry point
+// as a vertex shader on purpose, and FXC rejects the `SV_Target` output of a vertex shader (X4502).
+//TEST:SIMPLE(diag=CHECK,non-exhaustive,exit-code=0,no-downstream-validation): -target hlsl -stage vertex -entry main -profile sm_5_0
 
 [shader("fragment")]
 float4 main() : SV_Target

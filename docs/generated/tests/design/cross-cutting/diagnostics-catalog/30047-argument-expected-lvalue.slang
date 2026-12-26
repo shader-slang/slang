@@ -15,7 +15,7 @@
 // an l-value. Passing a literal gives nothing to write back to, which the CHECK
 // observes by code.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 void f(out int x) { x = 1; }
 void main() { f(1); }
 

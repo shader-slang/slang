@@ -14,7 +14,7 @@
 // A mesh shader entry point missing `[outputtopology(...)]`
 // triggers E38047.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -O0
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target spirv -O0
 
 [shader("mesh")]
 [numthreads(1,1,1)]

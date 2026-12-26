@@ -14,7 +14,7 @@
 // Reading `.value` from an Optional that is statically `none`
 // triggers the none-optional-access diagnostic.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):-target hlsl -entry main -stage compute
 
 RWStructuredBuffer<int> o;
 

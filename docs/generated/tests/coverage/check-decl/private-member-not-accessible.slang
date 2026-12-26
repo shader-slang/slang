@@ -16,7 +16,7 @@
 // fails accessibility even in the same translation unit. The caret CHECKs
 // pin both observed diagnostics emitted at the read site (E30600).
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
+//TEST:SIMPLE(diag=CHECK):-target hlsl -entry main -stage compute
 
 struct S { private int c; }
 RWStructuredBuffer<int> o;

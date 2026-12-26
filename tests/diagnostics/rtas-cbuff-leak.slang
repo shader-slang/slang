@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -entry computeMain -target spirv -stage compute -preserve-params
+//TEST:SIMPLE(filecheck=CHECK): -entry computeMain -target spirv -stage compute -preserve-params
 
 // RTAS can't be a part of this binding, and will leak to a different binding.
 //

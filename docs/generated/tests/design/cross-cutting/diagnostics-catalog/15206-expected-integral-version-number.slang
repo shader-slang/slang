@@ -13,7 +13,7 @@
 
 // Minimum reproduction for diagnostic E15206.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,non-exhaustive):
+//TEST:SIMPLE(diag=CHECK,non-exhaustive):
 #version not_an_int
 void main() {}
 

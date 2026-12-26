@@ -15,7 +15,7 @@
 // form naming 'missing' and 'A', and the stable error code, so the test
 // pins the identity of the diagnostic rather than its phrasing alone.
 
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK):
+//TEST:SIMPLE(diag=CHECK):
 
 struct A
 {

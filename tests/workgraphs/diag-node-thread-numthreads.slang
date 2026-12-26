@@ -1,4 +1,4 @@
-//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
+//TEST:SIMPLE(diag=CHECK): -target hlsl -stage node -entry main -profile lib_6_8 -experimental-feature
 import experimental.workgraph;
 
 // Thread-launch node shaders use an implicit [numthreads(1, 1, 1)].
