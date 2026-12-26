@@ -2,10 +2,14 @@
 //TEST:SIMPLE(filecheck=SM6_10): -target hlsl -entry computeMain -profile cs_6_10
 //TEST:SIMPLE(filecheck=MESH): -target hlsl -entry meshMain -profile ms_6_10
 //TEST:SIMPLE(filecheck=AMPLIFICATION): -target hlsl -entry amplificationMain -profile as_6_10
+//TEST:SIMPLE(filecheck=DXIL): -target dxil-asm -entry computeMain -profile cs_6_10
+//TEST:SIMPLE(filecheck=DXIL): -target dxil-asm -entry meshMain -profile ms_6_10
+//TEST:SIMPLE(filecheck=DXIL): -target dxil-asm -entry amplificationMain -profile as_6_10
 
 // `WaveGetWaveIndex` and `WaveGetNumWaves` lower to the `GetGroupWaveIndex` and
-// `GetGroupWaveCount` intrinsics of Shader Model 6.10. Earlier shader models have no wave index,
-// so we compute it from the group index, and the wave count from the workgroup size.
+// `GetGroupWaveCount` intrinsics of Shader Model 6.10, which DXC compiles to the DXIL operations
+// of the same names. Earlier shader models have no wave index, so we compute it from the group
+// index, and the wave count from the workgroup size.
 
 RWStructuredBuffer<uint> outputBuffer;
 
@@ -61,3 +65,6 @@ void amplificationMain()
 
 // AMPLIFICATION-DAG: GetGroupWaveIndex()
 // AMPLIFICATION-DAG: GetGroupWaveCount()
+
+// DXIL-DAG: @dx.op.getGroupWaveIndex(
+// DXIL-DAG: @dx.op.getGroupWaveCount(
