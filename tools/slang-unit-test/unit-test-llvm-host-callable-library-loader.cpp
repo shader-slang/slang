@@ -52,8 +52,9 @@ private:
     bool refusesSlangRuntime;
 };
 
-// A shared library that gives every symbol of `library` except `createLLVMBuilder_V4`, which is
-// what the compiler sees of the `slang-llvm` library of a release before that function.
+// A shared library that gives every symbol of `library` except `createLLVMBuilder_V4` and
+// `getLLVMTargetCCallingConvention_V1`, which came with it. The rest is what the compiler sees
+// of the `slang-llvm` library of a release before these functions.
 class LibraryWithoutBuilderVersion4 : public ComBaseObject, public ISlangSharedLibrary
 {
 public:
@@ -71,7 +72,9 @@ public:
 
     SLANG_NO_THROW void* SLANG_MCALL findSymbolAddressByName(char const* name) SLANG_OVERRIDE
     {
-        if (UnownedStringSlice(name) == UnownedStringSlice("createLLVMBuilder_V4"))
+        const UnownedStringSlice nameSlice(name);
+        if (nameSlice == UnownedStringSlice("createLLVMBuilder_V4") ||
+            nameSlice == UnownedStringSlice("getLLVMTargetCCallingConvention_V1"))
             return nullptr;
         return library->findSymbolAddressByName(name);
     }
@@ -174,11 +177,13 @@ void reportDiagnostics(slang::IBlob* diagnostics)
     }
 }
 
-// Checks that the compilation of `source` fails with the error that names
-// `createLLVMBuilder_V4` and `neededBy`, and not with an internal error of the compiler.
-void checkNeedsBuilderVersion4(
+// Checks that the compilation of `source` fails with the error that names the function
+// `functionName` of the `slang-llvm` library and `neededBy`, and not with an internal error of
+// the compiler.
+void checkNeedsLibraryFunction(
     slang::IGlobalSession* globalSession,
     const char* source,
+    const char* functionName,
     const char* neededBy)
 {
     ComPtr<ISlangSharedLibrary> sharedLibrary;
@@ -193,9 +198,19 @@ void checkNeedsBuilderVersion4(
         (const char*)diagnostics->getBufferPointer(),
         diagnostics->getBufferSize());
     StringBuilder expected;
-    expected << "has no function 'createLLVMBuilder_V4', which " << neededBy << " needs";
+    expected << "has no function '" << functionName << "', which " << neededBy << " needs";
     SLANG_CHECK(diagnosticText.indexOf(expected.getUnownedSlice()) >= 0);
     SLANG_CHECK(diagnosticText.indexOf(UnownedStringSlice("internal error")) < 0);
+}
+
+// Checks that the compilation of `source` fails with the error that names
+// `createLLVMBuilder_V4` and `neededBy`, and not with an internal error of the compiler.
+void checkNeedsBuilderVersion4(
+    slang::IGlobalSession* globalSession,
+    const char* source,
+    const char* neededBy)
+{
+    checkNeedsLibraryFunction(globalSession, source, "createLLVMBuilder_V4", neededBy);
 }
 
 } // namespace
@@ -405,5 +420,23 @@ SLANG_UNIT_TEST(llvmLibraryWithoutBuilderVersion4, NoRenderApi)
             }
             )";
         checkNeedsBuilderVersion4(globalSession, exchangeSource, "an atomic operation");
+    }
+
+    // A function that native code calls takes a vector as C passes a struct of its elements,
+    // which depends on the calling convention of the target. The library tells the convention
+    // from the release with version 4 on, so the compilation fails with the error that names
+    // the function that tells it.
+    {
+        const char* vectorSource = R"(
+            export __extern_cpp float sumOf(float2 v)
+            {
+                return v.x + v.y;
+            }
+            )";
+        checkNeedsLibraryFunction(
+            globalSession,
+            vectorSource,
+            "getLLVMTargetCCallingConvention_V1",
+            "the C calling convention of this function");
     }
 }
