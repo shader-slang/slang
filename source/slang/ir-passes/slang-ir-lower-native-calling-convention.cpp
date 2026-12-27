@@ -177,10 +177,9 @@ struct NativeCallingConventionContext
     TargetRequest* targetReq;
     DiagnosticSink* sink;
 
-    /// Whether the `slang-llvm` library has told the convention of the target. It has not when
-    /// there is no library, or when the library is older than the compiler. The back end
-    /// reports either case, because a library that has the builder that every LLVM target
-    /// requires has `getLLVMTargetCCallingConvention_V1` as well.
+    /// Whether the `slang-llvm` library is there, and whether it can tell the convention of a
+    /// target. A library that is older than the compiler cannot.
+    bool hasLibrary = false;
     bool hasConventionQuery = false;
     TargetCCallingConvention convention = TargetCCallingConvention::Unknown;
     String targetTriple;
@@ -216,6 +215,7 @@ struct NativeCallingConventionContext
         ISlangSharedLibrary* library = targetReq->getSession()->getOrLoadSlangLLVM();
         if (!library)
             return;
+        hasLibrary = true;
 
         // The code of a host-callable target runs in this process, whatever triple the options
         // name, so the back end emits it for the host.
@@ -830,6 +830,18 @@ struct NativeCallingConventionContext
 
     void diagnoseUnsupportedConvention(IRInst* func, SourceLoc location, IRType* type)
     {
+        if (!hasConventionQuery)
+        {
+            // The library of an older release cannot tell the convention of the target, and its
+            // builder cannot emit what a convention needs. An older library is a state of the
+            // installation, not a defect of the compiler, so we report the error that the back
+            // end reports for code that needs a newer builder.
+            sink->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
+                .functionName = "getLLVMTargetCCallingConvention_V1",
+                .neededBy = "the C calling convention of this function",
+                .location = func->sourceLoc});
+            return;
+        }
         sink->diagnose(Diagnostics::NativeCallingConventionNotSupportedOnTarget{
             .func = func,
             .type = type,
@@ -1615,9 +1627,8 @@ struct NativeCallingConventionContext
 
     void processModule()
     {
-        // Without a library that tells the convention, the back end reports that it cannot
-        // generate code.
-        if (!hasConventionQuery)
+        // Without the library, the back end reports that it cannot generate code.
+        if (!hasLibrary)
             return;
 
         List<IRFunc*> funcs;
