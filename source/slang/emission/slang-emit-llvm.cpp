@@ -2774,6 +2774,10 @@ struct LLVMEmitter
     // with the LLVM values `args`.
     LLVMInst* emitCallThroughAddress(IRCall* callInst, Slice<LLVMInst*> args)
     {
+        // The builder of an older library does not have the method that we call below, and
+        // `checkBuilderVersion` has rejected a module with a call through an address for it.
+        SLANG_RELEASE_ASSERT(builderHasVersion4);
+
         // The type of the address is the type of the function, which gives the call its
         // signature.
         auto callee = callInst->getCallee();
@@ -3740,7 +3744,15 @@ struct LLVMEmitter
     {
         if (as<IRAtomicOperation>(inst))
             return "an atomic operation";
-        return nullptr;
+        switch (inst->getOp())
+        {
+        case kIROp_Call:
+            return isCallThroughAddress(cast<IRCall>(inst))
+                       ? "a call through the address of a function"
+                       : nullptr;
+        default:
+            return nullptr;
+        }
     }
 
     // Fails, with a diagnostic, if the code of `irModule` needs a builder of version 4 and the

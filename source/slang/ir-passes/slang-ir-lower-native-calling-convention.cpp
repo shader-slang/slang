@@ -839,7 +839,7 @@ struct NativeCallingConventionContext
             sink->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
                 .functionName = "getLLVMTargetCCallingConvention_V1",
                 .neededBy = "the C calling convention of this function",
-                .location = func->sourceLoc});
+                .location = location});
             return;
         }
         sink->diagnose(Diagnostics::NativeCallingConventionNotSupportedOnTarget{

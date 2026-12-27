@@ -439,4 +439,23 @@ SLANG_UNIT_TEST(llvmLibraryWithoutBuilderVersion4, NoRenderApi)
             "getLLVMTargetCCallingConvention_V1",
             "the C calling convention of this function");
     }
+
+    // A `[DllImport]` function is called through the address that it loads, and the builder
+    // emits a call through an address from version 4 on. The signature of this import needs no
+    // calling convention, so the back end is the one that reports the library.
+    {
+        const char* importSource = R"(
+            [DllImport("library-of-llvmLibraryWithoutBuilderVersion4", "parse")]
+            int parse(NativeString text);
+
+            export __extern_cpp int parseSeven()
+            {
+                return parse("7");
+            }
+            )";
+        checkNeedsBuilderVersion4(
+            globalSession,
+            importSource,
+            "a call through the address of a function");
+    }
 }
