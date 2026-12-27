@@ -458,4 +458,19 @@ SLANG_UNIT_TEST(llvmLibraryWithoutBuilderVersion4, NoRenderApi)
             importSource,
             "a call through the address of a function");
     }
+
+    // A `[DllExport]` function is exported from the image that holds its code, and the builder
+    // exports a function from version 4 on; an older one would leave the function out of the
+    // exports without a word. The signature of this function needs no calling convention
+    // either, so the back end reports the library.
+    {
+        const char* exportSource = R"(
+            [DllExport]
+            export int addTwo(int x)
+            {
+                return x + 2;
+            }
+            )";
+        checkNeedsBuilderVersion4(globalSession, exportSource, "a [DllExport] function");
+    }
 }

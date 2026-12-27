@@ -2872,7 +2872,13 @@ struct LLVMEmitter
             // function, not whether the code that loads the image can see it, and an entry
             // point is no export either.
             if (isDllExportDefinition(func))
+            {
+                // The builder of a library without `createLLVMBuilder_V4` ignores the attribute,
+                // and `checkBuilderVersion` has rejected a module with a `[DllExport]` function
+                // for such a library.
+                SLANG_RELEASE_ASSERT(builderHasVersion4);
                 funcAttributes |= SLANG_LLVM_FUNC_ATTR_EXPORTED;
+            }
         }
 
         // Attach attributes based on decorations!
@@ -3751,9 +3757,25 @@ struct LLVMEmitter
             return isCallThroughAddress(cast<IRCall>(inst))
                        ? "a call through the address of a function"
                        : nullptr;
+        case kIROp_Func:
+            // The builder exports a function from an image from version 4 on.
+            return isDllExportDefinition(cast<IRFunc>(inst)) ? "a [DllExport] function" : nullptr;
         default:
             return nullptr;
         }
+    }
+
+    // Reports `inst` if it needs a builder of version 4, and returns whether it does.
+    bool diagnoseIfNeedsBuilderVersion4(IRInst* inst)
+    {
+        auto feature = getFeatureOfBuilderVersion4(inst);
+        if (!feature)
+            return false;
+        getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
+            .functionName = "createLLVMBuilder_V4",
+            .neededBy = feature,
+            .location = inst->sourceLoc});
+        return true;
     }
 
     // Fails, with a diagnostic, if the code of `irModule` needs a builder of version 4 and the
@@ -3769,6 +3791,8 @@ struct LLVMEmitter
         // one of them has the same remedy.
         for (auto globalInst : irModule->getGlobalInsts())
         {
+            if (diagnoseIfNeedsBuilderVersion4(globalInst))
+                return SLANG_FAIL;
             auto code = as<IRGlobalValueWithCode>(globalInst);
             if (!code)
                 continue;
@@ -3776,14 +3800,8 @@ struct LLVMEmitter
             {
                 for (auto inst : block->getChildren())
                 {
-                    auto feature = getFeatureOfBuilderVersion4(inst);
-                    if (!feature)
-                        continue;
-                    getSink()->diagnose(Diagnostics::SlangLlvmLibraryLacksBuilder{
-                        .functionName = "createLLVMBuilder_V4",
-                        .neededBy = feature,
-                        .location = inst->sourceLoc});
-                    return SLANG_FAIL;
+                    if (diagnoseIfNeedsBuilderVersion4(inst))
+                        return SLANG_FAIL;
                 }
             }
         }
