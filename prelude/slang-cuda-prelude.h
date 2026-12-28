@@ -2023,6 +2023,11 @@ SLANG_FORCE_INLINE SLANG_CUDA_CALL __half F16_round(__half f)
     return ::hrint(f);
 }
 
+SLANG_FORCE_INLINE SLANG_CUDA_CALL __half F16_rint(__half f)
+{
+    return ::hrint(f);
+}
+
 SLANG_FORCE_INLINE SLANG_CUDA_CALL __half F16_sin(__half f)
 {
     return ::hsin(f);
@@ -2221,6 +2226,10 @@ SLANG_FORCE_INLINE SLANG_CUDA_CALL float F32_floor(float f)
 SLANG_FORCE_INLINE SLANG_CUDA_CALL float F32_round(float f)
 {
     return ::roundf(f);
+}
+SLANG_FORCE_INLINE SLANG_CUDA_CALL float F32_rint(float f)
+{
+    return ::rintf(f);
 }
 // SLANG_CUDA_ENABLE_FAST_MATH is emitted (as `1`) into the CUDA output by Slang's
 // CUDA back-end under `-fp-mode fast`. When nonzero, the transcendental wrappers that
@@ -2447,6 +2456,10 @@ SLANG_FORCE_INLINE SLANG_CUDA_CALL double F64_floor(double f)
 SLANG_FORCE_INLINE SLANG_CUDA_CALL double F64_round(double f)
 {
     return ::round(f);
+}
+SLANG_FORCE_INLINE SLANG_CUDA_CALL double F64_rint(double f)
+{
+    return ::rint(f);
 }
 SLANG_FORCE_INLINE SLANG_CUDA_CALL double F64_sin(double f)
 {

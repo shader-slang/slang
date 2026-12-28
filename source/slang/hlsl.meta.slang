@@ -15893,6 +15893,7 @@ T rint(T x)
 {
     __target_switch
     {
+    case cuda: __intrinsic_asm "$P_rint($0)";
     case glsl: __intrinsic_asm "roundEven";
     case metal: __intrinsic_asm "rint";
     case spirv: return spirv_asm {
