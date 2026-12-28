@@ -11,10 +11,10 @@ Choose where to put a test based on what it protects.
   both possible implementations and their data so code generation can emit the correct call.
 
 Use the existing [`slang-test` suite](../../tools/slang-test/README.md) for contracts
-visible in diagnostics, IR dumps or program output. Put those cases here. When a
-later stage can hide a wrong internal decision, add a focused test in
+visible in diagnostics, IR dumps or program output. Put those cases here. When
+another stage can hide a wrong decision, add a focused test in
 [`slang-static-unit-test`](../../tools/slang-static-unit-test/) that queries the
-decision directly.
+checked AST or runs an IR pass directly.
 
 ## Checking the same contract in both suites
 
@@ -81,6 +81,29 @@ for a concrete struct in both orders. An uninitialized global must produce
 E30045. Even with `-zero-initialize`, reading `pair.current.value` before
 assigning `pair.current` must produce E41046.
 
+### Tracking two paths that share a field key
+
+Suppose `Pair` contains two `Box<Counter>` fields named `left` and `right`.
+Both uses of `item` refer to the same field declaration in `Box<T>`. Lowering
+therefore uses the same IR key for the last step of both paths. Definite
+assignment needs the entire path to decide which box a write initializes.
+
+The [source cases](class-reference-paths.slang) check both sides of that contract.
+
+- After only `pair.left.item` is assigned, returning an `out Pair` must report
+  E41042 for `pair.right.item`. Reading that field on a local must report E41046.
+- Assigning the whole left box makes `pair.left.item` safe to read even while
+  the right box remains unassigned.
+- When both fields are assigned, the IR must carry both
+  `HoldsClassReference(%left, %item)` and `HoldsClassReference(%right, %item)`.
+  The test follows each input to its own store.
+
+The [static IR test](../../tools/slang-static-unit-test/unit-test-ir-class-reference-path.cpp)
+supplies those two paths directly to `checkClassReferenceInitialization`.
+It expects E41042 with only the left store and success after adding the right
+store. This isolates the analysis even if the front end diagnoses the same
+missing assignment earlier.
+
 ## Running the tests
 
 Run the source tests from the repository root with FileCheck and a host C++ compiler.
@@ -89,13 +112,13 @@ Run the source tests from the repository root with FileCheck and a host C++ comp
 build/Release/bin/slang-test -api cpu tests/architecture/
 ```
 
-To isolate the declaration or field order cases, use the prefix
-`tests/architecture/class-reference-order` or `tests/architecture/class-reference-siblings`.
+To run one group, pass its file prefix, for example
+`tests/architecture/class-reference-paths` for the nested field cases.
 
 Check the number of ignored tests. The runner can skip FileCheck tests when FileCheck is
 unavailable and executable tests when it cannot find a host compiler.
 
-Run the classifier tests in a [static build](../../docs/design/static-linked-unit-testing.md).
+Run the AST and IR tests in a [static build](../../docs/design/static-linked-unit-testing.md).
 The following example keeps it in a separate build directory and assumes that
 tests and Slang RHI are enabled.
 
@@ -104,6 +127,7 @@ cmake --preset default -B build-static -DSLANG_LIB_TYPE=STATIC
 cmake --build build-static --config Release --target slang-static-unit-test
 build-static/Release/bin/slang-static-unit-test classReferenceKindUsesSubstitutedFieldTypes
 build-static/Release/bin/slang-static-unit-test requiredClassReferenceSurvivesOptionalSibling
+build-static/Release/bin/slang-static-unit-test classReferenceAssignmentUsesFullPath
 ```
 
 ## Other contracts
@@ -138,4 +162,5 @@ step. Verify that the IR check fails even when the CPU output matches the contro
 
 An IR dump only shows the state at that checkpoint. For example, definite assignment
 has already run by `LOWER-TO-IR`. The dump shows which annotations survived. The
-classifier test checks the AST decision independently of that dump.
+classifier tests check the AST decision and the direct IR test checks how the
+analysis uses the annotations.
