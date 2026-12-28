@@ -104,6 +104,26 @@ It expects E41042 with only the left store and success after adding the right
 store. This isolates the analysis even if the front end diagnoses the same
 missing assignment earlier.
 
+### Deferring initialization checks until specialization
+
+The [deferred initialization cases](class-reference-deferred.slang) return an
+uninitialized local of type `Pair<A, B>`. Each field has its own type parameter.
+The return can produce one class-reference error, but lowering must preserve a
+`DeferredClassReferenceCheck` for **each** field. Only specialization can tell
+which fields hold references.
+
+| Specialized local        | Expected result at the return |
+| ------------------------ | ----------------------------- |
+| `Pair<int, Counter>`     | E41046 for `pair.second`      |
+| `Pair<Counter, int>`     | E41046 for `pair.first`       |
+| `Pair<Counter, Counter>` | One E41046 for `pair.first`   |
+| `Pair<int, int>`         | Compiles                      |
+
+The IR check looks for both field keys before the generic return. Keeping only
+the first check would miss the error in the first row. A separate case requires
+E41042 for `pair.second` when a function returns without assigning its
+`out Pair<int, Counter>` parameter.
+
 ## Running the tests
 
 Run the source tests from the repository root with FileCheck and a host C++ compiler.
@@ -112,8 +132,9 @@ Run the source tests from the repository root with FileCheck and a host C++ comp
 build/Release/bin/slang-test -api cpu tests/architecture/
 ```
 
-To run one group, pass its file prefix, for example
-`tests/architecture/class-reference-paths` for the nested field cases.
+To run one group, pass its file prefix. For example, use
+`tests/architecture/class-reference-paths` for nested fields or
+`tests/architecture/class-reference-deferred` for the specialization checks.
 
 Check the number of ignored tests. The runner can skip FileCheck tests when FileCheck is
 unavailable and executable tests when it cannot find a host compiler.
