@@ -154,6 +154,5 @@ Deploy the report repository's staging/marker change before enabling this
 source-side check. Its `reports/publication.json` marker is generated from the
 report repository's workflow SHA, not the compiler source SHA.
 
-The Ubuntu jobs in `check-python-core.yml` run the coverage tool tests on relevant
-pull requests and in the merge queue. To run the same suite locally, use
+To run the coverage tool tests locally, use
 `python3 -m unittest discover -s tools/coverage/tests -v` from the repository root.
