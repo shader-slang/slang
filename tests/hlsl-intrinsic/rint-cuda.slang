@@ -35,41 +35,41 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
 // CHECK: type: float
 
 // `float`
-// CHECK-NEXT: {{^}}-4.000000
-// CHECK-NEXT: {{^}}-2.000000
-// CHECK-NEXT: {{^}}-2.000000
-// CHECK-NEXT: {{^}}-0.000000
-// CHECK-NEXT: {{^}}0.000000
-// CHECK-NEXT: {{^}}2.000000
-// CHECK-NEXT: {{^}}2.000000
-// CHECK-NEXT: {{^}}4.000000
+// CHECK-NEXT: {{^}}-4.000000{{$}}
+// CHECK-NEXT: {{^}}-2.000000{{$}}
+// CHECK-NEXT: {{^}}-2.000000{{$}}
+// CHECK-NEXT: {{^}}-0.000000{{$}}
+// CHECK-NEXT: {{^}}0.000000{{$}}
+// CHECK-NEXT: {{^}}2.000000{{$}}
+// CHECK-NEXT: {{^}}2.000000{{$}}
+// CHECK-NEXT: {{^}}4.000000{{$}}
 
 // `half`
-// CHECK-NEXT: {{^}}-4.000000
-// CHECK-NEXT: {{^}}-2.000000
-// CHECK-NEXT: {{^}}-2.000000
-// CHECK-NEXT: {{^}}-0.000000
-// CHECK-NEXT: {{^}}0.000000
-// CHECK-NEXT: {{^}}2.000000
-// CHECK-NEXT: {{^}}2.000000
-// CHECK-NEXT: {{^}}4.000000
+// CHECK-NEXT: {{^}}-4.000000{{$}}
+// CHECK-NEXT: {{^}}-2.000000{{$}}
+// CHECK-NEXT: {{^}}-2.000000{{$}}
+// CHECK-NEXT: {{^}}-0.000000{{$}}
+// CHECK-NEXT: {{^}}0.000000{{$}}
+// CHECK-NEXT: {{^}}2.000000{{$}}
+// CHECK-NEXT: {{^}}2.000000{{$}}
+// CHECK-NEXT: {{^}}4.000000{{$}}
 
 // `double`
-// CHECK-NEXT: {{^}}-4.000000
-// CHECK-NEXT: {{^}}-2.000000
-// CHECK-NEXT: {{^}}-2.000000
-// CHECK-NEXT: {{^}}-0.000000
-// CHECK-NEXT: {{^}}0.000000
-// CHECK-NEXT: {{^}}2.000000
-// CHECK-NEXT: {{^}}2.000000
-// CHECK-NEXT: {{^}}4.000000
+// CHECK-NEXT: {{^}}-4.000000{{$}}
+// CHECK-NEXT: {{^}}-2.000000{{$}}
+// CHECK-NEXT: {{^}}-2.000000{{$}}
+// CHECK-NEXT: {{^}}-0.000000{{$}}
+// CHECK-NEXT: {{^}}0.000000{{$}}
+// CHECK-NEXT: {{^}}2.000000{{$}}
+// CHECK-NEXT: {{^}}2.000000{{$}}
+// CHECK-NEXT: {{^}}4.000000{{$}}
 
 // `float2`, with the halfway cases negated
-// CHECK-NEXT: {{^}}4.000000
-// CHECK-NEXT: {{^}}2.000000
-// CHECK-NEXT: {{^}}2.000000
-// CHECK-NEXT: {{^}}0.000000
-// CHECK-NEXT: {{^}}-0.000000
-// CHECK-NEXT: {{^}}-2.000000
-// CHECK-NEXT: {{^}}-2.000000
-// CHECK-NEXT: {{^}}-4.000000
+// CHECK-NEXT: {{^}}4.000000{{$}}
+// CHECK-NEXT: {{^}}2.000000{{$}}
+// CHECK-NEXT: {{^}}2.000000{{$}}
+// CHECK-NEXT: {{^}}0.000000{{$}}
+// CHECK-NEXT: {{^}}-0.000000{{$}}
+// CHECK-NEXT: {{^}}-2.000000{{$}}
+// CHECK-NEXT: {{^}}-2.000000{{$}}
+// CHECK-NEXT: {{^}}-4.000000{{$}}
