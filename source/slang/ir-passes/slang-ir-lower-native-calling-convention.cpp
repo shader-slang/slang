@@ -560,6 +560,7 @@ struct NativeCallingConventionContext
                 outPassing = NativeParamPassing::ZeroExtend;
             return true;
         case TargetCCallingConvention::AArch64:
+        case TargetCCallingConvention::AArch64Windows:
             return true;
         case TargetCCallingConvention::X86_64SystemV:
         case TargetCCallingConvention::AArch64Darwin:
@@ -801,6 +802,7 @@ struct NativeCallingConventionContext
             return true;
         case TargetCCallingConvention::AArch64:
         case TargetCCallingConvention::AArch64Darwin:
+        case TargetCCallingConvention::AArch64Windows:
             classifyForAArch64(builder, leaves, size, isResult, plan);
             return true;
         default:
