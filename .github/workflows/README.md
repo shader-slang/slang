@@ -259,6 +259,13 @@ alone.
 | `weekly-cmake-options.yml`         | weekly                             | Builds the matrix of non-default CMake option combinations.          |
 | `weekly-slang-options.yml`         | weekly                             | Runs the slang-test jobs of ci.yml for advanced slangc options.      |
 
+The Sascha Willems nightly builds its checked-out Slang revision, including
+`slang-glslang` for SPIR-V validation, and records both repository revisions in
+the job summary. It reports compiler setup failures separately from corpus
+compilation or validation failures. The local harness uses exit code 1 for corpus
+failures and 2 for setup failures; its regression checks can be run with
+`bash extras/tests/test-compile-sascha-willems-shaders.sh`.
+
 ## 4. PR board sync and bots
 
 Two unrelated things share this section: the board sync, and the assorted
