@@ -39,6 +39,23 @@ The [`out` parameter cases](class-out-field.slang) check the
 `HoldsClassReference(%item)` annotation and the store in lowered IR. Omitting
 the write must diagnose `box.item` with E41042 for both required-reference cases.
 
+### Checking for order dependence
+
+Lowering shares a `HeldClassReferenceKindCache` across a module. Seeing `Box<int>`
+first must leave `Box<Counter>` classified as `Required`. In the opposite order,
+`Box<int>` must still classify as `None`. The static test queries both types with
+one shared cache, then reverses the order with a fresh cache.
+
+The [declaration order cases](class-reference-order.slang) put both types in
+one compilation so their lookups share a cache. Each pair changes only the
+order of the parameters, local variables or functions.
+
+- An unassigned `out` field must trigger E41042, even when the integer box appears
+  in an earlier function.
+- Reading an unassigned local field must trigger E41046.
+- When both outputs are assigned, the lowered IR must mark the class box with
+  `HoldsClassReference(%item)` and store the supplied reference in its field.
+
 ## Running the tests
 
 Run the source tests from the repository root with FileCheck and a host C++ compiler.
@@ -46,6 +63,8 @@ Run the source tests from the repository root with FileCheck and a host C++ comp
 ```sh
 build/Release/bin/slang-test -api cpu tests/architecture/
 ```
+
+To run just the order cases, use the prefix `tests/architecture/class-reference-order`.
 
 Check the number of ignored tests. The runner can skip FileCheck tests when FileCheck is
 unavailable and executable tests when it cannot find a host compiler.

@@ -162,6 +162,18 @@ SLANG_UNIT_TEST(classReferenceKindUsesSubstitutedFieldTypes, NoRenderApi)
     SLANG_CHECK(getHeldClassReferenceKind(builder, concrete->getType()) == Kind::Required);
     SLANG_CHECK(getHeldClassReferenceKind(builder, scalar->getType()) == Kind::None);
     SLANG_CHECK(getHeldClassReferenceKind(builder, maybe->getType()) == Kind::Optional);
+
+    // Lowering reuses a cache across the module. The kind of a concrete
+    // instantiation must be independent of which one was queried first.
+    HeldClassReferenceKindCache scalarFirst;
+    SLANG_CHECK(getHeldClassReferenceKind(builder, scalar->getType(), &scalarFirst) == Kind::None);
+    SLANG_CHECK(
+        getHeldClassReferenceKind(builder, concrete->getType(), &scalarFirst) == Kind::Required);
+
+    HeldClassReferenceKindCache classFirst;
+    SLANG_CHECK(
+        getHeldClassReferenceKind(builder, concrete->getType(), &classFirst) == Kind::Required);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, scalar->getType(), &classFirst) == Kind::None);
 }
 
 // A checked declaration can be mangled, and overloads that differ only in
