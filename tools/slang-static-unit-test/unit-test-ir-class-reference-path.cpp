@@ -61,3 +61,56 @@ SLANG_UNIT_TEST(classReferenceAssignmentUsesFullPath, NoRenderApi)
     checkClassReferenceInitialization(module.get(), &complete);
     SLANG_CHECK(complete.getErrorCount() == 0);
 }
+
+// Model an out pair containing Box<int> and Box<Counter>. Both specializations
+// share the field key for Box.item, but only the second item holds a reference.
+SLANG_UNIT_TEST(deferredClassReferenceUsesSpecializedFieldType, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    RefPtr<IRModule> module = IRModule::create(env.getSessionImpl());
+    IRBuilder builder(module.get());
+    builder.setInsertInto(module.get());
+    auto counter = builder.getClassRefType(builder.createClassDataType());
+    auto item = builder.createStructKey();
+    auto scalarBox = builder.createStructType();
+    auto classBox = builder.createStructType();
+    builder.createStructField(scalarBox, item, builder.getIntType());
+    builder.createStructField(classBox, item, counter);
+
+    auto pair = builder.createStructType();
+    auto first = builder.createStructKey();
+    auto second = builder.createStructKey();
+    builder.createStructField(pair, first, scalarBox);
+    builder.createStructField(pair, second, classBox);
+
+    auto func = builder.createFunc();
+    IRType* types[] = {builder.getOutParamType(pair)};
+    func->setFullType(builder.getFuncType(1, types, builder.getVoidType()));
+    builder.setInsertInto(func);
+    auto block = builder.emitBlock();
+    auto param = builder.emitParam(types[0]);
+    builder.addDecoration(param, kIROp_MayHoldClassReferenceDecoration, first, item);
+    builder.addDecoration(param, kIROp_MayHoldClassReferenceDecoration, second, item);
+    builder.emitReturn();
+
+    // Have the first pass create the checks using the generic field paths.
+    // The concrete storage type above stands in for specialization's result.
+    DiagnosticSink sink;
+    checkClassReferenceInitialization(module.get(), &sink);
+    validateIRModule(module.get(), &sink);
+    SLANG_CHECK_ABORT(sink.getErrorCount() == 0);
+
+    auto countChecks = [&]()
+    {
+        Index count = 0;
+        for (auto inst : block->getChildren())
+            if (as<IRDeferredClassReferenceCheck>(inst))
+                count++;
+        return count;
+    };
+    SLANG_CHECK_ABORT(countChecks() == 2);
+    checkSpecializedClassReferenceInitialization(module.get(), &sink);
+    SLANG_CHECK(countChecks() == 0);
+    SLANG_CHECK(sink.getErrorCount() == 1);
+    SLANG_CHECK(sink.outputBuffer.getUnownedSlice().indexOf(toSlice("error[E41042]")) >= 0);
+}

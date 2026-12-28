@@ -124,6 +124,33 @@ the first check would miss the error in the first row. A separate case requires
 E41042 for `pair.second` when a function returns without assigning its
 `out Pair<int, Counter>` parameter.
 
+### Resolving a shared field key after specialization
+
+The [specialized field cases](class-reference-specialized-field.slang) put
+each type argument inside a box.
+
+```slang
+struct Box<T> { T item; }
+struct Pair<A, B> { Box<A> first; Box<B> second; }
+```
+
+In `Pair<int, Counter>`, both paths end in the same key for `Box<T>.item`.
+The type of `first.item` is `int` and the type of `second.item` is `Counter`.
+Resolving a deferred check therefore requires the specialized box type as
+well as the key. Both paths can survive lowering even when the analysis
+mistakenly reuses the first type for the second field.
+
+The source checks follow both paths in IR and require E41046 for an
+uninitialized `pair.second.item` with either `Counter` or `Optional<Counter>`.
+Two separate `out` boxes check both argument orders. Only the class box
+should produce E41042.
+
+The [static IR test](../../tools/slang-static-unit-test/unit-test-ir-class-reference-path.cpp)
+`deferredClassReferenceUsesSpecializedFieldType` builds the two specialized
+boxes with a shared key. It checks that definite assignment emits two deferred
+checks and that `checkSpecializedClassReferenceInitialization` consumes both
+and reports one E41042.
+
 ## Running the tests
 
 Run the source tests from the repository root with FileCheck and a host C++ compiler.
@@ -133,8 +160,8 @@ build/Release/bin/slang-test -api cpu tests/architecture/
 ```
 
 To run one group, pass its file prefix. For example, use
-`tests/architecture/class-reference-paths` for nested fields or
-`tests/architecture/class-reference-deferred` for the specialization checks.
+`tests/architecture/class-reference-deferred` for the generic pair or
+`tests/architecture/class-reference-specialized-field` for the boxed pair.
 
 Check the number of ignored tests. The runner can skip FileCheck tests when FileCheck is
 unavailable and executable tests when it cannot find a host compiler.
@@ -149,6 +176,7 @@ cmake --build build-static --config Release --target slang-static-unit-test
 build-static/Release/bin/slang-static-unit-test classReferenceKindUsesSubstitutedFieldTypes
 build-static/Release/bin/slang-static-unit-test requiredClassReferenceSurvivesOptionalSibling
 build-static/Release/bin/slang-static-unit-test classReferenceAssignmentUsesFullPath
+build-static/Release/bin/slang-static-unit-test deferredClassReferenceUsesSpecializedFieldType
 ```
 
 ## Other contracts
