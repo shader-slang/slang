@@ -1034,7 +1034,9 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
 {
     llvm::GlobalValue::LinkageTypes linkage = llvm::GlobalValue::PrivateLinkage;
 
-    if (attributes & SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE)
+    // An exported function has external linkage as well, because the code that loads the image
+    // finds the function by its symbol, and a private function has no symbol in the object code.
+    if (attributes & (SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE | SLANG_LLVM_FUNC_ATTR_EXPORTED))
         linkage = llvm::GlobalValue::ExternalLinkage;
 
     auto func = llvm::Function::Create(

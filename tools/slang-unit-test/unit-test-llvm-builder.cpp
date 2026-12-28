@@ -172,18 +172,16 @@ ComPtr<ISlangSharedLibrary> generateJITLibrary(ILLVMBuilder* builder)
     return library;
 }
 
-// Declares the function `name` of `funcType` and starts its body. Other object files of the
-// image can refer to the function, and `attributes` adds to that.
+// Declares the function `name` of `funcType` with `attributes` and starts its body. Without
+// other attributes, other object files of the image can refer to the function, which a function
+// that the test looks up in the JIT needs.
 LLVMInst* beginFunction(
     ILLVMBuilder* builder,
     LLVMType* funcType,
     const char* name,
-    uint32_t attributes = SLANG_LLVM_FUNC_ATTR_NONE)
+    uint32_t attributes = SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE)
 {
-    LLVMInst* func = builder->declareFunction(
-        funcType,
-        CharSlice(name),
-        SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE | attributes);
+    LLVMInst* func = builder->declareFunction(funcType, CharSlice(name), attributes);
     builder->beginFunction(func, nullptr);
     builder->insertIntoBlock(builder->emitBlock(func));
     return func;
@@ -230,13 +228,18 @@ void emitIdentityFunction(ILLVMBuilder* builder, const char* name, uint32_t attr
     builder->endFunction(func);
 }
 
-// Emits a module that asks the linker for a symbol alias, and that has one function that the
-// image exports and one that it does not.
+// Emits a module that asks the linker for a symbol alias, and that has two functions that the
+// image exports and one that it does not. `exportedOnlyFunction` has the attribute for the export
+// alone, which stands for an externally visible function as well.
 void emitModuleWithLinkerOptions(ILLVMBuilder* builder)
 {
     builder->addSymbolAlias(CharSlice("memcpy"), CharSlice("slangRT_memcpy"));
-    emitIdentityFunction(builder, "exportedFunction", SLANG_LLVM_FUNC_ATTR_EXPORTED);
-    emitIdentityFunction(builder, "visibleFunction", SLANG_LLVM_FUNC_ATTR_NONE);
+    emitIdentityFunction(
+        builder,
+        "exportedFunction",
+        SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE | SLANG_LLVM_FUNC_ATTR_EXPORTED);
+    emitIdentityFunction(builder, "exportedOnlyFunction", SLANG_LLVM_FUNC_ATTR_EXPORTED);
+    emitIdentityFunction(builder, "visibleFunction", SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE);
 }
 
 // A shared library that defines one symbol, and that tells when it is destroyed.
@@ -335,7 +338,7 @@ SLANG_UNIT_TEST(llvmBuilderVersions, NoRenderApi)
     {
         ComPtr<ILLVMBuilder> builder =
             createBuilder(library, createBuilderFuncName, SLANG_HOST_LLVM_IR, kLinuxX64Triple);
-        emitIdentityFunction(builder, "identity", SLANG_LLVM_FUNC_ATTR_NONE);
+        emitIdentityFunction(builder, "identity", SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE);
 
         GeneratedCode ir = generateAssembly(builder);
         CHECK_CONTAINS(ir, "define i32 @identity(i32 %0)");
@@ -351,8 +354,9 @@ SLANG_UNIT_TEST(llvmBuilderLinkerOptions, NoRenderApi)
 {
     ComPtr<ISlangSharedLibrary> library = loadSlangLLVM(unitTestContext->slangGlobalSession);
 
-    // In the LLVM IR of a COFF target, the alias is an option for the linker, and the exported
-    // function has the storage class that makes the object file ask for its export.
+    // In the LLVM IR of a COFF target, the alias is an option for the linker, and an exported
+    // function has the storage class that makes the object file ask for its export. LLVM allows
+    // that storage class only on a function with external linkage.
     {
         ComPtr<ILLVMBuilder> builder =
             createBuilder(library, SLANG_HOST_LLVM_IR, kWindowsX64Triple);
@@ -362,6 +366,7 @@ SLANG_UNIT_TEST(llvmBuilderLinkerOptions, NoRenderApi)
         CHECK_CONTAINS(ir, "!llvm.linker.options = !{!0}");
         CHECK_CONTAINS(ir, "!0 = !{!\"/alternatename:memcpy=slangRT_memcpy\"}");
         CHECK_CONTAINS(ir, "define dllexport i32 @exportedFunction(");
+        CHECK_CONTAINS(ir, "define dllexport i32 @exportedOnlyFunction(");
         CHECK_CONTAINS(ir, "define i32 @visibleFunction(");
     }
 
@@ -374,11 +379,12 @@ SLANG_UNIT_TEST(llvmBuilderLinkerOptions, NoRenderApi)
         GeneratedCode object = generateObjectCode(builder);
         CHECK_CONTAINS(object, "/alternatename:memcpy=slangRT_memcpy");
         CHECK_CONTAINS(object, "/EXPORT:exportedFunction");
+        CHECK_CONTAINS(object, "/EXPORT:exportedOnlyFunction");
         CHECK_LACKS(object, "/EXPORT:visibleFunction");
     }
 
-    // An ELF target has neither: the link decides which symbols a shared library or an
-    // executable exports, and the builder adds no alias.
+    // An ELF target has neither: the link decides which of the externally visible symbols a
+    // shared library or an executable exports, and the builder adds no alias.
     {
         ComPtr<ILLVMBuilder> builder = createBuilder(library, SLANG_HOST_LLVM_IR, kLinuxX64Triple);
         emitModuleWithLinkerOptions(builder);
@@ -388,6 +394,7 @@ SLANG_UNIT_TEST(llvmBuilderLinkerOptions, NoRenderApi)
         CHECK_LACKS(ir, "alternatename");
         CHECK_LACKS(ir, "dllexport");
         CHECK_CONTAINS(ir, "define i32 @exportedFunction(");
+        CHECK_CONTAINS(ir, "define i32 @exportedOnlyFunction(");
         CHECK_CONTAINS(ir, "define i32 @visibleFunction(");
     }
 }
