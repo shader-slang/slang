@@ -7,6 +7,7 @@
 #include "llvm/Support/Memory.h"
 #include "llvm/Support/Process.h"
 #endif
+#include "llvm/ExecutionEngine/Orc/AbsoluteSymbols.h"
 #include "llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/raw_ostream.h"
@@ -14,6 +15,7 @@
 
 #include <core/slang-platform.h>
 #include <core/slang-string.h>
+#include <slang-com-ptr.h>
 
 namespace slang_llvm
 {
@@ -298,6 +300,99 @@ llvm::Expected<std::unique_ptr<llvm::orc::LLJIT>> createSlangLLJIT()
     return jitBuilder.create();
 }
 
+namespace
+{
+
+// Resolves the functions of `slang-rt` for the code of a JIT from the library that the compiler
+// loaded. A lookup reaches the generator for a name that neither the code nor the process
+// defines. The generator holds a reference to the library, so the library stays loaded for as
+// long as the JIT exists.
+class SlangRuntimeLibraryGenerator : public llvm::orc::DefinitionGenerator
+{
+public:
+    SlangRuntimeLibraryGenerator(ISlangSharedLibrary* library, char globalPrefix)
+        : m_library(library), m_globalPrefix(globalPrefix)
+    {
+    }
+
+    llvm::Error tryToGenerate(
+        llvm::orc::LookupState& lookupState,
+        llvm::orc::LookupKind lookupKind,
+        llvm::orc::JITDylib& dylib,
+        llvm::orc::JITDylibLookupFlags dylibLookupFlags,
+        const llvm::orc::SymbolLookupSet& symbols) override
+    {
+        SLANG_UNUSED(lookupState);
+        SLANG_UNUSED(lookupKind);
+        SLANG_UNUSED(dylibLookupFlags);
+
+        if (!m_library)
+        {
+            // Without the library, the generator defines nothing, and the JIT names the
+            // functions that it could not resolve. A lookup reaches this generator for a name
+            // that nothing else defines, and `slang-rt` is where such a function would have
+            // come from, so we report to the execution session of the JIT that the library is
+            // missing. One report covers every lookup of the JIT.
+            if (!m_hasReportedMissingLibrary)
+            {
+                m_hasReportedMissingLibrary = true;
+                dylib.getExecutionSession().reportError(llvm::createStringError(
+                    llvm::inconvertibleErrorCode(),
+                    "The shared library loader of the Slang session did not load `slang-rt`, "
+                    "the runtime library of the generated code."));
+            }
+            return llvm::Error::success();
+        }
+
+        llvm::orc::SymbolMap definitions;
+        for (const auto& symbol : symbols)
+        {
+            // The JIT asks for the name that the linker of the platform uses, and the library
+            // knows a function by its name in C, which is that name without the global prefix.
+            // A name without the prefix is not the name of a C function, so the library does
+            // not define it.
+            llvm::StringRef name = *symbol.first;
+            if (m_globalPrefix != '\0')
+            {
+                if (name.empty() || name.front() != m_globalPrefix)
+                    continue;
+                name = name.drop_front();
+            }
+            if (name.empty())
+                continue;
+
+            if (void* address = m_library->findSymbolAddressByName(name.str().c_str()))
+            {
+                definitions[symbol.first] = {
+                    llvm::orc::ExecutorAddr::fromPtr(address),
+                    llvm::JITSymbolFlags::Exported};
+            }
+        }
+
+        if (definitions.empty())
+            return llvm::Error::success();
+        return dylib.define(llvm::orc::absoluteSymbols(std::move(definitions)));
+    }
+
+private:
+    Slang::ComPtr<ISlangSharedLibrary> m_library;
+    char m_globalPrefix;
+    bool m_hasReportedMissingLibrary = false;
+};
+
+} // namespace
+
+void linkSlangRuntimeLibrary(llvm::orc::LLJIT& jit, ISlangSharedLibrary* runtimeLibrary)
+{
+    // The library goes to the end of the link order, behind the symbols of the process, so code
+    // keeps using the functions that the process provides already.
+    auto& runtimeDylib = jit.getExecutionSession().createBareJITDylib("slang-rt");
+    runtimeDylib.addGenerator(std::make_unique<SlangRuntimeLibraryGenerator>(
+        runtimeLibrary,
+        jit.getDataLayout().getGlobalPrefix()));
+    jit.getMainJITDylib().addToLinkOrder(runtimeDylib);
+}
+
 ISlangUnknown* LLVMJITSharedLibrary::getInterface(const SlangUUID& guid)
 {
     if (guid == ISlangUnknown::getTypeGuid() || guid == ISlangCastable::getTypeGuid() ||
@@ -326,7 +421,14 @@ void* LLVMJITSharedLibrary::castAs(const Slang::Guid& guid)
 void* LLVMJITSharedLibrary::findSymbolAddressByName(char const* name)
 {
     auto fn = m_jit->lookup(name);
-    return fn ? (void*)fn.get().getValue() : nullptr;
+    if (!fn)
+    {
+        // A name that the code does not define is an answer to this query, so there is nothing
+        // to report. LLVM still requires that the error is handled before it is destroyed.
+        llvm::consumeError(fn.takeError());
+        return nullptr;
+    }
+    return (void*)fn.get().getValue();
 }
 
 } // namespace slang_llvm
