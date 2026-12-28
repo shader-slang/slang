@@ -932,6 +932,11 @@ def merge_auth_summaries(summaries: List[AuthSummary]) -> AuthSummary:
     return out
 
 
+def format_percent(hit: int, total: int) -> str:
+    """Format a percentage as llvm-cov does, with a dash for an empty metric."""
+    return "-" if total <= 0 else f"{100.0 * hit / total:.2f}%"
+
+
 def write_llvm_cov_report(summary: AuthSummary, out: IO[str]) -> None:
     """Serialize an AuthSummary back to `llvm-cov report`-shaped text.
 
@@ -940,16 +945,17 @@ def write_llvm_cov_report(summary: AuthSummary, out: IO[str]) -> None:
     and emit `-` when the corresponding total is zero.
     """
 
-    def _pct(hit: int, total: int) -> str:
-        return "-" if total <= 0 else f"{100.0 * hit / total:.2f}%"
-
     def _row(name: str, fs: AuthFileSummary) -> str:
         return (
             f"{name:<100}"
-            f" {fs.region_total:>10} {fs.region_missed:>17} {_pct(fs.region_hit, fs.region_total):>9}"
-            f" {fs.func_total:>11} {fs.func_missed:>17} {_pct(fs.func_hit, fs.func_total):>9}"
-            f" {fs.line_total:>11} {fs.line_missed:>17} {_pct(fs.line_hit, fs.line_total):>9}"
-            f" {fs.branch_total:>11} {fs.branch_missed:>17} {_pct(fs.branch_hit, fs.branch_total):>9}\n"
+            f" {fs.region_total:>10} {fs.region_missed:>17}"
+            f" {format_percent(fs.region_hit, fs.region_total):>9}"
+            f" {fs.func_total:>11} {fs.func_missed:>17}"
+            f" {format_percent(fs.func_hit, fs.func_total):>9}"
+            f" {fs.line_total:>11} {fs.line_missed:>17}"
+            f" {format_percent(fs.line_hit, fs.line_total):>9}"
+            f" {fs.branch_total:>11} {fs.branch_missed:>17}"
+            f" {format_percent(fs.branch_hit, fs.branch_total):>9}\n"
         )
 
     has_total = (
