@@ -3,6 +3,7 @@
 #include "core/slang-string.h"
 #include "slang-com-ptr.h"
 #include "slang.h"
+#include "unit-test-slang-llvm.h"
 #include "unit-test/slang-unit-test.h"
 
 using namespace Slang;
@@ -13,10 +14,11 @@ using namespace Slang;
 SLANG_UNIT_TEST(llvmHostCallableLoadError, NoRenderApi)
 {
     slang::IGlobalSession* globalSession = unitTestContext->slangGlobalSession;
-    if (SLANG_FAILED(globalSession->checkPassThroughSupport(SLANG_PASS_THROUGH_LLVM)))
-    {
-        SLANG_IGNORE_TEST;
-    }
+
+    // The test needs a `slang-llvm` library that has `createLLVMBuilder_V4`: the library of a
+    // release before that function fails to load the code as well, but it writes the reason to
+    // the standard error stream of the process.
+    SlangUnitTest::loadSlangLLVM(globalSession);
 
     slang::TargetDesc targetDesc = {};
     targetDesc.format = SLANG_HOST_HOST_CALLABLE;

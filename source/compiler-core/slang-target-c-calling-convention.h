@@ -27,7 +27,7 @@ enum class TargetCCallingConvention : uint32_t
     X86_64SystemV,
     /// The Microsoft convention for x86-64.
     X86_64Windows,
-    /// The procedure call standard for AArch64, which Linux and Windows use.
+    /// The procedure call standard for AArch64, which Linux uses.
     AArch64,
     /// The variant of the AArch64 standard that the Apple platforms use: the caller extends a
     /// small integer.
