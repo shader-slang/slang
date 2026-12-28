@@ -5812,7 +5812,7 @@ static TypeLayoutResult _createTypeLayout(TypeLayoutContext& context, Type* type
             valueTypeLayout = _createTypeLayout(context, ptrType->getValueType());
         }
 
-        ptrLayout->valueTypeLayout = valueTypeLayout.layout;
+        setPointerValueTypeLayout(context, ptrLayout, valueTypeLayout.layout);
 
         return result;
     }
@@ -6602,6 +6602,22 @@ RefPtr<TypeLayout> createTypeLayoutWith(
     SLANG_RELEASE_ASSERT(rules);
     auto c = context.with(rules);
     return createTypeLayout(c, type);
+}
+
+void setPointerValueTypeLayout(
+    const TypeLayoutContext& context,
+    PointerTypeLayout* ptrTypeLayout,
+    TypeLayout* valueTypeLayout)
+{
+    // The owner of a layout is whatever requested it, and it lives as long as every layout it
+    // hands out: the program layout, when the layouts of a program's parameters are being
+    // computed, and otherwise the target request, which caches the layout of a type that is
+    // requested through reflection in `TargetRequest::getTypeLayout`.
+    //
+    auto& owner = context.programLayout ? context.programLayout->pointerValueTypeLayouts
+                                        : context.targetReq->pointerValueTypeLayouts;
+    owner.add(valueTypeLayout);
+    ptrTypeLayout->valueTypeLayout = valueTypeLayout;
 }
 
 

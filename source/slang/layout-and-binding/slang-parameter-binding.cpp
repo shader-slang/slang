@@ -2678,7 +2678,7 @@ static RefPtr<TypeLayout> processEntryPointVaryingParameter(
                 ptrType->getValueType(),
                 state,
                 varLayout);
-            ptrTypeLayout->valueTypeLayout = valueTypeLayout;
+            setPointerValueTypeLayout(context->layoutContext, ptrTypeLayout, valueTypeLayout);
             return ptrTypeLayout;
         }
         else if (auto conditionalType = as<ConditionalType>(type))
