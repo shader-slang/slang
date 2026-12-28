@@ -587,9 +587,6 @@ jobs:
           submodules: "recursive"
           fetch-depth: "0"
 
-      - name: Test coverage tools
-        run: python3 -m unittest discover -s tools/coverage/tests -v
-
       - name: Download Coverage Artifacts
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:

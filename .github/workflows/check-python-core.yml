@@ -7,7 +7,12 @@ on:
     paths:
       - "extras/**/*.py"
       - "tools/compile-perf/**/*.py"
+      - "tools/coverage/**/*.py"
+      - "tools/coverage/slangc-ignore-patterns.sh"
+      - "tools/coverage-html/**/*.py"
+      - "tools/coverage-html/tests/fixtures/llvm-cov-report-sample.txt"
       - ".github/workflows/check-python-core.yml"
+      - ".github/workflows/nightly-slang-coverage-test.yml"
   merge_group:
     types: [checks_requested]
 
@@ -117,6 +122,9 @@ jobs:
 
       - name: Test slang-test CI analytics
         run: python3 -m unittest discover -s extras/ci/analytics/slang_tests_ci
+
+      - name: Test coverage tools
+        run: python3 -m unittest discover -s tools/coverage/tests -v
 
   # The compile-perf suite's only Windows consumer is the scheduled nightly,
   # so a Windows-only defect in an import-time self-check merges green and
