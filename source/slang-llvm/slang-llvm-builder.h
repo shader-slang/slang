@@ -89,7 +89,8 @@ enum LLVMAttribute : uint32_t
 
 // The attributes of a function, which `declareFunction` takes as a set of bits. Linkage and
 // export are separate: `EXTERNALLYVISIBLE` lets other object files of the same image refer to
-// the function, and `EXPORTED` also makes it visible to the users of a shared library.
+// the function, and `EXPORTED` also makes it visible to the code that loads the image. An
+// `EXPORTED` function is externally visible whether or not `EXTERNALLYVISIBLE` is set.
 enum LLVMFuncAttribute : uint32_t
 {
     SLANG_LLVM_FUNC_ATTR_NONE = 0,
@@ -97,7 +98,8 @@ enum LLVMFuncAttribute : uint32_t
     SLANG_LLVM_FUNC_ATTR_NOINLINE = 1 << 1,
     SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE = 1 << 2,
     SLANG_LLVM_FUNC_ATTR_READNONE = 1 << 3,
-    // The function is exported from the shared library that the object code becomes a part of.
+    // The function is exported from the image that the object code becomes a part of, which is
+    // a shared library or an executable.
     // A `slang-llvm` library that has `createLLVMBuilder_V4` knows this attribute; an older
     // `slang-llvm` library ignores it.
     SLANG_LLVM_FUNC_ATTR_EXPORTED = 1 << 4,
@@ -489,6 +491,51 @@ public:
     // reference to it. `library` is null when the loader did not load the library; the JIT
     // then fails to link code that calls a function of the library, and links any other code.
     virtual SLANG_NO_THROW void SLANG_MCALL setJITRuntimeLibrary(ISlangSharedLibrary* library) = 0;
+
+    //==========================================================================
+    // C calling convention
+    //==========================================================================
+
+    // The compiler uses the methods below for a function that follows the C calling convention
+    // of the target, whose signature holds an aggregate as a value in registers or as a pointer
+    // that the callee owns.
+
+    // Returns the type of an array of `elementCount` values of `elementType`, and the type of a
+    // struct that has the fields of `fieldTypes` at their natural offsets.
+    virtual SLANG_NO_THROW LLVMType* SLANG_MCALL
+    getArrayType(LLVMType* elementType, int64_t elementCount) = 0;
+    virtual SLANG_NO_THROW LLVMType* SLANG_MCALL getStructType(Slice<LLVMType*> fieldTypes) = 0;
+
+    // The methods below take `funcOrCall`, which is a function or an instruction that calls
+    // one. LLVM reads how a value is passed from the function and from the call, and its
+    // optimizations read some of it from the call alone, so the compiler marks a function and
+    // every call of it the same way.
+
+    // Marks pointer argument `argIndex` of `funcOrCall` as an aggregate of `size` bytes that is
+    // passed by value: the caller copies it to the stack at `alignment`, and the pointer is the
+    // address of that copy.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) = 0;
+    // Marks pointer argument `argIndex` of `funcOrCall` as the address of the memory of `size`
+    // bytes at `alignment` that the function writes its result to.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgStructReturn(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) = 0;
+    // Marks argument `argIndex` of `funcOrCall`, an integer narrower than a register, as a
+    // value that the caller extends to 32 bits, by its sign when `isSigned` and by zeros
+    // otherwise. `setResultExtension` marks the result, which the callee extends.
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned) = 0;
+    virtual SLANG_NO_THROW void SLANG_MCALL
+    setResultExtension(LLVMInst* funcOrCall, bool isSigned) = 0;
+
+    //==========================================================================
+    // Calls through the address of a function
+    //==========================================================================
+
+    // Calls the function of `funcType` whose address is the value `funcPtr`, with `params`.
+    // `emitCall` takes a function of the module, which knows its type, and an address does not.
+    virtual SLANG_NO_THROW LLVMInst* SLANG_MCALL
+    emitIndirectCall(LLVMType* funcType, LLVMInst* funcPtr, Slice<LLVMInst*> params) = 0;
 };
 
 } // namespace Slang

@@ -449,6 +449,24 @@ public:
         LLVMAtomicOrdering failureOrdering) override;
 
     SLANG_NO_THROW void SLANG_MCALL setJITRuntimeLibrary(ISlangSharedLibrary* library) override;
+
+    SLANG_NO_THROW LLVMType* SLANG_MCALL
+    getArrayType(LLVMType* elementType, int64_t elementCount) override;
+    SLANG_NO_THROW LLVMType* SLANG_MCALL getStructType(Slice<LLVMType*> fieldTypes) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment) override;
+    SLANG_NO_THROW void SLANG_MCALL setArgStructReturn(
+        LLVMInst* funcOrCall,
+        int argIndex,
+        int64_t size,
+        int64_t alignment) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned) override;
+    SLANG_NO_THROW void SLANG_MCALL
+    setResultExtension(LLVMInst* funcOrCall, bool isSigned) override;
+
+    SLANG_NO_THROW LLVMInst* SLANG_MCALL
+    emitIndirectCall(LLVMType* funcType, LLVMInst* funcPtr, Slice<LLVMInst*> params) override;
 };
 
 LLVMBuilder::LLVMBuilder(LLVMBuilderOptions options, IArtifact** outErrorArtifact)
@@ -1016,7 +1034,9 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
 {
     llvm::GlobalValue::LinkageTypes linkage = llvm::GlobalValue::PrivateLinkage;
 
-    if (attributes & SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE)
+    // An exported function has external linkage as well, because the code that loads the image
+    // finds the function by its symbol, and a private function has no symbol in the object code.
+    if (attributes & (SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE | SLANG_LLVM_FUNC_ATTR_EXPORTED))
         linkage = llvm::GlobalValue::ExternalLinkage;
 
     auto func = llvm::Function::Create(
@@ -1032,8 +1052,9 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
     if (attributes & SLANG_LLVM_FUNC_ATTR_READNONE)
         func->setOnlyAccessesArgMemory();
 
-    // Only the COFF format lists the exports of a shared library one by one. In the other
-    // formats, a shared library exports every externally visible symbol.
+    // Only the COFF format lists the exports of an image one by one. In the other formats, the
+    // link decides for all externally visible symbols at once: a shared library exports them,
+    // and an executable does when the link is asked for it (`-rdynamic`).
     if ((attributes & SLANG_LLVM_FUNC_ATTR_EXPORTED) &&
         targetMachine->getTargetTriple().isOSBinFormatCOFF())
         func->setDLLStorageClass(llvm::GlobalValue::DLLExportStorageClass);
@@ -2662,6 +2683,79 @@ LLVMInst* LLVMBuilder::emitAtomicCompareExchange(
 void LLVMBuilder::setJITRuntimeLibrary(ISlangSharedLibrary* library)
 {
     jitRuntimeLibrary = library;
+}
+
+LLVMType* LLVMBuilder::getArrayType(LLVMType* elementType, int64_t elementCount)
+{
+    return llvm::ArrayType::get(elementType, uint64_t(elementCount));
+}
+
+LLVMType* LLVMBuilder::getStructType(Slice<LLVMType*> fieldTypes)
+{
+    return llvm::StructType::get(*llvmContext, sliceToArrayRef<llvm::Type>(fieldTypes));
+}
+
+// Adds `attrs` to argument `argIndex` of `funcOrCall`, which is a function or an instruction
+// that calls one.
+static void addArgAttrs(LLVMInst* funcOrCall, int argIndex, const llvm::AttrBuilder& attrs)
+{
+    if (auto func = llvm::dyn_cast<llvm::Function>(funcOrCall))
+    {
+        func->addParamAttrs(unsigned(argIndex), attrs);
+        return;
+    }
+    auto call = llvm::cast<llvm::CallBase>(funcOrCall);
+    call->setAttributes(
+        call->getAttributes().addParamAttributes(call->getContext(), unsigned(argIndex), attrs));
+}
+
+void LLVMBuilder::setArgByValue(LLVMInst* funcOrCall, int argIndex, int64_t size, int64_t alignment)
+{
+    // The type of the attribute only gives the number of bytes that the caller copies, so an
+    // array of bytes describes an aggregate of any layout.
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addByValAttr(llvm::ArrayType::get(llvmBuilder->getInt8Ty(), uint64_t(size)));
+    attrs.addAlignmentAttr(llvm::Align(alignment));
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setArgStructReturn(
+    LLVMInst* funcOrCall,
+    int argIndex,
+    int64_t size,
+    int64_t alignment)
+{
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addStructRetAttr(llvm::ArrayType::get(llvmBuilder->getInt8Ty(), uint64_t(size)));
+    attrs.addAlignmentAttr(llvm::Align(alignment));
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setArgExtension(LLVMInst* funcOrCall, int argIndex, bool isSigned)
+{
+    llvm::AttrBuilder attrs(*llvmContext);
+    attrs.addAttribute(isSigned ? llvm::Attribute::SExt : llvm::Attribute::ZExt);
+    addArgAttrs(funcOrCall, argIndex, attrs);
+}
+
+void LLVMBuilder::setResultExtension(LLVMInst* funcOrCall, bool isSigned)
+{
+    auto extension = isSigned ? llvm::Attribute::SExt : llvm::Attribute::ZExt;
+    if (auto func = llvm::dyn_cast<llvm::Function>(funcOrCall))
+        func->addRetAttr(extension);
+    else
+        llvm::cast<llvm::CallBase>(funcOrCall)->addRetAttr(extension);
+}
+
+LLVMInst* LLVMBuilder::emitIndirectCall(
+    LLVMType* funcType,
+    LLVMInst* funcPtr,
+    Slice<LLVMInst*> params)
+{
+    return llvmBuilder->CreateCall(
+        llvm::cast<llvm::FunctionType>(funcType),
+        funcPtr,
+        sliceToArrayRef<llvm::Value>(params));
 }
 
 } // namespace slang_llvm
