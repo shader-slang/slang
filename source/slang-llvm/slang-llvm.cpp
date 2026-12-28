@@ -1153,8 +1153,15 @@ extern "C" SLANG_DLL_EXPORT SlangResult getLLVMTargetCCallingConvention_V1(
         // architectures in LLVM. ARM64EC code follows the x64 convention instead.
         if (targetTriple.isWindowsArm64EC())
             break;
-        *out = targetTriple.isOSDarwin() ? Slang::TargetCCallingConvention::AArch64Darwin
-                                         : Slang::TargetCCallingConvention::AArch64;
+        // A C function follows the same rules on Windows as on the other systems, but a C++
+        // member function, which a method of a COM interface is, returns an aggregate
+        // differently there, so Windows has a value of its own.
+        if (targetTriple.isOSDarwin())
+            *out = Slang::TargetCCallingConvention::AArch64Darwin;
+        else if (targetTriple.isOSWindows())
+            *out = Slang::TargetCCallingConvention::AArch64Windows;
+        else
+            *out = Slang::TargetCCallingConvention::AArch64;
         break;
     default:
         break;
