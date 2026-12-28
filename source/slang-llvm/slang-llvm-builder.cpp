@@ -1034,7 +1034,9 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
 {
     llvm::GlobalValue::LinkageTypes linkage = llvm::GlobalValue::PrivateLinkage;
 
-    if (attributes & SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE)
+    // An exported function has external linkage as well, because the code that loads the image
+    // finds the function by its symbol, and a private function has no symbol in the object code.
+    if (attributes & (SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE | SLANG_LLVM_FUNC_ATTR_EXPORTED))
         linkage = llvm::GlobalValue::ExternalLinkage;
 
     auto func = llvm::Function::Create(
@@ -2758,10 +2760,7 @@ LLVMInst* LLVMBuilder::emitIndirectCall(
 
 } // namespace slang_llvm
 
-// Creates the builder of this library. The compiler uses no library without this function,
-// because it relies on `SLANG_LLVM_FUNC_ATTR_EXPORTED` and on the methods of `ILLVMBuilder`
-// from `addSymbolAlias` on, which a library of an earlier version lacks.
-extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V3(
     const SlangUUID& intfGuid,
     Slang::ILLVMBuilder** out,
     Slang::LLVMBuilderOptions options,
@@ -2778,4 +2777,16 @@ extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
     }
 
     return SLANG_E_NO_INTERFACE;
+}
+
+// Creates the same builder as `createLLVMBuilder_V3`. A library that has this function knows
+// `SLANG_LLVM_FUNC_ATTR_EXPORTED` and implements the methods of `ILLVMBuilder` from
+// `addSymbolAlias` on, so the compiler looks for the function before it relies on one of them.
+extern "C" SLANG_DLL_EXPORT SlangResult createLLVMBuilder_V4(
+    const SlangUUID& intfGuid,
+    Slang::ILLVMBuilder** out,
+    Slang::LLVMBuilderOptions options,
+    Slang::IArtifact** outErrorArtifact)
+{
+    return createLLVMBuilder_V3(intfGuid, out, options, outErrorArtifact);
 }
