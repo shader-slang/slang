@@ -1034,7 +1034,9 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
 {
     llvm::GlobalValue::LinkageTypes linkage = llvm::GlobalValue::PrivateLinkage;
 
-    if (attributes & SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE)
+    // An exported function has external linkage as well, because the code that loads the image
+    // finds the function by its symbol, and a private function has no symbol in the object code.
+    if (attributes & (SLANG_LLVM_FUNC_ATTR_EXTERNALLYVISIBLE | SLANG_LLVM_FUNC_ATTR_EXPORTED))
         linkage = llvm::GlobalValue::ExternalLinkage;
 
     auto func = llvm::Function::Create(
@@ -1050,8 +1052,9 @@ LLVMInst* LLVMBuilder::declareFunction(LLVMType* funcType, CharSlice name, uint3
     if (attributes & SLANG_LLVM_FUNC_ATTR_READNONE)
         func->setOnlyAccessesArgMemory();
 
-    // Only the COFF format lists the exports of a shared library one by one. In the other
-    // formats, a shared library exports every externally visible symbol.
+    // Only the COFF format lists the exports of an image one by one. In the other formats, the
+    // link decides for all externally visible symbols at once: a shared library exports them,
+    // and an executable does when the link is asked for it (`-rdynamic`).
     if ((attributes & SLANG_LLVM_FUNC_ATTR_EXPORTED) &&
         targetMachine->getTargetTriple().isOSBinFormatCOFF())
         func->setDLLStorageClass(llvm::GlobalValue::DLLExportStorageClass);
