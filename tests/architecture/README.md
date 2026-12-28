@@ -39,7 +39,7 @@ The [`out` parameter cases](class-out-field.slang) check the
 `HoldsClassReference(%item)` annotation and the store in lowered IR. Omitting
 the write must diagnose `box.item` with E41042 for both required-reference cases.
 
-### Checking for order dependence
+### Changing the order of declarations
 
 Lowering shares a `HeldClassReferenceKindCache` across a module. Seeing `Box<int>`
 first must leave `Box<Counter>` classified as `Required`. In the opposite order,
@@ -56,6 +56,31 @@ order of the parameters, local variables or functions.
 - When both outputs are assigned, the lowered IR must mark the class box with
   `HoldsClassReference(%item)` and store the supplied reference in its field.
 
+### Changing the order of fields
+
+Order can also matter within a single walk of a type. Consider two fields of
+the same struct.
+
+```slang
+struct Mixed
+{
+    Optional<Counter> previous;
+    Counter current;
+}
+```
+
+Checking `previous` visits `Counter` and finds a required reference. The optional
+wrapper makes that field optional. When the classifier reaches `current`, it
+must reuse the answer for `Counter`. Treating an already visited type as empty
+would make the whole struct look optional.
+
+The static test `requiredClassReferenceSurvivesOptionalSibling` checks that
+both field orders give `Required` in a generic pair. The
+[sibling field cases](class-reference-siblings.slang) check the consequences
+for a concrete struct in both orders. An uninitialized global must produce
+E30045. Even with `-zero-initialize`, reading `pair.current.value` before
+assigning `pair.current` must produce E41046.
+
 ## Running the tests
 
 Run the source tests from the repository root with FileCheck and a host C++ compiler.
@@ -64,12 +89,13 @@ Run the source tests from the repository root with FileCheck and a host C++ comp
 build/Release/bin/slang-test -api cpu tests/architecture/
 ```
 
-To run just the order cases, use the prefix `tests/architecture/class-reference-order`.
+To isolate the declaration or field order cases, use the prefix
+`tests/architecture/class-reference-order` or `tests/architecture/class-reference-siblings`.
 
 Check the number of ignored tests. The runner can skip FileCheck tests when FileCheck is
 unavailable and executable tests when it cannot find a host compiler.
 
-Run the classifier test separately in a [static build](../../docs/design/static-linked-unit-testing.md).
+Run the classifier tests in a [static build](../../docs/design/static-linked-unit-testing.md).
 The following example keeps it in a separate build directory and assumes that
 tests and Slang RHI are enabled.
 
@@ -77,6 +103,7 @@ tests and Slang RHI are enabled.
 cmake --preset default -B build-static -DSLANG_LIB_TYPE=STATIC
 cmake --build build-static --config Release --target slang-static-unit-test
 build-static/Release/bin/slang-static-unit-test classReferenceKindUsesSubstitutedFieldTypes
+build-static/Release/bin/slang-static-unit-test requiredClassReferenceSurvivesOptionalSibling
 ```
 
 ## Other contracts

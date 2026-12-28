@@ -176,6 +176,32 @@ SLANG_UNIT_TEST(classReferenceKindUsesSubstitutedFieldTypes, NoRenderApi)
     SLANG_CHECK(getHeldClassReferenceKind(builder, scalar->getType(), &classFirst) == Kind::None);
 }
 
+// Visiting Counter through Optional first must leave the required reference
+// visible when the same walk reaches the direct Counter field.
+SLANG_UNIT_TEST(requiredClassReferenceSurvivesOptionalSibling, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    auto module = env.checkModuleFromSource(
+        "requiredClassReferenceSurvivesOptionalSibling",
+        "class Counter { int value; __init(int n) { value = n; } }\n"
+        "struct Pair<A, B> { A first; B second; }\n"
+        "void inspect(Pair<Optional<Counter>, Counter> optionalFirst,\n"
+        "             Pair<Counter, Optional<Counter>> requiredFirst) {}\n");
+    SLANG_CHECK_ABORT(module != nullptr);
+
+    auto inspect = findMemberDecl<FuncDecl>(module->getModuleDecl(), "inspect");
+    SLANG_CHECK_ABORT(inspect != nullptr);
+    auto optionalFirst = findMemberDecl<ParamDecl>(inspect, "optionalFirst");
+    auto requiredFirst = findMemberDecl<ParamDecl>(inspect, "requiredFirst");
+    SLANG_CHECK_ABORT(optionalFirst && requiredFirst);
+    SLANG_CHECK_ABORT(optionalFirst->getType() && requiredFirst->getType());
+
+    auto builder = env.getASTBuilder();
+    using Kind = HeldClassReferenceKind;
+    SLANG_CHECK(getHeldClassReferenceKind(builder, optionalFirst->getType()) == Kind::Required);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, requiredFirst->getType()) == Kind::Required);
+}
+
 // A checked declaration can be mangled, and overloads that differ only in
 // parameter types receive different mangled names. Mangling is what keeps
 // overloads distinct across separately-compiled modules, so a collision here
