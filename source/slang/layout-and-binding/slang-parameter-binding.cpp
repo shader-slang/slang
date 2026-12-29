@@ -2353,8 +2353,64 @@ static void diagnoseUnsupportedRayTracingParameter(
         .location = loc});
 }
 
+/// Return true if `typeLayout`, or a layout that can be reached from it through pointers, holds
+/// something that is not data in memory, such as a texture.
+static bool doesTypeLayoutReachNonOrdinaryData(
+    TypeLayout* typeLayout,
+    HashSet<TypeLayout*>& visitedTypeLayouts)
+{
+    // Pointers can form cycles, as in `struct Node { Node* next; }`, so we inspect each layout
+    // once.
+    if (!visitedTypeLayouts.add(typeLayout))
+        return false;
+
+    for (auto info : typeLayout->resourceInfos)
+    {
+        switch (info.kind)
+        {
+        case LayoutResourceKind::Uniform:
+            break;
+
+        case LayoutResourceKind::ExistentialTypeParam:
+        case LayoutResourceKind::ExistentialObjectParam:
+        case LayoutResourceKind::GenericResource:
+            // These kinds record that a type can be specialized, as a value of interface type
+            // or a global generic type parameter can, and not where its data is stored: the
+            // data of a value of interface type is counted as `Uniform`.
+            break;
+
+        default:
+            // Every other kind is a binding for an object, such as a texture or a sampler.
+            return true;
+        }
+    }
+
+    // A struct or an array counts the bindings of its fields or elements as its own, but a
+    // pointer does not count those of what it points to, so we look for pointers inside.
+    if (auto ptrTypeLayout = as<PointerTypeLayout>(typeLayout))
+        return doesTypeLayoutReachNonOrdinaryData(
+            ptrTypeLayout->valueTypeLayout,
+            visitedTypeLayouts);
+
+    if (auto sequenceTypeLayout = as<SequenceTypeLayout>(typeLayout))
+        return doesTypeLayoutReachNonOrdinaryData(
+            sequenceTypeLayout->elementTypeLayout,
+            visitedTypeLayouts);
+
+    if (auto structTypeLayout = as<StructTypeLayout>(typeLayout))
+    {
+        for (auto field : structTypeLayout->fields)
+        {
+            if (doesTypeLayoutReachNonOrdinaryData(field->typeLayout, visitedTypeLayouts))
+                return true;
+        }
+    }
+    return false;
+}
+
 // Returns nullptr when `type` is not valid in a varying parameter position
-// (e.g. interface types, textures, samplers, constant buffers).
+// (e.g. interface types, textures, samplers, constant buffers, and pointers to data that holds
+// a texture, a sampler or a buffer).
 static RefPtr<TypeLayout> processEntryPointVaryingParameter(
     ParameterBindingContext* context,
     Type* type,
@@ -2669,16 +2725,23 @@ static RefPtr<TypeLayout> processEntryPointVaryingParameter(
         {
             SLANG_ASSERT(ptrType->astNodeType == ASTNodeType::PtrType);
 
-            auto typeLayout = processSimpleEntryPointParameter(context, ptrType, state, varLayout);
-            RefPtr<PointerTypeLayout> ptrTypeLayout = typeLayout.as<PointerTypeLayout>();
+            // A pointer is a single value as far as varying parameters go, like a scalar. What
+            // it points to is data in memory and not a varying parameter, so we do not walk the
+            // value type here: `getSimpleVaryingParameterTypeLayout` lays it out as the value
+            // type of any other pointer.
+            auto ptrTypeLayout =
+                processSimpleEntryPointParameter(context, ptrType, state, varLayout)
+                    .as<PointerTypeLayout>();
 
-            // Work out the layout for the value/target type
-            auto valueTypeLayout = processEntryPointVaryingParameter(
-                context,
-                ptrType->getValueType(),
-                state,
-                varLayout);
-            setPointerValueTypeLayout(context->layoutContext, ptrTypeLayout, valueTypeLayout);
+            // A pointer can only be passed as a varying parameter when what it points to is
+            // data in memory. A texture, for one, is not: type legalization takes it out of the
+            // pointed-to data to pass it along with the pointer, and a varying parameter has no
+            // way to hold it.
+            HashSet<TypeLayout*> visitedTypeLayouts;
+            if (doesTypeLayoutReachNonOrdinaryData(
+                    ptrTypeLayout->valueTypeLayout,
+                    visitedTypeLayouts))
+                return nullptr;
             return ptrTypeLayout;
         }
         else if (auto conditionalType = as<ConditionalType>(type))
