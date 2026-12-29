@@ -21,9 +21,23 @@ case "$1" in
   ;;
 esac
 printf '%s\n' "$*" >> "$MOCK_LOG"
-case "$1" in
-  */descriptorheapuntyped/*) [[ "$*" = *'-capability spvDescriptorHeapEXT'* ]] || exit 98 ;;
-  *) [[ "$*" != *'-capability spvDescriptorHeapEXT'* ]] || exit 97 ;;
+source_file=$1
+[ -f "$source_file" ] || exit 96
+has_descriptor_heap=false
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+  -capability)
+    [ "$#" -ge 2 ] && [ "$2" = spvDescriptorHeapEXT ] || exit 98
+    has_descriptor_heap=true
+    shift
+    ;;
+  *spvDescriptorHeapEXT*) exit 98 ;;
+  esac
+  shift
+done
+case "$source_file" in
+  */descriptorheapuntyped/*) [ "$has_descriptor_heap" = true ] || exit 98 ;;
+  *) [ "$has_descriptor_heap" = false ] || exit 97 ;;
 esac
 if [ "$MOCK_FAILURE" = corpus ]; then
   echo 'mock shader error' >&2
@@ -55,6 +69,18 @@ for sample in descriptorheapuntyped triangle; do
 done
 check_result 0 'All 2 shaders compiled successfully'
 [ "$(wc -l <"$MOCK_LOG" | tr -d ' ')" = 2 ]
+
+# Prove the mock rejects argument shapes that a joined "$*" check would accept.
+for malformed in '-capability spvDescriptorHeapEXT' '-capability' 'spvDescriptorHeapEXT'; do
+  actual=0
+  "$work/slangc" "$repo/shaders/slang/descriptorheapuntyped/test.slang" "$malformed" || actual=$?
+  [ "$actual" = 98 ]
+done
+actual=0
+"$work/slangc" "$repo/shaders/slang/triangle/test.slang" \
+  -capability spvDescriptorHeapEXT || actual=$?
+[ "$actual" = 97 ]
+
 MOCK_FAILURE=preflight
 check_result 2 'preflight failed'
 MOCK_FAILURE=corpus
