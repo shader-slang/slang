@@ -27,8 +27,15 @@ jobs:
       - name: Checkout Slang repository
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
-          submodules: recursive
-          fetch-depth: 0 # Version detection needs tags.
+          submodules: "false"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Update submodules
+        uses: ./.github/actions/submodule-update-retry
+        timeout-minutes: 15
+        with:
+          fetch-depth: "250"
 
       - name: Check disk space
         uses: ./.github/actions/check-disk-space
@@ -53,6 +60,11 @@ jobs:
             -DSLANG_ENABLE_SLANGD=OFF \
             -DSLANG_ENABLE_SLANGRT=OFF \
             -DSLANG_ENABLE_TESTS=OFF \
+            -DSLANG_ENABLE_SLANG_RHI=OFF \
+            -DSLANG_ENABLE_GFX=OFF \
+            -DSLANG_ENABLE_DXIL=OFF \
+            -DSLANG_EXCLUDE_DAWN=ON \
+            -DSLANG_EXCLUDE_TINT=ON \
             -DSLANG_ENABLE_SLANG_GLSLANG=ON \
             -DSLANG_IGNORE_ABORT_MSG=ON
           cmake.exe --build build --config Release --target slangc slang-glslang --parallel
