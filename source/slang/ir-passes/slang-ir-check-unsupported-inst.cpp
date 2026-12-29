@@ -802,6 +802,49 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
     }
 }
 
+/// Return true if the pointer type `ptrType` has no use other than as the type of an address
+/// inside the data that another pointer points to, as `&p->field` is.
+static bool isOnlyTypeOfProjectedAddresses(IRInst* ptrType)
+{
+    for (auto use = ptrType->firstUse; use; use = use->nextUse)
+    {
+        if (!isAddressInst(use->getUser()))
+            return false;
+    }
+    return true;
+}
+
+void checkUnsupportedPointersToResources(
+    IRModule* module,
+    TargetRequest* target,
+    DiagnosticSink* sink)
+{
+    // A concrete pointer type is a hoisted, deduplicated global instruction, so each one is
+    // checked once, whatever uses it: a parameter, a local variable, a field or a function.
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        if (!isUserPointerType(globalInst))
+            continue;
+        auto valueType = cast<IRPtrType>(globalInst)->getValueType();
+        IRType* resourceType = nullptr;
+        if (!isOpaqueType(valueType, &resourceType))
+            continue;
+
+        // For `p->texture`, with `p` a pointer to a struct, the address of the field has a pointer
+        // type of its own. The type of `p` is the one to report, because a pointer to a resource
+        // inside pointed-to data can only come from a pointer to that data. The same test skips a
+        // type without any use, which a pass leaves behind when it replaces a type.
+        if (isOnlyTypeOfProjectedAddresses(globalInst))
+            continue;
+
+        sink->diagnose(Diagnostics::PointerToResourceType{
+            .valueType = valueType,
+            .target = target->getTarget(),
+            .resourceType = resourceType,
+            .location = findNearestUseLoc(globalInst)});
+    }
+}
+
 void checkIsUniquelyReferencedOperands(IRModule* module, DiagnosticSink* sink)
 {
     for (auto globalInst : module->getGlobalInsts())

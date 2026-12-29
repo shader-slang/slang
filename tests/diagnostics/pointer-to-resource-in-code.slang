@@ -1,0 +1,280 @@
+// A pointer can only point to data in memory. A texture, a sampler or a buffer is not data in
+// memory on a target such as SPIR-V or Metal: the compiler takes such a resource out of the data
+// that holds it and binds it on its own, and it cannot do that for data behind a pointer.
+//
+// The pointers in this test are not in the parameters of the program, so its layout does not
+// show them: they are local variables, parameters and results of functions, and fields of
+// structs that only the code uses, and for some of them the type is known only after
+// specialization. The compiler reports each such pointer type once, where it is first used.
+
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target metal -entry computeMain -stage compute
+
+StructuredBuffer<uint64_t> gAddresses;
+RWStructuredBuffer<float4> output;
+
+// A local variable; the code reads the texture.
+struct LocalUsed
+{
+    Texture2D texture;
+    float4 value;
+}
+
+float4 testLocalUsed()
+{
+    LocalUsed* data = (LocalUsed*)gAddresses[0];
+//CHECK:              ^ error E38208
+//CHECK:              ^ a pointer cannot point to 'LocalUsed'
+    return data.texture.Load(int3(0, 0, 0)) + data.value;
+}
+
+// A local variable; the code never reads the texture.
+struct LocalUnused
+{
+    Texture2D texture;
+    float4 value;
+}
+
+float4 testLocalUnused()
+{
+    LocalUnused* data = (LocalUnused*)gAddresses[1];
+//CHECK:                ^ error E38208
+//CHECK:                ^ a pointer cannot point to 'LocalUnused'
+    return data.value;
+}
+
+// A parameter and the result of a function.
+struct ParamData
+{
+    SamplerState sampler;
+    float4 value;
+}
+
+[noinline]
+ParamData* advance(ParamData* data, int count)
+//CHECK:                      ^^^^ error E38208
+//CHECK:                      ^^^^ a pointer cannot point to 'ParamData'
+{
+    return data + count;
+}
+
+float4 testParameter()
+{
+    return advance(Ptr<ParamData>(gAddresses[2]), 1).value;
+}
+
+// The parameter of a generic function, whose type is known only after specialization.
+interface IValue
+{
+    float4 getValue();
+}
+
+struct GenericData : IValue
+{
+    StructuredBuffer<float4> values;
+    float4 value;
+    float4 getValue() { return value; }
+}
+
+struct PlainData : IValue
+{
+    float4 value;
+    float4 getValue() { return value; }
+}
+
+[noinline]
+float4 readAt<T : IValue>(Ptr<T> data, int index)
+//CHECK:                         ^^^^ error E38208
+//CHECK:                         ^^^^ a pointer cannot point to 'GenericData'
+{
+    return data[index].getValue();
+}
+
+float4 testGeneric()
+{
+    return readAt(Ptr<GenericData>(gAddresses[3]), 1) + readAt(Ptr<PlainData>(gAddresses[4]), 1);
+}
+
+// A field of a struct that only the code uses.
+struct FieldData
+{
+    Texture2D texture;
+    float4 value;
+}
+
+struct Cursor
+{
+    FieldData* current;
+    int remaining;
+}
+
+[noinline]
+Cursor makeCursor(uint64_t address, int count)
+{
+    Cursor cursor;
+    cursor.current = (FieldData*)address;
+    cursor.remaining = count;
+    return cursor;
+}
+
+float4 testField()
+{
+    Cursor cursor = makeCursor(gAddresses[5], 2);
+    float4 sum = 0;
+    while (cursor.remaining > 0)
+    {
+        sum += cursor.current.value;
+        cursor.current = cursor.current + 1;
+//CHECK:                                ^ error E38208
+//CHECK:                                ^ a pointer cannot point to 'FieldData'
+        cursor.remaining--;
+    }
+    return sum;
+}
+
+// A field of a generic struct.
+struct HeldData
+{
+    Texture2D texture;
+    float4 value;
+}
+
+struct Holder<T>
+/*CHECK:
+       ^^^^^^ error E38208
+       ^^^^^^ a pointer cannot point to 'HeldData'
+*/
+{
+    T* data;
+    float4 scale;
+}
+
+[noinline]
+float4 readHolder(Holder<HeldData> holder)
+{
+    return holder.data.value * holder.scale;
+}
+
+float4 testGenericStruct()
+{
+    Holder<HeldData> holder;
+    holder.data = (HeldData*)gAddresses[6];
+    holder.scale = 2;
+    return readHolder(holder);
+}
+
+// The resource is behind a second pointer: the pointer to `Middle` is fine by itself, and the
+// pointer to `LeafData` in it is not.
+struct LeafData
+{
+    Texture2D texture;
+    float4 value;
+}
+
+struct Middle
+/*CHECK:
+       ^^^^^^ error E38208
+       ^^^^^^ a pointer cannot point to 'LeafData'
+*/
+{
+    LeafData* links[2];
+    float4 value;
+}
+
+float4 testNested()
+{
+    Middle* middle = (Middle*)gAddresses[7];
+    return middle.value;
+}
+
+// The struct that the pointer points to has a sampler, and points back to itself.
+struct SamplerNode
+{
+    SamplerNode* next;
+    SamplerState sampler;
+    float4 value;
+}
+
+float4 testCycle()
+{
+    SamplerNode* node = (SamplerNode*)gAddresses[8];
+    return node.next.value;
+//CHECK:        ^^^^ error E38208
+//CHECK:        ^^^^ a pointer cannot point to 'SamplerNode'
+}
+
+// The pointer points straight to a texture.
+float4 testDirect()
+{
+    Texture2D<float4>* texture = (Texture2D<float4>*)gAddresses[9];
+//CHECK:                         ^ error E38208
+//CHECK:                         ^ a pointer cannot point to 'Texture2D'
+    return (*texture).Load(int3(0, 0, 0));
+}
+
+// The address of a constant buffer, which a function that is not inlined receives.
+struct Constants
+{
+    float4 value;
+}
+
+ConstantBuffer<Constants> gConstants;
+
+[noinline]
+float4 readConstants(ConstantBuffer<Constants>* constants)
+//CHECK:                                        ^^^^^^^^^ error E38208
+//CHECK:                                        ^^^^^^^^^ a pointer cannot point to 'cbuffer<Constants>'
+{
+    return (*constants).value;
+}
+
+float4 testConstantBufferAddress(ConstantBuffer<Constants> constants)
+{
+    return readConstants(__getAddress(constants));
+}
+
+// A pointer to plain data is fine, and so is a pointer to data with a `DescriptorHandle`, which
+// is the type for a resource that is stored in memory. A struct with a texture that the code
+// passes by value or as an `inout` parameter is fine as well.
+struct WithHandle
+{
+    DescriptorHandle<Texture2D> texture;
+    float4 value;
+}
+
+struct WithTexture
+{
+    Texture2D texture;
+    float4 value;
+}
+
+uniform WithTexture gValue;
+
+[noinline]
+float4 readHandle(WithHandle* data)
+{
+    return data.texture.Load(int3(0, 0, 0)) + data.value;
+}
+
+[noinline]
+void scale(inout WithTexture data, float factor)
+{
+    data.value *= factor;
+}
+
+float4 testAllowed()
+{
+    PlainData* plain = (PlainData*)gAddresses[10];
+    WithTexture copy = gValue;
+    scale(copy, 2);
+    return plain.value + readHandle((WithHandle*)gAddresses[11]) +
+           copy.texture.Load(int3(0, 0, 0)) + copy.value;
+}
+
+[numthreads(1, 1, 1)]
+void computeMain()
+{
+    output[0] = testLocalUsed() + testLocalUnused() + testParameter() + testGeneric() +
+                testField() + testGenericStruct() + testNested() + testCycle() + testDirect() +
+                testConstantBufferAddress(gConstants) + testAllowed();
+}

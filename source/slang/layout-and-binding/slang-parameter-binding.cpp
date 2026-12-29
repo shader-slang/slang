@@ -764,6 +764,11 @@ static RefPtr<TypeLayout> processEntryPointVaryingParameter(
     EntryPointParameterState const& state,
     RefPtr<VarLayout> varLayout);
 
+static void diagnosePointerToNonOrdinaryData(
+    ParameterBindingContext* context,
+    TypeLayout* typeLayout,
+    Decl* paramDecl);
+
 static RefPtr<VarLayout> _createVarLayout(TypeLayout* typeLayout, DeclRef<VarDeclBase> varDeclRef)
 {
     RefPtr<VarLayout> varLayout = new VarLayout();
@@ -798,6 +803,8 @@ static void collectGlobalScopeParameter(
     // parameter.
     if (!typeLayout)
         return;
+
+    diagnosePointerToNonOrdinaryData(context, typeLayout, varDeclRef.getDecl());
 
     // Now create a variable layout that we can use
     RefPtr<VarLayout> varLayout = _createVarLayout(typeLayout, varDeclRef);
@@ -2408,6 +2415,91 @@ static bool doesTypeLayoutReachNonOrdinaryData(
     return false;
 }
 
+/// Return true if `ptrTypeLayout` is the layout of a pointer that the target cannot have, because
+/// the data that it points to holds something that is not data in memory, such as a texture.
+static bool isPointerToNonOrdinaryData(
+    ParameterBindingContext* context,
+    PointerTypeLayout* ptrTypeLayout)
+{
+    // On a target where resource types are bindless, a texture is data in memory, and a
+    // `DescriptorHandle<Texture2D>` has the layout of a `Texture2D`. The layout of pointed-to
+    // data therefore does not show which pointers such a target can have, and we leave them to
+    // `checkUnsupportedPointersToResources`, which runs if the target moves resources out of the
+    // data that holds them.
+    if (areResourceTypesBindlessOnTarget(context->getTargetRequest()))
+        return false;
+
+    HashSet<TypeLayout*> visitedTypeLayouts;
+    return doesTypeLayoutReachNonOrdinaryData(ptrTypeLayout->valueTypeLayout, visitedTypeLayouts);
+}
+
+/// Return the layout of a pointer that is a part of a parameter with the layout `typeLayout` and
+/// that the target cannot have (see `isPointerToNonOrdinaryData`), or null if there is none.
+static PointerTypeLayout* findPointerToNonOrdinaryData(
+    ParameterBindingContext* context,
+    TypeLayout* typeLayout,
+    HashSet<TypeLayout*>& visitedTypeLayouts)
+{
+    // Fields of the same type share one layout, so we inspect each layout once.
+    if (!visitedTypeLayouts.add(typeLayout))
+        return nullptr;
+
+    // `isPointerToNonOrdinaryData` follows the pointers in the pointed-to data itself, so the
+    // outermost pointer is the one that we report.
+    if (auto ptrTypeLayout = as<PointerTypeLayout>(typeLayout))
+        return isPointerToNonOrdinaryData(context, ptrTypeLayout) ? ptrTypeLayout : nullptr;
+
+    if (auto sequenceTypeLayout = as<SequenceTypeLayout>(typeLayout))
+        return findPointerToNonOrdinaryData(
+            context,
+            sequenceTypeLayout->elementTypeLayout,
+            visitedTypeLayouts);
+
+    if (auto parameterGroupTypeLayout = as<ParameterGroupTypeLayout>(typeLayout))
+        return findPointerToNonOrdinaryData(
+            context,
+            parameterGroupTypeLayout->elementVarLayout->typeLayout,
+            visitedTypeLayouts);
+
+    if (auto structuredBufferTypeLayout = as<StructuredBufferTypeLayout>(typeLayout))
+        return findPointerToNonOrdinaryData(
+            context,
+            structuredBufferTypeLayout->elementTypeLayout,
+            visitedTypeLayouts);
+
+    if (auto structTypeLayout = as<StructTypeLayout>(typeLayout))
+    {
+        for (auto field : structTypeLayout->fields)
+        {
+            if (auto ptrTypeLayout =
+                    findPointerToNonOrdinaryData(context, field->typeLayout, visitedTypeLayouts))
+                return ptrTypeLayout;
+        }
+    }
+    return nullptr;
+}
+
+/// Report an error if the parameter `paramDecl`, whose type has the layout `typeLayout`, holds a
+/// pointer to data that holds something that is not data in memory, such as a texture.
+static void diagnosePointerToNonOrdinaryData(
+    ParameterBindingContext* context,
+    TypeLayout* typeLayout,
+    Decl* paramDecl)
+{
+    // Type legalization takes a texture out of the data that holds it and passes it on its own.
+    // It cannot do that for data behind a pointer: the memory is not a parameter of the program,
+    // so nothing can bind a texture for it.
+    HashSet<TypeLayout*> visitedTypeLayouts;
+    auto ptrTypeLayout = findPointerToNonOrdinaryData(context, typeLayout, visitedTypeLayouts);
+    if (!ptrTypeLayout)
+        return;
+
+    getSink(context)->diagnose(Diagnostics::ParameterHoldsPointerToResource{
+        .paramName = paramDecl->getName(),
+        .valueType = ptrTypeLayout->valueTypeLayout->type,
+        .decl = paramDecl});
+}
+
 // Returns nullptr when `type` is not valid in a varying parameter position
 // (e.g. interface types, textures, samplers, constant buffers, and pointers to data that holds
 // a texture, a sampler or a buffer).
@@ -2737,10 +2829,7 @@ static RefPtr<TypeLayout> processEntryPointVaryingParameter(
             // data in memory. A texture, for one, is not: type legalization takes it out of the
             // pointed-to data to pass it along with the pointer, and a varying parameter has no
             // way to hold it.
-            HashSet<TypeLayout*> visitedTypeLayouts;
-            if (doesTypeLayoutReachNonOrdinaryData(
-                    ptrTypeLayout->valueTypeLayout,
-                    visitedTypeLayouts))
+            if (isPointerToNonOrdinaryData(context, ptrTypeLayout))
                 return nullptr;
             return ptrTypeLayout;
         }
@@ -3052,7 +3141,9 @@ static RefPtr<TypeLayout> computeEntryPointParameterTypeLayout(
                 context->getTargetRequest()->getOptionSet(),
                 paramType);
         }
-        return createTypeLayoutWith(context->layoutContext, layoutRules, paramType);
+        auto paramTypeLayout = createTypeLayoutWith(context->layoutContext, layoutRules, paramType);
+        diagnosePointerToNonOrdinaryData(context, paramTypeLayout, paramDeclRef.getDecl());
+        return paramTypeLayout;
     }
     else
     {

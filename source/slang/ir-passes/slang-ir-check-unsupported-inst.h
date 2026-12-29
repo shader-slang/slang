@@ -65,6 +65,14 @@ void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink);
 /// so that no target receives a class that it cannot represent.
 void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink);
 
+/// Diagnose every pointer type in `module` whose pointed-to data holds a resource, such as a
+/// texture, a sampler or a buffer. The check is for a target that runs resource type legalization;
+/// any other target keeps a resource in memory, where a pointer can point to it.
+void checkUnsupportedPointersToResources(
+    IRModule* module,
+    TargetRequest* target,
+    DiagnosticSink* sink);
+
 /// Report E41048 for every `isUniquelyReferenced` whose operand is not the address of a counted
 /// reference, in the functions and in the initializers of the global variables of `module`.
 ///

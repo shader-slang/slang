@@ -1,14 +1,19 @@
 //TEST:SIMPLE(diag=CHECK): -target spirv-asm -entry main -stage compute -validate-ir
+//TEST:SIMPLE(diag=CPP): -target cpp -entry main -stage compute -validate-ir -DPOINTER_TO_RESOURCE
 
 Texture2D<float4> texture;
 RWStructuredBuffer<float4> output;
 static Texture2D<float4> cachedTexture = texture;
 
+// A `Ptr<Texture2D<float4>>` is a type of a target where a texture is data in memory, such as C++.
+// SPIR-V rejects that pointer type before the `legalizeResourceGlobalVars` pass runs, so the uses
+// that pass the address of `cachedTexture` around as such a pointer are compiled for C++ only.
+#ifdef POINTER_TO_RESOURCE
 [noinline]
 Ptr<Texture2D<float4>> getCachedTexture()
 {
     return &cachedTexture;
-/*CHECK:
+/*CPP:
     ^^^^^^ address use may observe the identity of mutable resource storage
     ^^^^^^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
 */
@@ -21,6 +26,7 @@ void retainCachedTexture(
 {
     retainedValue = value;
 }
+#endif
 
 [noinline]
 uintptr_t getCachedTextureAddress()
@@ -28,6 +34,8 @@ uintptr_t getCachedTextureAddress()
     return uintptr_t(&cachedTexture);
 //CHECK:            ^ address use may observe the identity of mutable resource storage
 //CHECK:            ^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
+//CPP:              ^ address use may observe the identity of mutable resource storage
+//CPP:              ^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
 }
 
 [numthreads(1, 1, 1)]
@@ -42,15 +50,21 @@ void main()
     ^^^^^^^^^ address use may observe the identity of mutable resource storage
     ^^^^^^^^^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
 */
+/*CPP:
+    ^^^^^^^^^ address use may observe the identity of mutable resource storage
+    ^^^^^^^^^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
+*/
     {
         OpStore &cachedTexture $texture;
     };
 
+#ifdef POINTER_TO_RESOURCE
     Ptr<Texture2D<float4>> cached = getCachedTexture();
     retainCachedTexture(&cachedTexture, cached);
-//CHECK:               ^ address use may observe the identity of mutable resource storage
-//CHECK:               ^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
-    uint address = uint(getCachedTextureAddress());
+//CPP:                 ^ address use may observe the identity of mutable resource storage
+//CPP:                 ^ the program may retain the address of mutable resource variable 'cachedTexture' or observe its storage identity; replacing the variable with function-local storage might change that behavior
     output[0] = (*cached).Load(int3(0, 0, 0));
+#endif
+    uint address = uint(getCachedTextureAddress());
     output[1] = float4(float(address), 0.0, 0.0, 0.0);
 }

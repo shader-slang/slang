@@ -2250,6 +2250,12 @@ Result linkAndOptimizeIR(
 
         validateIRModuleIfEnabled(codeGenContext, irModule);
 
+        // Resource type legalization, below, takes each resource out of the data that holds it.
+        // It cannot do that for data behind a pointer, so we reject such a pointer first.
+        SLANG_PASS(checkUnsupportedPointersToResources, targetRequest, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+
         if (!validateStructuredBufferResourceTypes(irModule, sink, targetRequest))
             return SLANG_FAIL;
 
