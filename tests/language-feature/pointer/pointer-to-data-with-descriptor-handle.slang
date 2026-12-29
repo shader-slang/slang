@@ -13,6 +13,8 @@ struct WithHandle
     float4 value;
 }
 
+// A struct that holds the pointer as a field, for the constant buffer, the parameter block and
+// the structured buffer.
 struct Globals
 {
     WithHandle* data;

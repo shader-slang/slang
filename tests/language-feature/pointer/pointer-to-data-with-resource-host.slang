@@ -13,6 +13,7 @@ struct WithTexture
     float4 value;
 }
 
+// A struct that holds the pointer as a field, for the constant buffer.
 struct Globals
 {
     WithTexture* data;

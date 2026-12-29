@@ -6,6 +6,7 @@
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 
+// The data with a resource that most of the pointers below point to.
 struct WithTexture
 {
     Texture2D texture;

@@ -5,7 +5,7 @@
 // The pointers in this test are not in the parameters of the program, so its layout does not
 // show them: they are local variables, parameters and results of functions, and fields of
 // structs that only the code uses, and for some of them the type is known only after
-// specialization. The compiler reports each such pointer type once, where it is first used.
+// specialization. The compiler reports each such pointer type once, at a use of that type.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 //TEST:SIMPLE(diag=CHECK): -target metal -entry computeMain -stage compute
@@ -69,6 +69,8 @@ interface IValue
     float4 getValue();
 }
 
+// `GenericData` holds a buffer and `PlainData` does not, so the same generic function is an error
+// for a pointer to the first and legal for a pointer to the second.
 struct GenericData : IValue
 {
     StructuredBuffer<float4> values;
@@ -102,6 +104,7 @@ struct FieldData
     float4 value;
 }
 
+// `current` points to the record to read next, and `remaining` counts the records that are left.
 struct Cursor
 {
     FieldData* current;
@@ -117,6 +120,9 @@ Cursor makeCursor(uint64_t address, int count)
     return cursor;
 }
 
+// Reads two `FieldData` records through a `Cursor` that is made from an address, and returns the
+// sum of their values. No variable, parameter or result has the pointer type: only the field
+// `Cursor::current` has it.
 float4 testField()
 {
     Cursor cursor = makeCursor(gAddresses[5], 2);
@@ -139,6 +145,8 @@ struct HeldData
     float4 value;
 }
 
+// `Holder<T>` holds a pointer to data of its type parameter, so the pointer type exists only once
+// the struct is specialized.
 struct Holder<T>
 /*CHECK:
        ^^^^^^ error E38208

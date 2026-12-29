@@ -9,6 +9,7 @@ interface IScale
     float4 scale();
 }
 
+// The two implementations have different sizes, so a value of type `IScale` has to hold either.
 struct PlainScale : IScale
 {
     float4 factor;
@@ -21,6 +22,7 @@ struct OtherScale : IScale
     float4 scale() { return float4(factor); }
 }
 
+// The data behind the pointers: a value of interface type next to plain data.
 struct WithInterface
 {
     IScale scaler;
