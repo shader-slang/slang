@@ -1,3 +1,9 @@
+"""Test the coverage summary CLI with controlled LLVM reports.
+
+Run the generator in a temporary directory and inspect the dashboard JSON
+and GitHub Actions files it produces.
+"""
+
 import json
 import os
 from pathlib import Path
@@ -13,6 +19,8 @@ FIXTURE = TOOLS / "coverage-html" / "tests" / "fixtures" / "llvm-cov-report-samp
 
 
 class CoverageSummaryTests(unittest.TestCase):
+    """Check that the CLI reports covered and total counts and rejects bad data before writing."""
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -23,6 +31,11 @@ class CoverageSummaryTests(unittest.TestCase):
         (self.root / "coverage-report.txt").write_bytes(FIXTURE.read_bytes())
 
     def generate(self, compiler_report):
+        """Replace the slangc report and run the CLI in the temporary directory.
+
+        Return a CompletedProcess with captured stdout and stderr, even when
+        the CLI exits with a nonzero status.
+        """
         (self.root / "coverage-report-slangc.txt").write_text(compiler_report)
         return subprocess.run(
             [sys.executable, SCRIPT, "--platform", "linux", "--arch", "x86_64",

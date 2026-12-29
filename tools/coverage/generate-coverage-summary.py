@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Write the Linux or macOS nightly dashboard JSON and Actions summary."""
+"""Generate nightly coverage summaries for Linux and macOS.
+
+Parse the full-library and slangc llvm-cov reports and validate their TOTAL
+rows. Use the same covered and total counts for the dashboard JSON and
+GitHub Actions summary.
+"""
 
 import argparse
 import json
@@ -12,7 +17,10 @@ from lcov_io import format_percent, parse_llvm_cov_report
 
 
 def add_report(summary, markdown, path, title, prefix=""):
-    """Use the renderer's TOTAL row for both the dashboard and the Actions log.
+    """Update summary with the report's metrics and append a section to markdown.
+
+    Raise ValueError if the TOTAL row is missing, has no instrumented lines,
+    or contains invalid counts. Both outputs may be partially updated on error.
 
     For example, llvm-cov prints "325 91 72.00%" for 325 lines with 91 missed.
     The dashboard needs 234 lines hit and 325 found. The parser already computes
@@ -39,6 +47,13 @@ def add_report(summary, markdown, path, title, prefix=""):
 
 
 def main():
+    """Read coverage-report.txt and coverage-report-slangc.txt in the working directory.
+
+    Both reports must pass validation before the CLI writes coverage-summary.json
+    or appends to the two required GitHub Actions files. GITHUB_STEP_SUMMARY
+    names the file for the Markdown report. GITHUB_OUTPUT names the file for
+    the full-library line coverage percentage.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=["linux", "macos"])
     parser.add_argument("--arch", required=True)
