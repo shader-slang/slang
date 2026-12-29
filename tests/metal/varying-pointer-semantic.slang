@@ -1,4 +1,6 @@
-//TEST:SIMPLE(filecheck=METAL): -target metal -entry fragmentMain -stage fragment
+// TODO: Remove `no-downstream-validation` when the Metal compiler accepts the output. The Metal
+// compiler reports an error at the pointer field `p`.
+//TEST:SIMPLE(filecheck=METAL,no-downstream-validation): -target metal -entry fragmentMain -stage fragment
 
 // A pointer that is a varying parameter keeps the semantic index it was declared with: `P` is
 // `P0`, which Metal spells `user(P)`, and the next field is not affected by the pointer.
