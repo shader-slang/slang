@@ -9245,7 +9245,10 @@ static void _maybeHoistOperand(IRUse* use)
     }
 }
 
-static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
+// Replaces all uses of `thisInst` with `other`, and adds each set that had an element replaced to
+// `setsToUpdate`. The list holds each set only once, because updating a set can remove it.
+//
+static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other, List<IRSetBase*>& setsToUpdate)
 {
     IRDeduplicationContext* dedupContext = nullptr;
 
@@ -9274,7 +9277,6 @@ static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
     addToWorkList(thisInst, other);
 
     List<IRInst*> duplicateAnnotations;
-    List<IRSetBase*> setsToUpdate;
     for (Index i = 0; i < workList.getCount(); i++)
     {
         auto workItem = workList[i];
@@ -9337,7 +9339,10 @@ static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
             uu->usedValue = other;
 
             if (auto setBase = as<IRSetBase>(uu->getUser()))
-                setsToUpdate.add(setBase);
+            {
+                if (!setsToUpdate.contains(setBase))
+                    setsToUpdate.add(setBase);
+            }
 
             // If `other` is hoistable, then we need to make sure `other` is hoisted
             // to a point before `user`, if it is not already so.
@@ -9431,9 +9436,20 @@ static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
 
     for (auto annotation : duplicateAnnotations)
         annotation->removeAndDeallocate();
+}
 
-    for (auto setInst : setsToUpdate)
+// Replaces all uses of `thisInst` with `other`, and puts the changed sets back into canonical form.
+//
+static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
+{
+    List<IRSetBase*> setsToUpdate;
+    _replaceInstUsesWith(thisInst, other, setsToUpdate);
+
+    while (setsToUpdate.getCount())
     {
+        auto setInst = setsToUpdate.getLast();
+        setsToUpdate.removeLast();
+
         auto module = setInst->getModule();
         IRBuilder builder(module);
 
@@ -9446,9 +9462,10 @@ static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
         if (newSetInst != setInst)
         {
             // setInst was improperly ordered, so we need to replace its uses
-            // and then delete it.
+            // and then delete it. Sets that change as a result join the same list.
             //
-            setInst->replaceUsesWith(newSetInst);
+            _replaceInstUsesWith(setInst, newSetInst, setsToUpdate);
+            SLANG_ASSERT(!setsToUpdate.contains(setInst));
             setInst->removeAndDeallocate();
         }
 
