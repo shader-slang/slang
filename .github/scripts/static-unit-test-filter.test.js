@@ -19,6 +19,7 @@ for (const path of [
   "tools/slang-static-unit-test/unit-test-check-decl.cpp",
   "tools/unit-test/slang-unit-test.h",
   "CMakePresets.json",
+  "cmake/SlangTarget.cmake",
   "tools/CMakeLists.txt",
   ".github/workflows/ci.yml",
   ".github/workflows/ci-slang-static.yml",

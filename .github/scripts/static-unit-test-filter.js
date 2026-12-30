@@ -19,6 +19,7 @@ const directories = [
 const files = new Set([
   "CMakeLists.txt",
   "CMakePresets.json",
+  "cmake/SlangTarget.cmake",
   "source/CMakeLists.txt",
   "source/slang/CMakeLists.txt",
   "tools/CMakeLists.txt",
