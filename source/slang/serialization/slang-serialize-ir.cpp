@@ -1025,15 +1025,12 @@ struct BuiltinIRIndex
             }
         }
 
-        // Scan outside the cache lock so concurrent links can inspect different
-        // inputs. A concurrent miss on the same input finds the same ordinals.
+        // Use the names collected by the existing linker scan. A concurrent
+        // miss on the same immutable input finds the same ordinals.
         List<Index> ordinals;
-        for (auto inst : input->getGlobalInsts())
-        {
-            if (auto linkage = inst->findDecoration<IRLinkageDecoration>())
-                if (auto matches = symbols.tryGetValue(linkage->getMangledName()))
-                    ordinals.add((*matches)[0]);
-        }
+        for (auto name : info->getLinkageNames())
+            if (auto matches = symbols.tryGetValue(name))
+                ordinals.add((*matches)[0]);
         requested.addRange(ordinals);
 
         std::lock_guard<std::mutex> lock(inputMutex);
