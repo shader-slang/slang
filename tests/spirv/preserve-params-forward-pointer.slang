@@ -1,7 +1,9 @@
 //TEST:SIMPLE(filecheck=CHECK): -target spirv-asm -entry fragMain -preserve-params -O0
 
 // Preserving this unused push constant makes the pointer definition the first
-// instruction in the types section. The emitter must move it after its pointee.
+// instruction in the types section.
+
+// The emitter must move the pointer definition after this pointee type.
 struct MaterialData
 {
     uint a;
@@ -10,6 +12,7 @@ struct MaterialData
     uint d;
 }
 
+// The push constant carries the address of the material data.
 struct PushData
 {
     MaterialData* materials;
