@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/slang-short-list.h"
 #include "slang/ir/slang-ir.h"
 
 #include <shared_mutex>
@@ -25,7 +26,8 @@ struct BuiltinIR : RefObject
     [[nodiscard]] virtual ReadLock loadForLink(
         ArrayView<IRModule*> inputs,
         bool includeAnnotations,
-        IRModule*& outModule) = 0;
+        IRModule*& outModule,
+        ConstArrayView<RefPtr<ModuleLinkingInfo>> peers = {}) = 0;
 
     virtual bool isFullyLoaded() = 0;
 
@@ -34,6 +36,26 @@ struct BuiltinIR : RefObject
 
 protected:
     std::shared_mutex m_mutex;
+};
+
+/// Resolves serialized libraries before linking and keeps the selected IR
+/// stable during cloning. Positions count the ordinary modules before a library.
+struct BuiltinIRLink
+{
+    void add(BuiltinIR* library, Index position);
+    void load(List<IRModule*>& modules, bool includeAnnotations);
+    void release();
+
+private:
+    struct Entry
+    {
+        BuiltinIR* library;
+        Index position;
+        IRModule* module = nullptr;
+    };
+    ShortList<Entry, 2> m_entries;
+    BuiltinIR::ReadLock m_singleLock;
+    List<BuiltinIR::ReadLock> m_locks;
 };
 
 } // namespace Slang

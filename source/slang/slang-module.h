@@ -332,6 +332,11 @@ public:
         return m_builtinIR && !m_builtinIR->isFullyLoaded() ? m_builtinIR.Ptr() : nullptr;
     }
 
+    /// A compiler-supplied dependency participates in symbol resolution but
+    /// contributes no user parameters or specialization requirements.
+    bool isBuiltinDependency() const { return m_isBuiltinDependency; }
+    void markBuiltinDependency() { m_isBuiltinDependency = true; }
+
     void setBuiltinIR(BuiltinIR* source)
     {
         SLANG_ASSERT(!m_irModule && !m_builtinIR);
@@ -505,6 +510,7 @@ private:
     // The IR for the module
     RefPtr<IRModule> m_irModule = nullptr;
     RefPtr<BuiltinIR> m_builtinIR;
+    bool m_isBuiltinDependency = false;
     bool m_mayRequestAutodiff = true;
 
     List<ShaderParamInfo> m_shaderParams;

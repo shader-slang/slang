@@ -3250,11 +3250,17 @@ void Module::_collectShaderParams(DiagnosticSink* sink)
                 // from this module to another module.
                 //
                 auto importedModule = getModule(importDecl->importedModuleDecl);
-                if (!requiredModuleSet.contains(importedModule))
-                {
-                    requiredModuleSet.add(importedModule);
+                if (!requiredModuleSet.add(importedModule))
+                    continue;
+
+                // Builtin dependencies are provided by the compiler's linker.
+                // Keeping them out of the user components prevents layout from
+                // requesting complete IR. Rebuild the dependency here as well
+                // for binary modules, which skip semantic checking.
+                if (importedModule && importedModule->isBuiltinDependency())
+                    addModuleDependency(importedModule);
+                else
                     m_requirements.add(importedModule);
-                }
             }
             else if (auto fileDecl = as<FileDecl>(globalDecl))
             {

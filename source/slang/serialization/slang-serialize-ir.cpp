@@ -1013,9 +1013,8 @@ struct BuiltinIRIndex
     Dictionary<RefPtr<ModuleLinkingInfo>, List<Index>> inputSymbols;
     size_t nextSweep = 0;
 
-    void collectInputSymbols(IRModule* input, List<Index>& requested)
+    void collectInputSymbols(RefPtr<ModuleLinkingInfo> info, List<Index>& requested)
     {
-        RefPtr<ModuleLinkingInfo> info = input->_getOrCreateLinkingInfo();
         {
             std::lock_guard<std::mutex> lock(inputMutex);
             if (auto cached = inputSymbols.tryGetValue(info))
@@ -1304,8 +1303,11 @@ struct IndexedBuiltinIR : BuiltinIR
         return read;
     }
 
-    ReadLock loadForLink(ArrayView<IRModule*> inputs, bool includeAnnotations, IRModule*& outModule)
-        override
+    ReadLock loadForLink(
+        ArrayView<IRModule*> inputs,
+        bool includeAnnotations,
+        IRModule*& outModule,
+        ConstArrayView<RefPtr<ModuleLinkingInfo>> peers) override
     {
         auto read = lockForRead();
         if (index)
@@ -1313,7 +1315,10 @@ struct IndexedBuiltinIR : BuiltinIR
             List<Index> requested;
             requested.addRange(index->roots);
             for (auto input : inputs)
-                index->collectInputSymbols(input, requested);
+                index->collectInputSymbols(input->_getOrCreateLinkingInfo(), requested);
+            for (auto& info : peers)
+                if (info)
+                    index->collectInputSymbols(info, requested);
             ensureLoaded(
                 read,
                 requested.getArrayView(),
