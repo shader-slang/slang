@@ -2162,17 +2162,29 @@ bool isDiffPairType(IRInst* type)
     return as<IRDifferentialPairTypeBase>(type) != nullptr;
 }
 
+// A differentiable library emits declarations for the derivative witnesses
+// of its functions. Generic declarations can have nested wrappers, e.g. a
+// generic method on a generic type. A translation in a function body, or an
+// intermediate step in a generic body, is never just a declaration.
+static bool isDerivativeDeclaration(IRInst* inst)
+{
+    auto outer = findOuterMostGeneric(inst);
+    if (!as<IRModuleInst>(outer->getParent()) || !outer->findDecoration<IRLinkageDecoration>())
+        return false;
+    return outer == inst || findInnerMostGenericReturnVal(as<IRGeneric>(outer)) == inst;
+}
+
 // Returns true if `inst` or any inst nested under it is an `IRTranslateBase`
 // (`ForwardDifferentiate`, `BackwardDifferentiatePropagate`, ...) — the
 // representation of a `fwd_diff`/`bwd_diff` request before auto-diff
 // processing runs.
-static bool containsTranslateInst(IRInst* inst)
+static bool containsTranslateInst(IRInst* inst, bool ignoreDeclarations = false)
 {
-    if (as<IRTranslateBase>(inst))
+    if (as<IRTranslateBase>(inst) && !(ignoreDeclarations && isDerivativeDeclaration(inst)))
         return true;
     for (auto child : inst->getChildren())
     {
-        if (containsTranslateInst(child))
+        if (containsTranslateInst(child, ignoreDeclarations))
             return true;
     }
     return false;
@@ -2310,13 +2322,27 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     // `IRSharedSpecContext::canPruneAutodiffLinkArtifacts`).
     sharedContext->isFinalCodegenLink = true;
 
+    // A library may define differentiable functions without any entry point
+    // asking for a derivative. Only the final link knows all the callers.
+    // Keep the original IR check for unknown inputs and actual requests.
+    bool ignoreDeclarations = program->getModuleDependencies().getCount() != 0;
+    for (auto module : program->getModuleDependencies())
+    {
+        if (module->mayRequestAutodiff())
+        {
+            ignoreDeclarations = false;
+            break;
+        }
+    }
+
     // Check if any user module uses auto-diff, if so we will need to link
     // additional witnesses and decorations.
     for (IRModule* irModule : irModules)
     {
         if (sharedContext->useAutodiff)
             break;
-        sharedContext->useAutodiff = doesModuleUseAutodiff(irModule);
+        sharedContext->useAutodiff =
+            containsTranslateInst(irModule->getModuleInst(), ignoreDeclarations);
     }
 
     Index userModuleCount = irModules.getCount();

@@ -366,6 +366,11 @@ public:
 
     void setPathInfo(PathInfo pathInfo) { m_pathInfo = pathInfo; }
 
+    // Only modules checked from source can rule out a differentiation
+    // request. Deserialized or externally produced IR stays conservative.
+    bool mayRequestAutodiff() const { return m_mayRequestAutodiff; }
+    void setMayRequestAutodiff(bool value) { m_mayRequestAutodiff = value; }
+
     /// Set the IR for this module.
     ///
     /// This should only be called once, during creation of the module.
@@ -500,6 +505,7 @@ private:
     // The IR for the module
     RefPtr<IRModule> m_irModule = nullptr;
     RefPtr<BuiltinIR> m_builtinIR;
+    bool m_mayRequestAutodiff = true;
 
     List<ShaderParamInfo> m_shaderParams;
     SpecializationParams m_specializationParams;
