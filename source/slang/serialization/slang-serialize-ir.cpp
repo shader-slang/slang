@@ -265,6 +265,7 @@ struct FlatInstTable
 //
 // We need some small amount of additional context to serialize IR Modules, keep track of that here
 //
+struct BuiltinInstTable;
 struct IRSerialReadContext;
 struct IRSerialWriteContext;
 
@@ -318,7 +319,7 @@ struct IRSerialReadContext : SourceLocSerialContext, RefObject
 
     //
     bool _foundUnrecognizedInstructions = false;
-    FlatInstTable* _builtinTable = nullptr;
+    BuiltinInstTable* _builtinTable = nullptr;
 };
 
 SLANG_DECLARE_FOSSILIZED_AS(Name, String);
@@ -549,9 +550,10 @@ struct FlatIRCursor
     Index stringDataIndex = 0;
 };
 
+template<typename Table>
 struct FlatIRDecoder : FlatIRCursor
 {
-    FlatIRDecoder(const FlatInstTable& table, IRModule* output)
+    FlatIRDecoder(const Table& table, IRModule* output)
         : flat(table), module(output)
     {
         const Index count = flat.instAllocInfo.getCount();
@@ -562,7 +564,7 @@ struct FlatIRDecoder : FlatIRCursor
         insts[-1] = nullptr;
     }
 
-    const FlatInstTable& flat;
+    const Table& flat;
     IRModule* module;
     List<IRInst*> storage;
     IRInst** insts;
@@ -727,7 +729,7 @@ static IRModuleInst* decodeFlatModule(
     IRModule* module,
     bool hasUnknownOps)
 {
-    FlatIRDecoder decoder(flat, module);
+    FlatIRDecoder<FlatInstTable> decoder(flat, module);
     decoder.allocateRange({}, flat.instAllocInfo.getCount());
     auto root = decoder.decodeInst(nullptr, 0);
     SLANG_RELEASE_ASSERT(decoder.instIndex == flat.instAllocInfo.getCount());
@@ -750,6 +752,61 @@ void IRSerialWriteContext::handleIRModule(IRWriteSerializer const& serializer, I
     serializeAsFlatModule(serializer, value->m_moduleInst);
 }
 
+// The three large scalar streams in a builtin archive have the same layout
+// in memory and on disk. Keep the module file alive when borrowing them.
+// Other fields need decoding (in particular, source locations are remapped).
+struct BuiltinInstTable
+{
+    ComPtr<ISlangBlob> backingBlob;
+    List<InstAllocInfo> instAllocInfo;
+    ConstArrayView<Int64> childCounts;
+    List<SourceLoc> sourceLocs;
+    ConstArrayView<Int64> operandIndices;
+    List<Int64> stringLengths;
+    ConstArrayView<uint8_t> stringChars;
+    List<UInt64> literals;
+
+    List<Int64> ownedChildCounts;
+    List<Int64> ownedOperandIndices;
+    List<uint8_t> ownedStringChars;
+
+    template<typename T>
+    void readArray(const IRReadSerializer& serializer, ConstArrayView<T>& view, List<T>& owned)
+    {
+        SLANG_SCOPED_SERIALIZER_ARRAY(serializer);
+        if (backingBlob && serializer->tryBorrowScalarArray(view))
+            return;
+
+        owned.reserve(serializer->getArraySizeHint(sizeof(T)));
+        while (hasElements(serializer))
+        {
+            T element;
+            serialize(serializer, element);
+            owned.add(element);
+        }
+        view = owned.getArrayView();
+    }
+
+    void read(const IRReadSerializer& serializer)
+    {
+        SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
+        // Follow the same field order as the generated FlatInstTable serializer.
+#if 0 // FIDDLE TEMPLATE:
+% for _,f in ipairs(Slang.FlatInstTable.directFields) do
+%   local name = tostring(f)
+%   if name == "childCounts" or name == "operandIndices" or name == "stringChars" then
+        readArray(serializer, $f, owned$(name:gsub("^%l", string.upper)));
+%   else
+        serialize(serializer, $f);
+%   end
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 1
+#include "serialization/slang-serialize-ir.cpp.fiddle"
+#endif // FIDDLE END
+    }
+};
+
 void IRSerialReadContext::handleIRModule(IRReadSerializer const& serializer, IRModule*& value)
 {
     SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
@@ -763,7 +820,7 @@ void IRSerialReadContext::handleIRModule(IRReadSerializer const& serializer, IRM
     serialize(serializer, value->m_version);
     if (_builtinTable)
     {
-        serialize(serializer, *_builtinTable);
+        _builtinTable->read(serializer);
         return;
     }
     FlatInstTable table;
@@ -853,12 +910,21 @@ Result readSerializedModuleInfo(
     Session* session,
     SerialSourceLocReader* sourceLocReader,
     RefPtr<IRModule>& outIRModule,
-    FlatInstTable* builtinTable = nullptr)
+    BuiltinInstTable* builtinTable = nullptr)
 {
     auto dataChunk = as<RIFF::DataChunk>(chunk);
     if (!dataChunk)
     {
         SLANG_UNEXPECTED("invalid format for serialized module IR");
+    }
+
+    if (builtinTable && builtinTable->backingBlob)
+    {
+        auto blob = builtinTable->backingBlob.get();
+        auto offset = uintptr_t(dataChunk->getPayload()) - uintptr_t(blob->getBufferPointer());
+        if (offset > blob->getBufferSize() ||
+            dataChunk->getPayloadSize() > blob->getBufferSize() - offset)
+            return SLANG_FAIL;
     }
 
     Fossil::AnyValPtr rootValPtr =
@@ -925,11 +991,11 @@ Result readSerializedModuleIR(
     return SLANG_OK;
 }
 
-// The index is immutable after construction. Its offsets address the owned flat
-// table, never the input chunk or the source-location deserializer.
+// All offsets refer to the archive's flat table. No cursor into the
+// source-location deserializer survives construction of the index.
 struct BuiltinIRIndex
 {
-    FlatInstTable flat;
+    BuiltinInstTable flat;
 
     // One half-open range per module child, plus an end cursor. A reference to
     // any nested instruction requires the entire enclosing global.
@@ -992,7 +1058,8 @@ struct BuiltinIRIndex
     };
     List<State> states;
     std::set<Index> order;
-    std::unique_ptr<FlatIRDecoder> decoder;
+    using Decoder = FlatIRDecoder<BuiltinInstTable>;
+    std::unique_ptr<Decoder> decoder;
 
     IRInst* getGlobal(Index g) const { return decoder->insts[starts[g].instIndex]; }
 
@@ -1044,7 +1111,7 @@ struct BuiltinIRIndex
             return;
         if (!decoder)
         {
-            decoder = std::make_unique<FlatIRDecoder>(flat, module);
+            decoder = std::make_unique<Decoder>(flat, module);
             decoder->insts[0] = module->getModuleInst();
         }
 
@@ -1280,10 +1347,12 @@ Result readSerializedBuiltinIR(
     Session* session,
     SerialSourceLocReader* sourceLocReader,
     Name* name,
-    RefPtr<BuiltinIR>& outBuiltin)
+    RefPtr<BuiltinIR>& outBuiltin,
+    ISlangBlob* backingBlob)
 {
     SLANG_PROFILE;
     RefPtr<IndexedBuiltinIR> archive = new IndexedBuiltinIR;
+    archive->index->flat.backingBlob = backingBlob;
     SLANG_RETURN_ON_FAIL(readSerializedModuleIR_(
         chunk,
         session,

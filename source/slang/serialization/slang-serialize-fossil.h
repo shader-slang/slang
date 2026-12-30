@@ -920,6 +920,36 @@ public:
         return Index(_state.remainingValueCount);
     }
 
+    /// Consume the rest of a fixed-width integer array as a read-only view.
+    /// The caller must keep the backing payload alive for the lifetime of the view.
+    /// On a layout or alignment mismatch, leave the cursor for scalar reads.
+    template<typename T>
+    bool tryBorrowScalarArray(ConstArrayView<T>& view)
+    {
+        static_assert(std::is_same_v<T, Int64> || std::is_same_v<T, uint8_t>);
+        if (_state.type != State::Type::Container || !_state.remainingValueCount ||
+            _state.dataStride != sizeof(T))
+            return false;
+
+        // An array count alone does not establish that its bytes are present.
+        // Check the entire range before reading even the first element.
+        const auto address = uintptr_t(_state.dataCursor);
+        const auto offset = address - _context._dataStart;
+        const auto count = _state.remainingValueCount;
+        SLANG_RELEASE_ASSERT(
+            offset < _context._dataSize && count <= (_context._dataSize - offset) / sizeof(T));
+        if (address % alignof(T) || uint64_t(count) > uint64_t(kMaxIndex))
+            return false;
+
+        auto data = static_cast<const T*>(_state.dataCursor);
+        // Array elements have one common layout. Validate it through the
+        // normal scalar path before consuming the remaining elements.
+        _readSimpleVal<T>();
+        _state.remainingValueCount = 0;
+        view = ConstArrayView<T>(data, Index(count));
+        return true;
+    }
+
     void beginStruct(Scope& scope);
     void endStruct(Scope& scope);
 

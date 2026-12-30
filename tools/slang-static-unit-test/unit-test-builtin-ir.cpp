@@ -1,4 +1,5 @@
 // unit-test-builtin-ir.cpp
+#include "core/slang-blob.h"
 #include "core/slang-riff.h"
 #include "core/slang-stream.h"
 #include "slang-deprecated.h"
@@ -9,6 +10,7 @@
 #include "slang/slang-global-session.h"
 #include "slang/slang-internal.h"
 #include "slang/slang-module.h"
+#include "static-unit-test-env.h"
 #include "unit-test/slang-unit-test.h"
 
 #include <atomic>
@@ -193,6 +195,41 @@ SLANG_UNIT_TEST(builtinIRSelection, NoRenderApi)
     auto branch = block->getTerminator();
     SLANG_CHECK(branch->getOperand(0) == func->getLastBlock());
     SLANG_CHECK(!arg->hasUses() && branch->getOperand(1) == replacement);
+}
+
+SLANG_UNIT_TEST(builtinIRBackingBlob, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    auto session = env.getSessionImpl();
+    RefPtr<BuiltinIR> archive;
+    {
+        OwnedMemoryStream stream(FileAccess::ReadWrite);
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(writeLibrary(makeLibrary(session), stream)));
+        auto bytes = stream.getContents();
+        auto file = RawBlob::create(bytes.getBuffer(), bytes.getCount());
+        SLANG_CHECK_ABORT(file);
+        auto root = RIFF::RootChunk::getFromBlob(file);
+        SLANG_CHECK_ABORT(root);
+        auto chunk = root->getFirstChild().get();
+
+        // An unrelated blob cannot keep views into this chunk alive.
+        auto other = RawBlob::create(bytes.getBuffer(), bytes.getCount());
+        SLANG_CHECK_ABORT(SLANG_FAILED(
+            readSerializedBuiltinIR(chunk, session, nullptr, nullptr, archive, other)));
+        SLANG_CHECK_ABORT(!archive);
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(
+            readSerializedBuiltinIR(chunk, session, nullptr, nullptr, archive, file)));
+    }
+
+    // Only the archive still owns the file when the bodies are first needed.
+    List<IRInst*> matches;
+    {
+        auto read = archive->findSymbols(UnownedStringSlice("probe"), matches);
+        SLANG_CHECK_ABORT(matches.getCount() == 2);
+        SLANG_CHECK(countFunctions(matches[0]->getModule()) == 4);
+    }
+    SLANG_CHECK(!archive->isFullyLoaded());
+    SLANG_CHECK(countFunctions(archive->getFullModule()) == 5);
 }
 
 SLANG_UNIT_TEST(builtinIRInputInvalidation, NoRenderApi)

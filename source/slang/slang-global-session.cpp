@@ -723,8 +723,13 @@ SlangResult Session::_readBuiltinModule(
     // to deserialize the IR module.
     //
     RefPtr<BuiltinIR> builtin;
-    SLANG_RETURN_ON_FAIL(
-        readSerializedBuiltinIR(irChunk, this, sourceLocReader, module->getNameObj(), builtin));
+    SLANG_RETURN_ON_FAIL(readSerializedBuiltinIR(
+        irChunk,
+        this,
+        sourceLocReader,
+        module->getNameObj(),
+        builtin,
+        fileContents));
     module->setBuiltinIR(builtin);
 
     // Put in the loaded module map

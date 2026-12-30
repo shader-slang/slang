@@ -31,12 +31,15 @@ void writeSerializedModuleIR(
     RefPtr<IRModule>& outIRModule);
 
 /// Index a session builtin for selective linking. Ordinary module reads stay eager.
+/// Pass the owning file blob to share immutable scalar arrays. Without a blob
+/// the archive copies those arrays before returning.
 [[nodiscard]] Result readSerializedBuiltinIR(
     RIFF::Chunk const* chunk,
     Session* session,
     SerialSourceLocReader* sourceLocReader,
     Name* name,
-    RefPtr<BuiltinIR>& outBuiltin);
+    RefPtr<BuiltinIR>& outBuiltin,
+    ISlangBlob* backingBlob = nullptr);
 
 /// Reads module metadata without deserializing the IR or checking the semantic module version.
 /// `moduleVersion` is required and is written on success. `compilerVersion`, `name`, and
