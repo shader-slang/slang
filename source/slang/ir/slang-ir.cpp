@@ -9245,7 +9245,40 @@ static void _maybeHoistOperand(IRUse* use)
     }
 }
 
-static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
+// A queue of the sets that had an element replaced, so that their elements may no longer be
+// unique and in canonical order. The queue holds each set once, however many of its elements
+// were replaced, because putting a set back into canonical form can remove it.
+//
+struct SetsToUpdate
+{
+    void add(IRSetBase* set)
+    {
+        if (m_queuedSets.add(set))
+            m_sets.add(set);
+    }
+
+    bool contains(IRSetBase* set) const { return m_queuedSets.contains(set); }
+
+    // Removes the next set from the queue, or returns null if the queue is empty.
+    IRSetBase* pop()
+    {
+        if (m_nextIndex == m_sets.getCount())
+            return nullptr;
+        auto set = m_sets[m_nextIndex++];
+        m_queuedSets.remove(set);
+        return set;
+    }
+
+private:
+    List<IRSetBase*> m_sets;
+    HashSet<IRSetBase*> m_queuedSets;
+    Index m_nextIndex = 0;
+};
+
+// Replaces all uses of `thisInst` with `other`, and adds each set that had an element replaced
+// to `setsToUpdate`.
+//
+static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other, SetsToUpdate& setsToUpdate)
 {
     IRDeduplicationContext* dedupContext = nullptr;
 
@@ -9274,7 +9307,6 @@ static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
     addToWorkList(thisInst, other);
 
     List<IRInst*> duplicateAnnotations;
-    List<IRSetBase*> setsToUpdate;
     for (Index i = 0; i < workList.getCount(); i++)
     {
         auto workItem = workList[i];
@@ -9431,8 +9463,17 @@ static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
 
     for (auto annotation : duplicateAnnotations)
         annotation->removeAndDeallocate();
+}
 
-    for (auto setInst : setsToUpdate)
+// Replaces all uses of `thisInst` with `other`, and puts each set that had an element replaced
+// back into canonical form.
+//
+static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
+{
+    SetsToUpdate setsToUpdate;
+    _replaceInstUsesWith(thisInst, other, setsToUpdate);
+
+    while (auto setInst = setsToUpdate.pop())
     {
         auto module = setInst->getModule();
         IRBuilder builder(module);
@@ -9446,9 +9487,11 @@ static void _replaceInstUsesWith(IRInst* thisInst, IRInst* other)
         if (newSetInst != setInst)
         {
             // setInst was improperly ordered, so we need to replace its uses
-            // and then delete it.
+            // and then delete it. Replacing its uses can change further sets, which join the
+            // queue, but not its own elements, so it is not queued again.
             //
-            setInst->replaceUsesWith(newSetInst);
+            _replaceInstUsesWith(setInst, newSetInst, setsToUpdate);
+            SLANG_ASSERT(!setsToUpdate.contains(setInst));
             setInst->removeAndDeallocate();
         }
 
