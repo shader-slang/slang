@@ -14,6 +14,12 @@
 #include "slang/ir/slang-ir-insts-stable-names.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-validate.h"
+#include "slang/slang-builtin-ir.h"
+
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <set>
 
 //
 #include "serialization/slang-serialize-ir.cpp.fiddle"
@@ -291,6 +297,16 @@ struct IRSerialReadContext : SourceLocSerialContext, RefObject
     virtual void handleName(IRReadSerializer const& serializer, Name*& value);
     virtual SerialSourceLocReader* getSourceLocReader() override { return _sourceLocReader; }
 
+    // Incremental reads deserialize all globals with a given name together,
+    // in the same order as IRModule::buildMangledNameToGlobalInstMap. Register
+    // them only after decoding the name literals, which can be forward refs.
+    static void registerGlobal(IRModule* module, IRInst* inst)
+    {
+        auto linkage = inst->findDecoration<IRLinkageDecoration>();
+        SLANG_ASSERT(linkage);
+        module->m_mapMangledNameToGlobalInst[linkage->getMangledName()].add(inst);
+    }
+
     // Used to allocate an IRModule
     Session* _session;
 
@@ -302,6 +318,7 @@ struct IRSerialReadContext : SourceLocSerialContext, RefObject
 
     //
     bool _foundUnrecognizedInstructions = false;
+    FlatInstTable* _builtinTable = nullptr;
 };
 
 SLANG_DECLARE_FOSSILIZED_AS(Name, String);
@@ -521,109 +538,102 @@ static void serializeAsFlatModule(const IRWriteSerializer& serializer, IRModuleI
     serialize(serializer, flat);
 }
 
-static IRModuleInst* deserializeFromFlatModule(const IRReadSerializer& serializer, IRModule* module)
+// The flat tables use parallel preorder streams. A cursor can start either at
+// the module root or at a builtin global recorded by the index below.
+struct FlatIRCursor
 {
-    IRSerialReadContext& readContext = *serializer.getContext();
-    FlatInstTable flat;
-    serialize(serializer, flat);
-    const List<SourceLoc>& sourceLocs = flat.sourceLocs;
-    // dumpFlatInstTableStats(flat, "deserializing");
+    Index instIndex = 0;
+    Index operandIndex = 0;
+    Index litIndex = 0;
+    Index stringLengthIndex = 0;
+    Index stringDataIndex = 0;
+};
 
-    Int64 stringLengthIndex = 0;
-    List<IRInst*> instsList;
-
-    const auto numInsts = flat.instAllocInfo.getCount();
-
-    const auto operandIndicesCount = flat.operandIndices.getCount();
-
-    // These relationships are serialized IR invariants; stop before rebuilding pointers from
-    // inconsistent flat tables.
-    SLANG_RELEASE_ASSERT(flat.childCounts.getCount() == numInsts);
-    SLANG_RELEASE_ASSERT(sourceLocs.getCount() == numInsts);
-
-    instsList.setCount(numInsts + 1);
-    // nullptr instructions are represented as `-1`. We can save ourselves a
-    // branch by just making that index valid.
-    IRInst** const insts = &instsList[1];
-    insts[-1] = nullptr;
-
-    // Each instruction consumes one entry of `operandIndices` for its result type, followed by
-    // one entry per operand (see the traversal below), so the size of that table is an exact
-    // bound on the total operand count. We check that bound here, before allocating anything,
-    // because `operandCount` comes from untrusted input: an inflated value would otherwise size
-    // a tail-allocated operand array that the file has no data to fill, and on a 32-bit target
-    // (including WebAssembly) `operandCount * sizeof(IRUse)` can wrap `size_t` and produce an
-    // undersized allocation.
-    Int64 usedOperandIndices = 0;
-
-    for (Int64 instIndex = 0; instIndex < numInsts; ++instIndex)
+struct FlatIRDecoder : FlatIRCursor
+{
+    FlatIRDecoder(const FlatInstTable& table, IRModule* output)
+        : flat(table), module(output)
     {
-        const auto& a = flat.instAllocInfo[instIndex];
-        IROp op = a.op;
-        if (op == kIROp_Invalid) [[unlikely]]
-        {
-            readContext._foundUnrecognizedInstructions = true;
-            op = kIROp_Unrecognized;
-        }
-        size_t minSizeInBytes = 0;
-        switch (op)
-        {
-        [[unlikely]] case kIROp_ModuleInst:
-            minSizeInBytes = offsetof(IRModuleInst, module) +
-                             sizeof(IRModuleInst::module); // NOLINT(bugprone-sizeof-expression)
-            break;
-        case kIROp_BoolLit:
-        case kIROp_IntLit:
-        case kIROp_FloatLit:
-        case kIROp_PtrLit:
-        case kIROp_VoidLit:
-            minSizeInBytes = offsetof(IRConstant, value) + sizeof(IRConstant::value);
-            break;
-        // About 5% of instructions in the core module are strings!
-        case kIROp_StringLit:
-        case kIROp_BlobLit:
-            {
-                SLANG_RELEASE_ASSERT(stringLengthIndex < flat.stringLengths.getCount());
-                const auto len = flat.stringLengths[stringLengthIndex++];
-                SLANG_RELEASE_ASSERT(len >= 0);
-                SLANG_RELEASE_ASSERT(uint64_t(len) <= uint64_t(UINT32_MAX));
-
-                const size_t headerSize =
-                    offsetof(IRConstant, value) + offsetof(IRConstant::StringValue, chars);
-                SLANG_RELEASE_ASSERT(size_t(len) <= size_t(-1) - headerSize);
-
-                minSizeInBytes = headerSize + size_t(len);
-                break;
-            }
-        }
-        usedOperandIndices += Int64(a.operandCount) + 1;
-        SLANG_RELEASE_ASSERT(usedOperandIndices <= operandIndicesCount);
-
-        insts[instIndex] = module->_allocateInst(op, a.operandCount, minSizeInBytes);
+        const Index count = flat.instAllocInfo.getCount();
+        SLANG_RELEASE_ASSERT(count > 0 && flat.childCounts.getCount() == count);
+        SLANG_RELEASE_ASSERT(flat.sourceLocs.getCount() == count);
+        storage.setCount(count + 1);
+        insts = storage.getBuffer() + 1;
+        insts[-1] = nullptr;
     }
 
-    Int64 litIndex = 0;
-    Int64 operandIndex = 0;
-    Int64 instIndex = 0;
-    stringLengthIndex = 0;
-    Int64 stringDataIndex = 0;
-    auto readInstRef = [&]() -> IRInst*
+    const FlatInstTable& flat;
+    IRModule* module;
+    List<IRInst*> storage;
+    IRInst** insts;
+
+    // Allocate before wiring operands, since branch targets and mutually
+    // recursive definitions may be forward references.
+    void allocateRange(FlatIRCursor start, Index end)
     {
-        SLANG_RELEASE_ASSERT(operandIndex < operandIndicesCount);
+        for (Index i = start.instIndex; i < end; ++i)
+        {
+            const auto& a = flat.instAllocInfo[i];
+            // Every instruction needs an index for its type and each operand.
+            // Check the file-provided tail size before allocating the IRUses,
+            // including on 32-bit hosts where the byte count could overflow.
+            SLANG_RELEASE_ASSERT(
+                uint64_t(a.operandCount) <
+                uint64_t(flat.operandIndices.getCount() - start.operandIndex));
+            start.operandIndex += Index(a.operandCount) + 1;
+            const IROp op = a.op;
+            size_t minSizeInBytes = 0;
+            switch (op)
+            {
+            [[unlikely]] case kIROp_ModuleInst:
+                minSizeInBytes = offsetof(IRModuleInst, module) +
+                                 sizeof(IRModuleInst::module); // NOLINT(bugprone-sizeof-expression)
+                break;
+            case kIROp_BoolLit:
+            case kIROp_IntLit:
+            case kIROp_FloatLit:
+            case kIROp_PtrLit:
+            case kIROp_VoidLit:
+                minSizeInBytes = offsetof(IRConstant, value) + sizeof(IRConstant::value);
+                break;
+            // About 5% of instructions in the core module are strings!
+            case kIROp_StringLit:
+            case kIROp_BlobLit:
+                {
+                    SLANG_RELEASE_ASSERT(start.stringLengthIndex < flat.stringLengths.getCount());
+                    const auto len = flat.stringLengths[start.stringLengthIndex++];
+                    SLANG_RELEASE_ASSERT(len >= 0);
+                    SLANG_RELEASE_ASSERT(uint64_t(len) <= uint64_t(UINT32_MAX));
+
+                    const size_t headerSize =
+                        offsetof(IRConstant, value) + offsetof(IRConstant::StringValue, chars);
+                    SLANG_RELEASE_ASSERT(size_t(len) <= size_t(-1) - headerSize);
+
+                    minSizeInBytes = headerSize + size_t(len);
+                    break;
+                }
+            }
+
+            insts[i] = module->_allocateInst(op, a.operandCount, minSizeInBytes);
+        }
+    }
+
+    IRInst* readInstRef()
+    {
+        SLANG_RELEASE_ASSERT(operandIndex < flat.operandIndices.getCount());
         const auto index = flat.operandIndices[operandIndex++];
-        SLANG_RELEASE_ASSERT(index >= -1 && index < numInsts);
+        SLANG_RELEASE_ASSERT(index >= -1 && index < flat.instAllocInfo.getCount());
         return insts[index];
-    };
-    const auto go = [&](auto& go, IRInst* parent, Int64 depth) -> IRInst*
+    }
+
+    IRInst* decodeInst(IRInst* parent, Int64 depth)
     {
         SLANG_RELEASE_ASSERT(depth < kMaxIRSerializationDepth);
-        SLANG_RELEASE_ASSERT(instIndex < numInsts);
-
+        SLANG_RELEASE_ASSERT(instIndex < flat.instAllocInfo.getCount());
         const auto thisInstIndex = instIndex++;
         IRInst* inst = insts[thisInstIndex];
-
         // operands and sourcelocs
-        inst->sourceLoc = sourceLocs[thisInstIndex];
+        inst->sourceLoc = flat.sourceLocs[thisInstIndex];
         inst->typeUse.init(inst, readInstRef());
         for (Int64 o = 0; o < inst->operandCount; ++o)
             inst->getOperands()[o].init(inst, readInstRef());
@@ -688,7 +698,7 @@ static IRModuleInst* deserializeFromFlatModule(const IRReadSerializer& serialize
         SLANG_RELEASE_ASSERT(childCount >= 0);
         for (Int64 i = 0; i < childCount; ++i)
         {
-            auto c = go(go, inst, depth + 1);
+            auto c = decodeInst(inst, depth + 1);
             if (i == 0)
                 first = c;
             last = c;
@@ -703,20 +713,33 @@ static IRModuleInst* deserializeFromFlatModule(const IRReadSerializer& serialize
         inst->m_decorationsAndChildren.last = last;
 
         return inst;
-    };
-    const auto moduleInst = go(go, nullptr, 0);
-    SLANG_RELEASE_ASSERT(instIndex == numInsts);
-    SLANG_RELEASE_ASSERT(operandIndex == operandIndicesCount);
-    // Unknown future opcodes intentionally become a recoverable read failure later.
-    // This reader cannot know whether those opcodes consume literal or string payloads.
-    if (!readContext._foundUnrecognizedInstructions)
-    {
-        SLANG_RELEASE_ASSERT(litIndex == flat.literals.getCount());
-        SLANG_RELEASE_ASSERT(stringLengthIndex == flat.stringLengths.getCount());
-        SLANG_RELEASE_ASSERT(stringDataIndex == flat.stringChars.getCount());
     }
-    SLANG_RELEASE_ASSERT(as<IRModuleInst>(moduleInst));
-    return cast<IRModuleInst>(moduleInst);
+
+    IRInst* decodeGlobal(FlatIRCursor start)
+    {
+        static_cast<FlatIRCursor&>(*this) = start;
+        return decodeInst(nullptr, 1);
+    }
+};
+
+static IRModuleInst* decodeFlatModule(
+    const FlatInstTable& flat,
+    IRModule* module,
+    bool hasUnknownOps)
+{
+    FlatIRDecoder decoder(flat, module);
+    decoder.allocateRange({}, flat.instAllocInfo.getCount());
+    auto root = decoder.decodeInst(nullptr, 0);
+    SLANG_RELEASE_ASSERT(decoder.instIndex == flat.instAllocInfo.getCount());
+    SLANG_RELEASE_ASSERT(decoder.operandIndex == flat.operandIndices.getCount());
+    if (!hasUnknownOps)
+    {
+        SLANG_RELEASE_ASSERT(decoder.litIndex == flat.literals.getCount());
+        SLANG_RELEASE_ASSERT(decoder.stringLengthIndex == flat.stringLengths.getCount());
+        SLANG_RELEASE_ASSERT(decoder.stringDataIndex == flat.stringChars.getCount());
+    }
+    SLANG_RELEASE_ASSERT(as<IRModuleInst>(root));
+    return cast<IRModuleInst>(root);
 }
 
 void IRSerialWriteContext::handleIRModule(IRWriteSerializer const& serializer, IRModule*& value)
@@ -730,12 +753,22 @@ void IRSerialWriteContext::handleIRModule(IRWriteSerializer const& serializer, I
 void IRSerialReadContext::handleIRModule(IRReadSerializer const& serializer, IRModule*& value)
 {
     SLANG_SCOPED_SERIALIZER_STRUCT(serializer);
-    value = new IRModule{_session};
     SLANG_ASSERT(!_module);
-    _module = value;
+    if (_builtinTable)
+        _module = IRModule::create(_session);
+    else
+        _module = new IRModule{_session};
+    value = _module;
     serialize(serializer, value->m_name);
     serialize(serializer, value->m_version);
-    value->m_moduleInst = deserializeFromFlatModule(serializer, value);
+    if (_builtinTable)
+    {
+        serialize(serializer, *_builtinTable);
+        return;
+    }
+    FlatInstTable table;
+    serialize(serializer, table);
+    value->m_moduleInst = decodeFlatModule(table, value, _foundUnrecognizedInstructions);
 }
 
 //
@@ -819,7 +852,8 @@ Result readSerializedModuleInfo(
     RIFF::Chunk const* chunk,
     Session* session,
     SerialSourceLocReader* sourceLocReader,
-    RefPtr<IRModule>& outIRModule)
+    RefPtr<IRModule>& outIRModule,
+    FlatInstTable* builtinTable = nullptr)
 {
     auto dataChunk = as<RIFF::DataChunk>(chunk);
     if (!dataChunk)
@@ -850,6 +884,7 @@ Result readSerializedModuleInfo(
 
     IRModuleInfo info;
     auto sharedDecodingContext = RefPtr(new IRSerialReadContext(session, sourceLocReader));
+    sharedDecodingContext->_builtinTable = builtinTable;
     {
         // `operandIndices` holds one index for each instruction's result type
         // and one for each operand. We pass the chunk bounds so the reader can
@@ -890,5 +925,375 @@ Result readSerializedModuleIR(
     return SLANG_OK;
 }
 
+// The index is immutable after construction. Its offsets address the owned flat
+// table, never the input chunk or the source-location deserializer.
+struct BuiltinIRIndex
+{
+    FlatInstTable flat;
+
+    // One half-open range per module child, plus an end cursor. A reference to
+    // any nested instruction requires the entire enclosing global.
+    List<FlatIRCursor> starts;
+    List<Index> owner;
+    List<Index> linkageNames;
+    Dictionary<UnownedStringSlice, List<Index>> symbols;
+    Dictionary<Index, List<Index>> annotations;
+    List<Index> roots;
+
+    // A module's linking info identifies one stable version of its globals. Keep
+    // the identity alive (not the input IRModule) so an invalidation or address
+    // reuse cannot hit a stale entry. Values are ordinals in this archive only.
+    std::mutex inputMutex;
+    Dictionary<RefPtr<ModuleLinkingInfo>, List<Index>> inputSymbols;
+    size_t nextSweep = 0;
+
+    void collectInputSymbols(IRModule* input, List<Index>& requested)
+    {
+        RefPtr<ModuleLinkingInfo> info = input->_getOrCreateLinkingInfo();
+        {
+            std::lock_guard<std::mutex> lock(inputMutex);
+            if (auto cached = inputSymbols.tryGetValue(info))
+            {
+                requested.addRange(*cached);
+                return;
+            }
+        }
+
+        // Scan outside the cache lock so concurrent links can inspect different
+        // inputs. A concurrent miss on the same input finds the same ordinals.
+        List<Index> ordinals;
+        for (auto inst : input->getGlobalInsts())
+        {
+            if (auto linkage = inst->findDecoration<IRLinkageDecoration>())
+                if (auto matches = symbols.tryGetValue(linkage->getMangledName()))
+                    ordinals.add((*matches)[0]);
+        }
+        requested.addRange(ordinals);
+
+        std::lock_guard<std::mutex> lock(inputMutex);
+        if (inputSymbols.getCount() >= nextSweep)
+        {
+            // Drop retired inputs, including transient layout modules. Amortize
+            // the sweep across insertions as the set of live modules grows.
+            inputSymbols.removeIf([](const auto& entry)
+                                  { return entry.first->isUniquelyReferenced(); });
+            nextSweep = 2 * inputSymbols.getCount() + 1;
+        }
+        inputSymbols.addIfNotExists(_Move(info), _Move(ordinals));
+    }
+
+    // Each global advances at most twice. The second transition only discovers
+    // reverse annotation edges that a previous, non-autodiff link could skip.
+    enum class State : uint8_t
+    {
+        Unloaded,
+        Loaded,
+        WithAnnotations,
+    };
+    List<State> states;
+    std::set<Index> order;
+    std::unique_ptr<FlatIRDecoder> decoder;
+
+    IRInst* getGlobal(Index g) const { return decoder->insts[starts[g].instIndex]; }
+
+    // Always called with exclusive access. Discover the entire closure before
+    // allocating, then wire operands only after all forward targets exist.
+    void extend(IRModule* module, ArrayView<Index> requested, State target, bool all = false)
+    {
+        List<Index> work;
+        List<Index> pending;
+        auto include = [&](Index g)
+        {
+            if (states[g] >= target)
+                return;
+            if (states[g] == State::Unloaded)
+                pending.add(g);
+            states[g] = target;
+            work.add(g);
+        };
+
+        if (all)
+        {
+            for (Index g = 0; g < states.getCount(); ++g)
+                include(g);
+        }
+        else
+        {
+            for (auto g : requested)
+                include(g);
+            for (Index i = 0; i < work.getCount(); ++i)
+            {
+                auto g = work[i];
+                for (Index j = starts[g].operandIndex; j < starts[g + 1].operandIndex; ++j)
+                {
+                    auto ref = flat.operandIndices[j];
+                    if (ref > 0)
+                        include(owner[ref]);
+                }
+                if (linkageNames[g] >= 0)
+                    for (auto sibling : *symbols.tryGetValue(getName(linkageNames[g])))
+                        include(sibling);
+                if (target == State::WithAnnotations)
+                    if (auto reverse = annotations.tryGetValue(g))
+                        for (auto annotation : *reverse)
+                            include(annotation);
+            }
+        }
+
+        if (!pending.getCount())
+            return;
+        if (!decoder)
+        {
+            decoder = std::make_unique<FlatIRDecoder>(flat, module);
+            decoder->insts[0] = module->getModuleInst();
+        }
+
+        module->_invalidateLinkingInfo();
+        pending.sort();
+        for (auto g : pending)
+            decoder->allocateRange(starts[g], starts[g + 1].instIndex);
+
+        // Maintain serialization order regardless of request order. Existing
+        // instructions stay at their original addresses, including their uses.
+        for (auto g : pending)
+        {
+            auto inst = decoder->decodeGlobal(starts[g]);
+            auto next = order.insert(g).first;
+            if (++next == order.end())
+                inst->insertAtEnd(module->getModuleInst());
+            else
+                inst->insertBefore(getGlobal(*next));
+        }
+
+        for (auto g : pending)
+            if (linkageNames[g] >= 0)
+                IRSerialReadContext::registerGlobal(module, getGlobal(g));
+    }
+
+    UnownedStringSlice getName(Index literal) const
+    {
+        auto& start = starts[owner[literal]];
+        SLANG_RELEASE_ASSERT(start.instIndex == literal);
+        SLANG_RELEASE_ASSERT(flat.instAllocInfo[literal].op == kIROp_StringLit);
+        return UnownedStringSlice(
+            (const char*)flat.stringChars.begin() + start.stringDataIndex,
+            Index(flat.stringLengths[start.stringLengthIndex]));
+    }
+
+    void indexInst(FlatIRCursor& cursor, Index global, Index depth)
+    {
+        SLANG_RELEASE_ASSERT(depth < kMaxIRSerializationDepth);
+        Index i = cursor.instIndex++;
+        SLANG_RELEASE_ASSERT(i < owner.getCount());
+        owner[i] = global;
+        auto& info = flat.instAllocInfo[i];
+        SLANG_RELEASE_ASSERT(
+            uint64_t(info.operandCount) <
+            uint64_t(flat.operandIndices.getCount() - cursor.operandIndex));
+        Index firstOperand = cursor.operandIndex + 1;
+        cursor.operandIndex = firstOperand + info.operandCount;
+
+        switch (info.op)
+        {
+        case kIROp_BoolLit:
+        case kIROp_IntLit:
+        case kIROp_FloatLit:
+        case kIROp_PtrLit:
+            ++cursor.litIndex;
+            break;
+        case kIROp_StringLit:
+        case kIROp_BlobLit:
+            {
+                SLANG_RELEASE_ASSERT(cursor.stringLengthIndex < flat.stringLengths.getCount());
+                auto length = flat.stringLengths[cursor.stringLengthIndex++];
+                SLANG_RELEASE_ASSERT(length >= 0 && uint64_t(length) <= UINT32_MAX);
+                SLANG_RELEASE_ASSERT(
+                    length <= flat.stringChars.getCount() - cursor.stringDataIndex);
+                cursor.stringDataIndex += Index(length);
+                break;
+            }
+        default:
+            break;
+        }
+
+        // Match buildMangledNameToGlobalInstMap and the module-wide roots
+        // visited by the linker. Nested definitions aren't global symbols.
+        if (depth == 2)
+        {
+            if (IRLinkageDecoration::isaImpl(info.op) && linkageNames[global] < 0)
+            {
+                SLANG_RELEASE_ASSERT(
+                    info.operandCount > 0 && flat.operandIndices[firstOperand] > 0);
+                linkageNames[global] = Index(flat.operandIndices[firstOperand]);
+            }
+            if (info.op == kIROp_HLSLExportDecoration ||
+                info.op == kIROp_DownstreamModuleExportDecoration ||
+                info.op == kIROp_KnownBuiltinDecoration)
+                roots.add(global);
+        }
+        else if (depth == 1 && info.op == kIROp_GlobalParam)
+            roots.add(global);
+
+        auto count = flat.childCounts[i];
+        SLANG_RELEASE_ASSERT(count >= 0);
+        for (Int64 child = 0; child < count; ++child)
+            indexInst(cursor, global, depth + 1);
+    }
+
+    void buildIndex(IRModule* module)
+    {
+        Index count = flat.instAllocInfo.getCount();
+        SLANG_RELEASE_ASSERT(count > 0 && flat.childCounts.getCount() == count);
+        SLANG_RELEASE_ASSERT(flat.sourceLocs.getCount() == count);
+        SLANG_RELEASE_ASSERT(flat.instAllocInfo[0].op == kIROp_ModuleInst);
+        SLANG_RELEASE_ASSERT(!flat.instAllocInfo[0].operandCount && flat.operandIndices.getCount());
+        SLANG_RELEASE_ASSERT(flat.operandIndices[0] == -1);
+        for (auto operand : flat.operandIndices)
+            SLANG_RELEASE_ASSERT(operand >= -1 && operand < count);
+
+        auto globals = flat.childCounts[0];
+        SLANG_RELEASE_ASSERT(globals >= 0 && globals < count);
+        auto root = module->getModuleInst();
+        root->sourceLoc = flat.sourceLocs[0];
+        root->typeUse.init(root, nullptr);
+        states = List<State>::makeRepeated(State::Unloaded, Index(globals));
+        owner.setCount(count);
+        starts.reserve(Index(globals) + 1);
+        linkageNames.reserve(Index(globals));
+        FlatIRCursor cursor;
+        cursor.instIndex = cursor.operandIndex = 1;
+        for (Index g = 0; g < globals; ++g)
+        {
+            starts.add(cursor);
+            linkageNames.add(-1);
+            indexInst(cursor, g, 1);
+        }
+        starts.add(cursor);
+        SLANG_RELEASE_ASSERT(cursor.instIndex == count);
+        SLANG_RELEASE_ASSERT(cursor.operandIndex == flat.operandIndices.getCount());
+        SLANG_RELEASE_ASSERT(cursor.litIndex == flat.literals.getCount());
+        SLANG_RELEASE_ASSERT(cursor.stringLengthIndex == flat.stringLengths.getCount());
+        SLANG_RELEASE_ASSERT(cursor.stringDataIndex == flat.stringChars.getCount());
+
+        // Resolve forward references only after all global boundaries are known.
+        for (Index g = 0; g < globals; ++g)
+        {
+            if (linkageNames[g] >= 0)
+                symbols[getName(linkageNames[g])].add(g);
+            auto& start = starts[g];
+            auto& info = flat.instAllocInfo[start.instIndex];
+            if (info.op == kIROp_Annotation)
+            {
+                SLANG_RELEASE_ASSERT(info.operandCount > 0);
+                auto target = flat.operandIndices[start.operandIndex + 1];
+                SLANG_RELEASE_ASSERT(target > 0);
+                annotations[owner[target]].add(g);
+            }
+        }
+    }
+};
+
+struct IndexedBuiltinIR : BuiltinIR
+{
+    using State = BuiltinIRIndex::State;
+    RefPtr<IRModule> module;
+    std::unique_ptr<BuiltinIRIndex> index = std::make_unique<BuiltinIRIndex>();
+    std::atomic<bool> complete = false;
+
+    bool isFullyLoaded() override { return complete.load(std::memory_order_acquire); }
+
+    // The caller holds a read lock and owns the requested ordinals. Never keep
+    // pointers into the index across an unlock: a full read can release it.
+    void ensureLoaded(ReadLock& read, ArrayView<Index> requested, State target)
+    {
+        for (auto g : requested)
+        {
+            if (index->states[g] >= target)
+                continue;
+
+            // Upgrading in place would deadlock simultaneous misses. extend()
+            // rechecks each ordinal under exclusive access. Loads are monotonic,
+            // so the request stays satisfied while we reacquire the read lock.
+            read.unlock();
+            {
+                std::unique_lock<std::shared_mutex> write(m_mutex);
+                if (index)
+                    index->extend(module, requested, target);
+            }
+            read.lock();
+            break;
+        }
+    }
+
+    ReadLock findSymbols(UnownedStringSlice name, List<IRInst*>& result) override
+    {
+        auto read = lockForRead();
+        if (index)
+        {
+            auto matches = index->symbols.tryGetValue(name);
+            if (!matches)
+                return {};
+            Index first = (*matches)[0];
+            ensureLoaded(read, ArrayView<Index>(&first, 1), State::WithAnnotations);
+        }
+        result.addRange(module->findSymbolByMangledName(name));
+        return read;
+    }
+
+    ReadLock loadForLink(ArrayView<IRModule*> inputs, bool includeAnnotations, IRModule*& outModule)
+        override
+    {
+        auto read = lockForRead();
+        if (index)
+        {
+            List<Index> requested;
+            requested.addRange(index->roots);
+            for (auto input : inputs)
+                index->collectInputSymbols(input, requested);
+            ensureLoaded(
+                read,
+                requested.getArrayView(),
+                includeAnnotations ? State::WithAnnotations : State::Loaded);
+        }
+        outModule = module;
+        return read;
+    }
+
+    IRModule* getFullModule() override
+    {
+        if (!isFullyLoaded())
+        {
+            std::unique_lock<std::shared_mutex> write(m_mutex);
+            if (index)
+            {
+                index->extend(module, {}, State::WithAnnotations, true);
+                index.reset();
+                complete.store(true, std::memory_order_release);
+            }
+        }
+        return module;
+    }
+};
+
+Result readSerializedBuiltinIR(
+    RIFF::Chunk const* chunk,
+    Session* session,
+    SerialSourceLocReader* sourceLocReader,
+    Name* name,
+    RefPtr<BuiltinIR>& outBuiltin)
+{
+    SLANG_PROFILE;
+    RefPtr<IndexedBuiltinIR> archive = new IndexedBuiltinIR;
+    SLANG_RETURN_ON_FAIL(readSerializedModuleIR_(
+        chunk,
+        session,
+        sourceLocReader,
+        archive->module,
+        &archive->index->flat));
+    archive->module->setName(name);
+    archive->index->buildIndex(archive->module);
+    outBuiltin = archive;
+    return SLANG_OK;
+}
 
 } // namespace Slang

@@ -2270,8 +2270,21 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     //
     auto globalSession = static_cast<Session*>(linkage->getGlobalSession());
     List<IRModule*> builtinModules;
+    BuiltinIR* core = nullptr;
+    Index coreIndex = 0;
     for (auto& m : globalSession->coreModules)
-        builtinModules.add(m->getIRModule());
+    {
+        // Only one serialized core library. Source-built extensions (addBuiltins)
+        // and any additional modules are ordinary inputs to symbol resolution.
+        if (auto builtin = m->getDeferredBuiltinIR())
+        {
+            SLANG_ASSERT(!core);
+            core = builtin;
+            coreIndex = builtinModules.getCount();
+        }
+        else
+            builtinModules.add(m->getIRModule());
+    }
 
     // Link modules in the program.
     program->enumerateIRModules(
@@ -2292,16 +2305,6 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     if (irModuleForLayout)
         irModules.add(irModuleForLayout);
 
-    Index userModuleCount = irModules.getCount();
-    irModules.addRange(builtinModules);
-    ArrayView<IRModule*> userModules = irModules.getArrayView(0, userModuleCount);
-
-    // Source/layout/builtin modules are fully built by this point. Build the module-owned linker
-    // global acceleration cache once here so the linker can avoid repeated global scans and
-    // high-fanout use-list walks.
-    for (auto irModule : irModules)
-        irModule->_ensureLinkingInfo();
-
     // This is the final per-target code-generation link, so auto-diff artifacts
     // the program never uses may be pruned (see
     // `IRSharedSpecContext::canPruneAutodiffLinkArtifacts`).
@@ -2309,12 +2312,36 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
 
     // Check if any user module uses auto-diff, if so we will need to link
     // additional witnesses and decorations.
-    for (IRModule* irModule : userModules)
+    for (IRModule* irModule : irModules)
     {
         if (sharedContext->useAutodiff)
             break;
         sharedContext->useAutodiff = doesModuleUseAutodiff(irModule);
     }
+
+    Index userModuleCount = irModules.getCount();
+    irModules.addRange(builtinModules);
+
+    // Resolve against all other inputs, including layout IR and GLSL. Keep the
+    // selected globals in core's original position for linkage precedence.
+    BuiltinIR::ReadLock coreReadLock;
+    if (core)
+    {
+        IRModule* coreModule = nullptr;
+        coreReadLock = core->loadForLink(
+            irModules.getArrayView(),
+            !sharedContext->canPruneAutodiffLinkArtifacts(),
+            coreModule);
+        irModules.insert(userModuleCount + coreIndex, coreModule);
+    }
+
+    ArrayView<IRModule*> userModules = irModules.getArrayView(0, userModuleCount);
+
+    // Source/layout/builtin modules are fully built by this point. Build the module-owned linker
+    // global acceleration cache once here so the linker can avoid repeated global scans and
+    // high-fanout use-list walks.
+    for (auto irModule : irModules)
+        irModule->_ensureLinkingInfo();
 
     auto context = state->getContext();
 
@@ -2509,6 +2536,9 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
         }
     }
 
+    // Cloning is complete. Further passes only touch the linked output.
+    coreReadLock = {};
+
     // Specialize target_switch branches to use the best branch for the target.
     specializeTargetSwitch(targetReq, state->irModule, codeGenContext->getSink());
 
@@ -2699,15 +2729,11 @@ void prelinkIR(Module* module, IRModule* irModule, const List<IRInst*>& external
     specContext.irModules.add(module->getIRModule());
     for (auto importedModule : module->getModuleDependencies())
     {
-        if (importedModule->getIRModule())
+        if (!importedModule->getDeferredBuiltinIR() && importedModule->getIRModule())
             specContext.irModules.add(importedModule->getIRModule());
     }
     auto linkage = module->getLinkage();
     auto globalSession = static_cast<Session*>(linkage->getGlobalSession());
-    List<IRModule*> builtinModules;
-    for (auto& m : globalSession->coreModules)
-        builtinModules.add(m->getIRModule());
-
     // Prelink can pull in dependencies from any available input module, not only the modules
     // that directly own `externalSymbolsToLink`. Build linking info for all stable input modules
     // before cloning. Do not build it for `irModule` itself here: prelink will mutate it by
@@ -2719,11 +2745,15 @@ void prelinkIR(Module* module, IRModule* irModule, const List<IRInst*>& external
         if (inputModule)
             inputModules.add(inputModule);
     }
-    for (auto inputModule : builtinModules)
+    for (auto& m : globalSession->coreModules)
     {
-        if (inputModule)
-            inputModules.add(inputModule);
+        if (!m->getDeferredBuiltinIR() && m->getIRModule())
+            inputModules.add(m->getIRModule());
     }
+    // Lowering has finished selecting complete builtin definitions. Only now
+    // is their module stable enough to cache annotation and linkage information.
+    for (auto inst : externalSymbolsToLink)
+        inputModules.add(inst->getModule());
     for (auto inputModule : inputModules)
     {
         if (inputModule != irModule)
