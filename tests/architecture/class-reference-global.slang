@@ -6,13 +6,16 @@
 // Semantic checking needs the class-reference kind of the whole global.
 // For an out parameter, lowering can recover the same field information
 // independently (see class-out-field.slang).
+// A Counter field needs an initialized class reference.
 class Counter
 {
     int value;
     __init(int n) { value = n; }
 }
 
+// This field declares the reference directly, without substitution.
 struct Direct { Counter item; }
+// Box<Counter> must classify like Direct after substituting T.
 struct Box<T> { T item; }
 
 #if defined(DIRECT)

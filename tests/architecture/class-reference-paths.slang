@@ -5,14 +5,17 @@
 
 // Both paths end in the same key for Box.item. Definite assignment must
 // track pair.left.item and pair.right.item independently.
+// A Counter field needs an initialized class reference.
 class Counter
 {
     int value;
     __init(int n) { value = n; }
 }
 
+// Both sides of the pair share this declaration of item.
 struct Box<T> { T item; }
 
+// The two boxes have separate initialization paths despite sharing the item key.
 struct Pair
 {
     Box<Counter> left;

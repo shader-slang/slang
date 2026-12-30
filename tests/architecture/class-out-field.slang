@@ -5,6 +5,7 @@
 
 // Definite assignment must recognize the same write whether the field is declared
 // as Counter or acquires that type through generic substitution.
+// A Counter field needs an initialized class reference.
 class Counter
 {
     int value;
@@ -12,8 +13,10 @@ class Counter
 }
 
 #ifdef DIRECT
+// This is the non-generic control for the write to Box<Counter>.
 struct Container { Counter item; }
 #else
+// Substituting Counter for T gives item the same assignment requirement as Container.item.
 struct Box<T> { T item; }
 typealias Container = Box<Counter>;
 #endif

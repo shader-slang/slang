@@ -4,17 +4,20 @@
 //TEST:COMMAND_LINE_SIMPLE(filecheck=FRONT): -no-codegen -validate-ir -dump-ir
 //TEST:COMMAND_LINE_SIMPLE(filecheck=SPECIALIZED): -target host-cpp -stage compute -entry computeMain -validate-ir -dump-ir-after finalizeSpecialization
 
+// The stored value must provide an area calculation.
 interface IShape
 {
     int area();
 }
 
+// The radius is the payload used by the concrete area implementation.
 struct Circle : IShape
 {
     int radius;
     int area() { return radius * radius * 3; }
 }
 
+// The interface field keeps the circle and its witness together on the object.
 class Holder
 {
     IShape shape;

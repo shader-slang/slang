@@ -5,12 +5,14 @@
 
 // A required field prevents zero-initialization even if an earlier field
 // visited the same class through Optional.
+// A Counter field needs an initialized class reference.
 class Counter
 {
     int value;
     __init(int n) { value = n; }
 }
 
+// The required current field determines the result in either field order.
 struct Mixed
 {
 #ifdef REQUIRED_FIRST

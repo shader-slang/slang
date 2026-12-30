@@ -11,18 +11,21 @@ interface IReading
     int read();
 }
 
+// Read the stored magnitude unchanged.
 struct Positive : IReading
 {
     int magnitude;
     int read() { return magnitude; }
 }
 
+// Use the same layout as Positive but negate the magnitude on read.
 struct Negative : IReading
 {
     int magnitude;
     int read() { return -magnitude; }
 }
 
+// Select Negative for negative inputs and Positive otherwise. Both store the magnitude.
 [noinline]
 IReading makeReading(int value)
 {
@@ -43,6 +46,7 @@ void flip(inout IReading reading)
     reading = makeReading(-reading.read());
 }
 
+// Print the reading before and after assignment and the value of the saved copy.
 void checkDirect()
 {
     IReading reading = makeReading(3);
@@ -52,6 +56,7 @@ void checkDirect()
     printf("direct %d %d saved %d\n", before, reading.read(), saved.read());
 }
 
+// Print the original reading and the results of same-type and different-type out writes.
 void checkOut()
 {
     IReading reading = makeReading(3);
@@ -75,6 +80,7 @@ void checkOut()
 // LOWER: = call [[METHOD]]([[DATA]])
 // LOWER-LABEL: }
 
+// Print the reading before and after flipping its sign through an inout parameter.
 void checkInOut()
 {
     IReading reading = makeReading(-3);
@@ -83,6 +89,7 @@ void checkInOut()
     printf("inout %d %d\n", before, reading.read());
 }
 
+// Print the original slot before and after writing through its pointer.
 void checkAlias()
 {
     IReading reading = makeReading(3);
@@ -115,6 +122,7 @@ void checkAlias()
 // STORED: = call {{%[^(]+}}([[TAG]], [[DATA]])
 // STORED-LABEL: }
 
+// Print the initial reading and the value at each iteration before replacing it.
 void checkLoop()
 {
     IReading reading = makeReading(3);

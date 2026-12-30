@@ -80,6 +80,9 @@ SLANG_UNIT_TEST(deferredClassReferenceUsesSpecializedFieldType, NoRenderApi)
     auto pair = builder.createStructType();
     auto first = builder.createStructKey();
     auto second = builder.createStructKey();
+    builder.addNameHintDecoration(first, UnownedStringSlice("first"));
+    builder.addNameHintDecoration(second, UnownedStringSlice("second"));
+    builder.addNameHintDecoration(item, UnownedStringSlice("item"));
     builder.createStructField(pair, first, scalarBox);
     builder.createStructField(pair, second, classBox);
 
@@ -89,13 +92,21 @@ SLANG_UNIT_TEST(deferredClassReferenceUsesSpecializedFieldType, NoRenderApi)
     builder.setInsertInto(func);
     auto block = builder.emitBlock();
     auto param = builder.emitParam(types[0]);
+    builder.addNameHintDecoration(param, UnownedStringSlice("pair"));
     builder.addDecoration(param, kIROp_MayHoldClassReferenceDecoration, first, item);
     builder.addDecoration(param, kIROp_MayHoldClassReferenceDecoration, second, item);
-    builder.emitReturn();
+    // E41042 names the unassigned field in its source annotation. Give the
+    // return a location so the sink renders that annotation with the headline.
+    SourceManager sourceManager;
+    sourceManager.initialize(nullptr, nullptr);
+    auto file =
+        sourceManager.createSourceFileWithString(PathInfo::makeFromString("test.slang"), "return;");
+    auto view = sourceManager.createSourceView(file, nullptr, SourceLoc());
+    builder.emitReturn()->sourceLoc = view->getRange().begin;
 
     // Have the first pass create the checks using the generic field paths.
     // The concrete storage type above stands in for specialization's result.
-    DiagnosticSink sink;
+    DiagnosticSink sink(&sourceManager, nullptr);
     checkClassReferenceInitialization(module.get(), &sink);
     validateIRModule(module.get(), &sink);
     SLANG_CHECK_ABORT(sink.getErrorCount() == 0);
@@ -112,5 +123,7 @@ SLANG_UNIT_TEST(deferredClassReferenceUsesSpecializedFieldType, NoRenderApi)
     checkSpecializedClassReferenceInitialization(module.get(), &sink);
     SLANG_CHECK(countChecks() == 0);
     SLANG_CHECK(sink.getErrorCount() == 1);
-    SLANG_CHECK(sink.outputBuffer.getUnownedSlice().indexOf(toSlice("error[E41042]")) >= 0);
+    auto diagnostics = sink.outputBuffer.getUnownedSlice();
+    SLANG_CHECK(diagnostics.indexOf(toSlice("error[E41042]")) >= 0);
+    SLANG_CHECK(diagnostics.indexOf(toSlice("out parameter 'pair.second.item'")) >= 0);
 }

@@ -16,12 +16,14 @@ interface ITransform
     int apply(int x);
 }
 
+// Add a fixed offset to the input.
 struct Shift : ITransform
 {
     int offset;
     int apply(int x) { return x + offset; }
 }
 
+// Scale the input before adding the bias.
 struct Affine : ITransform
 {
     int scale;
@@ -29,6 +31,7 @@ struct Affine : ITransform
     int apply(int x) { return scale * x + bias; }
 }
 
+// Choose Shift(3) for zero and Affine(2, 1) for every other kind.
 [noinline]
 ITransform choose(int kind)
 {
@@ -42,6 +45,7 @@ int direct(int kind)
     return choose(kind).apply(5);
 }
 
+// Return none for negative kinds and the selected transform otherwise.
 Optional<ITransform> findTransform(int kind)
 {
     if (kind < 0)
@@ -56,6 +60,7 @@ int optional(int kind)
     return 13;
 }
 
+// Carry the interface through a struct field before dispatch.
 struct Box
 {
     ITransform transform;
@@ -70,6 +75,7 @@ int field(int kind)
 
 // Keep the return across a call boundary. Specialization must account for the
 // populated box as well as none, even though its field has an interface type.
+// Return none for negative kinds and a box containing the selected transform otherwise.
 [noinline]
 Optional<Box> findBox(int kind)
 {
@@ -105,6 +111,7 @@ int nested(int kind)
 
 // Exercise each half of the lowered Result independently. The other half has a
 // concrete type and a distinct sentinel so a default value cannot pass the test.
+// Throw 17 for negative kinds and return the selected transform otherwise.
 ITransform tryChoose(int kind) throws int
 {
     if (kind < 0)
@@ -125,6 +132,7 @@ int success(int kind)
     }
 }
 
+// Return 19 for negative kinds and throw the selected transform otherwise.
 int throwTransform(int kind) throws ITransform
 {
     if (kind < 0)

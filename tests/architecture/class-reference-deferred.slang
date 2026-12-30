@@ -8,12 +8,14 @@
 // In Pair<int, Counter>, specialization rules out the first field. Keep a
 // deferred check for each field even though the return can produce only
 // one diagnostic.
+// A Counter field needs an initialized class reference.
 class Counter
 {
     int value;
     __init(int n) { value = n; }
 }
 
+// Each field can independently acquire a reference type during specialization.
 struct Pair<A, B>
 {
     A first;

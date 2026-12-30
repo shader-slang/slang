@@ -6,12 +6,14 @@
 
 // Both boxes use the same key for item. Resolving a deferred check needs
 // the field type in the particular specialization that contains it.
+// A Counter field needs an initialized class reference.
 class Counter
 {
     int value;
     __init(int n) { value = n; }
 }
 
+// The same item declaration can hold a scalar in one box and a reference in another.
 struct Box<T> { T item; }
 
 #ifdef OUTPUT
@@ -29,6 +31,7 @@ void fill<A, B>(out Box<A> left, out Box<B> right) {}
 // RIGHT-NOT: error[E41042]
 
 #else
+// Each path must use the item type of its own specialized box.
 struct Pair<A, B>
 {
     Box<A> first;

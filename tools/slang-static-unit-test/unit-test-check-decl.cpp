@@ -139,8 +139,11 @@ SLANG_UNIT_TEST(classReferenceKindUsesSubstitutedFieldTypes, NoRenderApi)
     StaticUnitTestEnv env(unitTestContext);
     auto module = env.checkModuleFromSource(
         "classReferenceKindUsesSubstitutedFieldTypes",
+        "// A Counter field requires an initialized reference.\n"
         "class Counter { int value; __init(int n) { value = n; } }\n"
+        "// Direct declares the reference without generic substitution.\n"
         "struct Direct { Counter item; }\n"
+        "// The type argument determines whether item holds a reference.\n"
         "struct Box<T> { T item; }\n"
         "void inspect(Direct direct, Box<Counter> concrete, Box<int> scalar,\n"
         "             Box<Optional<Counter>> maybe) {}\n");
@@ -183,7 +186,9 @@ SLANG_UNIT_TEST(requiredClassReferenceSurvivesOptionalSibling, NoRenderApi)
     StaticUnitTestEnv env(unitTestContext);
     auto module = env.checkModuleFromSource(
         "requiredClassReferenceSurvivesOptionalSibling",
+        "// A Counter field requires an initialized reference.\n"
         "class Counter { int value; __init(int n) { value = n; } }\n"
+        "// Either field order must retain the required reference beside the optional one.\n"
         "struct Pair<A, B> { A first; B second; }\n"
         "void inspect(Pair<Optional<Counter>, Counter> optionalFirst,\n"
         "             Pair<Counter, Optional<Counter>> requiredFirst) {}\n");

@@ -9,12 +9,14 @@
 
 // Lowering shares a class-reference cache across the module. Seeing Box<int>
 // first must never suppress definite assignment checks for Box<Counter>.
+// A Counter field needs an initialized class reference.
 class Counter
 {
     int value;
     __init(int n) { value = n; }
 }
 
+// Box<int> and Box<Counter> must keep distinct classifications in either query order.
 struct Box<T> { T item; }
 
 #if defined(LOCAL)
