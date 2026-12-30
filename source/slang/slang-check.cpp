@@ -60,6 +60,43 @@ protected:
 } // namespace
 
 
+SlangResult SemanticsContext::ensureAutodiffModuleLoaded(
+    SourceLoc location,
+    Module::AutodiffUse use)
+{
+    if (auto owner = m_shared->getModule())
+        owner->recordAutodiffUse(use);
+    auto session = getSession();
+    // Builtin source compilation checks the registrations themselves.
+    if (m_shared->autodiffModule || getLinkage() == session->getBuiltinLinkage())
+        return SLANG_OK;
+
+    Module* module = nullptr;
+    auto result = session->getOrLoadAutodiffModule(module);
+    if (SLANG_FAILED(result))
+    {
+        getSink()->diagnose(Diagnostics::UnableToLoadAutodiffModule{.location = location});
+        return result;
+    }
+
+    if (!m_shared->importAutodiffModule(module->getModuleDecl()))
+        return SLANG_OK;
+
+    // A real import preserves the dependency across serialization. It is
+    // already resolved, so checking it must not import private helper names.
+    if (auto owner = m_shared->getModule())
+    {
+        auto decl = getASTBuilder()->create<ImportDecl>();
+        decl->moduleNameAndLoc = NameLoc(module->getNameObj(), location);
+        decl->loc = location;
+        decl->importedModuleDecl = module->getModuleDecl();
+        decl->setCheckState(DeclCheckState::DefinitionChecked);
+        owner->getModuleDecl()->addMember(decl);
+        owner->addModuleDependency(module);
+    }
+    return SLANG_OK;
+}
+
 void Session::_setSharedLibraryLoader(ISlangSharedLibraryLoader* loader)
 {
     if (m_sharedLibraryLoader != loader)
@@ -197,7 +234,6 @@ void checkTranslationUnit(
     // checking that is required on all declarations
     // in the translation unit.
 
-    translationUnit->getModule()->setMayRequestAutodiff(false);
     visitor.checkModule(translationUnit->getModuleDecl());
 
     translationUnit->getModule()->_collectShaderParams(translationUnit->compileRequest->getSink());

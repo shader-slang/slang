@@ -1139,6 +1139,11 @@ public:
 
     Module* getModule() { return m_module; }
 
+    /// Imports derivative registrations once per checking context, without
+    /// adding the module's implementation names to unqualified lookup.
+    bool importAutodiffModule(ModuleDecl* module);
+    ModuleDecl* autodiffModule = nullptr;
+
     SlangLanguageVersion getLanguageVersion() const { return m_languageVersion; }
 
     TranslationUnitRequest* getTranslationUnitRequest() { return m_translationUnitRequest; }
@@ -1493,6 +1498,8 @@ public:
     SemanticsContext(RefPtr<SharedSemanticsContext>&&) = delete;
 
     SharedSemanticsContext* getShared() { return m_shared; }
+
+    SlangResult ensureAutodiffModuleLoaded(SourceLoc location, Module::AutodiffUse use);
     CompilerOptionSet& getOptionSet() { return getShared()->getOptionSet(); }
     ASTBuilder* getASTBuilder() { return m_astBuilder; }
 

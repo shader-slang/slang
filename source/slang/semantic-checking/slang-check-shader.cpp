@@ -3258,7 +3258,11 @@ void Module::_collectShaderParams(DiagnosticSink* sink)
                 // requesting complete IR. Rebuild the dependency here as well
                 // for binary modules, which skip semantic checking.
                 if (importedModule && importedModule->isBuiltinDependency())
+                {
+                    if (getAutodiffUse() == AutodiffUse::None)
+                        recordAutodiffUse(AutodiffUse::Translation);
                     addModuleDependency(importedModule);
+                }
                 else
                     m_requirements.add(importedModule);
             }
@@ -4135,6 +4139,9 @@ Scope* ComponentType::_getOrCreateScopeForLegacyLookup(ASTBuilder* astBuilder)
     //
     for (auto module : getModuleDependencies())
     {
+        // Implicit builtin dependencies do not introduce user-visible names.
+        if (module->isBuiltinDependency())
+            continue;
         for (auto srcScope = module->getModuleDecl()->ownedScope; srcScope;
              srcScope = srcScope->nextSibling)
         {

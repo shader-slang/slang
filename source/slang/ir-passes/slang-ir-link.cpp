@@ -2366,18 +2366,15 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     // `IRSharedSpecContext::canPruneAutodiffLinkArtifacts`).
     sharedContext->isFinalCodegenLink = true;
 
-    // A library may define differentiable functions without any entry point
-    // asking for a derivative. Only the final link knows all the callers.
-    // Keep the original IR check for unknown inputs and actual requests.
-    bool ignoreDeclarations = program->getModuleDependencies().getCount() != 0;
+    // A validation-only dependency supplies the annotations checked in a
+    // library body. A translation in *any* importing module needs the entire
+    // graph, including those annotations. Leave prelink and binary inputs on
+    // the conservative path.
+    auto use = Module::AutodiffUse::None;
     for (auto module : program->getModuleDependencies())
-    {
-        if (module->mayRequestAutodiff())
-        {
-            ignoreDeclarations = false;
-            break;
-        }
-    }
+        if (module->getAutodiffUse() > use)
+            use = module->getAutodiffUse();
+    bool validationOnly = use == Module::AutodiffUse::Validation;
 
     // Check if any user module uses auto-diff, if so we will need to link
     // additional witnesses and decorations.
@@ -2386,7 +2383,7 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
         if (sharedContext->useAutodiff)
             break;
         sharedContext->useAutodiff =
-            containsTranslateInst(irModule->getModuleInst(), ignoreDeclarations);
+            containsTranslateInst(irModule->getModuleInst(), validationOnly);
     }
 
     Index userModuleCount = irModules.getCount();
@@ -2401,8 +2398,14 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     for (auto& module : globalSession->coreModules)
         addLibrary(module);
     for (auto module : program->getModuleDependencies())
-        if (module->isBuiltinDependency())
-            addLibrary(module);
+    {
+        if (!module->isBuiltinDependency())
+            continue;
+        if (validationOnly && sharedContext->canPruneAutodiffLinkArtifacts() &&
+            module->getNameObj() == globalSession->autodiffModuleName)
+            continue;
+        addLibrary(module);
+    }
     irModules.addRange(builtinModules);
     libraries.load(irModules, !sharedContext->canPruneAutodiffLinkArtifacts());
 

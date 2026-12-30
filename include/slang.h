@@ -1376,6 +1376,9 @@ typedef uint32_t SlangSizeT;
         // host code, such as a function with the `CudaHost` attribute, fails with this option.
         ValidateWithDownstreamCompiler = 165,
 
+        SaveAutodiffModule = 166,
+        SaveAutodiffModuleBinSource = 167,
+
         // Do not assign an explicit value to CountOf. It must remain one past the last option,
         // which it derives implicitly from the preceding (highest-valued) enumerator.
         CountOf,
@@ -4178,6 +4181,7 @@ enum class BuiltinModuleName
 {
     Core = 0,
     GLSL = 1,
+    Autodiff = 2,
 };
 
 /** A global session for interaction with the Slang library.
@@ -4462,6 +4466,8 @@ struct IGlobalSession : public ISlangUnknown
 
     /** Compile from (embedded source) the builtin module on the session.
     Will return a failure if there is already a builtin module available.
+    Compiling BuiltinModuleName::Autodiff requires BuiltinModuleName::Core to have already been
+    loaded or compiled in this session; otherwise this function returns SLANG_E_INVALID_ARG.
     NOTE! API is experimental and not ready for production code.
     @param module The builtin module name.
     @param flags to control compilation
@@ -4470,6 +4476,8 @@ struct IGlobalSession : public ISlangUnknown
     compileBuiltinModule(BuiltinModuleName module, CompileCoreModuleFlags flags) = 0;
 
     /** Load a builtin module. Currently loads modules from the file system.
+    Loading BuiltinModuleName::Autodiff requires BuiltinModuleName::Core to have already been
+    loaded or compiled in this session; otherwise this function returns SLANG_E_INVALID_ARG.
     @param module The builtin module name
     @param moduleData Start address of the serialized core module
     @param sizeInBytes The size in bytes of the serialized builtin module
@@ -6170,6 +6178,11 @@ NOTE! API is experimental and not ready for production code
 */
 SLANG_API ISlangBlob* slang_getEmbeddedCoreModule();
 
+/* Returns the embedded autodiff archive, or nullptr in source-only builds.
+The archive depends on the core module. Load core first in the same session.
+NOTE! API is experimental and not ready for production code.
+*/
+SLANG_API ISlangBlob* slang_getEmbeddedAutodiffModule();
 
 /* Cleanup all global allocations used by Slang, to prevent memory leak detectors from
  reporting them as leaks. This function should only be called after all Slang objects

@@ -6761,6 +6761,9 @@ void TypeLayoutContext::buildExternTypeMap()
 
     for (const auto& m : programLayout->getProgram()->getModuleDependencies())
     {
+        // Private builtin implementations cannot supply a user extern type.
+        if (m->isBuiltinDependency())
+            continue;
         const auto& ast = m->getModuleDecl();
         for (auto member : ast->getDirectMemberDecls())
         {

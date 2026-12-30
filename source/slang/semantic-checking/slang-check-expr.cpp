@@ -3533,6 +3533,15 @@ void registerAssociatedMethods(SemanticsVisitor* context, DeclRef<Decl> declRef)
         return;
     }
 
+    // A differentiability attribute describes a signature. Only checking a
+    // call in the body can require a derivative registered on a core builtin.
+    // Register it before doing member lookup, including in libraries whose
+    // derivatives will be requested by a different module.
+    if (!context->getShared()->autodiffModule && isFromCoreModule(declRef.getDecl()) &&
+        SLANG_FAILED(
+            context->ensureAutodiffModuleLoaded(declRef.getLoc(), Module::AutodiffUse::Validation)))
+        return;
+
     // Lower witness for ForwardDifferentiable for this function.
     // First we'll turn it into a func-as-type-expr, then check that
     // to get the function reference as a type, and then get the witness
@@ -6419,11 +6428,10 @@ static Expr* _checkHigherOrderInvokeExpr(
     HigherOrderInvokeExpr* expr,
     HigherOrderInvokeExprCheckingActions* actions)
 {
-    if (as<DifferentiateExpr>(expr) || as<PrimalSubstituteExpr>(expr))
-    {
-        if (auto module = semantics->getShared()->getModule())
-            module->setMayRequestAutodiff(true);
-    }
+    if ((as<DifferentiateExpr>(expr) || as<PrimalSubstituteExpr>(expr)) &&
+        SLANG_FAILED(
+            semantics->ensureAutodiffModuleLoaded(expr->loc, Module::AutodiffUse::Translation)))
+        return semantics->CreateErrorExpr(expr);
 
     // Check/Resolve inner function declaration.
     SemanticsVisitor subVisitor(semantics->getShared());
@@ -9670,11 +9678,18 @@ Expr* SemanticsVisitor::_lookupStaticMember(DeclRefExpr* expr, Expr* baseExpress
         }
         else if (auto callableDecl = as<CallableDecl>(baseDeclRef))
         {
-            // A direct reference such as wave.fwd_diff bypasses higher-order
-            // expression checking. Conservatively retain derivative metadata
-            // for member lookup on the function itself.
-            if (auto module = getShared()->getModule())
-                module->setMayRequestAutodiff(true);
+            // The member spelling (e.g. wave.fwd_diff) does not pass through
+            // higher-order expression checking. Request the implementations
+            // before looking up the derivative on the function type.
+            auto name = expr->name->text.getUnownedSlice();
+            if ((name == "fwd_diff" || name == "bwd_diff" || name == "apply_bwd" ||
+                 name == "remat" || name == "BwdCallable" || name == "MinimalContext") &&
+                SLANG_FAILED(
+                    ensureAutodiffModuleLoaded(expr->loc, Module::AutodiffUse::Translation)))
+            {
+                hasErrors = true;
+                return;
+            }
 
             // Make a decl-ref-type out of the CallableDecl.
             auto funcAsType = DeclRefType::create(m_astBuilder, callableDecl);

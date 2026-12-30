@@ -1848,15 +1848,16 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
         }
     }
 
-    // If the name being requested matches the name of a built-in module,
-    // then we will special-case the process by loading that builtin
-    // module directly.
-    //
-    // TODO: right now this logic is only considering the built-in `glsl`
-    // module, but it should probably be generalized so that we can more
-    // easily support having multiple built-in modules rather than just
-    // putting everything into `core`.
-    //
+    // A serialized module's implicit import resolves through the same
+    // builtin linkage as the original source compilation.
+    if (moduleName == getSessionImpl()->autodiffModuleName)
+    {
+        Module* module = nullptr;
+        if (SLANG_FAILED(getSessionImpl()->getOrLoadAutodiffModule(module)))
+            sink->diagnose(Diagnostics::UnableToLoadAutodiffModule{.location = requestingLoc});
+        return module;
+    }
+
     if (moduleName == getSessionImpl()->glslModuleName)
     {
         // This is a builtin glsl module, just load it from embedded definition.
