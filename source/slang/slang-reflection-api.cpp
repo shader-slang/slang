@@ -1515,8 +1515,18 @@ SLANG_API SlangInt spReflectionTypeLayout_findFieldIndexByName(
         for (Index f = 0; f < fieldCount; ++f)
         {
             auto field = structTypeLayout->fields[f];
-            if (matchName(field->getVariable(), name))
+            if (auto variable = field->getVariable())
+            {
+                if (matchName(variable, name))
+                    return f;
+            }
+            else if (field->varDecl.as<InheritanceDecl>() && name == "$base")
+            {
+                // The layout of a struct with a base struct starts with a field for the base. The
+                // field is declared by an `InheritanceDecl`, so it has no variable to match, and
+                // `spReflectionVariable_GetName` reports its name as `$base`.
                 return f;
+            }
         }
     }
 
