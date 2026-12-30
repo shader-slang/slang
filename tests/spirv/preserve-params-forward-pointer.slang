@@ -25,6 +25,8 @@ void fragMain()
 {}
 
 // CHECK: OpTypeForwardPointer [[PTR:%[^ ]+]] PhysicalStorageBuffer
+// CHECK: [[PUSH:%[^ ]+]] = OpTypeStruct [[PTR]]
+// CHECK: [[PUSH_PTR:%[^ ]+]] = OpTypePointer PushConstant [[PUSH]]
 // CHECK: [[MATERIAL:%[^ ]+]] = OpTypeStruct %uint %uint %uint %uint
 // CHECK: [[PTR]] = OpTypePointer PhysicalStorageBuffer [[MATERIAL]]
-// CHECK: OpVariable {{.*}} PushConstant
+// CHECK: OpVariable [[PUSH_PTR]] PushConstant
