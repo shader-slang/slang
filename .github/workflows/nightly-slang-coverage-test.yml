@@ -491,6 +491,9 @@ jobs:
           Get-Content 'coverage-summary.json' | Write-Host
 
       - name: Upload Coverage Artifacts for Merging
+        # A failed LLVM summary blocks publication, but its inputs are useful
+        # for diagnosis. Keep partial Windows reports out of the optional merge.
+        if: ${{ !cancelled() && (success() || steps.coverage-summary.outcome == 'failure') }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: coverage-${{ matrix.os }}-${{ matrix.platform }}
@@ -510,6 +513,8 @@ jobs:
             build/${{ matrix.config }}/coverage-data/slang-test.profdata
             build/${{ matrix.config }}/lib/libslang.*
             build/coverage-data/full.cobertura.xml
+            ${{ steps.coverage-summary.outcome == 'failure' && 'coverage.lcov' || '' }}
+            ${{ steps.coverage-summary.outcome == 'failure' && 'coverage.json' || '' }}
           retention-days: 7
 
       - name: Compress and Upload LCOV Report
