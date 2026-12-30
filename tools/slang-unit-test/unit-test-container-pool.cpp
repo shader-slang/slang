@@ -6,6 +6,44 @@
 
 using namespace Slang;
 
+SLANG_UNIT_TEST(containerPoolConstructsSlotsOnDemand, NoRenderApi)
+{
+    static int liveCount = 0;
+    struct Item
+    {
+        Item() { ++liveCount; }
+        ~Item() { --liveCount; }
+        int value = 0;
+    };
+
+    {
+        ObjectPool<Item> pool(kContainerPoolSize);
+        SLANG_CHECK(liveCount == 0);
+
+        // Growing the pool must not invalidate earlier borrows. Exercise
+        // both ends of the free list and reuse a hole while the rest is live.
+        Item* items[kContainerPoolSize];
+        for (int i = 0; i < kContainerPoolSize; ++i)
+        {
+            items[i] = pool.getObject();
+            items[i]->value = i;
+            SLANG_CHECK(liveCount == i + 1);
+        }
+        pool.freeObject(items[13]);
+        SLANG_CHECK(pool.getObject() == items[13]);
+        SLANG_CHECK(liveCount == kContainerPoolSize);
+        for (int i = kContainerPoolSize - 1; i >= 0; --i)
+        {
+            SLANG_CHECK(items[i]->value == i);
+            SLANG_CHECK(pool.getObjectIndex(items[i]) == i);
+            pool.freeObject(items[i]);
+        }
+        SLANG_CHECK(pool.getObject() == items[0]);
+        pool.freeObject(items[0]);
+    }
+    SLANG_CHECK(liveCount == 0);
+}
+
 static void _fillPointerSet(HashSet<int*>* set, List<int>& values, Index count)
 {
     values.setCount(count);

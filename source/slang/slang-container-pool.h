@@ -5,6 +5,8 @@
 #include "core/slang-list.h"
 #include "core/slang-virtual-object-pool.h"
 
+#include <memory>
+
 // A pool to allow reuse of common types of containers to avoid
 // frequent resizing and rehashing.
 
@@ -18,24 +20,35 @@ static const int kContainerPoolRetireUnderuseCount = 2;
 template<typename T>
 struct ObjectPool
 {
-    ObjectPool(int maxElementCount)
+    // A module usually borrows only a few of the 1024 containers in each
+    // pool. Construct slots on first use and keep their addresses stable
+    // when the list grows while other passes still hold borrowed pointers.
+    struct Slot : T
     {
-        m_pool.initPool(maxElementCount);
-        m_objects.setCount(maxElementCount);
-    }
+        explicit Slot(int slotIndex)
+            : index(slotIndex)
+        {
+        }
+        int index;
+    };
+
+    ObjectPool(int maxElementCount) { m_pool.initPool(maxElementCount); }
 
     T* getObject()
     {
         auto id = m_pool.alloc(1);
         if (id == -1)
             SLANG_UNEXPECTED("container pool allocation failure.");
-        return &m_objects[id];
+        // The free list hands out unused slots in increasing order.
+        if (id == m_objects.getCount())
+            m_objects.add(std::make_unique<Slot>(id));
+        return m_objects[id].get();
     }
 
     int getObjectIndex(T* object)
     {
-        auto id = (int)(object - m_objects.getBuffer());
-        SLANG_RELEASE_ASSERT(id >= 0 && id < m_objects.getCount());
+        auto id = static_cast<Slot*>(object)->index;
+        SLANG_RELEASE_ASSERT(id >= 0 && id < m_objects.getCount() && m_objects[id].get() == object);
         return id;
     }
 
@@ -46,7 +59,7 @@ struct ObjectPool
     }
 
     VirtualObjectPool m_pool;
-    List<T> m_objects;
+    List<std::unique_ptr<Slot>> m_objects;
 };
 
 struct ContainerPool
