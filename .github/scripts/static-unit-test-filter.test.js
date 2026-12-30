@@ -1,3 +1,5 @@
+// Call the selector directly to check which paths trigger or skip the suite
+// and that only NUL bytes separate filenames, even when a name spans lines.
 // Run with node .github/scripts/static-unit-test-filter.test.js.
 "use strict";
 

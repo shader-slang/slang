@@ -1,4 +1,5 @@
-// Read the NUL-delimited paths from the CI filter's git diff --name-only -z.
+// Select PRs for static tests by matching changed paths against the compiler,
+// test and build files that can affect the suite.
 "use strict";
 
 const directories = [
@@ -32,8 +33,10 @@ const files = new Set([
 const driver =
   /^source\/slang\/slang-(check|compile-request|emit|compiler|compiler-tu|module)\.(cpp|h)$/;
 
+// Return true if any NUL-delimited path from git diff --name-only -z matches
+// the allowlist. Ignore Markdown even in listed directories. Run the tests
+// on empty input because the diff gives us no basis for skipping them.
 function shouldRunStaticTests(diff) {
-  // As in the docs-only filter, an empty diff is inconclusive.
   if (!diff) return true;
   return diff.split("\0").some((path) => {
     if (path.endsWith(".md")) return false;

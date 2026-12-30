@@ -1,3 +1,6 @@
+# The tests call internal compiler APIs, so they must link Slang statically.
+# Set up the toolchain, build the static runner, run the suite, then verify
+# that the harness reports deliberately failing tests.
 name: Slang static unit tests
 description: Build the static test target and run the suite and its harness self-checks.
 
