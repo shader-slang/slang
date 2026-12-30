@@ -5261,6 +5261,20 @@ void ModuleLinkingInfo::_build(IRModule* module)
             m_globalHashedStringLiterals = hashedStringLits;
         }
 
+        switch (inst->getOp())
+        {
+        // Specialized components store generic bindings as standalone globals.
+        // Debug information covers the full program, including unused sources.
+        case kIROp_BindGlobalGenericParam:
+        case kIROp_DebugSource:
+        case kIROp_DebugBuildIdentifier:
+        case kIROp_DebugCompilationUnit:
+            m_requiredGlobals.add(inst);
+            break;
+        default:
+            break;
+        }
+
         if (as<IRGlobalParam>(inst))
             m_globalParams.add(inst);
 

@@ -2123,6 +2123,10 @@ struct ModuleLinkingInfo : RefObject
     /// The result is only valid while the module is unchanged from when this info was built.
     ArrayView<IRInst*> getKnownBuiltins() { return m_knownBuiltins.getArrayView(); }
 
+    /// Generic bindings and debug information to clone even if unreachable
+    /// from the entry point, in the order they appear in this module.
+    ArrayView<IRInst*> getRequiredGlobals() { return m_requiredGlobals.getArrayView(); }
+
     /// Return the module's GlobalHashedStringLiterals aggregate, if present when this info was
     /// built.
     IRGlobalHashedStringLiterals* getGlobalHashedStringLiterals()
@@ -2140,6 +2144,7 @@ private:
     List<IRInst*> m_hlslExports;
     List<IRInst*> m_globalParams;
     List<IRInst*> m_knownBuiltins;
+    List<IRInst*> m_requiredGlobals;
 
     // Cached while walking global instructions with the linker caches above. Each module is
     // expected to contain at most one IRGlobalHashedStringLiterals instruction.
@@ -2192,7 +2197,7 @@ public:
     /// Ensure the module-owned acceleration cache used by linker global handling is built.
     /// A built cache assumes the module will not change after it is built; callers must
     /// manually rebuild it if module-scope annotations, global params, exports, known builtins,
-    /// or global hashed string literals change.
+    /// generic bindings, debug records, or global hashed string literals change.
     void _ensureLinkingInfo();
 
     /// Build or return the module-owned acceleration cache used by linker global handling.
