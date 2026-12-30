@@ -117,8 +117,7 @@
       "inherits": "default",
       "description": "Build with code coverage instrumentation",
       "cacheVariables": {
-        "SLANG_ENABLE_COVERAGE": true,
-        "SLANG_ENABLE_PCH": false
+        "SLANG_ENABLE_COVERAGE": true
       }
     },
     {

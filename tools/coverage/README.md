@@ -25,6 +25,12 @@ Slang-specific:
 
 ## Quick Start (HTML report)
 
+Clang and AppleClang coverage builds disable precompiled headers (PCH).
+CMake's Clang PCH wrapper marks included headers as system headers, so Clang
+can omit coverage mappings for inline functions. For example, an executed
+`IRInst::getOp()` can disappear from the report or show zero hits.
+MSVC coverage uses OpenCppCoverage with PDB files and keeps the normal PCH setting.
+
 ### Linux / macOS
 
 ```bash
