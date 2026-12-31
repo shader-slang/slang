@@ -20269,12 +20269,10 @@ void SharedSemanticsContext::registerCandidateExtension(Decl* typeDecl, Extensio
     // registration into a global cache invalidation point and makes synthesized
     // function extensions especially expensive.
     //
-    // Instead we bump a per-declaration extension epoch here. Each cached
-    // inheritance result snapshots the epochs of the declarations that contributed
-    // facets to it, and subtype cache entries snapshot the inheritance-cache
-    // generations of their endpoints. Old entries therefore get discarded lazily
-    // when they are queried again, without forcing us to iterate the giant global
-    // dictionaries up front.
+    // Record when this declaration last gained an extension. On its next use,
+    // a cached inheritance result checks whether its subject or any transitive
+    // facet changed since validation. Subtype witnesses still depend on the
+    // inheritance generations of their endpoints.
     bumpDeclExtensionEpoch(typeDecl);
 
     if (hasImplicitCastMember)

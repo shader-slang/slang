@@ -787,19 +787,7 @@ struct InheritanceInfo
     FacetList facets;
 };
 
-/// Records the extension epoch observed for one declaration dependency.
-///
-/// Inheritance and subtype cache entries can depend on many declarations via
-/// transitive facets. We snapshot the epoch for each contributing declaration so
-/// we can validate lazily instead of eagerly scanning and invalidating large
-/// global cache dictionaries when a new extension is registered.
-struct DeclExtensionEpochStamp
-{
-    Decl* decl = nullptr;
-    UInt epoch = 0;
-};
-
-/// Cached inheritance info plus the declaration epochs it depends on.
+/// Cached inheritance info and the last extension registration it has seen.
 ///
 /// The `generation` value changes whenever the entry is recomputed. Subtype
 /// cache entries store the generations they were built against so they can
@@ -807,7 +795,7 @@ struct DeclExtensionEpochStamp
 struct InheritanceInfoCacheEntry
 {
     InheritanceInfo info;
-    List<DeclExtensionEpochStamp> dependencyEpochs;
+    UInt64 validatedExtensionEpoch = 0;
     UInt generation = 0;
     bool isComputing = false;
 };
@@ -1313,15 +1301,10 @@ private:
     /// current inheritance-computation stack. Used to detect benevolent cycles.
     bool _isInheritanceInfoBeingComputed(Type* type);
 
-    UInt getDeclExtensionEpoch(Decl* decl) const;
     void bumpDeclExtensionEpoch(Decl* decl);
 
-    bool _isInheritanceInfoCacheEntryUpToDate(InheritanceInfoCacheEntry const& entry) const;
-
-    void _collectInheritanceInfoDependencyEpochs(
-        Decl* subjectDecl,
-        InheritanceInfo const& info,
-        List<DeclExtensionEpochStamp>& outDependencyEpochs) const;
+    bool _isInheritanceInfoCacheEntryUpToDate(InheritanceInfoCacheEntry& entry, Decl* subjectDecl)
+        const;
 
     UInt _getInheritanceInfoCacheGeneration(
         Type* type,
@@ -1455,7 +1438,10 @@ private:
         m_specializeInterfaceInheritanceWitnessCache;
     Dictionary<ImplicitCastMethodKey, ImplicitCastMethod> m_mapTypePairToImplicitCastMethod;
     Dictionary<Type*, bool> m_isCStyleTypeCache;
-    Dictionary<Decl*, UInt> m_mapDeclToExtensionEpoch;
+    // Each registration gets a distinct epoch so a cache entry needs just one
+    // timestamp for all its dependencies, including transitive facets.
+    UInt64 m_extensionEpoch = 0;
+    Dictionary<Decl*, UInt64> m_mapDeclToExtensionEpoch;
     UInt m_nextInheritanceInfoCacheGeneration = 1;
 };
 

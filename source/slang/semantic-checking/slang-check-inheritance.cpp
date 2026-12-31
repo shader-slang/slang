@@ -8,70 +8,39 @@
 
 namespace Slang
 {
-UInt SharedSemanticsContext::getDeclExtensionEpoch(Decl* decl) const
-{
-    if (!decl)
-        return 0;
-
-    if (auto epoch = m_mapDeclToExtensionEpoch.tryGetValue(decl))
-        return *epoch;
-
-    return 0;
-}
-
 void SharedSemanticsContext::bumpDeclExtensionEpoch(Decl* decl)
 {
-    if (!decl)
-        return;
-
-    m_mapDeclToExtensionEpoch[decl] = getDeclExtensionEpoch(decl) + 1;
+    if (decl)
+        m_mapDeclToExtensionEpoch[decl] = ++m_extensionEpoch;
 }
 
 bool SharedSemanticsContext::_isInheritanceInfoCacheEntryUpToDate(
-    InheritanceInfoCacheEntry const& entry) const
+    InheritanceInfoCacheEntry& entry,
+    Decl* subjectDecl) const
 {
-    for (auto const& stamp : entry.dependencyEpochs)
+    // Most queries reuse the same visible extensions. Only revisit the facets
+    // when an extension was registered since we last checked this entry.
+    if (entry.validatedExtensionEpoch == m_extensionEpoch)
+        return true;
+
+    auto changed = [&](Decl* decl)
     {
-        if (getDeclExtensionEpoch(stamp.decl) != stamp.epoch)
-            return false;
-    }
-
-    return true;
-}
-
-void SharedSemanticsContext::_collectInheritanceInfoDependencyEpochs(
-    Decl* subjectDecl,
-    InheritanceInfo const& info,
-    List<DeclExtensionEpochStamp>& outDependencyEpochs) const
-{
-    outDependencyEpochs.clear();
-
-    auto addDependency = [&](Decl* decl)
-    {
-        if (!decl)
-            return;
-
-        for (auto const& stamp : outDependencyEpochs)
-        {
-            if (stamp.decl == decl)
-                return;
-        }
-
-        DeclExtensionEpochStamp stamp;
-        stamp.decl = decl;
-        stamp.epoch = getDeclExtensionEpoch(decl);
-        outDependencyEpochs.add(stamp);
+        auto epoch = decl ? m_mapDeclToExtensionEpoch.tryGetValue(decl) : nullptr;
+        return epoch && *epoch > entry.validatedExtensionEpoch;
     };
 
-    // Always depend on the subject declaration itself. This ensures a cache entry
-    // for `T` gets revalidated when a new extension that directly targets `T` is
-    // registered, even if the previous inheritance info happened to be empty.
-    addDependency(subjectDecl);
+    // An extension of the subject itself can add its first facet. For a type
+    // that inherits from a base, an extension of that base can change the
+    // derived type's conformances too.
+    if (changed(subjectDecl))
+        return false;
+    for (auto facet : entry.info.facets)
+        if (changed(facet->getDeclRef().getDecl()))
+            return false;
 
-    for (auto facet : info.facets)
-    {
-        addDependency(facet->getDeclRef().getDecl());
-    }
+    // Unrelated extensions leave the generation used by subtype witnesses intact.
+    entry.validatedExtensionEpoch = m_extensionEpoch;
+    return true;
 }
 
 UInt SharedSemanticsContext::_getInheritanceInfoCacheGeneration(
@@ -153,15 +122,12 @@ InheritanceInfo SharedSemanticsContext::getInheritanceInfo(
             ioSkippedIncompleteFacet);
 
     // Non ordinary types are cached on m_mapTypeToInheritanceInfo.
-    // Each entry also snapshots the extension epochs of the declarations that
-    // contributed facets to it, so we can validate lazily after new extensions
-    // are registered instead of eagerly purging the whole cache.
     if (auto found = m_mapTypeToInheritanceInfo.tryGetValue(type))
     {
         if (found->isComputing)
             return found->info;
 
-        if (_isInheritanceInfoCacheEntryUpToDate(*found))
+        if (_isInheritanceInfoCacheEntryUpToDate(*found, nullptr))
             return found->info;
     }
 
@@ -170,7 +136,6 @@ InheritanceInfo SharedSemanticsContext::getInheritanceInfo(
     {
         auto& entry = m_mapTypeToInheritanceInfo[type];
         entry.info = InheritanceInfo();
-        entry.dependencyEpochs.clear();
         entry.generation = 0;
         entry.isComputing = true;
     }
@@ -189,7 +154,7 @@ InheritanceInfo SharedSemanticsContext::getInheritanceInfo(
     {
         auto& entry = m_mapTypeToInheritanceInfo[type];
         entry.info = info;
-        _collectInheritanceInfoDependencyEpochs(nullptr, info, entry.dependencyEpochs);
+        entry.validatedExtensionEpoch = m_extensionEpoch;
         entry.generation = m_nextInheritanceInfoCacheGeneration++;
         entry.isComputing = false;
     }
@@ -282,7 +247,7 @@ InheritanceInfo SharedSemanticsContext::_getInheritanceInfo(
         if (found->isComputing)
             return found->info;
 
-        if (_isInheritanceInfoCacheEntryUpToDate(*found))
+        if (_isInheritanceInfoCacheEntryUpToDate(*found, declRef.getDecl()))
             return found->info;
     }
 
@@ -291,7 +256,6 @@ InheritanceInfo SharedSemanticsContext::_getInheritanceInfo(
     {
         auto& entry = m_mapDeclRefToInheritanceInfo[declRef];
         entry.info = InheritanceInfo();
-        entry.dependencyEpochs.clear();
         entry.generation = 0;
         entry.isComputing = true;
     }
@@ -328,7 +292,7 @@ InheritanceInfo SharedSemanticsContext::_getInheritanceInfo(
     {
         auto& entry = m_mapDeclRefToInheritanceInfo[declRef];
         entry.info = info;
-        _collectInheritanceInfoDependencyEpochs(declRef.getDecl(), info, entry.dependencyEpochs);
+        entry.validatedExtensionEpoch = m_extensionEpoch;
         entry.generation = m_nextInheritanceInfoCacheGeneration++;
         entry.isComputing = false;
     }
