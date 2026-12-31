@@ -1,6 +1,9 @@
 //TEST:SIMPLE(filecheck=CUDA): -target cuda -line-directive-mode none
 //TEST:SIMPLE(filecheck=TORCH): -target torch -line-directive-mode none
 
+// Check the derivative of sin and accumulation into the input gradient.
+// CUDA: F32_cos(
+// CUDA: atomicAdd(
 // CUDA: __global__ void __kernel__myKernel_bwd_diff(DiffTensorView_[[#]] {{[[:alnum:]_]+}}, DiffTensorView_[[#]] {{[[:alnum:]_]+}})
 // CUDA: __global__ void __kernel__myKernel_fwd_diff(DiffTensorView_[[#]] {{[[:alnum:]_]+}}, DiffTensorView_[[#]] {{[[:alnum:]_]+}})
 // CUDA: __global__ void __kernel__myKernel(DiffTensorView_[[#]] {{[[:alnum:]_]+}}, DiffTensorView_[[#]] {{[[:alnum:]_]+}})
