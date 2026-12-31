@@ -1,4 +1,5 @@
-// unit-test-builtin-ir.cpp
+// Compare incremental and eager reads of a synthetic library. Separate tests check
+// archive lifetime, cache invalidation, concurrent readers, and linking against real core.
 #include "core/slang-blob.h"
 #include "core/slang-riff.h"
 #include "core/slang-stream.h"
@@ -20,6 +21,8 @@ using namespace Slang;
 
 namespace
 {
+// Export two functions named "probe" to exercise multi-match lookup. The first
+// calls a helper and has a reverse dependency through a derivative annotation.
 RefPtr<IRModule> makeLibrary(Session* session)
 {
     auto module = IRModule::create(session);
@@ -56,6 +59,7 @@ RefPtr<IRModule> makeLibrary(Session* session)
     return module;
 }
 
+// Write one serialized IR chunk to stream and propagate any stream write failure.
 SlangResult writeLibrary(IRModule* module, OwnedMemoryStream& stream)
 {
     {
@@ -68,6 +72,8 @@ SlangResult writeLibrary(IRModule* module, OwnedMemoryStream& stream)
     return SLANG_OK;
 }
 
+// On success both representations outlive the local stream. Propagate failures
+// from writing the fixture, parsing the container, or reading either representation.
 SlangResult readLibrary(Session* session, RefPtr<BuiltinIR>& archive, RefPtr<IRModule>& eager)
 {
     OwnedMemoryStream stream(FileAccess::ReadWrite);

@@ -550,6 +550,8 @@ struct FlatIRCursor
     Index stringDataIndex = 0;
 };
 
+// Decode borrowed flat tables into module-owned instructions. Allocate the entire
+// selected dependency closure before wiring operands so forward references are valid.
 template<typename Table>
 struct FlatIRDecoder : FlatIRCursor
 {
@@ -1144,6 +1146,8 @@ struct BuiltinIRIndex
             Index(flat.stringLengths[start.stringLengthIndex]));
     }
 
+    // Start at the next instruction in all flat tables. Record its subtree's
+    // owning global and linkage information, advancing the cursor past the subtree.
     void indexInst(FlatIRCursor& cursor, Index global, Index depth)
     {
         SLANG_RELEASE_ASSERT(depth < kMaxIRSerializationDepth);
@@ -1204,6 +1208,8 @@ struct BuiltinIRIndex
             indexInst(cursor, global, depth + 1);
     }
 
+    // Run once on populated flat tables. Skip the module root, walk each global
+    // in order, then resolve names and reverse annotations using the recorded boundaries.
     void buildIndex(IRModule* module)
     {
         Index count = flat.instAllocInfo.getCount();
@@ -1257,6 +1263,8 @@ struct BuiltinIRIndex
     }
 };
 
+// Keep one module while its definitions accumulate. The index owns the serialized
+// tables until the full module is published. Once complete, lookups use the module alone.
 struct IndexedBuiltinIR : BuiltinIR
 {
     using State = BuiltinIRIndex::State;

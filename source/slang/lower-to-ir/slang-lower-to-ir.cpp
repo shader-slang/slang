@@ -542,6 +542,9 @@ struct SharedIRGenContext
 
     List<BuiltinIR*> prelinkBuiltins;
 
+    /// Append matching symbols, materializing deferred definitions if needed and
+    /// recording their library for prelink locking. Keep the returned lock while
+    /// inspecting builtin symbols and release it before requesting another load.
     BuiltinIR::ReadLock findImportedSymbols(
         Module* owner,
         const String& name,
