@@ -1145,7 +1145,7 @@ Same as [-save-core-module](#save-core-module) but output the data as a C array.
 
 **-save-autodiff-module &lt;filename&gt;**
 
-Save the autodiff builtin module to an archive file.
+Save the autodiff builtin module to an archive file. 
 
 
 <a id="save-autodiff-module-bin-source"></a>
@@ -1153,7 +1153,7 @@ Save the autodiff builtin module to an archive file.
 
 **-save-autodiff-module-bin-source &lt;filename&gt;**
 
-Save the autodiff builtin module as a C array.
+Save the autodiff builtin module as a C array. 
 
 
 <a id="save-glsl-module-bin-source"></a>

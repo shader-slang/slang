@@ -34,6 +34,9 @@ struct BuiltinIR : RefObject
     /// Complete the same module before exposing it through Module::getIRModule().
     virtual IRModule* getFullModule() = 0;
 
+    /// True only when the archive can confirm that no globals have been decoded.
+    virtual bool isUnloaded() { return false; }
+
     /// Indexed archives can answer this query without materializing the definition.
     virtual bool containsSymbol(UnownedStringSlice name)
     {

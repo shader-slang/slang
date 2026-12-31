@@ -64,11 +64,15 @@ SlangResult SemanticsContext::ensureAutodiffModuleLoaded(
     SourceLoc location,
     Module::AutodiffUse use)
 {
+    auto session = getSession();
+    // Checking the registrations themselves is never a request from a program.
+    if (getLinkage() == session->getBuiltinLinkage())
+        return SLANG_OK;
+
+    // A later derivative request can upgrade a validation-only import.
     if (auto owner = m_shared->getModule())
         owner->recordAutodiffUse(use);
-    auto session = getSession();
-    // Builtin source compilation checks the registrations themselves.
-    if (m_shared->autodiffModule || getLinkage() == session->getBuiltinLinkage())
+    if (m_shared->autodiffModule)
         return SLANG_OK;
 
     Module* module = nullptr;

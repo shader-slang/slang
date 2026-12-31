@@ -1,6 +1,5 @@
-// Force the current module's extension into the shared candidate cache before a differentiability
-// attribute loads the autodiff supplement. Merging the supplement must not discard the extension
-// that was already found in this module.
+// Prime the extension cache while checking field signatures. The call to sin in
+// the differentiable body loads the supplement before the second member lookup.
 //
 //TEST:SIMPLE:
 
@@ -22,10 +21,6 @@ struct UseExtensionBeforeAutodiff
 [Differentiable]
 float triggerSupplementLoad(float value)
 {
-    return sin(value);
-}
-
-struct UseExtensionAfterAutodiff
-{
-    float values[LocalValue.elementCount];
+    let result = sin(value);
+    return result * float(LocalValue.elementCount);
 }

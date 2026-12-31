@@ -1,4 +1,6 @@
-// unit-test-lazy-autodiff-module.cpp
+// Exercise lazy autodiff registration in isolated sessions. Check the boundary
+// between validation and translation, then link source and serialized libraries
+// to verify that derivative dependencies survive a round trip.
 #include "slang/ast/slang-ast-builder.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/slang-global-session.h"
@@ -38,6 +40,7 @@ struct AutodiffTest
     }
 };
 
+// Load a named source string and return the session-owned module. Abort on failure.
 slang::IModule* load(slang::ISession* session, const char* name, const char* source)
 {
     ComPtr<slang::IBlob> diagnostics;
@@ -46,6 +49,8 @@ slang::IModule* load(slang::ISession* session, const char* name, const char* sou
     return module;
 }
 
+// Link the module's computeMain entry point and return its SPIR-V, aborting
+// if entry point lookup, composition, linking or code generation fails.
 ComPtr<slang::IBlob> generateCode(slang::ISession* session, slang::IModule* module)
 {
     ComPtr<slang::IEntryPoint> entry;
@@ -81,6 +86,8 @@ const char* kDerivative = R"(
     }
 )";
 
+// Require ordinary core APIs to compile and reject unqualified use of a
+// private derivative helper, even after another session has loaded it.
 void checkPlainLookup(slang::ISession* session)
 {
     load(session, "plain", R"(
@@ -201,15 +208,30 @@ SLANG_UNIT_TEST(lazyAutodiffImportedBody, NoRenderApi)
 
     AutodiffTest test;
     auto session = test.createSession();
-    auto library = load(session, "waves", primal);
-    SLANG_CHECK_ABORT(test.get());
+    auto library = static_cast<Module*>(load(session, "waves", primal));
+    auto supplement = test.get();
+    SLANG_CHECK_ABORT(supplement);
+    SLANG_CHECK(supplement->getAutodiffUse() == Module::AutodiffUse::None);
+    SLANG_CHECK(library->getAutodiffUse() == Module::AutodiffUse::Validation);
     generateCode(session, load(session, "plain", plain));
-    generateCode(session, load(session, "member", R"(
+    auto archive = supplement->getDeferredBuiltinIR();
+    if (slang_getEmbeddedAutodiffModule())
+    {
+        SLANG_CHECK_ABORT(archive);
+        SLANG_CHECK(archive->isUnloaded());
+    }
+
+    auto member = load(session, "member", R"(
         import waves;
         RWStructuredBuffer<float> data;
         [shader("compute")] [numthreads(1,1,1)]
         void computeMain() { data[0] = wave.fwd_diff(diffPair(data[0], 1.0)).d; }
-    )"));
+    )");
+    generateCode(session, member);
+    SLANG_CHECK(static_cast<Module*>(member)->getAutodiffUse() == Module::AutodiffUse::Translation);
+    SLANG_CHECK(library->getAutodiffUse() == Module::AutodiffUse::Validation);
+    if (archive)
+        SLANG_CHECK(!archive->isUnloaded());
     generateCode(session, load(session, "diff", derivative));
     generateCode(session, load(session, "again", plain));
 

@@ -2150,9 +2150,19 @@ SlangResult OptionsParser::writePendingBuiltinModuleSaves()
             m_session->saveBuiltinModule(save.moduleName, save.archiveType, blob.writeRef());
         if (SLANG_FAILED(saveResult))
         {
-            SLANG_RETURN_ON_FAIL(m_session->compileBuiltinModule(
-                save.moduleName,
-                save.moduleName == slang::BuiltinModuleName::Core ? m_compileCoreModuleFlags : 0));
+            if (save.moduleName == slang::BuiltinModuleName::Autodiff)
+            {
+                // A distribution can embed the archive without including its source.
+                Module* module = nullptr;
+                SLANG_RETURN_ON_FAIL(asInternal(m_session)->getOrLoadAutodiffModule(module));
+            }
+            else
+            {
+                SLANG_RETURN_ON_FAIL(m_session->compileBuiltinModule(
+                    save.moduleName,
+                    save.moduleName == slang::BuiltinModuleName::Core ? m_compileCoreModuleFlags
+                                                                      : 0));
+            }
             SLANG_RETURN_ON_FAIL(
                 m_session->saveBuiltinModule(save.moduleName, save.archiveType, blob.writeRef()));
         }

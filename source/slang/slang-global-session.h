@@ -306,6 +306,10 @@ public:
     Linkage* getBuiltinLinkage() const { return m_builtinLinkage; }
 
     Module* getBuiltinModule(slang::BuiltinModuleName builtinModuleName);
+
+    /// Requires core to be loaded. On first use, populate this session's builtin
+    /// cache from the embedded archive or by compiling source. Return a borrowed,
+    /// session-owned module on success and set module to null on failure.
     SlangResult getOrLoadAutodiffModule(Module*& module);
 
     Name* getCompletionRequestTokenName() const { return m_completionTokenName; }

@@ -605,6 +605,9 @@ extension TensorView<float>
     }
 }
 
+// Policy for mapping primal tensor loads and stores to differential storage at
+// the same index. The Once variants require a single access per address so the
+// policy can omit atomic accumulation and clearing during reverse differentiation.
 interface IDiffTensorWrapper
 {
     // Derivatives for universal load/store operations.
@@ -663,6 +666,8 @@ interface IDiffTensorWrapper
     T storeOnce_backward(vector<uint, N> i);
 };
 
+// Use a common float buffer for atomic accumulation and exchange, converting
+// between float and the primal element type at the policy boundary.
 struct AtomicAdd : IDiffTensorWrapper
 {
     TensorView<float> diff;
@@ -777,6 +782,8 @@ struct AtomicAdd : IDiffTensorWrapper
     }
 };
 
+// Pair a primal tensor with a policy that implements its forward and reverse
+// accesses. The differential storage must cover the same logical indices.
 __generic<T: __BuiltinFloatingPointType = float, A : IDiffTensorWrapper = AtomicAdd>
 struct DiffTensorView
 {

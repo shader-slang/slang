@@ -9513,13 +9513,14 @@ Expr* SemanticsVisitor::_lookupStaticMember(DeclRefExpr* expr, Expr* baseExpress
             memberBase = declRefType->getDeclRef();
         if (as<CallableDecl>(memberBase))
         {
-            // Completion enumerates all members, including those supplied by autodiff.
+            // Completion needs the registrations but does not request translation.
+            bool completing = expr->name == getSession()->getCompletionRequestTokenName();
             auto name = expr->name->text.getUnownedSlice();
-            if ((expr->name == getSession()->getCompletionRequestTokenName() ||
-                 name == "fwd_diff" || name == "bwd_diff" || name == "apply_bwd" ||
+            auto use =
+                completing ? Module::AutodiffUse::Validation : Module::AutodiffUse::Translation;
+            if ((completing || name == "fwd_diff" || name == "bwd_diff" || name == "apply_bwd" ||
                  name == "remat" || name == "BwdCallable" || name == "MinimalContext") &&
-                SLANG_FAILED(
-                    ensureAutodiffModuleLoaded(expr->loc, Module::AutodiffUse::Translation)))
+                SLANG_FAILED(ensureAutodiffModuleLoaded(expr->loc, use)))
             {
                 hasErrors = true;
                 return;

@@ -1265,6 +1265,12 @@ struct IndexedBuiltinIR : BuiltinIR
 
     bool isFullyLoaded() override { return complete.load(std::memory_order_acquire); }
 
+    bool isUnloaded() override
+    {
+        auto read = lockForRead();
+        return index && !module->getModuleInst()->getFirstChild();
+    }
+
     bool containsSymbol(UnownedStringSlice name) override
     {
         auto read = lockForRead();
