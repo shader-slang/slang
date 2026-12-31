@@ -9,6 +9,7 @@ using namespace Slang;
 SLANG_UNIT_TEST(containerPoolConstructsSlotsOnDemand, NoRenderApi)
 {
     static int liveCount = 0;
+    // Count live slots and retain a value to detect invalidated borrows as the pool grows.
     struct Item
     {
         Item() { ++liveCount; }

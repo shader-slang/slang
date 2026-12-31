@@ -34,6 +34,8 @@ struct ObjectPool
 
     ObjectPool(int maxElementCount) { m_pool.initPool(maxElementCount); }
 
+    /// Borrow a stable pointer until freeObject(). Each slot is constructed on
+    /// first use and retains its contents on reuse. Exhaustion raises SLANG_UNEXPECTED.
     T* getObject()
     {
         auto id = m_pool.alloc(1);
