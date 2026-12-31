@@ -183,7 +183,7 @@ build-static/Release/bin/slang-static-unit-test deferredClassReferenceUsesSpecia
 
 - [Class fields](class-interface-store.slang). Lowering must pair the initialized circle
   with its witness table and store the pair in the holder. After specialization, the
-  method that computes the output must receive the payload loaded from that field.
+  call to `Circle.area` must receive the payload loaded from that field and supply the output.
 - [Dispatch after a write](interface-dispatch-after-write.slang). A call must use the
   current value's data and method together. Follow the loads after an `out` call in
   lowered IR and the dispatch tag and payload after an aliased write in specialized IR.

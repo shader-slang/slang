@@ -64,6 +64,9 @@ void computeMain()
 // SPECIALIZED: [[FIELD:%[^ ]+]] : {{.*}} = get_field_addr([[OBJECT]], %shape)
 // SPECIALIZED: [[SHAPE:%[^ ]+]] : {{.*}} = load([[FIELD]])
 // SPECIALIZED: [[PAYLOAD:%[^ ]+]] : %Circle = GetValueFromTaggedUnion([[SHAPE]])
-// SPECIALIZED: [[AREA:%[^ ]+]] : Int = call {{%[^(]+}}([[PAYLOAD]])
+// SPECIALIZED: [[AREA:%[^ ]+]] : Int = call [[CALLEE:%[^(]+]]([[PAYLOAD]])
 // SPECIALIZED: store({{[^,]+}}, [[AREA]])
 // SPECIALIZED-LABEL: }
+// Match the called function by its source name without relying on IR name mangling.
+// SPECIALIZED: [nameHint("Circle.area")]
+// SPECIALIZED-NEXT: func [[CALLEE]] : Func(Int, %Circle)
