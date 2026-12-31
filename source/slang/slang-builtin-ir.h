@@ -42,11 +42,19 @@ protected:
 /// stable during cloning. Positions count the ordinary modules before a library.
 struct BuiltinIRLink
 {
+    /// Borrow each library once, in nondecreasing order of ordinary-module position.
+    /// Repeated registrations keep the first position.
     void add(BuiltinIR* library, Index position);
+
+    /// Insert the selected modules into the ordinary module list and hold their
+    /// read locks until release() or destruction. Call once before cloning.
     void load(List<IRModule*>& modules, bool includeAnnotations);
+
+    /// Drop the read locks after cloning. Registered libraries remain in the list.
     void release();
 
 private:
+    // The insertion position includes the preceding libraries as well as ordinary modules.
     struct Entry
     {
         BuiltinIR* library;
