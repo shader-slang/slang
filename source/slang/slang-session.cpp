@@ -2498,6 +2498,53 @@ void Linkage::setFileSystem(ISlangFileSystem* inFileSystem)
     getSourceManager()->setFileSystemExt(m_fileSystemExt);
 }
 
+static bool hasBuiltinSymbol(Module* library, UnownedStringSlice name)
+{
+    if (auto archive = library->getDeferredBuiltinIR())
+        return archive->containsSymbol(name);
+    return library->getIRModule()->findSymbolByMangledName(name).getCount() != 0;
+}
+
+// Restore the dependency of a binary built before the autodiff library was split from core.
+// For example, lowering fwd_diff(sin) can leave a direct import of core.__d_sin and no
+// differentiation instruction. Check the archive index before loading any additional library.
+static SlangResult restoreLegacyAutodiffImport(
+    Module* module,
+    SourceLoc location,
+    DiagnosticSink* sink)
+{
+    if (module->getAutodiffUse() != Module::AutodiffUse::None)
+        return SLANG_OK;
+    auto linkage = module->getLinkage();
+    auto session = linkage->getSessionImpl();
+    auto core = session->getBuiltinModule(slang::BuiltinModuleName::Core);
+    if (!core)
+        return SLANG_OK;
+    auto prefix = getMangledName(module->getASTBuilder(), core->getModuleDecl());
+    for (auto global : module->getIRModule()->getGlobalInsts())
+    {
+        auto decoration = global->findDecoration<IRImportDecoration>();
+        if (!decoration)
+            continue;
+        auto name = decoration->getMangledName();
+        if (!name.startsWith(prefix.getUnownedSlice()) || hasBuiltinSymbol(core, name))
+            continue;
+
+        auto supplement = linkage->findOrImportModule(session->autodiffModuleName, location, sink);
+        if (!supplement)
+            return SLANG_FAIL;
+        if (hasBuiltinSymbol(supplement, name))
+        {
+            // Treat this like an explicit binary import. A validation-only consumer must
+            // not cause the final linker to prune the library's derivative implementations.
+            module->recordAutodiffUse(Module::AutodiffUse::Translation);
+            module->addModuleDependency(supplement);
+            break;
+        }
+    }
+    return SLANG_OK;
+}
+
 SlangResult Linkage::loadSerializedModuleContents(
     Module* module,
     const PathInfo& moduleFilePathInfo,
@@ -2638,6 +2685,7 @@ SlangResult Linkage::loadSerializedModuleContents(
     module->setPathInfo(moduleFilePathInfo);
     module->setDigest(moduleChunk->getDigest());
     module->_collectShaderParams(sink);
+    SLANG_RETURN_ON_FAIL(restoreLegacyAutodiffImport(module, serializedModuleLoc, sink));
 
     // When loading from a binary module, the semantic checker doesn't run, so
     // imported modules are not registered in the module dependency list. We

@@ -1,5 +1,6 @@
 // unit-test-lazy-autodiff-module.cpp
 #include "slang/ast/slang-ast-builder.h"
+#include "slang/ir/slang-ir-insts.h"
 #include "slang/slang-global-session.h"
 #include "slang/slang-module.h"
 #include "unit-test/slang-unit-test.h"
@@ -45,7 +46,7 @@ slang::IModule* load(slang::ISession* session, const char* name, const char* sou
     return module;
 }
 
-void generateCode(slang::ISession* session, slang::IModule* module)
+ComPtr<slang::IBlob> generateCode(slang::ISession* session, slang::IModule* module)
 {
     ComPtr<slang::IEntryPoint> entry;
     SLANG_CHECK_ABORT(
@@ -64,6 +65,7 @@ void generateCode(slang::ISession* session, slang::IModule* module)
     SLANG_CHECK_ABORT(
         SLANG_SUCCEEDED(linked->getEntryPointCode(0, 0, code.writeRef(), diagnostics.writeRef())));
     SLANG_CHECK(code && code->getBufferSize());
+    return code;
 }
 
 const char* kDerivative = R"(
@@ -239,6 +241,92 @@ SLANG_UNIT_TEST(lazyAutodiffModuleDependencySurvivesSerialization, NoRenderApi)
     generateCode(session, module);
     if (slang_getEmbeddedAutodiffModule())
         SLANG_CHECK(target.get()->getDeferredBuiltinIR());
+}
+
+SLANG_UNIT_TEST(lazyAutodiffLegacyLibrary, NoRenderApi)
+{
+    const char* consumer = R"(
+        import waves;
+        RWStructuredBuffer<float> data;
+        [shader("compute")] [numthreads(1,1,1)]
+        void computeMain() { data[0] = wave(data[0]); }
+    )";
+    ComPtr<slang::IBlob> legacy;
+    ComPtr<slang::IBlob> expected;
+    {
+        AutodiffTest source;
+        auto session = source.createSession();
+        auto library = static_cast<Module*>(load(session, "waves", R"(
+            public float wave(float x) { return fwd_diff(sin)(diffPair(x, 1.0)).d; }
+        )"));
+        expected = generateCode(session, load(session, "caller", consumer));
+
+        // Recreate the old binary contract without checking in a compiler-specific blob.
+        // Its public API had no import of the supplement, but its IR called core.__d_sin.
+        auto ir = library->getIRModule();
+        bool importsCoreDerivative = false;
+        for (auto global : ir->getGlobalInsts())
+            if (auto linkage = global->findDecoration<IRImportDecoration>())
+                importsCoreDerivative |= linkage->getMangledName().startsWith("_S4core7__d_sin");
+        SLANG_CHECK_ABORT(importsCoreDerivative);
+
+        auto oldSession = source.createSession();
+        auto oldLibrary = static_cast<Module*>(
+            load(oldSession, "waves", "public float wave(float x) { return x; }"));
+        oldLibrary->setIRModule(ir);
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(oldLibrary->serialize(legacy.writeRef())));
+    }
+
+    AutodiffTest target;
+    auto session = target.createSession();
+    ComPtr<slang::IBlob> diagnostics;
+    auto library = session->loadModuleFromIRBlob("waves", "waves", legacy, diagnostics.writeRef());
+    SLANG_CHECK_ABORT(library && target.get());
+    auto checkConsumer = [&](const char* name, const char* source)
+    {
+        auto actual = generateCode(session, load(session, name, source));
+        SLANG_CHECK_ABORT(
+            actual && expected && actual->getBufferSize() == expected->getBufferSize());
+        SLANG_CHECK(
+            memcmp(
+                actual->getBufferPointer(),
+                expected->getBufferPointer(),
+                actual->getBufferSize()) == 0);
+    };
+    checkConsumer("caller", consumer);
+    // This extra function needs registrations for validation only. The imported body
+    // still needs the implementation even though the caller never differentiates it.
+    checkConsumer("validation", R"(
+        import waves;
+        [Differentiable] float check(float x) { return sin(x); }
+        RWStructuredBuffer<float> data;
+        [shader("compute")] [numthreads(1,1,1)]
+        void computeMain() { data[0] = wave(data[0]); }
+    )");
+}
+
+SLANG_UNIT_TEST(lazyAutodiffPlainBinary, NoRenderApi)
+{
+    ComPtr<slang::IBlob> blob;
+    {
+        AutodiffTest source;
+        auto session = source.createSession();
+        auto module = load(session, "plain", R"(
+            RWStructuredBuffer<float> data;
+            [shader("compute")] [numthreads(1,1,1)]
+            void computeMain() { data[0] = sin(data[0]); }
+        )");
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(module->serialize(blob.writeRef())));
+    }
+    AutodiffTest target;
+    auto session = target.createSession();
+    ComPtr<slang::IBlob> diagnostics;
+    auto module = session->loadModuleFromIRBlob("plain", "plain", blob, diagnostics.writeRef());
+    SLANG_CHECK_ABORT(module);
+    generateCode(session, module);
+    SLANG_CHECK(!target.get());
+    if (slang_getEmbeddedCoreModule())
+        SLANG_CHECK(target.get(slang::BuiltinModuleName::Core)->getDeferredBuiltinIR());
 }
 
 SLANG_UNIT_TEST(lazyAutodiffBuiltinRequiresCore, NoRenderApi)

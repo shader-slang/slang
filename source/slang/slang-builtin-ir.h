@@ -34,6 +34,14 @@ struct BuiltinIR : RefObject
     /// Complete the same module before exposing it through Module::getIRModule().
     virtual IRModule* getFullModule() = 0;
 
+    /// Indexed archives can answer this query without materializing the definition.
+    virtual bool containsSymbol(UnownedStringSlice name)
+    {
+        List<IRInst*> matches;
+        auto read = findSymbols(name, matches);
+        return matches.getCount() != 0;
+    }
+
 protected:
     std::shared_mutex m_mutex;
 };
