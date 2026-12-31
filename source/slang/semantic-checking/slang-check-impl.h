@@ -1303,6 +1303,8 @@ private:
 
     void bumpDeclExtensionEpoch(Decl* decl);
 
+    /// Validate a completed entry. Pass a null subjectDecl for a type-cache entry.
+    /// Successful validation may advance validatedExtensionEpoch without changing generation.
     bool _isInheritanceInfoCacheEntryUpToDate(InheritanceInfoCacheEntry& entry, Decl* subjectDecl)
         const;
 
