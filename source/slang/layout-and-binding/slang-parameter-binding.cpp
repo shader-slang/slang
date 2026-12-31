@@ -2404,6 +2404,13 @@ static bool doesTypeLayoutReachNonOrdinaryData(
             sequenceTypeLayout->elementTypeLayout,
             visitedTypeLayouts);
 
+    // The layout of a type that a host made with `ISession::specializeType` wraps the layout of
+    // the type that was specialized.
+    if (auto specializedTypeLayout = as<ExistentialSpecializedTypeLayout>(typeLayout))
+        return doesTypeLayoutReachNonOrdinaryData(
+            specializedTypeLayout->baseTypeLayout,
+            visitedTypeLayouts);
+
     if (auto structTypeLayout = as<StructTypeLayout>(typeLayout))
     {
         for (auto field : structTypeLayout->fields)
@@ -2465,6 +2472,14 @@ static PointerTypeLayout* findPointerToNonOrdinaryData(
         return findPointerToNonOrdinaryData(
             context,
             structuredBufferTypeLayout->elementTypeLayout,
+            visitedTypeLayouts);
+
+    // The layout of a type that a host made with `ISession::specializeType` wraps the layout of
+    // the type that was specialized.
+    if (auto specializedTypeLayout = as<ExistentialSpecializedTypeLayout>(typeLayout))
+        return findPointerToNonOrdinaryData(
+            context,
+            specializedTypeLayout->baseTypeLayout,
             visitedTypeLayouts);
 
     if (auto structTypeLayout = as<StructTypeLayout>(typeLayout))
