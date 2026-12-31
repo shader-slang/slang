@@ -1265,6 +1265,19 @@ struct IndexedBuiltinIR : BuiltinIR
 
     bool isFullyLoaded() override { return complete.load(std::memory_order_acquire); }
 
+    bool isUnloaded() override
+    {
+        auto read = lockForRead();
+        return index && !module->getModuleInst()->getFirstChild();
+    }
+
+    bool containsSymbol(UnownedStringSlice name) override
+    {
+        auto read = lockForRead();
+        return index ? index->symbols.containsKey(name)
+                     : module->findSymbolByMangledName(name).getCount() != 0;
+    }
+
     // The caller holds a read lock and owns the requested ordinals. Never keep
     // pointers into the index across an unlock: a full read can release it.
     void ensureLoaded(ReadLock& read, ArrayView<Index> requested, State target)

@@ -1366,6 +1366,14 @@ void initCommandOptions(CommandOptions& options)
          "-save-core-module-bin-source <filename>",
          "Same as -save-core-module but output "
          "the data as a C array.\n"},
+        {OptionKind::SaveAutodiffModule,
+         "-save-autodiff-module",
+         "-save-autodiff-module <filename>",
+         "Save the autodiff builtin module to an archive file."},
+        {OptionKind::SaveAutodiffModuleBinSource,
+         "-save-autodiff-module-bin-source",
+         "-save-autodiff-module-bin-source <filename>",
+         "Save the autodiff builtin module as a C array."},
         {OptionKind::SaveGLSLModuleBinSource,
          "-save-glsl-module-bin-source",
          "-save-glsl-module-bin-source <filename>",
@@ -2142,9 +2150,19 @@ SlangResult OptionsParser::writePendingBuiltinModuleSaves()
             m_session->saveBuiltinModule(save.moduleName, save.archiveType, blob.writeRef());
         if (SLANG_FAILED(saveResult))
         {
-            SLANG_RETURN_ON_FAIL(m_session->compileBuiltinModule(
-                save.moduleName,
-                save.moduleName == slang::BuiltinModuleName::Core ? m_compileCoreModuleFlags : 0));
+            if (save.moduleName == slang::BuiltinModuleName::Autodiff)
+            {
+                // A distribution can embed the archive without including its source.
+                Module* module = nullptr;
+                SLANG_RETURN_ON_FAIL(asInternal(m_session)->getOrLoadAutodiffModule(module));
+            }
+            else
+            {
+                SLANG_RETURN_ON_FAIL(m_session->compileBuiltinModule(
+                    save.moduleName,
+                    save.moduleName == slang::BuiltinModuleName::Core ? m_compileCoreModuleFlags
+                                                                      : 0));
+            }
             SLANG_RETURN_ON_FAIL(
                 m_session->saveBuiltinModule(save.moduleName, save.archiveType, blob.writeRef()));
         }
@@ -3623,12 +3641,29 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
             SLANG_RETURN_ON_FAIL(
                 addPendingBuiltinModuleSave(slang::BuiltinModuleName::Core, false));
             break;
+        case OptionKind::SaveAutodiffModule:
+            SLANG_RETURN_ON_FAIL(
+                addPendingBuiltinModuleSave(slang::BuiltinModuleName::Autodiff, false));
+            break;
         case OptionKind::SaveCoreModuleBinSource:
+        case OptionKind::SaveAutodiffModuleBinSource:
         case OptionKind::SaveGLSLModuleBinSource:
             {
-                const auto moduleName = optionKind == OptionKind::SaveCoreModuleBinSource
-                                            ? slang::BuiltinModuleName::Core
-                                            : slang::BuiltinModuleName::GLSL;
+                slang::BuiltinModuleName moduleName;
+                switch (optionKind)
+                {
+                case OptionKind::SaveCoreModuleBinSource:
+                    moduleName = slang::BuiltinModuleName::Core;
+                    break;
+                case OptionKind::SaveAutodiffModuleBinSource:
+                    moduleName = slang::BuiltinModuleName::Autodiff;
+                    break;
+                case OptionKind::SaveGLSLModuleBinSource:
+                    moduleName = slang::BuiltinModuleName::GLSL;
+                    break;
+                default:
+                    SLANG_UNEXPECTED("unhandled Save*ModuleBinSource option");
+                }
                 SLANG_RETURN_ON_FAIL(addPendingBuiltinModuleSave(moduleName, true));
                 break;
             }

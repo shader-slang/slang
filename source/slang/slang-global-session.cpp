@@ -111,6 +111,10 @@ void Session::init()
 
     glslModuleName = getNameObj("glsl");
     neuralModuleName = getNameObj("neural");
+    autodiffModuleName = getNameObj(getBuiltinModuleNameStr(slang::BuiltinModuleName::Autodiff));
+    // The supplement's helpers are private even after a different linkage
+    // has loaded it. This scope is outside the shared language scope chain.
+    autodiffModuleScope = rootASTBuilder->create<Scope>();
 
     {
         for (Index i = 0; i < Index(SourceLanguage::CountOf); ++i)
@@ -164,6 +168,26 @@ Module* Session::getBuiltinModule(slang::BuiltinModuleName name)
     if (builtinLinkage->mapNameToLoadedModules.tryGetValue(moduleNameObj, module))
         return module.get();
     return nullptr;
+}
+
+SlangResult Session::getOrLoadAutodiffModule(Module*& module)
+{
+    const auto name = slang::BuiltinModuleName::Autodiff;
+    module = getBuiltinModule(name);
+    if (!module)
+    {
+        if (auto blob = slang_getEmbeddedAutodiffModule())
+        {
+            SLANG_RETURN_ON_FAIL(
+                loadBuiltinModule(name, blob->getBufferPointer(), blob->getBufferSize()));
+        }
+        else
+        {
+            SLANG_RETURN_ON_FAIL(compileBuiltinModule(name, 0));
+        }
+        module = getBuiltinModule(name);
+    }
+    return module ? SLANG_OK : SLANG_FAIL;
 }
 
 void Session::_initCodeGenTransitionMap()
@@ -349,6 +373,9 @@ const char* getBuiltinModuleNameStr(slang::BuiltinModuleName name)
     case slang::BuiltinModuleName::GLSL:
         result = "glsl";
         break;
+    case slang::BuiltinModuleName::Autodiff:
+        result = "__slang_autodiff";
+        break;
     default:
         SLANG_UNEXPECTED("Unknown builtin module");
     }
@@ -375,6 +402,9 @@ Session::BuiltinModuleInfo Session::getBuiltinModuleInfo(slang::BuiltinModuleNam
         result.name = "glsl";
         result.languageScope = glslLanguageScope;
         break;
+    case slang::BuiltinModuleName::Autodiff:
+        result.languageScope = autodiffModuleScope;
+        break;
     default:
         SLANG_UNEXPECTED("Unknown builtin module");
     }
@@ -400,7 +430,10 @@ void Session::getBuiltinModuleSource(StringBuilder& sb, slang::BuiltinModuleName
     case slang::BuiltinModuleName::Core:
         append(getCoreLibraryCode());
         append(getHLSLLibraryCode());
-        append(getAutodiffLibraryCode());
+        append(getAutodiffBaseLibraryCode());
+        break;
+    case slang::BuiltinModuleName::Autodiff:
+        append(getAutodiffSupplementLibraryCode());
         break;
     case slang::BuiltinModuleName::GLSL:
         append(getGLSLLibraryCode());
@@ -412,6 +445,10 @@ SlangResult Session::compileBuiltinModule(
     slang::BuiltinModuleName moduleName,
     slang::CompileCoreModuleFlags compileFlags)
 {
+    if (moduleName == slang::BuiltinModuleName::Autodiff &&
+        !getBuiltinModule(slang::BuiltinModuleName::Core))
+        return SLANG_E_INVALID_ARG;
+
     SLANG_AST_BUILDER_RAII(m_builtinLinkage->getASTBuilder());
 
 #ifdef _DEBUG
@@ -450,6 +487,8 @@ SlangResult Session::compileBuiltinModule(
         // (Note that the `Scope` type does not retain the AST it points to)
         coreModules.add(compiledModule);
     }
+    else if (moduleName == slang::BuiltinModuleName::Autodiff)
+        compiledModule->markBuiltinDependency();
 
     if (compileFlags & slang::CompileCoreModuleFlag::WriteDocumentation)
     {
@@ -490,7 +529,9 @@ SlangResult Session::loadBuiltinModule(
     size_t sizeInBytes)
 {
     SLANG_PROFILE;
-
+    if (moduleName == slang::BuiltinModuleName::Autodiff &&
+        !getBuiltinModule(slang::BuiltinModuleName::Core))
+        return SLANG_E_INVALID_ARG;
 
     SLANG_AST_BUILDER_RAII(m_builtinLinkage->getASTBuilder());
 
@@ -520,6 +561,8 @@ SlangResult Session::loadBuiltinModule(
         // (Note that the `Scope` type does not retain the AST it points to)
         coreModules.add(module);
     }
+    else if (moduleName == slang::BuiltinModuleName::Autodiff)
+        module->markBuiltinDependency();
 
     return SLANG_OK;
 }

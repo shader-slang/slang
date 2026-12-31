@@ -60,6 +60,39 @@ protected:
 } // namespace
 
 
+SlangResult SemanticsContext::ensureAutodiffModuleLoaded(
+    SourceLoc location,
+    Module::AutodiffUse use)
+{
+    auto session = getSession();
+    // Checking the registrations themselves is never a request from a program.
+    if (getLinkage() == session->getBuiltinLinkage())
+        return SLANG_OK;
+
+    // A later derivative request can upgrade a validation-only import.
+    if (auto owner = m_shared->getModule())
+        owner->recordAutodiffUse(use);
+    if (m_shared->autodiffModule)
+        return SLANG_OK;
+
+    Module* module = nullptr;
+    auto result = session->getOrLoadAutodiffModule(module);
+    if (SLANG_FAILED(result))
+    {
+        getSink()->diagnose(Diagnostics::UnableToLoadAutodiffModule{.location = location});
+        return result;
+    }
+
+    if (!m_shared->importAutodiffModule(module->getModuleDecl()))
+        return SLANG_OK;
+
+    // This is a compiler dependency. An ImportDecl in the serialized AST would
+    // make older readers search for a user file named __slang_autodiff.slang.
+    if (auto owner = m_shared->getModule())
+        owner->addModuleDependency(module);
+    return SLANG_OK;
+}
+
 void Session::_setSharedLibraryLoader(ISlangSharedLibraryLoader* loader)
 {
     if (m_sharedLibraryLoader != loader)
@@ -197,7 +230,6 @@ void checkTranslationUnit(
     // checking that is required on all declarations
     // in the translation unit.
 
-    translationUnit->getModule()->setMayRequestAutodiff(false);
     visitor.checkModule(translationUnit->getModuleDecl());
 
     translationUnit->getModule()->_collectShaderParams(translationUnit->compileRequest->getSink());

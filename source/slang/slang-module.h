@@ -337,6 +337,22 @@ public:
     bool isBuiltinDependency() const { return m_isBuiltinDependency; }
     void markBuiltinDependency() { m_isBuiltinDependency = true; }
 
+    // Checking a differentiable body needs registrations even when the program
+    // never asks to evaluate its derivative. Unknown (e.g. deserialized) uses
+    // require the implementations.
+    enum class AutodiffUse
+    {
+        None,
+        Validation,
+        Translation,
+    };
+    void recordAutodiffUse(AutodiffUse use)
+    {
+        if (use > m_autodiffUse)
+            m_autodiffUse = use;
+    }
+    AutodiffUse getAutodiffUse() const { return m_autodiffUse; }
+
     void setBuiltinIR(BuiltinIR* source)
     {
         SLANG_ASSERT(!m_irModule && !m_builtinIR);
@@ -370,11 +386,6 @@ public:
     Name* getNameObj() { return m_name; }
 
     void setPathInfo(PathInfo pathInfo) { m_pathInfo = pathInfo; }
-
-    // Only modules checked from source can rule out a differentiation
-    // request. Deserialized or externally produced IR stays conservative.
-    bool mayRequestAutodiff() const { return m_mayRequestAutodiff; }
-    void setMayRequestAutodiff(bool value) { m_mayRequestAutodiff = value; }
 
     /// Set the IR for this module.
     ///
@@ -511,7 +522,7 @@ private:
     RefPtr<IRModule> m_irModule = nullptr;
     RefPtr<BuiltinIR> m_builtinIR;
     bool m_isBuiltinDependency = false;
-    bool m_mayRequestAutodiff = true;
+    AutodiffUse m_autodiffUse = AutodiffUse::None;
 
     List<ShaderParamInfo> m_shaderParams;
     SpecializationParams m_specializationParams;

@@ -1,6 +1,7 @@
 #include "slang-mangle.h"
 
 #include "compiler-core/slang-name.h"
+#include "slang-global-session.h"
 #include "slang/ast/slang-syntax.h"
 #include "slang/semantic-checking/slang-check.h"
 
@@ -690,7 +691,20 @@ void emitQualifiedName(ManglingContext* context, DeclRef<Decl> declRef, bool inc
     // its generic parent, and use this 2D ID to refer to such a parameter.
     if (!ignoreName)
     {
-        emitName(context, declRef.getName());
+        // Moving derivative implementations into a separate archive must preserve
+        // the linkage names imported by previously compiled modules. The module
+        // itself keeps its distinct name for AST imports and scope lookup.
+        auto name = declRef.getName();
+        if (as<ModuleDecl>(declRef) && name &&
+            name->text == getBuiltinModuleNameStr(slang::BuiltinModuleName::Autodiff) &&
+            isFromCoreModule(declRef.getDecl()))
+        {
+            emitNameImpl(
+                context,
+                UnownedStringSlice(getBuiltinModuleNameStr(slang::BuiltinModuleName::Core)));
+        }
+        else
+            emitName(context, name);
     }
 
     // Special case: accessors need some way to distinguish themselves

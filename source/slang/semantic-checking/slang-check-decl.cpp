@@ -14673,10 +14673,11 @@ void SemanticsDeclBodyVisitor::visitFunctionDeclBase(FunctionDeclBase* decl)
         if (auto pyBindAttr = decl->findModifier<AutoPyBindCudaAttribute>())
         {
             // AutoPyBindCUDA requests derivative kernels even when the source
-            // never spells fwd_diff or bwd_diff. Keep the derivative metadata
-            // for the wrappers generated after linking.
-            if (auto module = getShared()->getModule())
-                module->setMayRequestAutodiff(true);
+            // never spells fwd_diff or bwd_diff. Record that use before looking
+            // up the members so final linking keeps their implementations.
+            if (SLANG_FAILED(
+                    ensureAutodiffModuleLoaded(pyBindAttr->loc, Module::AutodiffUse::Translation)))
+                return;
 
             // TODO: Use helpers.. too much replication
 
@@ -20190,6 +20191,8 @@ List<ExtensionDecl*> const& SharedSemanticsContext::getCandidateExtensionsForTyp
             // want to resolve things based on the totality of what is
             // available/defined within the current linkage.
             //
+            if (autodiffModule)
+                _addCandidateExtensionsFromModule(autodiffModule);
             for (auto module : m_linkage->loadedModulesList)
             {
                 _addCandidateExtensionsFromModule(module->getModuleDecl());
@@ -20315,6 +20318,24 @@ void SharedSemanticsContext::registerSynthesizedDeclRoot(Decl* decl)
         m_synthesizedDeclRoots.add(decl);
 }
 
+bool SharedSemanticsContext::importAutodiffModule(ModuleDecl* module)
+{
+    autodiffModule = module;
+    if (!importedModulesSet.add(module))
+        return false;
+    importedModulesList.add(module);
+
+    // Differentiation can first occur after other declarations have populated
+    // these views. Preserve their entries and invalidate only affected facets.
+    for (const auto& entry : module->mapDeclToCandidateExtensions)
+        bumpDeclExtensionEpoch(entry.first);
+    if (m_candidateExtensionListsBuilt)
+        _addCandidateExtensionsFromModule(module);
+    if (m_associatedDeclListsBuilt)
+        _addDeclAssociationsFromModule(module);
+    return true;
+}
+
 void SharedSemanticsContext::_addCandidateExtensionsFromModule(ModuleDecl* moduleDecl)
 {
     for (auto& [entryKey, entryValue] : moduleDecl->mapDeclToCandidateExtensions)
@@ -20389,6 +20410,8 @@ List<RefPtr<DeclAssociation>> const& SharedSemanticsContext::getAssociatedDeclsF
         }
         else
         {
+            if (autodiffModule)
+                _addDeclAssociationsFromModule(autodiffModule);
             for (auto module : m_linkage->loadedModulesList)
             {
                 _addDeclAssociationsFromModule(module->getModuleDecl());

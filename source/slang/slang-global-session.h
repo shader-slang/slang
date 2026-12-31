@@ -222,6 +222,8 @@ public:
     Scope* glslLanguageScope = nullptr;
     Name* glslModuleName = nullptr;
     Name* neuralModuleName = nullptr;
+    Name* autodiffModuleName = nullptr;
+    Scope* autodiffModuleScope = nullptr;
 
     ModuleDecl* baseModuleDecl = nullptr;
     List<RefPtr<Module>> coreModules;
@@ -262,13 +264,15 @@ public:
     // ComPtr<ISlangBlob> slangLibraryCode;
     ComPtr<ISlangBlob> hlslLibraryCode;
     ComPtr<ISlangBlob> glslLibraryCode;
-    ComPtr<ISlangBlob> autodiffLibraryCode;
+    ComPtr<ISlangBlob> autodiffBaseLibraryCode;
+    ComPtr<ISlangBlob> autodiffSupplementLibraryCode;
 
     String getCoreModulePath();
 
     ComPtr<ISlangBlob> getCoreLibraryCode();
     ComPtr<ISlangBlob> getHLSLLibraryCode();
-    ComPtr<ISlangBlob> getAutodiffLibraryCode();
+    ComPtr<ISlangBlob> getAutodiffBaseLibraryCode();
+    ComPtr<ISlangBlob> getAutodiffSupplementLibraryCode();
     ComPtr<ISlangBlob> getGLSLLibraryCode();
 
     void getBuiltinModuleSource(StringBuilder& sb, slang::BuiltinModuleName moduleName);
@@ -302,6 +306,11 @@ public:
     Linkage* getBuiltinLinkage() const { return m_builtinLinkage; }
 
     Module* getBuiltinModule(slang::BuiltinModuleName builtinModuleName);
+
+    /// Requires core to be loaded. On first use, populate this session's builtin
+    /// cache from the embedded archive or by compiling source. Return a borrowed,
+    /// session-owned module on success and set module to null on failure.
+    SlangResult getOrLoadAutodiffModule(Module*& module);
 
     Name* getCompletionRequestTokenName() const { return m_completionTokenName; }
 

@@ -1139,6 +1139,12 @@ public:
 
     Module* getModule() { return m_module; }
 
+    /// Imports derivative registrations once per checking context, without
+    /// adding the module's implementation names to unqualified lookup.
+    /// Returns true for a new import and false if it was already present.
+    bool importAutodiffModule(ModuleDecl* module);
+    ModuleDecl* autodiffModule = nullptr;
+
     SlangLanguageVersion getLanguageVersion() const { return m_languageVersion; }
 
     TranslationUnitRequest* getTranslationUnitRequest() { return m_translationUnitRequest; }
@@ -1493,6 +1499,11 @@ public:
     SemanticsContext(RefPtr<SharedSemanticsContext>&&) = delete;
 
     SharedSemanticsContext* getShared() { return m_shared; }
+
+    /// Record the program's strongest use even on a cache hit. The first import
+    /// registers derivatives and adds a dependency that survives serialization.
+    /// Diagnose loading failures at location. Builtin compilation needs no import.
+    SlangResult ensureAutodiffModuleLoaded(SourceLoc location, Module::AutodiffUse use);
     CompilerOptionSet& getOptionSet() { return getShared()->getOptionSet(); }
     ASTBuilder* getASTBuilder() { return m_astBuilder; }
 

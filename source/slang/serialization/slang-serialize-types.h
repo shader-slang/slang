@@ -108,6 +108,8 @@ struct PropertyKeys<Module>
     static const FourCC::RawValue Digest = SLANG_FOUR_CC('S', 'H', 'A', '1');
     static const FourCC::RawValue ASTModule = SLANG_FOUR_CC('a', 's', 't', ' ');
     static const FourCC::RawValue FileDependencies = SLANG_FOUR_CC('f', 'd', 'e', 'p');
+    // Presence marks a compiler-provided dependency. No payload is required.
+    static const FourCC::RawValue AutodiffDependency = SLANG_FOUR_CC('a', 'd', 'i', 'f');
 };
 
 template<>

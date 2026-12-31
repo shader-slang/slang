@@ -3533,6 +3533,15 @@ void registerAssociatedMethods(SemanticsVisitor* context, DeclRef<Decl> declRef)
         return;
     }
 
+    // A differentiability attribute describes a signature. Only checking a
+    // call in the body can require a derivative registered on a core builtin.
+    // Register it before doing member lookup, including in libraries whose
+    // derivatives will be requested by a different module.
+    if (!context->getShared()->autodiffModule && isFromCoreModule(declRef.getDecl()) &&
+        SLANG_FAILED(
+            context->ensureAutodiffModuleLoaded(declRef.getLoc(), Module::AutodiffUse::Validation)))
+        return;
+
     // Lower witness for ForwardDifferentiable for this function.
     // First we'll turn it into a func-as-type-expr, then check that
     // to get the function reference as a type, and then get the witness
@@ -6419,11 +6428,10 @@ static Expr* _checkHigherOrderInvokeExpr(
     HigherOrderInvokeExpr* expr,
     HigherOrderInvokeExprCheckingActions* actions)
 {
-    if (as<DifferentiateExpr>(expr) || as<PrimalSubstituteExpr>(expr))
-    {
-        if (auto module = semantics->getShared()->getModule())
-            module->setMayRequestAutodiff(true);
-    }
+    if ((as<DifferentiateExpr>(expr) || as<PrimalSubstituteExpr>(expr)) &&
+        SLANG_FAILED(
+            semantics->ensureAutodiffModuleLoaded(expr->loc, Module::AutodiffUse::Translation)))
+        return semantics->CreateErrorExpr(expr);
 
     // Check/Resolve inner function declaration.
     SemanticsVisitor subVisitor(semantics->getShared());
@@ -9505,8 +9513,18 @@ Expr* SemanticsVisitor::_lookupStaticMember(DeclRefExpr* expr, Expr* baseExpress
             memberBase = declRefType->getDeclRef();
         if (as<CallableDecl>(memberBase))
         {
-            if (auto module = getShared()->getModule())
-                module->setMayRequestAutodiff(true);
+            // Completion needs the registrations but does not request translation.
+            bool completing = expr->name == getSession()->getCompletionRequestTokenName();
+            auto name = expr->name->text.getUnownedSlice();
+            auto use =
+                completing ? Module::AutodiffUse::Validation : Module::AutodiffUse::Translation;
+            if ((completing || name == "fwd_diff" || name == "bwd_diff" || name == "apply_bwd" ||
+                 name == "remat" || name == "BwdCallable" || name == "MinimalContext") &&
+                SLANG_FAILED(ensureAutodiffModuleLoaded(expr->loc, use)))
+            {
+                hasErrors = true;
+                return;
+            }
         }
 
         if (auto namespaceDeclRef = as<NamespaceDeclBase>(baseDeclRef))
