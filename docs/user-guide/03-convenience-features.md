@@ -786,7 +786,7 @@ uniform StructuredBuffer<DescriptorHandle<Texture2D>> textures;
 uniform int textureIndex;
 
 // define a descriptor handle using builtin convenience typealias:
-uniform StructuredBuffer<float4>.Handle output;
+uniform RWStructuredBuffer<float4>.Handle output;
 
 [numthreads(1,1,1)]
 void main()
