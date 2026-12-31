@@ -197,6 +197,7 @@ void checkTranslationUnit(
     // checking that is required on all declarations
     // in the translation unit.
 
+    translationUnit->getModule()->setMayRequestAutodiff(false);
     visitor.checkModule(translationUnit->getModuleDecl());
 
     translationUnit->getModule()->_collectShaderParams(translationUnit->compileRequest->getSink());

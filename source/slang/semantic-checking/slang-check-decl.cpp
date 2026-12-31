@@ -14672,6 +14672,12 @@ void SemanticsDeclBodyVisitor::visitFunctionDeclBase(FunctionDeclBase* decl)
     {
         if (auto pyBindAttr = decl->findModifier<AutoPyBindCudaAttribute>())
         {
+            // AutoPyBindCUDA requests derivative kernels even when the source
+            // never spells fwd_diff or bwd_diff. Keep the derivative metadata
+            // for the wrappers generated after linking.
+            if (auto module = getShared()->getModule())
+                module->setMayRequestAutodiff(true);
+
             // TODO: Use helpers.. too much replication
 
             // Register fn.fwd_diff

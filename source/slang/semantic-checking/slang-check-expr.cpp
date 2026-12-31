@@ -6419,6 +6419,12 @@ static Expr* _checkHigherOrderInvokeExpr(
     HigherOrderInvokeExpr* expr,
     HigherOrderInvokeExprCheckingActions* actions)
 {
+    if (as<DifferentiateExpr>(expr) || as<PrimalSubstituteExpr>(expr))
+    {
+        if (auto module = semantics->getShared()->getModule())
+            module->setMayRequestAutodiff(true);
+    }
+
     // Check/Resolve inner function declaration.
     SemanticsVisitor subVisitor(semantics->getShared());
     // An existential receiver is opened into the caller's expression-local scope. A nested
@@ -9490,6 +9496,18 @@ Expr* SemanticsVisitor::_lookupStaticMember(DeclRefExpr* expr, Expr* baseExpress
     auto handleLeafCase = [&](DeclRef<Decl> baseDeclRef, Type* type)
     {
         auto aggTypeDeclRef = as<AggTypeDeclBase>(baseDeclRef);
+
+        // Both wave.fwd_diff and __func_as_type(wave).fwd_diff bypass
+        // higher-order expression checking. The latter (including aliases)
+        // supplies the callable through the type instead of baseDeclRef.
+        auto memberBase = baseDeclRef;
+        if (auto declRefType = as<DeclRefType>(type))
+            memberBase = declRefType->getDeclRef();
+        if (as<CallableDecl>(memberBase))
+        {
+            if (auto module = getShared()->getModule())
+                module->setMayRequestAutodiff(true);
+        }
 
         if (auto namespaceDeclRef = as<NamespaceDeclBase>(baseDeclRef))
         {
