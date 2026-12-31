@@ -352,6 +352,9 @@ struct SpvLiteralBits
     {
         return SpvLiteralBits{{SpvWord(value), SpvWord(value >> 32)}};
     }
+    /// Returns `text` as the words of a SPIR-V literal string: the octets packed
+    /// four to a word, the first one in the lowest-order 8 bits, followed by a
+    /// terminating 0 and padded with 0s to a whole number of words.
     static SpvLiteralBits fromUnownedStringSlice(UnownedStringSlice text)
     {
         SpvLiteralBits result;
@@ -376,15 +379,15 @@ struct SpvLiteralBits
         // Make space on the operand stack, keeping the free space start in operandStartIndex
         result.value.setCount(wordCount);
 
-        // Set dst to the start of the operand memory
-        char* dst = (char*)(result.value.getBuffer());
-
-        // Copy the text
+        // Start from all 0s, which gives the terminating 0 and the padding
         SLANG_ASSUME(textCount >= 0);
-        memcpy(dst, text.begin(), textCount);
+        memset(result.value.getBuffer(), 0, wordCount * sizeof(SpvWord));
 
-        // Set terminating 0, and remaining buffer 0s
-        memset(dst + textCount, 0, wordCount * sizeof(SpvWord) - textCount);
+        // Pack the octets with shifts rather than copying the text over the
+        // words, so that the first octet lands in the lowest-order 8 bits
+        // of a word on a big-endian host as well
+        for (Index i = 0; i < textCount; i++)
+            result.value[i >> 2] |= SpvWord(uint8_t(text[i])) << ((i & 3) * 8);
 
         return result;
     }

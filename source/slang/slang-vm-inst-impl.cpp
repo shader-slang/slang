@@ -180,8 +180,7 @@ struct GeneralBinaryVectorFunc
         TR* dst = (TR*)inst->getOperand(0).getPtr();
         T1* src1 = (T1*)inst->getOperand(1).getPtr();
         T2* src2 = (T2*)inst->getOperand(2).getPtr();
-        ArithmeticExtCode arithExtCode;
-        memcpy(&arithExtCode, &inst->opcodeExtension, sizeof(arithExtCode));
+        auto arithExtCode = decodeArithmeticExtCode(inst->opcodeExtension);
         for (uint32_t i = 0; i < arithExtCode.vectorSize; ++i)
         {
             ScalarFunc::template run<TR, T1, T2>(&dst[i], &src1[i], &src2[i]);
@@ -223,8 +222,7 @@ VMExtFunction binaryArithmeticInstHandler(int elementCount)
 template<typename Func>
 VMExtFunction binaryArithmeticInstHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarType)
     {
     case kSlangByteCodeScalarTypeSignedInt:
@@ -268,8 +266,7 @@ VMExtFunction binaryArithmeticInstHandler(uint32_t extCode)
 template<typename Func>
 VMExtFunction binaryArithmeticLogicalInstHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarBitWidth)
     {
     case 0:
@@ -287,8 +284,7 @@ VMExtFunction binaryArithmeticLogicalInstHandler(uint32_t extCode)
 template<typename Func>
 VMExtFunction binaryArithmeticIntInstHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarType)
     {
     case kSlangByteCodeScalarTypeSignedInt:
@@ -322,8 +318,7 @@ VMExtFunction binaryArithmeticIntInstHandler(uint32_t extCode)
 template<typename Func>
 VMExtFunction binaryArithmeticCompareInstHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarType)
     {
     case kSlangByteCodeScalarTypeSignedInt:
@@ -400,8 +395,7 @@ struct GeneralUnaryVectorFunc
         SLANG_UNUSED(userData);
         TR* dst = (TR*)inst->getOperand(0).getPtr();
         T1* src1 = (T1*)inst->getOperand(1).getPtr();
-        ArithmeticExtCode arithExtCode;
-        memcpy(&arithExtCode, &inst->opcodeExtension, sizeof(arithExtCode));
+        auto arithExtCode = decodeArithmeticExtCode(inst->opcodeExtension);
         for (uint32_t i = 0; i < arithExtCode.vectorSize; ++i)
         {
             ScalarFunc::template run<TR, T1>(&dst[i], &src1[i]);
@@ -443,8 +437,7 @@ VMExtFunction unaryArithmeticInstHandler(int elementCount)
 template<typename Func>
 VMExtFunction unaryArithmeticLogicalInstHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarBitWidth)
     {
     case 0:
@@ -462,8 +455,7 @@ VMExtFunction unaryArithmeticLogicalInstHandler(uint32_t extCode)
 template<typename Func>
 VMExtFunction unaryArithmeticIntInstHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarType)
     {
     case kSlangByteCodeScalarTypeSignedInt:
@@ -497,8 +489,7 @@ VMExtFunction unaryArithmeticIntInstHandler(uint32_t extCode)
 template<typename Func>
 VMExtFunction negInstHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarType)
     {
     case kSlangByteCodeScalarTypeSignedInt:
@@ -920,8 +911,7 @@ void swizzleHandler(IByteCodeRunner* ctx, VMExecInstHeader* inst, void* userData
 
 VMExtFunction getSwizzleHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarType)
     {
     case kSlangByteCodeScalarTypeSignedInt:
@@ -977,8 +967,7 @@ void castHandler(IByteCodeRunner* ctx, VMExecInstHeader* inst, void*)
 template<typename From, int vectorSize>
 VMExtFunction getCastHandler(uint32_t extCode)
 {
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &extCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode);
     switch (arithExtCode.scalarType)
     {
     case kSlangByteCodeScalarTypeSignedInt:
@@ -1022,9 +1011,7 @@ VMExtFunction getCastHandler(uint32_t extCode)
 template<int vectorSize>
 VMExtFunction getCastHandler(uint32_t extCode)
 {
-    uint32_t fromExtCode = extCode >> 16;
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &fromExtCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode >> 16);
     switch (arithExtCode.scalarType)
     {
     case kSlangByteCodeScalarTypeSignedInt:
@@ -1067,9 +1054,7 @@ VMExtFunction getCastHandler(uint32_t extCode)
 
 VMExtFunction getCastHandler(uint32_t extCode)
 {
-    uint32_t fromExtCode = extCode >> 16;
-    ArithmeticExtCode arithExtCode;
-    memcpy(&arithExtCode, &fromExtCode, sizeof(arithExtCode));
+    auto arithExtCode = decodeArithmeticExtCode(extCode >> 16);
     switch (arithExtCode.vectorSize)
     {
     case 0:

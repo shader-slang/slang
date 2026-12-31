@@ -152,6 +152,17 @@ public:
         }
     }
 
+    // Append the `size` low-order bytes of `value` to the constant section, that is, `value`
+    // as an integer of `size` bytes. They are the first bytes of `value` only on a
+    // little-endian host.
+    void addLowOrderBytesToConstSection(int64_t value, IRIntegerValue size)
+    {
+        SLANG_ASSERT(size >= 0 && size <= (IRIntegerValue)sizeof(value));
+        byteCodeBuilder.constantSection.addRange(
+            (uint8_t*)&value + (SLANG_BIG_ENDIAN ? sizeof(value) - size_t(size) : 0),
+            size);
+    }
+
     template<typename IntType>
     VMOperand addConstantValue(IntType value)
     {
@@ -214,7 +225,7 @@ public:
         case kIROp_IntLit:
             {
                 int64_t value = static_cast<IRIntLit*>(inst)->getValue();
-                byteCodeBuilder.constantSection.addRange((uint8_t*)&value, sizeAlignment.size);
+                addLowOrderBytesToConstSection(value, sizeAlignment.size);
                 operand.setType(OperandDataType::General);
                 if (sizeAlignment.size != 64)
                 {
@@ -256,13 +267,13 @@ public:
             }
         case kIROp_BoolLit:
             {
-                // Widen to int64_t and append the low `sizeAlignment.size` bytes. This is
-                // correct only on a little-endian host, where the 0/1 value lives in the
-                // low bytes regardless of the width the type-layout pass picks for bool,
-                // and only while that width does not exceed sizeof(int64_t) (asserted).
+                // Widen to int64_t and append the low-order `sizeAlignment.size` bytes.
+                // The 0/1 value lives in them regardless of the width the type-layout pass
+                // picks for bool, while that width does not exceed sizeof(int64_t)
+                // (asserted).
                 SLANG_ASSERT(sizeAlignment.size <= (IRIntegerValue)sizeof(int64_t));
                 int64_t value = static_cast<IRBoolLit*>(inst)->getValue() ? 1 : 0;
-                byteCodeBuilder.constantSection.addRange((uint8_t*)&value, sizeAlignment.size);
+                addLowOrderBytesToConstSection(value, sizeAlignment.size);
                 // OperandDataType has no boolean tag. Bool is laid out in 4 bytes, so tagging
                 // it Int32 would make the disassembler render it as an integer (`i32(...)`);
                 // General keeps it an untyped `const:` rather than mislabeling it.
@@ -589,9 +600,45 @@ public:
         default:
             SLANG_UNEXPECTED("Unsupported type for arithmetic operation");
         }
-        uint32_t result;
-        memcpy(&result, &extCode, sizeof(extCode));
-        return result;
+        return encodeArithmeticExtCode(extCode);
+    }
+
+    // Some instructions of the VM read an integer operand as a type that the instruction or
+    // another operand fixes, whatever type the operand has in the IR: the count of a shift
+    // is read as the type of the shifted value, and an element index or pointer offset as a
+    // 32-bit integer. Reading an integer of another width like that gives the wrong value,
+    // and which one depends on the byte order of the host. So if the width of `inst` differs
+    // from the width in `toExtCode`, return an operand that holds `inst` converted to that
+    // type.
+    VMOperand ensureIntOperandOfWidth(
+        VMByteCodeFunctionBuilder& funcBuilder,
+        IRInst* inst,
+        ArithmeticExtCode toExtCode)
+    {
+        auto operand = ensureInst(inst);
+        auto fromExtCode = decodeArithmeticExtCode(getExtCode(inst->getDataType()));
+        if (fromExtCode.vectorSize != toExtCode.vectorSize ||
+            fromExtCode.scalarBitWidth == toExtCode.scalarBitWidth)
+            return operand;
+
+        size_t scalarSize = size_t(1) << toExtCode.scalarBitWidth;
+        size_t elementCount = toExtCode.vectorSize ? toExtCode.vectorSize : 1;
+        auto converted = allocReg(funcBuilder, scalarSize * elementCount, scalarSize);
+        writeInst(
+            funcBuilder,
+            VMOp::Cast,
+            encodeArithmeticExtCode(toExtCode) | (encodeArithmeticExtCode(fromExtCode) << 16),
+            converted,
+            operand);
+        return converted;
+    }
+
+    VMOperand ensureInt32Operand(VMByteCodeFunctionBuilder& funcBuilder, IRInst* inst)
+    {
+        ArithmeticExtCode int32ExtCode = {};
+        int32ExtCode.scalarType = kSlangByteCodeScalarTypeSignedInt;
+        int32ExtCode.scalarBitWidth = 2;
+        return ensureIntOperandOfWidth(funcBuilder, inst, int32ExtCode);
     }
 
     VMInstHeader translateArithmeticOp(IRInst* inst)
@@ -789,8 +836,6 @@ public:
         case kIROp_BitAnd:
         case kIROp_BitOr:
         case kIROp_BitXor:
-        case kIROp_Lsh:
-        case kIROp_Rsh:
         case kIROp_Less:
         case kIROp_Leq:
         case kIROp_Greater:
@@ -811,6 +856,20 @@ public:
                     ensureWorkingsetMemory(funcBuilder, inst),
                     ensureInst(inst->getOperand(0)),
                     ensureInst(inst->getOperand(1)));
+            }
+            break;
+        case kIROp_Lsh:
+        case kIROp_Rsh:
+            {
+                // The type of the count need not be the type of the shifted value.
+                auto opInfo = translateArithmeticOp(inst);
+                auto result = ensureWorkingsetMemory(funcBuilder, inst);
+                auto value = ensureInst(inst->getOperand(0));
+                auto count = ensureIntOperandOfWidth(
+                    funcBuilder,
+                    inst->getOperand(1),
+                    decodeArithmeticExtCode(opInfo.opcodeExtension));
+                writeInst(funcBuilder, opInfo.opcode, opInfo.opcodeExtension, result, value, count);
             }
             break;
         case kIROp_Neg:
@@ -977,7 +1036,7 @@ public:
                     &sizeAlignment);
                 auto stride = sizeAlignment.getStride();
                 auto baseOperand = ensureInst(base);
-                auto indexOperand = ensureInst(index);
+                auto indexOperand = ensureInt32Operand(funcBuilder, index);
                 writeInst(
                     funcBuilder,
                     VMOp::GetElementPtr,
@@ -1027,7 +1086,7 @@ public:
                     (uint32_t)sizeAlignment.getStride(),
                     ensureWorkingsetMemory(funcBuilder, inst),
                     ensureInst(base),
-                    ensureInst(offset));
+                    ensureInt32Operand(funcBuilder, offset));
             }
             break;
         case kIROp_FieldExtract:
@@ -1081,7 +1140,7 @@ public:
                     (uint32_t)stride,
                     ensureWorkingsetMemory(funcBuilder, inst),
                     baseOperand,
-                    ensureInst(index));
+                    ensureInt32Operand(funcBuilder, index));
             }
             break;
         case kIROp_BitCast:

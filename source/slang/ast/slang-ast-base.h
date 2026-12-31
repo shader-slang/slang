@@ -223,6 +223,9 @@ struct ValNodeOperand
         }
     }
 
+    /// Makes a constant operand from a value of a trivial type that is no larger
+    /// than `intOperand`, such as an integer or an enum. `getIntConstant()` returns
+    /// the value zero-extended to 64 bits.
     template<typename EnumType>
     explicit ValNodeOperand(EnumType intVal)
     {
@@ -233,7 +236,13 @@ struct ValNodeOperand
             sizeof(EnumType) <= sizeof(values),
             "size of operand must be less than pointer size.");
         values.intOperand = 0;
-        memcpy(&values, &intVal, sizeof(intVal));
+        // Copy the value into the low-order bytes of `intOperand`, so that
+        // `getIntConstant()` returns it on a big-endian host as well.
+        memcpy(
+            (char*)&values.intOperand +
+                (SLANG_BIG_ENDIAN ? sizeof(values.intOperand) - sizeof(intVal) : 0),
+            &intVal,
+            sizeof(intVal));
         kind = ValNodeOperandKind::ConstantValue;
     }
 };

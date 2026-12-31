@@ -58,13 +58,6 @@ static size_t getElementCount(ArithmeticExtCode extCode)
     return extCode.vectorSize ? extCode.vectorSize : 1;
 }
 
-static ArithmeticExtCode decodeArithmeticExtCode(uint32_t extCodeValue)
-{
-    ArithmeticExtCode extCode = {};
-    memcpy(&extCode, &extCodeValue, sizeof(extCode));
-    return extCode;
-}
-
 static bool getArithmeticOperandSizes(
     VMOp op,
     uint32_t extCodeValue,

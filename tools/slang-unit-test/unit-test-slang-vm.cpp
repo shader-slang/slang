@@ -142,9 +142,7 @@ static uint32_t makeVMTestArithmeticExtCode(
     extCode.scalarType = scalarType;
     extCode.scalarBitWidth = scalarBitWidth;
     extCode.vectorSize = vectorSize;
-    uint32_t result = 0;
-    memcpy(&result, &extCode, sizeof(result));
-    return result;
+    return encodeArithmeticExtCode(extCode);
 }
 
 static void appendVMTestInst(

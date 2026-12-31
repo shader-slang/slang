@@ -155,6 +155,26 @@ struct ArithmeticExtCode
     uint32_t unused : 16;
 };
 
+// `VMInstHeader::opcodeExtension` holds an `ArithmeticExtCode` in its low-order 16 bits, and
+// a `Cast` holds the code of the type it casts from in the high-order 16 bits as well. Where
+// the bit-fields above are placed in the struct depends on the host, a big-endian one
+// allocates them starting from the high-order bit, so we convert with shifts rather than by
+// copying the struct.
+inline uint32_t encodeArithmeticExtCode(ArithmeticExtCode extCode)
+{
+    return uint32_t(extCode.scalarType) | (uint32_t(extCode.scalarBitWidth) << 2) |
+           (uint32_t(extCode.vectorSize) << 4);
+}
+
+inline ArithmeticExtCode decodeArithmeticExtCode(uint32_t extCodeValue)
+{
+    ArithmeticExtCode extCode = {};
+    extCode.scalarType = extCodeValue & 0x3;
+    extCode.scalarBitWidth = (extCodeValue >> 2) & 0x3;
+    extCode.vectorSize = (extCodeValue >> 4) & 0xFFF;
+    return extCode;
+}
+
 template<typename TOperand, typename TInstHeader>
 struct VMInstIterator
 {
