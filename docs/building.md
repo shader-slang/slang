@@ -176,6 +176,21 @@ cmake --build --preset emscripten --target slang-wasm
 > Note: If the last build step fails, try running the command that `emcmake`
 > outputs, directly.
 
+A program built with 64-bit WebAssembly memory (`-sMEMORY64`) cannot link the
+libraries above. The `emscripten-wasm64` preset builds the Slang static
+libraries for it, in `build.em64`:
+
+```bash
+emcmake cmake -DSLANG_GENERATORS_PATH=generators/bin --preset emscripten-wasm64
+cmake --build --preset emscripten-wasm64
+```
+
+Releases include both sets of libraries, as `slang-<version>-wasm-libs.zip`
+and `slang-<version>-wasm64-libs.zip`. Link a program that uses the 64-bit
+libraries with a larger stack than Emscripten's 64 KB default, for example
+`-sSTACK_SIZE=1MB`: the compiler's recursion overflows it with 64-bit
+pointers.
+
 ### Android build
 
 In order to build Slang for Android, you need the Android NDK installed and the `ANDROID_NDK_HOME` environment variable set to point to your NDK installation.

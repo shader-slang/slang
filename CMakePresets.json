@@ -39,6 +39,17 @@
       }
     },
     {
+      "name": "emscripten-wasm64",
+      "description": "Emscripten-based Wasm build with 64-bit memory (-sMEMORY64)",
+      "inherits": "emscripten",
+      "binaryDir": "${sourceDir}/build.em64",
+      "cacheVariables": {
+        "CMAKE_C_FLAGS_INIT": "-sMEMORY64=1 -fwasm-exceptions -Os",
+        "CMAKE_CXX_FLAGS_INIT": "-sMEMORY64=1 -fwasm-exceptions -Os",
+        "CMAKE_EXE_LINKER_FLAGS": "-sMEMORY64=1 -sASSERTIONS -sALLOW_MEMORY_GROWTH -fwasm-exceptions --export=__cpp_exception"
+      }
+    },
+    {
       "name": "msvc-base",
       "hidden": true,
       "inherits": "default",
@@ -237,6 +248,12 @@
       "configurePreset": "emscripten",
       "configuration": "Release",
       "targets": ["slang-wasm"]
+    },
+    {
+      "name": "emscripten-wasm64",
+      "configurePreset": "emscripten-wasm64",
+      "configuration": "Release",
+      "targets": ["slang"]
     },
     {
       "name": "generators",
