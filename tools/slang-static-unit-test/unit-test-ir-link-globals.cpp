@@ -1,4 +1,5 @@
-// unit-test-ir-link-globals.cpp
+// Index an ordinary module, invalidate its linker cache, and check that the rebuilt
+// list of required globals preserves module order. This tests the cache before linking.
 #include "slang/ir/slang-ir-insts.h"
 #include "static-unit-test-env.h"
 #include "unit-test/slang-unit-test.h"
