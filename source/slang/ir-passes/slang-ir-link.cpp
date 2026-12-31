@@ -2242,6 +2242,66 @@ void cloneUsedWitnessTableEntries(IRSpecContext* context)
     }
 }
 
+void BuiltinIRLink::add(BuiltinIR* library, Index position)
+{
+    for (auto& entry : m_entries)
+        if (entry.library == library)
+            return;
+    m_entries.add(Entry{library, position + m_entries.getCount()});
+}
+
+void BuiltinIRLink::load(List<IRModule*>& modules, bool includeAnnotations)
+{
+    Index count = m_entries.getCount();
+    if (!count)
+        return;
+
+    if (count == 1)
+    {
+        auto& entry = m_entries[0];
+        m_singleLock =
+            entry.library->loadForLink(modules.getArrayView(), includeAnnotations, entry.module);
+    }
+    else
+    {
+        // A definition can introduce an import in another library, including
+        // a reference back to an earlier one. Each pass only adds globals.
+        // Linking info retains a snapshot of the names, so we never hold one
+        // archive's lock while extending another.
+        List<RefPtr<ModuleLinkingInfo>> snapshots;
+        snapshots.setCount(count);
+        bool changed;
+        do
+        {
+            changed = false;
+            for (Index i = 0; i < count; ++i)
+            {
+                auto& entry = m_entries[i];
+                auto previous = _Move(snapshots[i]);
+                auto read = entry.library->loadForLink(
+                    modules.getArrayView(),
+                    includeAnnotations,
+                    entry.module,
+                    snapshots.getArrayView());
+                snapshots[i] = entry.module->_getOrCreateLinkingInfo();
+                changed |= previous != snapshots[i];
+            }
+        } while (changed);
+
+        for (auto& entry : m_entries)
+            m_locks.add(entry.library->lockForRead());
+    }
+
+    for (auto& entry : m_entries)
+        modules.insert(entry.position, entry.module);
+}
+
+void BuiltinIRLink::release()
+{
+    m_singleLock = {};
+    m_locks.clearAndDeallocate();
+}
+
 LinkedIR linkIR(CodeGenContext* codeGenContext)
 {
     SLANG_PROFILE;
@@ -2282,22 +2342,6 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     //
     auto globalSession = static_cast<Session*>(linkage->getGlobalSession());
     List<IRModule*> builtinModules;
-    BuiltinIR* core = nullptr;
-    Index coreIndex = 0;
-    for (auto& m : globalSession->coreModules)
-    {
-        // Only one serialized core library. Source-built extensions (addBuiltins)
-        // and any additional modules are ordinary inputs to symbol resolution.
-        if (auto builtin = m->getDeferredBuiltinIR())
-        {
-            SLANG_ASSERT(!core);
-            core = builtin;
-            coreIndex = builtinModules.getCount();
-        }
-        else
-            builtinModules.add(m->getIRModule());
-    }
-
     // Link modules in the program.
     program->enumerateIRModules(
         [&](IRModule* module)
@@ -2346,20 +2390,21 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     }
 
     Index userModuleCount = irModules.getCount();
-    irModules.addRange(builtinModules);
-
-    // Resolve against all other inputs, including layout IR and GLSL. Keep the
-    // selected globals in core's original position for linkage precedence.
-    BuiltinIR::ReadLock coreReadLock;
-    if (core)
+    BuiltinIRLink libraries;
+    auto addLibrary = [&](Module* module)
     {
-        IRModule* coreModule = nullptr;
-        coreReadLock = core->loadForLink(
-            irModules.getArrayView(),
-            !sharedContext->canPruneAutodiffLinkArtifacts(),
-            coreModule);
-        irModules.insert(userModuleCount + coreIndex, coreModule);
-    }
+        if (auto archive = module->getDeferredBuiltinIR())
+            libraries.add(archive, irModules.getCount());
+        else
+            irModules.add(module->getIRModule());
+    };
+    for (auto& module : globalSession->coreModules)
+        addLibrary(module);
+    for (auto module : program->getModuleDependencies())
+        if (module->isBuiltinDependency())
+            addLibrary(module);
+    irModules.addRange(builtinModules);
+    libraries.load(irModules, !sharedContext->canPruneAutodiffLinkArtifacts());
 
     ArrayView<IRModule*> userModules = irModules.getArrayView(0, userModuleCount);
 
@@ -2563,7 +2608,7 @@ LinkedIR linkIR(CodeGenContext* codeGenContext)
     }
 
     // Cloning is complete. Further passes only touch the linked output.
-    coreReadLock = {};
+    libraries.release();
 
     // Specialize target_switch branches to use the best branch for the target.
     specializeTargetSwitch(targetReq, state->irModule, codeGenContext->getSink());

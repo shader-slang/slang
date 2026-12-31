@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/slang-short-list.h"
 #include "slang/ir/slang-ir.h"
 
 #include <shared_mutex>
@@ -25,7 +26,8 @@ struct BuiltinIR : RefObject
     [[nodiscard]] virtual ReadLock loadForLink(
         ArrayView<IRModule*> inputs,
         bool includeAnnotations,
-        IRModule*& outModule) = 0;
+        IRModule*& outModule,
+        ConstArrayView<RefPtr<ModuleLinkingInfo>> peers = {}) = 0;
 
     virtual bool isFullyLoaded() = 0;
 
@@ -34,6 +36,34 @@ struct BuiltinIR : RefObject
 
 protected:
     std::shared_mutex m_mutex;
+};
+
+/// Resolves serialized libraries before linking and keeps the selected IR
+/// stable during cloning. Positions count the ordinary modules before a library.
+struct BuiltinIRLink
+{
+    /// Borrow each library once, in nondecreasing order of ordinary-module position.
+    /// Repeated registrations keep the first position.
+    void add(BuiltinIR* library, Index position);
+
+    /// Insert the selected modules into the ordinary module list and hold their
+    /// read locks until release() or destruction. Call once before cloning.
+    void load(List<IRModule*>& modules, bool includeAnnotations);
+
+    /// Drop the read locks after cloning. Registered libraries remain in the list.
+    void release();
+
+private:
+    // The insertion position includes the preceding libraries as well as ordinary modules.
+    struct Entry
+    {
+        BuiltinIR* library;
+        Index position;
+        IRModule* module = nullptr;
+    };
+    ShortList<Entry, 2> m_entries;
+    BuiltinIR::ReadLock m_singleLock;
+    List<BuiltinIR::ReadLock> m_locks;
 };
 
 } // namespace Slang

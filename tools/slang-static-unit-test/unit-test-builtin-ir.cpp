@@ -91,6 +91,69 @@ Index countFunctions(IRModule* module)
 }
 } // namespace
 
+SLANG_UNIT_TEST(builtinIRMultipleLibraries, NoRenderApi)
+{
+    SlangGlobalSessionDesc desc = {};
+    GlobalSessionInternalDesc internalDesc = {};
+    ComPtr<slang::IGlobalSession> global;
+    SLANG_CHECK_ABORT(
+        SLANG_SUCCEEDED(slang_createGlobalSessionImpl(&desc, &internalDesc, global.writeRef())));
+    auto session = static_cast<Session*>(global.get());
+
+    // Only the second library supplies "probe". Its call to "helper" must
+    // also select the definition in the first library on a later pass.
+    RefPtr<BuiltinIR> first;
+    {
+        auto module = IRModule::create(session);
+        IRBuilder builder(module);
+        builder.setInsertInto(module->getModuleInst());
+        builder.addExportDecoration(builder.createFunc(), UnownedStringSlice("helper"));
+        builder.addExportDecoration(builder.createFunc(), UnownedStringSlice("unrelated"));
+        OwnedMemoryStream stream(FileAccess::ReadWrite);
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(writeLibrary(module, stream)));
+        auto data = stream.getContents();
+        auto root = RIFF::RootChunk::getFromBlob(data.getBuffer(), data.getCount());
+        SLANG_CHECK_ABORT(root);
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(readSerializedBuiltinIR(
+            root->getFirstChild().get(),
+            session,
+            nullptr,
+            nullptr,
+            first)));
+    }
+    RefPtr<BuiltinIR> second;
+    RefPtr<IRModule> eager;
+    SLANG_CHECK_ABORT(SLANG_SUCCEEDED(readLibrary(session, second, eager)));
+    auto input = IRModule::create(session);
+    IRBuilder builder(input);
+    builder.setInsertInto(input->getModuleInst());
+    builder.addImportDecoration(builder.createFunc(), UnownedStringSlice("probe"));
+
+    IRInst* helper = nullptr;
+    for (bool annotations : {false, true})
+    {
+        List<IRModule*> modules;
+        modules.add(input);
+        BuiltinIRLink link;
+        link.add(first, 0);
+        link.add(second, 1);
+        link.add(first, 1);
+        link.load(modules, annotations);
+        SLANG_CHECK_ABORT(modules.getCount() == 3 && modules[1] == input);
+        SLANG_CHECK(countFunctions(modules[0]) == 1);
+        SLANG_CHECK(countFunctions(modules[2]) == (annotations ? 4 : 3));
+        auto matches = modules[0]->findSymbolByMangledName("helper");
+        SLANG_CHECK_ABORT(matches.getCount() == 1);
+        if (helper)
+            SLANG_CHECK(matches[0] == helper);
+        helper = matches[0];
+        link.release();
+    }
+    SLANG_CHECK(!first->isFullyLoaded() && !second->isFullyLoaded());
+    SLANG_CHECK(countFunctions(first->getFullModule()) == 2);
+    SLANG_CHECK(countFunctions(second->getFullModule()) == 5);
+}
+
 SLANG_UNIT_TEST(builtinIRSelection, NoRenderApi)
 {
     SlangGlobalSessionDesc desc = {};
