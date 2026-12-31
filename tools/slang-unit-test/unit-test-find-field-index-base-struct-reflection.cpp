@@ -18,6 +18,8 @@ SLANG_UNIT_TEST(findFieldIndexBaseStructReflection, NoRenderApi)
         uniform S gUniform;
         ConstantBuffer<S> gConstantBuffer;
         uniform TextureFootprint2D gFootprint;
+        namespace NS { struct D : B { float z; }; }
+        uniform NS::D gNamespaced;
         )";
     ComPtr<slang::IGlobalSession> globalSession;
     SLANG_CHECK_ABORT(
@@ -40,7 +42,7 @@ SLANG_UNIT_TEST(findFieldIndexBaseStructReflection, NoRenderApi)
 
     auto reflection = module->getLayout();
     SLANG_CHECK_ABORT(reflection != nullptr);
-    SLANG_CHECK_ABORT(reflection->getParameterCount() == 3);
+    SLANG_CHECK_ABORT(reflection->getParameterCount() == 4);
 
     auto checkLayout = [](slang::TypeLayoutReflection* typeLayout, const char* fieldName)
     {
@@ -55,4 +57,18 @@ SLANG_UNIT_TEST(findFieldIndexBaseStructReflection, NoRenderApi)
     checkLayout(reflection->getParameterByIndex(0)->getTypeLayout(), "y");
     checkLayout(reflection->getParameterByIndex(1)->getTypeLayout()->getElementTypeLayout(), "y");
     checkLayout(reflection->getParameterByIndex(2)->getTypeLayout(), "_isSingleLevel");
+
+    // A qualified name matches the base field like any other field.
+    auto structLayout = reflection->getParameterByIndex(0)->getTypeLayout();
+    SLANG_CHECK(structLayout->findFieldIndexByName("S::y") == 1);
+    SLANG_CHECK(structLayout->findFieldIndexByName("S::$base") == 0);
+    SLANG_CHECK(structLayout->findFieldIndexByName("S.$base") == 0);
+    SLANG_CHECK(structLayout->findFieldIndexByName("B::$base") == -1);
+
+    auto namespacedLayout = reflection->getParameterByIndex(3)->getTypeLayout();
+    checkLayout(namespacedLayout, "z");
+    SLANG_CHECK(namespacedLayout->findFieldIndexByName("NS::D::z") == 1);
+    SLANG_CHECK(namespacedLayout->findFieldIndexByName("NS::D::$base") == 0);
+    SLANG_CHECK(namespacedLayout->findFieldIndexByName("D::$base") == 0);
+    SLANG_CHECK(namespacedLayout->findFieldIndexByName("Other::D::$base") == -1);
 }

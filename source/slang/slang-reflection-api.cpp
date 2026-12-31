@@ -1454,8 +1454,9 @@ SLANG_API SlangReflectionVariableLayout* spReflectionTypeLayout_GetFieldByIndex(
     return nullptr;
 }
 
-// Return true if the variable declaration's qualified name matches the given name slice.
-bool matchName(VarDeclBase* varDecl, UnownedStringSlice name)
+// Return true if the qualified name of `decl`, whose own name is `declName`, matches the given name
+// slice.
+bool matchName(Decl* decl, UnownedStringSlice declName, UnownedStringSlice name)
 {
     ShortList<UnownedStringSlice> nameParts;
     // Split `name` by `.` or `::` into parts.
@@ -1477,12 +1478,10 @@ bool matchName(VarDeclBase* varDecl, UnownedStringSlice name)
         return false;
 
     auto lastPart = name.tail(start);
-    if (getText(getReflectionName(varDecl)) != lastPart)
+    if (declName != lastPart)
         return false;
 
     // If `name` is prefixed with qualifiers, continue matching parent declarations.
-    Decl* decl = varDecl;
-
     for (Index i = nameParts.getCount() - 1; i >= 0; --i)
     {
         decl = getParentDecl(decl);
@@ -1517,15 +1516,19 @@ SLANG_API SlangInt spReflectionTypeLayout_findFieldIndexByName(
             auto field = structTypeLayout->fields[f];
             if (auto variable = field->getVariable())
             {
-                if (matchName(variable, name))
+                if (matchName(
+                        variable,
+                        getText(getReflectionName(variable)).getUnownedSlice(),
+                        name))
                     return f;
             }
-            else if (field->varDecl.as<InheritanceDecl>() && name == "$base")
+            else if (auto inheritanceDecl = field->varDecl.as<InheritanceDecl>())
             {
                 // The layout of a struct with a base struct starts with a field for the base. The
                 // field is declared by an `InheritanceDecl`, so it has no variable to match, and
                 // `spReflectionVariable_GetName` reports its name as `$base`.
-                return f;
+                if (matchName(inheritanceDecl.getDecl(), toSlice("$base"), name))
+                    return f;
             }
         }
     }
