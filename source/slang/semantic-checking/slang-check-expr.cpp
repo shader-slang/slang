@@ -9505,6 +9505,27 @@ Expr* SemanticsVisitor::_lookupStaticMember(DeclRefExpr* expr, Expr* baseExpress
     {
         auto aggTypeDeclRef = as<AggTypeDeclBase>(baseDeclRef);
 
+        // Both wave.fwd_diff and __func_as_type(wave).fwd_diff bypass
+        // higher-order expression checking. The latter (including aliases)
+        // supplies the callable through the type instead of baseDeclRef.
+        auto memberBase = baseDeclRef;
+        if (auto declRefType = as<DeclRefType>(type))
+            memberBase = declRefType->getDeclRef();
+        if (as<CallableDecl>(memberBase))
+        {
+            // Completion enumerates all members, including those supplied by autodiff.
+            auto name = expr->name->text.getUnownedSlice();
+            if ((expr->name == getSession()->getCompletionRequestTokenName() ||
+                 name == "fwd_diff" || name == "bwd_diff" || name == "apply_bwd" ||
+                 name == "remat" || name == "BwdCallable" || name == "MinimalContext") &&
+                SLANG_FAILED(
+                    ensureAutodiffModuleLoaded(expr->loc, Module::AutodiffUse::Translation)))
+            {
+                hasErrors = true;
+                return;
+            }
+        }
+
         if (auto namespaceDeclRef = as<NamespaceDeclBase>(baseDeclRef))
         {
             // We are looking up a namespace member.
@@ -9678,19 +9699,6 @@ Expr* SemanticsVisitor::_lookupStaticMember(DeclRefExpr* expr, Expr* baseExpress
         }
         else if (auto callableDecl = as<CallableDecl>(baseDeclRef))
         {
-            // The member spelling (e.g. wave.fwd_diff) does not pass through
-            // higher-order expression checking. Request the implementations
-            // before looking up the derivative on the function type.
-            auto name = expr->name->text.getUnownedSlice();
-            if ((name == "fwd_diff" || name == "bwd_diff" || name == "apply_bwd" ||
-                 name == "remat" || name == "BwdCallable" || name == "MinimalContext") &&
-                SLANG_FAILED(
-                    ensureAutodiffModuleLoaded(expr->loc, Module::AutodiffUse::Translation)))
-            {
-                hasErrors = true;
-                return;
-            }
-
             // Make a decl-ref-type out of the CallableDecl.
             auto funcAsType = DeclRefType::create(m_astBuilder, callableDecl);
             LookupResult lookupResult = lookUpMember(
