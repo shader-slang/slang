@@ -2304,13 +2304,40 @@ struct NativeRef
 
 //@public:
 
+/// Represents the text of a string literal.
+/// The value of a `StaticString` is always the text of a string literal of the program, and
+/// only a literal makes one. `getStringHash` turns it into an integer, and it converts to
+/// `String` and to `NativeString`. Before Slang 202c a type that declares an implicit
+/// conversion from `String` converts a `StaticString` as well; the conversion is deprecated,
+/// and Slang 202c does not have it.
+/// On a CPU target a `StaticString` is a pointer to the bytes of the text, which end with a
+/// zero byte and exist for as long as the program runs, so the program can select one when it
+/// runs, store it and pass it on. A target for GPU device code has no such pointers: there each
+/// use of a `StaticString` has to lead back to one literal, through a `static const` variable,
+/// a local variable that is assigned once, a parameter and the result of a function with a
+/// single `return` statement.
+/// @category misc_types
+__magic_type(StaticStringType)
+__intrinsic_type($(kIROp_StaticStringType))
+struct StaticString
+{
+    /// Makes the text of the empty string literal `""`, which is also the value of a
+    /// `StaticString` variable that is declared without an initial value.
+    __init() { this = ""; }
+
+    /// Uses a `String` as the text that it is in code for a target that has no strings when
+    /// the program runs. On a host target a `String` is a string that the program computes,
+    /// which is no text of a literal, and the conversion is an error.
+    __implicit_conversion($(kConversionCost_StaticStringConversion))
+    __intrinsic_op($(kIROp_CastStaticString))
+    __init(String value);
+};
+
 /// Represents a string.
 /// A `String` value is available on host CPU targets (e.g. `-target host-cpp`),
-/// where it is a reference to a reference-counted array of bytes, and on the
-/// LLVM-backed CPU path (`-emit-cpu-via-llvm`). It is explicitly rejected when
-/// generating kernel C++/CUDA output (`-target cpp`, `-target cuda`, `-target ptx`);
-/// use `NativeString` (a null-terminated `const char*`) there instead. On other
-/// GPU/shader targets `String` is not a supported value type.
+/// where it is a reference to a reference-counted array of bytes. In code for every
+/// other target a `String` is a `StaticString`: the text of a string literal, which
+/// `getStringHash` turns into an integer.
 __magic_type(StringType)
 __intrinsic_type($(kIROp_StringType))
 struct String
@@ -2318,6 +2345,12 @@ struct String
     /// Makes the empty string, which is also the value of a `String` variable
     /// that is declared without an initial value.
     __init() { this = ""; }
+
+    /// Makes a string with a copy of the bytes of the text of `value`. For a text that contains
+    /// a zero byte, whether the string holds the bytes that follow it is not specified.
+    __implicit_conversion($(kConversionCost_StaticStringConversion))
+    __intrinsic_op($(kIROp_CastStaticString))
+    __init(StaticString value);
 
     /// Makes a string with a copy of the bytes of `value` up to its first zero byte.
     [require(cpp)]
@@ -2376,6 +2409,12 @@ struct NativeString
     __intrinsic_op($(kIROp_GetNativeStr))
     __init(String value);
 
+    /// Makes a pointer to the bytes of the text of `value`, which end with a zero byte and
+    /// exist for as long as the program runs.
+    __implicit_conversion($(kConversionCost_StaticStringConversion))
+    __intrinsic_op($(kIROp_CastStaticString))
+    __init(StaticString value);
+
     __init() { this = NativeString(""); }
 };
 
@@ -2397,6 +2436,67 @@ extension<Access access> Ptr<void, access>
 }
 
 //@hidden:
+
+/// A value of a type that conforms to `__INativeMarshal` crosses the boundary to native code as
+/// a value of the type's `NativeType`, as a `String` crosses as a `NativeString`. The compiler
+/// converts a parameter of such a type in the signature of a `[DllImport]` function, a
+/// `[DllExport]` function or a method of a `[COM]` interface. The conformance is stated in the
+/// declaration of the type or in an extension, and the type can be generic.
+///
+/// A call of native code converts its argument in two steps, because a native value can point
+/// to memory that has to stay alive while native code runs. `getNativeOwner` returns the
+/// *owner* of the argument: a value that holds all the memory that the native value points to.
+/// `getNativeValue` returns the native value of that owner. The call keeps the owner alive
+/// until native code has returned and the call has converted what native code gave back,
+/// which can point into the same memory, and releases it then.
+///
+/// For example, a string crosses as a pointer to its bytes, and its owner is the string. A
+/// list of strings crosses as a pointer to an array of `NativeString` and a count. No such
+/// array exists before the call, so `getNativeOwner` makes one, and the owner holds that array
+/// together with the strings that its elements point into.
+///
+/// Native code must not write to the memory that a native value points to, and it must not use
+/// such a pointer after it has returned: a list shares its elements with its copies, and the
+/// memory can be freed once the call has returned.
+///
+/// @remarks A parameter that is passed by value is converted. The result of a method of a
+/// `[COM]` interface is converted where Slang code calls the method, with `fromNativeValue`.
+/// In the signature of a `[DllImport]` function, of a `[DllExport]` function and of a method
+/// that Slang code implements for a `[COM]` interface, a result and an `out`, `inout` or
+/// `ref` parameter of a conforming type are errors. A value of a conforming type inside
+/// another type, such as a field or an array element, is not converted either, so a type that
+/// holds one is an error in a native signature as well.
+interface __INativeMarshal
+{
+    /// The type of the parameter in the native signature, which has to be a type that native
+    /// code can use as it is, such as a scalar, a pointer, `NativeString`, or a struct of
+    /// them.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalNativeType))
+    associatedtype NativeType;
+
+    /// The type of the owner of an argument. It is the conforming type itself when a value
+    /// holds the memory that its native value points to, and a type that holds more when the
+    /// native value needs memory that the value does not have.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalNativeOwner))
+    associatedtype NativeOwner;
+
+    /// Returns the owner of this value for one call of native code.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalGetNativeOwner))
+    NativeOwner getNativeOwner();
+
+    /// Returns the native value of `owner`, which may point to memory that `owner` holds.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalGetNativeValue))
+    static NativeType getNativeValue(NativeOwner owner);
+
+    /// Returns the value that native code passed as `nativeValue`. Native code keeps the
+    /// memory that `nativeValue` refers to valid until `fromNativeValue` has returned, and may
+    /// free or change it afterwards, so the result keeps a copy of what it needs. The
+    /// requirement is a static method and not an initializer, so that it is distinct from an
+    /// initializer that the type declares for its own users with a parameter of the same type.
+    __builtin_requirement($((int)BuiltinRequirementKind::NativeMarshalFromNativeValue))
+    static This fromNativeValue(NativeType nativeValue);
+}
+
 __magic_type(DynamicType)
 __intrinsic_type($(kIROp_DynamicType))
 struct __Dynamic
@@ -3703,9 +3803,10 @@ void unmodified(out T){}
 
 // Specialized function
 
-/// Given a string returns an integer hash of that string.
+/// Returns an integer hash of `text`, which depends on the bytes of the text only. For a text
+/// that contains a zero byte, whether the hash covers the bytes that follow it is not specified.
 __intrinsic_op($(kIROp_GetStringHash))
-int getStringHash(String string);
+int getStringHash(StaticString text);
 
 /// Use will produce a syntax error in downstream compiler
 /// Useful for testing diagnostics around compilation errors of downstream compiler

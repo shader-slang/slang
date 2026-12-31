@@ -24,4 +24,8 @@ void findGetStringHashInsts(IRModule* module, List<IRGetStringHash*>& outInsts);
 // literal) sink is optional and can be passed as nullptr
 Result checkGetStringHashInsts(IRModule* module, DiagnosticSink* sink);
 
+/// Replace each `getStringHash` of `module` whose operand is no string literal by a call of a
+/// function that computes the same hash from the bytes of the operand when the program runs.
+void lowerGetStringHashOfRunTimeValues(IRModule* module);
+
 } // namespace Slang

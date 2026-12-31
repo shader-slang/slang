@@ -1178,6 +1178,7 @@ struct TypeInliningPass : InliningPassBase
             }
         case kIROp_StringType:
         case kIROp_NativeStringType:
+        case kIROp_StaticStringType:
             {
                 return true;
             }

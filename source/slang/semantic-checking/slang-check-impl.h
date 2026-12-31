@@ -459,6 +459,12 @@ struct OverloadCandidate
     // when ranking candidates.
     ConversionCost conversionCostSum = kConversionCost_None;
 
+    // For an initializer that an implicit conversion calls: the cost of passing the value
+    // that is converted to the initializer, when the parameter has another type than the
+    // value (see `isStaticStringPassedAsString`), and `kConversionCost_None` when the two
+    // types are the same. The conversion costs that much more than the initializer declares.
+    ConversionCost implicitConversionArgCost = kConversionCost_None;
+
     // When required, a candidate can store a pre-checked list of
     // arguments so that we don't have to repeat work across checking
     // phases. Currently this is only needed for generics.
@@ -860,6 +866,13 @@ struct ImplicitCastMethodKey
     Type* toType;
     uint64_t constantVal;
     bool isConstant;
+
+    /// Whether the initializer that converts the value has to take it as the type it has
+    /// (`OverloadResolveContext::disallowNestedConversions`). An implicit conversion requires
+    /// that and an explicit one such as `T(value)` does not, so the two find different
+    /// initializers for the same pair of types.
+    bool disallowNestedConversions;
+
     HashCode getHashCode() const
     {
         return combineHash(
@@ -867,21 +880,28 @@ struct ImplicitCastMethodKey
             Slang::getHashCode(toType),
             Slang::getHashCode(constantVal),
             (HashCode32)isConstant,
-            (HashCode32)isLValue);
+            (HashCode32)isLValue,
+            (HashCode32)disallowNestedConversions);
     }
     bool operator==(const ImplicitCastMethodKey& other) const
     {
         return fromType == other.fromType && toType == other.toType &&
                isConstant == other.isConstant && constantVal == other.constantVal &&
-               isLValue == other.isLValue;
+               isLValue == other.isLValue &&
+               disallowNestedConversions == other.disallowNestedConversions;
     }
     ImplicitCastMethodKey() = default;
-    ImplicitCastMethodKey(QualType fromType, Type* toType, Expr* fromExpr)
+    ImplicitCastMethodKey(
+        QualType fromType,
+        Type* toType,
+        Expr* fromExpr,
+        bool disallowNestedConversions)
         : fromType(fromType)
         , toType(toType)
         , constantVal(0)
         , isConstant(false)
         , isLValue(fromType.isLeftValue)
+        , disallowNestedConversions(disallowNestedConversions)
     {
         if (auto constInt = as<IntegerLiteralExpr>(fromExpr))
         {

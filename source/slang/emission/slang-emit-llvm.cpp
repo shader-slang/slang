@@ -2215,34 +2215,20 @@ struct LLVMEmitter
 
         case kIROp_GetStringHash:
             {
-                auto getStringHashInst = cast<IRGetStringHash>(inst);
-                // Checked, unlike `getStringLit()`. CPU-like targets skip
-                // `checkGetStringHashInsts` altogether, so this test is the only thing between a
-                // non-literal operand and reading another instruction's storage as string data.
-                auto stringLit = as<IRStringLit>(getStringHashInst->getOperand(0));
+                // `lowerGetStringHashOfRunTimeValues` has replaced each `getStringHash` of a
+                // text that is not a literal by a call that hashes the bytes at run time.
+                auto stringLit = as<IRStringLit>(inst->getOperand(0));
+                SLANG_RELEASE_ASSERT(stringLit);
 
-                if (stringLit)
-                {
-                    auto slice = stringLit->getStringSlice();
-                    auto hash = getStableHashCode32(slice.begin(), slice.getLength()).hash;
-                    llvmInst = builder->getConstantInt(int32Type, hash);
-                }
-                else
-                {
-                    // TODO: Probably best implemented in an improved prelude,
-                    // slang-rt or in core module. Ideally, if built-in hashing
-                    // support in the core module becomes a thing, that can be
-                    // used for this too.
-                    getSink()->diagnose(Diagnostics::Unimplemented{
-                        .feature = "unexpected string hash for non-literal string",
-                        .location = inst->sourceLoc});
-                }
+                auto slice = stringLit->getStringSlice();
+                auto hash = getStableHashCode32(slice.begin(), slice.getLength()).hash;
+                llvmInst = builder->getConstantInt(int32Type, hash);
             }
             break;
 
-        case kIROp_GetNativeStr:
         case kIROp_MakeString:
-            // For now, String == NativeString on the LLVM target.
+            // `lowerStaticStringType` has made every `String` of the LLVM target a
+            // `NativeString`, so the string that is made from a `NativeString` is that pointer.
             llvmInst = findValue(inst->getOperand(0));
             break;
 

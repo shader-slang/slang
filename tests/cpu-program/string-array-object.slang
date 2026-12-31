@@ -106,13 +106,13 @@ void testValue()
     printf("%s %d %d (live %d)\n", text, text.length, int(text.getLength()), int(liveObjectCount()));
 
     printf("%s (live %d)\n", "literal", int(liveObjectCount()));
-    printf("%d\n", "literal".length);
+    printf("%d\n", String("literal").length);
 
     // A zero byte in a literal is a byte of the string like any other. A `NativeString` ends
     // in front of its first zero byte, so the string made from one does too.
     NativeString native = "a\0b";
     String copy = native;
-    printf("%d %d %d\n", "a\0b".length, lengthOf("a\0b"), lengthOf(copy));
+    printf("%d %d %d\n", String("a\0b").length, lengthOf("a\0b"), lengthOf(copy));
 }
 
 // The empty string has no array object, however it is made.

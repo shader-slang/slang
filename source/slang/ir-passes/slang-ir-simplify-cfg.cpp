@@ -762,7 +762,7 @@ static bool simplifyBoolPhiParams(IRBlock* block)
     return changed;
 }
 
-static bool removeTrivialPhiParams(IRBlock* block)
+bool removeTrivialPhiParams(IRBlock* block)
 {
     // We can remove a phi parameter if:
     // 1. all non-self-referential arguments to a parameter are the same (not really a phi).

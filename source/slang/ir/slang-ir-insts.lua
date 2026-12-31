@@ -45,6 +45,9 @@ local insts = {
 					hoistable = true,
 					{ String = { struct_name = "StringType" } },
 					{ NativeString = { struct_name = "NativeStringType" } },
+					-- The type of the text of a string literal, which a target that has pointers
+					-- lowers to `NativeString` (see `lowerStaticStringType`).
+					{ StaticString = { struct_name = "StaticStringType" } },
 				},
 			},
 			-- Additional restricted (storage-only) floating point type.
@@ -1230,19 +1233,38 @@ local insts = {
 	-- reference goes out of scope or is assigned, because scopes are no longer known when the
 	-- ownership pass decides where each value is released. A variable whose type is a generic
 	-- parameter or an interface can hold one after specialization, so `value` need not hold a
-	-- reference. The instruction changes no count and generates no code: the ownership pass
-	-- treats it as a use of `value` and then removes it. A target that cannot represent class
-	-- instances removes the instruction right after linking (`removeLifetimeMarkers`), so no
-	-- back end sees it.
+	-- reference.
+	--
+	-- The marker delays a release only if the program can tell when the release happens, which
+	-- it can if the release runs code of the program: the deinitializer of a class, or the
+	-- `release` of a COM interface (see `canReleaseRunUserCode`). Once the types are
+	-- specialized, `removeUnobservableKeepAliveMarkers` deletes the marker of every other
+	-- `value`, such as a reference to an object whose destruction runs no code of the program,
+	-- or a value that holds no reference. A deleted marker is not a use, so such a `value` is
+	-- released after the last instruction of the program that uses it. The ownership pass
+	-- treats each marker that remains as a use of `value`, so that the release comes behind the
+	-- marker, and then removes it. The instruction changes no count and generates no code. A
+	-- target that cannot represent class instances removes the instruction right after linking
+	-- (`removeLifetimeMarkers`), so no back end sees it.
 	{ keepAliveUntilHere = { operands = { { "value" } } } },
 	-- `keepPinnedUntilHere(value)` marks the earliest point at which the references that `value`
 	-- holds may be released, like `keepAliveUntilHere`, but for a different reason: native code
 	-- or a raw pointer uses the memory of the objects until here. The pointer of a
 	-- `NativeString` that was converted from a `String` is the example: it points into the
 	-- string's array of bytes. Whether the program can observe the release does not matter for
-	-- such a use, so the marker of a value of any type stays until the ownership pass has
-	-- treated it as a use of `value`, which then removes it. A target that cannot represent
-	-- class instances removes the instruction right after linking (`removeLifetimeMarkers`).
+	-- such a use, so the marker is kept whatever the type of `value` is:
+	-- `removeUnobservableKeepAliveMarkers` does not delete it, and the ownership pass treats it
+	-- as a use of `value` before it removes it.
+	--
+	-- Three passes emit the marker. `materializeTempScopes` emits it for a reference that a
+	-- temp scope pins (see `pinInTempScope`), and `lowerStringType` behind a call of `printf`
+	-- for each `String` argument. `marshalNativeCall` emits it behind a native call for every
+	-- argument that the call converts: for a `String`, and for the owner of a value whose type
+	-- conforms to `__INativeMarshal`, which holds the memory that the native value points to.
+	-- `marshalNativeCall` does not ask what such an owner holds, so `value` can be plain data
+	-- without any reference. The marker of such a value delays nothing, and the
+	-- ownership pass removes it like every other one. A target that cannot represent class
+	-- instances removes the instruction right after linking (`removeLifetimeMarkers`).
 	{ keepPinnedUntilHere = { operands = { { "value" } } } },
 	-- A temp scope keeps the temporaries of one full expression alive until the expression has
 	-- been evaluated: in `useHandle(makeFile().handle)` the file is closed after `useHandle` has
@@ -1512,6 +1534,11 @@ local insts = {
 	{ makeString = { operands = { { "nativeStringValue" } } } },
 	-- Get the number of bytes of a String, as a value of the integer type of the instruction.
 	{ getStringLength = { operands = { { "stringValue" } } } },
+	-- `castStaticString(value)` is the text of `value` as a value of the string type of the
+	-- instruction. It converts a `StaticString` to `String` or `NativeString`, and a `String`
+	-- to `StaticString` in code for a target on which a `String` is a `StaticString`. Each
+	-- one is folded into a `StringLit` or lowered before code is generated.
+	{ castStaticString = { operands = { { "value" } } } },
 	-- "Subscript" an image at a pixel coordinate to get pointer
 	{ imageSubscript = { operands = { { "image" }, { "coord" }, { "sampleCoord", optional = true } } } },
 	-- Load from an Image.
@@ -2963,6 +2990,25 @@ local insts = {
 					-- Marks a class type as a COM interface implementation, which enables
 					-- the witness table to be easily picked up by emit.
 					operands = { { "witnessTable" } },
+				},
+			},
+			{
+				NativeMarshalWitnessDecoration = {
+					-- Names the witness of the `__INativeMarshal` conformance of `convertedType`,
+					-- which is the type of a parameter or of the result in a signature that native
+					-- code sees, or a type that a value of one of them holds. The decoration is on
+					-- what declares the signature: a `[DllImport]` or `[DllExport]` function, or a
+					-- `[COM]` interface for the signatures of its methods. The passes that marshal
+					-- native calls read the native type and the conversions of a parameter of
+					-- `convertedType` from the witness, which is a witness table once the program
+					-- has been specialized, and reject a type that holds a value of
+					-- `convertedType`. The decoration is the only reference to the witness in a
+					-- program that does not use the type as a generic argument, so the linker
+					-- clones the witness table because of it. A target that does not run those
+					-- passes removes the decoration right after linking
+					-- (`removeNativeMarshalDecorations`), because the conversions in the witness
+					-- table can be code that the target cannot represent.
+					operands = { { "convertedType", "IRType" }, { "witness" } },
 				},
 			},
 			{

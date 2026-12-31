@@ -4,6 +4,7 @@
 namespace Slang
 {
 struct IRModule;
+struct IRBlock;
 struct IRGlobalValueWithCode;
 struct IRLoop;
 struct IRDominatorTree;
@@ -27,5 +28,10 @@ bool isTrivialSingleIterationLoop(
 bool simplifyCFG(IRModule* module, CFGSimplificationOptions options);
 
 bool simplifyCFG(IRGlobalValueWithCode* func, CFGSimplificationOptions options);
+
+/// Replace each parameter of `block` that every branch to the block gives one value, or the
+/// value of another parameter, by that value. `block` is a reachable block other than the first
+/// block of its function. Returns true if changed.
+bool removeTrivialPhiParams(IRBlock* block);
 
 } // namespace Slang

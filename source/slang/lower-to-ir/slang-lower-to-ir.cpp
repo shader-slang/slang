@@ -1466,6 +1466,29 @@ IRInst* lowerSimpleVal(IRGenContext* context, Val* val)
     return getSimpleVal(context, lowered);
 }
 
+/// Add to `irSignatureDecl` a decoration for each `__INativeMarshal` conformance that semantic
+/// checking recorded on `decl`, which it does for a function with a native signature.
+/// `irSignatureDecl` is what declares that signature in the IR: the function, or the `[COM]`
+/// interface that it is a method or an accessor of.
+static void addNativeMarshalWitnessDecorations(
+    IRGenContext* context,
+    IRInst* irSignatureDecl,
+    Decl* decl)
+{
+    for (auto modifier : decl->getModifiersOfType<NativeMarshalWitnessModifier>())
+    {
+        // Several parameters of a function and several methods of an interface can have the
+        // same type, which `irSignatureDecl` names once.
+        auto irType = lowerType(context, modifier->type);
+        if (findNativeMarshalWitness(irSignatureDecl, irType))
+            continue;
+        context->irBuilder->addNativeMarshalWitnessDecoration(
+            irSignatureDecl,
+            irType,
+            lowerSimpleVal(context, modifier->witness));
+    }
+}
+
 LoweredValInfo lowerLValueExpr(IRGenContext* context, Expr* expr);
 
 void assign(IRGenContext* context, LoweredValInfo const& left, LoweredValInfo const& right);
@@ -1926,6 +1949,11 @@ IRInst* getInterfaceRequirementKey(IRGenContext* context, Decl* requirementDecl)
     // into the declaration.
     requirementKey = builder->createStructKey();
     context->shared->interfaceRequirementKeys.add(requirementDecl, requirementKey);
+
+    // The key is what stands for the requirement in the IR, so we give it the location of the
+    // declaration: a pass that reports a requirement, as `checkOptionalsInNativeSignatures` does
+    // for a method of a `[COM]` interface, points at the key.
+    requirementKey->sourceLoc = requirementDecl->loc;
 
     StringBuilder sb;
     sb << "key_" << getMangledName(context->astBuilder, requirementDecl);
@@ -6992,8 +7020,7 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         // Semantic checking gives a literal the string type that its context asks for.
         auto builder = context->irBuilder;
         auto text = expr->value.getUnownedSlice();
-        auto irLit = as<NativeStringType>(expr->type.type) ? builder->getNativeStringValue(text)
-                                                           : builder->getStringValue(text);
+        auto irLit = builder->getStringValue(lowerType(context, expr->type), text);
         context->shared->m_stringLiterals.add(irLit);
         return LoweredValInfo::simple(irLit);
     }
@@ -13029,6 +13056,16 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             }
             irInterface->setOperand(entryIndex, entry);
             entryIndex++;
+
+            // A method or an accessor of a `[COM]` interface is a requirement key and a function
+            // type in the IR, so the interface names the conformances that its signature uses.
+            // A call through the interface and a class that implements it both start from the
+            // interface.
+            addNativeMarshalWitnessDecorations(
+                subContext,
+                irInterface,
+                requirementDeclRef.getDecl());
+
             // Add lowered requirement entry to current decl mapping to prevent
             // the function requirements from being lowered again when we get to
             // `ensureAllDeclsRec`.
@@ -14742,6 +14779,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         addNameHint(subContext, irFunc, decl);
         addLinkageDecoration(subContext, irFunc, decl);
         maybeAddDebugLocationDecoration(subContext, irFunc);
+        addNativeMarshalWitnessDecorations(subContext, irFunc, decl);
 
         if (decl->findModifier<AutoPyBindCudaAttribute>())
             lowerAutoPyBindCudaFunctionDecorations(subContext, irFunc, decl);

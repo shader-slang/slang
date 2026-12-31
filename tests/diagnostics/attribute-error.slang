@@ -18,7 +18,7 @@ struct DefaultValueAttribute
 
 [MyStruct(0, "stringVal")] // attribute arg type mismatch
 //CHECK:                ^ type mismatch in expression
-//CHECK:                ^ expected an expression of type 'float', got 'String'
+//CHECK:                ^ expected an expression of type 'float', got 'StaticString'
 struct A
 {
     [MyStruct(0, 10.0)] // attribute does not apply to this construct

@@ -108,6 +108,7 @@
 #include "slang/ir-passes/slang-ir-lower-result-type.h"
 #include "slang/ir-passes/slang-ir-lower-string-type.h"
 #include "slang/ir-passes/slang-ir-lower-tuple-types.h"
+#include "slang/ir-passes/slang-ir-marshal-native-call.h"
 #include "slang/ir-passes/slang-ir-metadata.h"
 #include "slang/ir-passes/slang-ir-metal-legalize.h"
 #include "slang/ir-passes/slang-ir-missing-return.h"
@@ -130,6 +131,7 @@
 #include "slang/ir-passes/slang-ir-specialize.h"
 #include "slang/ir-passes/slang-ir-ssa-simplification.h"
 #include "slang/ir-passes/slang-ir-ssa.h"
+#include "slang/ir-passes/slang-ir-static-string.h"
 #include "slang/ir-passes/slang-ir-string-hash.h"
 #include "slang/ir-passes/slang-ir-strip-debug-info.h"
 #include "slang/ir-passes/slang-ir-strip-default-construct.h"
@@ -1112,6 +1114,21 @@ void removeWeakUseInsts(IRModule* module)
     }
 }
 
+/// Returns whether code generation for `target` runs the passes that marshal native calls:
+/// `lowerComInterfaces`, `generateDllImportFuncs` and `generateDllExportFuncs`.
+static bool doesTargetMarshalNativeCalls(CodeGenTarget target)
+{
+    switch (target)
+    {
+    case CodeGenTarget::CPPSource:
+    case CodeGenTarget::CPPHeader:
+    case CodeGenTarget::HostCPPSource:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Result linkAndOptimizeIR(
     CodeGenContext* codeGenContext,
     LinkingAndOptimizationOptions const& options,
@@ -1187,6 +1204,14 @@ Result linkAndOptimizeIR(
     // them here, before any other pass sees them.
     if (!doesTargetSupportClassInstances(targetRequest))
         SLANG_PASS(removeLifetimeMarkers);
+
+    // A function or a `[COM]` interface whose signature native code sees names the witness
+    // table of each `__INativeMarshal` conformance in that signature, for the passes that
+    // marshal native calls. A target without those passes has no use for the table, and the
+    // conversions in it can be code that the target does not support, so we drop the reference
+    // here and the table is removed as dead code.
+    if (!doesTargetMarshalNativeCalls(target))
+        SLANG_PASS(removeNativeMarshalDecorations);
 
     // Scan the IR module and determine which lowering/legalization passes are needed.
     RequiredLoweringPassSet& requiredLoweringPassSet = codeGenContext->getRequiredLoweringPassSet();
@@ -1786,6 +1811,17 @@ Result linkAndOptimizeIR(
     if (targetProgram->getOptionSet().shouldRunNonEssentialValidation())
         SLANG_PASS(checkForOptionalNoneUsage, sink);
 
+    // An `Optional` of a type that a native signature converts is an error, because the
+    // conversion has no native value for `none`. We report it here, where `Optional<C>` is
+    // still distinct from a class `C`: `lowerOptionalType` below makes the two the same type,
+    // and the passes that marshal native calls would then convert a null reference.
+    if (requiredLoweringPassSet.optionalType && doesTargetMarshalNativeCalls(target))
+    {
+        SLANG_PASS(checkOptionalsInNativeSignatures, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+    }
+
     if (requiredLoweringPassSet.optionalType)
         SLANG_PASS(lowerOptionalType, sink);
 
@@ -1816,27 +1852,48 @@ Result linkAndOptimizeIR(
         }
     }
 
-    switch (target)
+    if (doesTargetMarshalNativeCalls(target))
     {
-    case CodeGenTarget::CPPSource:
-    case CodeGenTarget::CPPHeader:
-    case CodeGenTarget::HostCPPSource:
-        {
-            SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
-            SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
-            SLANG_PASS(generateDllExportFuncs, sink);
-            break;
-        }
-    default:
-        break;
+        SLANG_PASS(lowerComInterfaces, artifactDesc.style, sink);
+        SLANG_PASS(generateDllImportFuncs, codeGenContext->getTargetProgram(), sink);
+        SLANG_PASS(generateDllExportFuncs, sink);
     }
+
+    // Only a host target has strings that the program computes. In code for every other target
+    // the only `String` values are the texts of string literals, which is what a
+    // `StaticString` is, so we replace the type by `StaticString`, and the conversion to
+    // `NativeString` becomes the conversion of that type.
+    const bool hasStringsAtRunTime = doesTargetSupportClassInstances(targetRequest);
+    if (!hasStringsAtRunTime)
+    {
+        SLANG_PASS(replaceStringTypeWithStaticStringType);
+        SLANG_PASS(replaceGetNativeStrWithCastStaticString);
+    }
+
+    // The value of a `StaticString` is the text of a string literal. Consider:
+    //
+    //     String describe(bool flag)
+    //     {
+    //         StaticString name = flag ? "yes" : "no";
+    //         return name;
+    //     }
+    //
+    // A CPU target represents `name` as a pointer to the bytes of the literal, so we lower the
+    // type to `NativeString` here: the conversion becomes a `makeString` of the pointer, which
+    // `lowerStringType` below turns into code that copies the bytes. Every other target has
+    // no form for the value, so each conversion has to lead back to a literal; those targets
+    // inline and fold further down, where they have always inlined the calls that pass a
+    // `String`.
+    const bool hasStaticStringPointers = ArtifactDescUtil::isCpuLikeTarget(artifactDesc);
+    if (hasStaticStringPointers)
+        SLANG_PASS(lowerStaticStringType);
 
     // A target that counts references represents a `String` as a reference to an array object
     // of bytes, so that strings are counted like every other reference. The passes above give
     // native calls their signatures, in which a `String` parameter is still a `String`, and
     // `materializeTempScopes` below gives the string that a `pinInTempScope` keeps alive a
     // variable, so the lowering sits between them.
-    if (doesTargetSupportClassInstances(targetRequest))
+    if (hasStringsAtRunTime)
     {
         SLANG_PASS(lowerStringType, sink);
         if (sink->getErrorCount() != 0)
@@ -1983,6 +2040,13 @@ Result linkAndOptimizeIR(
         // We could fail because
         // 1) It's not inlinable for some reason (for example if it's recursive)
         SLANG_RETURN_ON_FAIL(SLANG_PASS(performTypeInlining, targetProgram, sink));
+        SLANG_PASS(foldStaticStringCasts);
+    }
+    else
+    {
+        // A CPU target has the bytes of a `StaticString` when the program runs, so the hash
+        // of one that is no literal by now is computed by the program.
+        SLANG_PASS(lowerGetStringHashOfRunTimeValues);
     }
 
     if (sink->getErrorCount() != 0)
@@ -1993,6 +2057,12 @@ Result linkAndOptimizeIR(
     // getStringHash on its own unfolded parameter. Checking first would reject legal code on the
     // strength of a function that is about to be deleted here.
     eliminateDeadCode(irModule, fastIRSimplificationOptions.deadCodeElimOptions);
+
+    // A `castStaticString` that is still here is a conversion that the target cannot perform
+    // (see `checkStaticStringCasts`). No target has code for it, so the check runs for every
+    // target. It comes before the check of `getStringHash`, whose operand can be such a
+    // conversion: the conversion is then the cause, and it is the error that we report.
+    SLANG_RETURN_ON_FAIL(SLANG_PASS(checkStaticStringCasts, sink));
 
     if (!ArtifactDescUtil::isCpuLikeTarget(artifactDesc) &&
         targetProgram->getOptionSet().shouldRunNonEssentialValidation())

@@ -1,14 +1,13 @@
 // String is a variable-length reference type that cannot be packed into
 // the fixed-size AnyValue byte buffer used for dynamic dispatch.
 //
-// A `String` has a size on the LLVM target, where it is a pointer for now, and the compiler
-// still reports it there, because a `String` owns its characters on the targets that count
-// references to them.
+// A `String` in code for a CPU target that is not a host target is the text of a string literal,
+// which such a target represents as a pointer to its bytes and packs like every other pointer:
+// tests/language-feature/static-string/static-string-dynamic-dispatch.slang covers that.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 //TEST:SIMPLE(diag=CHECK): -target hlsl -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 //TEST:SIMPLE(diag=CHECK): -target host-cpp -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
-//TEST:SIMPLE(diag=CHECK): -target llvm-shader-ir -stage compute -entry computeMain -conformance "Impl:IFoo=0" -conformance "GoodImpl:IFoo=1"
 
 interface IFoo
 {

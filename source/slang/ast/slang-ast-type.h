@@ -901,6 +901,13 @@ class NativeStringType : public StringTypeBase
     FIDDLE(...)
 };
 
+// The built-in `StaticString` type, whose values are the texts of string literals.
+FIDDLE()
+class StaticStringType : public StringTypeBase
+{
+    FIDDLE(...)
+};
+
 // The built-in `__Dynamic` type
 FIDDLE()
 class DynamicType : public BuiltinType

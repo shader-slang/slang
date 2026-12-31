@@ -1,6 +1,6 @@
 //TEST:INTERPRET(filecheck=CHECK,exit-code=1):
 
-// A user aggregate that contains a `String` has no HostVM layout, so a runtime value
+// A user aggregate that contains a `HitObject` has no HostVM layout, so a runtime value
 // of it is unrepresentable and must be diagnosed rather than silently allocated a
 // 0-byte slot (issue #13017). Selecting one of two `Named` values at runtime produces
 // such a value; the diagnostic names the aggregate type.
@@ -12,23 +12,23 @@ bool cmpF(float a, float b)
 
 struct Named
 {
-    String s;
+    HitObject s;
 }
 
 void main()
 {
-    Named a = {"x"};
-    Named b = {"y"};
+    Named a;
+    Named b;
     Named r = cmpF(1.0, 2.0) ? a : b;
     //CHECK-NOT: error[E99999]
     //CHECK-NOT: error[E99997]
-    // The aggregate `Named` (it contains a `String`) has no HostVM layout, so any runtime
+    // The aggregate `Named` (it contains a `HitObject`) has no HostVM layout, so any runtime
     // `Named` value is unrepresentable. Per-type deduplication reports the aggregate once,
-    // naming `Named` (in practice at the first site that needs its layout, e.g. the `a`
-    // initializer), rather than separately at every `Named` slot.
+    // naming `Named` (in practice at the first site that needs its layout), rather than
+    // separately at every `Named` slot.
     //CHECK-DAG: error[E52014]
     //CHECK-DAG: 'Named' has no HostVM layout
     //CHECK-NOT: error[E99999]
     //CHECK-NOT: error[E99997]
-    printf("%s\n", r.s);
+    printf("%d\n", r.s);
 }
