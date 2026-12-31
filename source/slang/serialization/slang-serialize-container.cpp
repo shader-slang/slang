@@ -209,6 +209,11 @@ public:
             // files that the compiled result depended on.
             //
             encodeModuleDependencyPaths(module);
+
+            // Older readers provide derivatives in core and ignore this optional
+            // property. Keep the private supplement out of source-level imports.
+            if (module->getAutodiffUse() != Module::AutodiffUse::None)
+                _cursor.addDataChunk(PropertyKeys<Module>::AutodiffDependency);
         }
 
         // If there is IR available for this module, then we we encode it.

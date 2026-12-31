@@ -1,5 +1,5 @@
 // This shader has no autodiff trigger. The precompiled neural module must
-// bring its derivative registrations along through its serialized imports.
+// retain its derivative implementations through its serialized builtin dependency.
 //TEST:SIMPLE(filecheck=CHECK):-target spirv-asm -stage compute -entry computeMain -experimental-feature
 
 import slang.neural;

@@ -86,18 +86,10 @@ SlangResult SemanticsContext::ensureAutodiffModuleLoaded(
     if (!m_shared->importAutodiffModule(module->getModuleDecl()))
         return SLANG_OK;
 
-    // A real import preserves the dependency across serialization. It is
-    // already resolved, so checking it must not import private helper names.
+    // This is a compiler dependency. An ImportDecl in the serialized AST would
+    // make older readers search for a user file named __slang_autodiff.slang.
     if (auto owner = m_shared->getModule())
-    {
-        auto decl = getASTBuilder()->create<ImportDecl>();
-        decl->moduleNameAndLoc = NameLoc(module->getNameObj(), location);
-        decl->loc = location;
-        decl->importedModuleDecl = module->getModuleDecl();
-        decl->setCheckState(DeclCheckState::DefinitionChecked);
-        owner->getModuleDecl()->addMember(decl);
         owner->addModuleDependency(module);
-    }
     return SLANG_OK;
 }
 

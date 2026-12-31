@@ -240,8 +240,11 @@ SLANG_UNIT_TEST(lazyAutodiffImportedBody, NoRenderApi)
     AutodiffTest other;
     auto reloaded = other.createSession();
     ComPtr<slang::IBlob> diagnostics;
-    SLANG_CHECK_ABORT(
+    auto restored = static_cast<Module*>(
         reloaded->loadModuleFromIRBlob("waves", "waves", blob, diagnostics.writeRef()));
+    SLANG_CHECK_ABORT(restored);
+    // Binary dependencies conservatively retain implementations for lowered calls.
+    SLANG_CHECK(restored->getAutodiffUse() == Module::AutodiffUse::Translation);
     generateCode(reloaded, load(reloaded, "diff", derivative));
 }
 
@@ -260,6 +263,12 @@ SLANG_UNIT_TEST(lazyAutodiffModuleDependencySurvivesSerialization, NoRenderApi)
     ComPtr<slang::IBlob> diagnostics;
     auto module = session->loadModuleFromIRBlob("saved", "saved", blob, diagnostics.writeRef());
     SLANG_CHECK_ABORT(module && target.get());
+    auto restored = static_cast<Module*>(module);
+    SLANG_CHECK(restored->getAutodiffUse() == Module::AutodiffUse::Translation);
+    // Older readers resolve every AST import as a source dependency. This shader
+    // has no user imports and must remain loadable without a separate supplement file.
+    for (auto decl : restored->getModuleDecl()->getDirectMemberDecls())
+        SLANG_CHECK(!as<ImportDecl>(decl));
     generateCode(session, module);
     if (slang_getEmbeddedAutodiffModule())
         SLANG_CHECK(target.get()->getDeferredBuiltinIR());

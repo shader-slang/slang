@@ -2505,18 +2505,32 @@ static bool hasBuiltinSymbol(Module* library, UnownedStringSlice name)
     return library->getIRModule()->findSymbolByMangledName(name).getCount() != 0;
 }
 
-// Restore the dependency of a binary built before the autodiff library was split from core.
-// For example, lowering fwd_diff(sin) can leave a direct import of core.__d_sin and no
-// differentiation instruction. Check the archive index before loading any additional library.
-static SlangResult restoreLegacyAutodiffImport(
+// Restore the compiler-provided dependency without exposing private
+// declarations in source lookup. For older modules, infer it from their IR imports.
+static SlangResult restoreAutodiffDependency(
     Module* module,
+    ModuleChunk const* moduleChunk,
     SourceLoc location,
     DiagnosticSink* sink)
 {
-    if (module->getAutodiffUse() != Module::AutodiffUse::None)
-        return SLANG_OK;
     auto linkage = module->getLinkage();
     auto session = linkage->getSessionImpl();
+    if (moduleChunk->findDataChunk(PropertyKeys<Module>::AutodiffDependency))
+    {
+        auto supplement = linkage->findOrImportModule(session->autodiffModuleName, location, sink);
+        if (!supplement)
+            return SLANG_FAIL;
+        // A precompiled library may already contain references to generated helpers,
+        // even if its source only needed registrations during semantic checking.
+        module->recordAutodiffUse(Module::AutodiffUse::Translation);
+        module->addModuleDependency(supplement);
+        return SLANG_OK;
+    }
+
+    // Lowering fwd_diff(sin) can leave a direct import of core.__d_sin and no
+    // differentiation instruction. Consult the core index before loading another library.
+    if (module->getAutodiffUse() != Module::AutodiffUse::None)
+        return SLANG_OK;
     auto core = session->getBuiltinModule(slang::BuiltinModuleName::Core);
     if (!core)
         return SLANG_OK;
@@ -2685,7 +2699,7 @@ SlangResult Linkage::loadSerializedModuleContents(
     module->setPathInfo(moduleFilePathInfo);
     module->setDigest(moduleChunk->getDigest());
     module->_collectShaderParams(sink);
-    SLANG_RETURN_ON_FAIL(restoreLegacyAutodiffImport(module, serializedModuleLoc, sink));
+    SLANG_RETURN_ON_FAIL(restoreAutodiffDependency(module, moduleChunk, serializedModuleLoc, sink));
 
     // When loading from a binary module, the semantic checker doesn't run, so
     // imported modules are not registered in the module dependency list. We
