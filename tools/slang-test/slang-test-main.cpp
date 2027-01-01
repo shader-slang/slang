@@ -3998,6 +3998,8 @@ TestResult runInterpreterTest(TestContext* context, TestInput& input)
         auto& arg = input.testOptions->args[i];
         if (arg == "-disasm")
             cmdLine.addArg(arg);
+        else if (arg == "-experimental-feature")
+            cmdLine.addArg(arg);
         else if (arg == "-entry")
         {
             cmdLine.addArg(arg);

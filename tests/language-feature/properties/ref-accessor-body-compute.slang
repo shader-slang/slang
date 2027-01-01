@@ -1,5 +1,5 @@
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
-//TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
+//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type -xslang -experimental-feature
+//TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute -experimental-feature
 
 // Checks a `ref` accessor with a body in a compute shader, on the targets whose functions can
 // return an address. The accessor returns the address of a part of its `this`, so its result

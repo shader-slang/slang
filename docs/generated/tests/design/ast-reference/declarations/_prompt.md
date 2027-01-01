@@ -245,6 +245,14 @@ Per `_common.md`'s multi-backend rule, do NOT add multi-target
 directives for pre-backend claims; that is repetition of identical
 behavior.
 
+- If a test defines a body-bearing `ref` accessor (`property ...` or
+  `__subscript ...` with a `ref { ... }` body), every `//TEST:` directive
+  in that file must pass `-experimental-feature` (for example
+  `//TEST:SIMPLE(filecheck=CHECK):-target hlsl -entry main -stage compute -experimental-feature`).
+  User-defined `ref` accessor definitions are gated behind the
+  experimental feature (diagnostic E30136); body-less `ref;` declarations
+  are exempt and do not need the flag.
+
 ## Cast and observation reminders (carried from `_common.md` / pilot)
 
 - Use **constructor-style casts** (`int('A')`), not C-style
@@ -285,6 +293,8 @@ behavior.
       hierarchy.
 - [ ] No test depends on a GPU. `INTERPRET` and diagnostic-only
       directives carry almost the whole bundle.
+- [ ] Every test defining a body-bearing `ref` accessor passes
+      `-experimental-feature` on every `//TEST:` directive.
 - [ ] No test was written by inspecting an uncovered source line.
 - [ ] `README.md` `## Doc gaps observed` is honest. If you wanted
       to test a behavior but the doc only describes the AST shape

@@ -806,6 +806,15 @@ struct SemanticsDeclHeaderVisitor : public SemanticsDeclVisitorBase,
     /// The type of storage is determined by the parent declaration.
     Type* _getAccessorStorageType(AccessorDecl* decl);
 
+    /// Check a `get` or `ref` accessor declaration before its body is checked
+    /// (`set` accessors bypass this routine via `visitSetterDecl`).
+    ///
+    /// Rejects body-bearing user-defined `ref` accessors unless
+    /// `-experimental-feature` is enabled, diagnoses non-setter accessor
+    /// parameters, sets the accessor return type from the parent's storage
+    /// type (diagnosing interface-typed `ref` returns under dynamic dispatch
+    /// and replacing the return type with the error type), and runs
+    /// `checkCallableErrorType` and `checkDifferentiableCallableSignature`.
     void visitAccessorDecl(AccessorDecl* decl);
     void visitSetterDecl(SetterDecl* decl);
 
@@ -19388,6 +19397,23 @@ static bool _astTypeIncludesDynamicDispatch(
 
 void SemanticsDeclHeaderVisitor::visitAccessorDecl(AccessorDecl* decl)
 {
+    // A `ref` accessor definition desugars into a function that returns a
+    // reference, which most targets cannot express: HLSL gets an invalid
+    // `Ptr<T>` return and SPIR-V fails validation on the call's result type
+    // (issue #9636). We gate body-bearing user definitions behind
+    // '-experimental-feature', matching the '__ref_readonly' /
+    // '__ref_writeonly' parameter keyword gates. Core-module definitions
+    // (`isFromCoreModule(decl)`) are trusted internal implementations and
+    // remain exempt, as do body-less declarations (the
+    // `__intrinsic_op ... ref;` form used by the core and standard modules),
+    // which produce no function of their own.
+    if (as<RefAccessorDecl>(decl) && decl->body &&
+        !getOptionSet().getBoolOption(CompilerOptionName::ExperimentalFeature) &&
+        !isFromCoreModule(decl))
+    {
+        getSink()->diagnose(
+            Diagnostics::RefAccessorRequiresExperimentalFeature{.location = decl->loc});
+    }
 
     // Note: This subroutine is used by both `get`
     // and `ref` accessors, but is bypassed by
@@ -19405,11 +19431,11 @@ void SemanticsDeclHeaderVisitor::visitAccessorDecl(AccessorDecl* decl)
     // By default, the return type of an accessor is treated as
     // the type of the abstract storage location being accessed.
     //
-    // A `ref`  accessor currently relies on this logic even though
-    // it isn't quite correct, because we don't have support
-    // for by-reference return values today. This is a non-issue
-    // for now because we don't support user-defined `ref`
-    // accessors yet.
+    // A `ref` accessor currently relies on this logic even though it isn't
+    // quite correct: the front end models its result as the stored value while
+    // lowering returns an address. User-defined body-bearing `ref` accessors
+    // are supported only behind '-experimental-feature' (gated above), and
+    // that experimental path still uses this return-type shortcut.
     //
     // TODO: Once we can support the by-reference return value
     // correctly *or* we can move to something like a coroutine-based

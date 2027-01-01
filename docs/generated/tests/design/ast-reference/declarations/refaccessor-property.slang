@@ -28,10 +28,11 @@
 // that must hold once the bugs are fixed, and weakening them would hide the
 // bugs.
 
+// Note: this `ref` accessor has a body, which user code may only write with `-experimental-feature` (E30136 otherwise), so every directive must pass it.
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3000: unrecognized identifier 'Ptr'
-//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute
-//TEST:SIMPLE(filecheck=METAL):-target metal -entry main -stage compute
-//TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry main -stage compute
+//TEST:SIMPLE(filecheck=CHECK,no-downstream-validation):-target hlsl -entry main -stage compute -experimental-feature
+//TEST:SIMPLE(filecheck=METAL):-target metal -entry main -stage compute -experimental-feature
+//TEST:SIMPLE(filecheck=SPIRV):-target spirv-asm -entry main -stage compute -experimental-feature
 
 struct Cell
 {
