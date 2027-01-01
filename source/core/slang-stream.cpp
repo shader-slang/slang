@@ -204,11 +204,9 @@ FileStream::~FileStream()
 Int64 FileStream::getPosition()
 {
 #if defined(_WIN32) || defined(__CYGWIN__)
-    fpos_t pos;
-    fgetpos(m_handle, &pos);
-    return pos;
+    return _ftelli64(m_handle);
 #else
-    return static_cast<Int64>(ftell(m_handle));
+    return ftello(m_handle);
 #endif
 }
 
