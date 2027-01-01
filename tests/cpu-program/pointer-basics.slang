@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 export __extern_cpp int main()
 {
     uint2 value;

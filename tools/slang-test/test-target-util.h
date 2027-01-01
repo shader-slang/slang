@@ -9,9 +9,10 @@
 namespace Slang
 {
 
-// A target that a `COMPARE_COMPUTE` test line can name in its `targets=` option. There is one bit
-// for each target, so that a list of targets is a set of bits: `all-vk-cuda` is
-// `AllOf & ~(Vk | Cuda)`.
+// A target that a test line can name in its `targets=` option. There is one bit for each target,
+// so that a list of targets is a set of bits: `all-vk-cuda` is `AllOf & ~(Vk | Cuda)`. A
+// `COMPARE_COMPUTE` line can name every target, and an `EXECUTABLE` line can name `cpu` and `llvm`
+// (see `getSupportedTestTargets`).
 //
 // `Vk` and `Glsl` use the same render API (Vulkan). The Slang compiler takes a different path for
 // each of them, so they are two targets, and `RenderApiFlag` cannot tell them apart.
@@ -51,6 +52,11 @@ struct TestTarget
 
     // The arguments that select the target in `render-test`. The list ends with a null pointer.
     const char* renderTestArgs[3];
+
+    // The arguments that select the target in `slangc`, for a command that builds a program for
+    // the host (`EXECUTABLE`). The list ends with a null pointer. It is empty for a target that
+    // no such command supports.
+    const char* slangcArgs[2];
 };
 
 // Returns the number of targets, and the target at `index`. The targets have the order of the bits.
@@ -63,12 +69,26 @@ const TestTarget& getTestTarget(TestTargetFlags flag);
 // Returns true if the test command accepts the `targets=` option.
 //
 // The commands that run `render-test` and compare a buffer accept it, because the buffer is the
-// same on every target. Commands that check the text from `slangc` do not accept it yet, because
-// that text is different on every target.
+// same on every target. `EXECUTABLE` accepts it, because the output of a program is the same
+// whether the C++ compiler or LLVM builds it. Commands that check the text from `slangc` do not
+// accept it yet, because that text is different on every target.
 bool isTargetsOptionSupportedByCommand(const UnownedStringSlice& command);
 
-// Appends the `render-test` arguments of `target` to `ioArgs`.
-void appendTestTargetArgs(const TestTarget& target, List<String>& ioArgs);
+// Returns the targets that a line of the test command can name in `targets=`, which are also the
+// targets of `all`. The result is 0 for a command that does not accept `targets=`.
+TestTargetFlags getSupportedTestTargets(const UnownedStringSlice& command);
+
+// Returns the targets of a line of the test command that has no `targets=`. A `COMPARE_COMPUTE`
+// line runs on every target. An `EXECUTABLE` line runs on `cpu` only, because LLVM cannot build
+// every host program yet.
+TestTargetFlags getDefaultTestTargets(const UnownedStringSlice& command);
+
+// Appends the arguments that select `target` in a test of `command` to `ioArgs`. They are the
+// `render-test` arguments of the target, or its `slangc` arguments for `EXECUTABLE`.
+void appendTestTargetArgs(
+    const UnownedStringSlice& command,
+    const TestTarget& target,
+    List<String>& ioArgs);
 
 // Returns the macro definition that `slang-test` passes to the Slang compiler (as
 // `-Xslang <definition>`) for the test of `target`. The name of the macro is `TARGETS_` and the
@@ -83,16 +103,17 @@ String getTestTargetDefinition(const TestTarget& target);
 // Returns true if `name` is `all` or the label of a target.
 bool isTestTargetName(const UnownedStringSlice& name);
 
-// Turns the value of a `targets=` option into a set of targets.
+// Turns the value of a `targets=` option into a set of targets. `supportedTargets` are the targets
+// that the command of the test line supports (see `getSupportedTestTargets`).
 //
 // The value is a list of tokens that a plus sign separates, for example `vk+cpu`. A comma does
 // not work as a separator, because it separates the options of a test line. A token is one of
 // these:
 //
-//   all         every target;
+//   all         every target that the command supports;
 //   none        no target, so the line makes no test. It is the whole value;
 //   <name>      the target with that label;
-//   all-<name>  every target except the target with that label.
+//   all-<name>  every target that the command supports except the target with that label.
 //
 // An `all-<name>` token can remove more than one target: a hyphen between the names adds one. For
 // example, `all-vk-cuda` is every target except `vk` and `cuda`, and `vk+cpu` is these two
@@ -101,11 +122,13 @@ bool isTestTargetName(const UnownedStringSlice& name);
 // The result is the union (the OR) of the tokens. The result of `none` is 0, and it is a valid
 // result. Every other value must select at least one target.
 //
-// Returns `SLANG_E_INVALID_ARG` and sets `outError` for an unknown name, an empty token, or an
-// empty result that is not `none`. A name that is wrong must be an error, because a silent skip
-// would run the test on fewer targets than the author wants.
+// Returns `SLANG_E_INVALID_ARG` and sets `outError` for an unknown name, a target that the command
+// does not support, an empty token, or an empty result that is not `none`. A name that is wrong
+// must be an error, because a silent skip would run the test on fewer targets than the author
+// wants.
 SlangResult parseTestTargets(
     const UnownedStringSlice& value,
+    TestTargetFlags supportedTargets,
     TestTargetFlags& outTargets,
     String& outError);
 

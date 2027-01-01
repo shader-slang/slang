@@ -3344,6 +3344,8 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq)
     case CodeGenTarget::ShaderObjectCode:
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
         return emitViaLLVM;
     }
 }

@@ -160,8 +160,18 @@ protected:
     // of all the witness table objects in `pendingWitnessTableDefinitions`.
     void _emitWitnessTableDefinitions();
 
+    /// What `_maybeEmitExportLike` emits in front of a function: nothing, `extern "C"` for a
+    /// name that is not mangled, or `SLANG_PRELUDE_EXPORT` for a function that is also visible
+    /// outside of the binary/dll.
+    enum class ExportStyle
+    {
+        None,
+        ExternC,
+        Exported,
+    };
+    virtual ExportStyle _getExportStyle(IRInst* inst);
+
     /// Maybe emits 'export' (such that visible outside binary/dll) and `extern "C"` naming
-    void _getExportStyle(IRInst* inst, bool& outIsExport, bool& outIsExternC);
     virtual void _maybeEmitExportLike(IRInst* inst);
 
     static bool _isVariable(IROp op);
