@@ -2252,6 +2252,13 @@ Result linkAndOptimizeIR(
 
         // Resource type legalization, below, takes each resource out of the data that holds it.
         // It cannot do that for data behind a pointer, so we reject such a pointer first.
+        //
+        // A debug variable is not a reason to reject a program. For
+        // `ConstantBuffer<Foo>* e = __getAddress(cb);`, the debug variable of `e` is all that has
+        // the pointer type by now, so we remove such variables before the check, together with
+        // the values that only they used.
+        if (SLANG_PASS(removeDebugVarsOfPointersToResources))
+            SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
         SLANG_PASS(checkUnsupportedPointersToResources, targetRequest, sink);
         if (sink->getErrorCount() != 0)
             return SLANG_FAIL;

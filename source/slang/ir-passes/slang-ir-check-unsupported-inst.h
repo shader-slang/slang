@@ -73,6 +73,12 @@ void checkUnsupportedPointersToResources(
     TargetRequest* target,
     DiagnosticSink* sink);
 
+/// Remove every debug variable whose type is a pointer type that
+/// `checkUnsupportedPointersToResources` rejects, or a pointer to or an array of such pointers, and
+/// return true if there was one. The pass runs before that check, so that a debug variable is not
+/// what makes the check reject a program.
+bool removeDebugVarsOfPointersToResources(IRModule* module);
+
 /// Report E41048 for every `isUniquelyReferenced` whose operand is not the address of a counted
 /// reference, in the functions and in the initializers of the global variables of `module`.
 ///

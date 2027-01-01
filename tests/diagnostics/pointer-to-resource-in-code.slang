@@ -5,10 +5,13 @@
 // The pointers in this test are not in the parameters of the program, so its layout does not
 // show them: they are local variables, parameters and results of functions, and fields of
 // structs that only the code uses, and for some of them the type is known only after
-// specialization. The compiler reports each such pointer type once, at a use of that type.
+// specialization. The compiler reports each such pointer type once, at a use of that type, and
+// it reports the same with debug information.
 
 //TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute
 //TEST:SIMPLE(diag=CHECK): -target metal -entry computeMain -stage compute
+//TEST:SIMPLE(diag=CHECK): -target spirv -entry computeMain -stage compute -g2
+//TEST:SIMPLE(diag=CHECK): -target metal -entry computeMain -stage compute -g2
 
 StructuredBuffer<uint64_t> gAddresses;
 RWStructuredBuffer<float4> output;

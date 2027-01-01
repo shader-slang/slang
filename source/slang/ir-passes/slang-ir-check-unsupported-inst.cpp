@@ -1,5 +1,6 @@
 #include "slang-ir-check-unsupported-inst.h"
 
+#include "slang-ir-insert-debug-value-store.h"
 #include "slang-ir-sccp.h"
 #include "slang/ir/slang-ir-util.h"
 #include "slang/ir/slang-ir.h"
@@ -814,6 +815,51 @@ static bool isOnlyTypeOfProjectedAddresses(IRInst* ptrType)
     return true;
 }
 
+/// Return true if `inst` is a pointer type whose pointed-to data holds a resource, and store one
+/// such resource type in `outResourceType`.
+static bool isPointerToResourceType(IRInst* inst, IRType*& outResourceType)
+{
+    if (!isUserPointerType(inst))
+        return false;
+    return isOpaqueType(cast<IRPtrType>(inst)->getValueType(), &outResourceType);
+}
+
+bool removeDebugVarsOfPointersToResources(IRModule* module)
+{
+    // The work list holds the pointer types that the check rejects and every type that a type
+    // constructor builds from one, such as a pointer to such a pointer or an array of them. A
+    // struct with a field of such a type is not on the list: a value of the struct comes from a
+    // variable or a call, which uses the struct without any debug variable.
+    List<IRInst*> workList;
+    HashSet<IRInst*> visited;
+    for (auto globalInst : module->getGlobalInsts())
+    {
+        IRType* resourceType = nullptr;
+        if (!isPointerToResourceType(globalInst, resourceType))
+            continue;
+        visited.add(globalInst);
+        workList.add(globalInst);
+    }
+
+    List<IRDebugVar*> debugVars;
+    for (Index i = 0; i < workList.getCount(); i++)
+    {
+        for (auto use = workList[i]->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+            // A debug variable has no type operand, so a type that it uses is its own type.
+            if (auto debugVar = as<IRDebugVar>(user))
+                debugVars.add(debugVar);
+            else if (as<IRType>(user) && visited.add(user))
+                workList.add(user);
+        }
+    }
+
+    for (auto debugVar : debugVars)
+        removeDebugVar(debugVar);
+    return debugVars.getCount() != 0;
+}
+
 void checkUnsupportedPointersToResources(
     IRModule* module,
     TargetRequest* target,
@@ -823,12 +869,10 @@ void checkUnsupportedPointersToResources(
     // checked once, whatever uses it: a parameter, a local variable, a field or a function.
     for (auto globalInst : module->getGlobalInsts())
     {
-        if (!isUserPointerType(globalInst))
+        IRType* resourceType = nullptr;
+        if (!isPointerToResourceType(globalInst, resourceType))
             continue;
         auto valueType = cast<IRPtrType>(globalInst)->getValueType();
-        IRType* resourceType = nullptr;
-        if (!isOpaqueType(valueType, &resourceType))
-            continue;
 
         // For `p->texture`, with `p` a pointer to a struct, the address of the field has a pointer
         // type of its own. The type of `p` is the one to report, because a pointer to a resource
