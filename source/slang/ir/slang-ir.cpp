@@ -5246,14 +5246,6 @@ void ModuleLinkingInfo::_build(IRModule* module)
 
     for (auto inst : module->getGlobalInsts())
     {
-        auto annotation = as<IRAnnotation>(inst);
-        if (annotation)
-        {
-            if (annotation->getParent() == moduleInst)
-                m_instAnnotationMap[annotation->getTarget()].add(annotation);
-            continue;
-        }
-
         if (auto hashedStringLits = as<IRGlobalHashedStringLiterals>(inst))
         {
             SLANG_RELEASE_ASSERT(
@@ -5266,10 +5258,22 @@ void ModuleLinkingInfo::_build(IRModule* module)
 
         bool isHLSLExported = false;
         bool isKnownBuiltin = false;
+        bool hasLinkage = false;
         for (auto decoration : inst->getDecorations())
         {
             switch (decoration->getOp())
             {
+            case kIROp_ImportDecoration:
+            case kIROp_ExportDecoration:
+                // Match buildMangledNameToGlobalInstMap, which uses only
+                // the first linkage decoration on each global.
+                if (!hasLinkage)
+                {
+                    m_linkageNames.add(as<IRLinkageDecoration>(decoration)->getMangledName());
+                    hasLinkage = true;
+                }
+                break;
+
             case kIROp_HLSLExportDecoration:
             case kIROp_DownstreamModuleExportDecoration:
                 isHLSLExported = true;
@@ -5284,6 +5288,12 @@ void ModuleLinkingInfo::_build(IRModule* module)
             }
         }
 
+        if (auto annotation = as<IRAnnotation>(inst))
+        {
+            if (annotation->getParent() == moduleInst)
+                m_instAnnotationMap[annotation->getTarget()].add(annotation);
+            continue;
+        }
         if (isHLSLExported)
             m_hlslExports.add(inst);
         if (isKnownBuiltin)

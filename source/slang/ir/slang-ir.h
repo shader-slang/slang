@@ -2111,6 +2111,14 @@ struct ModuleLinkingInfo : RefObject
     /// The result is only valid while the module is unchanged from when this info was built.
     ArrayView<IRAnnotation*> getAnnotationsForTarget(IRInst* target);
 
+    /// The first linkage name on each global, as used for symbol resolution.
+    /// The owning module supplies the string storage. Invalidate its linking
+    /// info when linkage decorations change, before using these names again.
+    ConstArrayView<UnownedStringSlice> getLinkageNames() const
+    {
+        return m_linkageNames.getArrayView();
+    }
+
     /// Query the acceleration cache for global HLSL/downstream exports.
     /// The result is only valid while the module is unchanged from when this info was built.
     ArrayView<IRInst*> getHLSLExports() { return m_hlslExports.getArrayView(); }
@@ -2137,6 +2145,7 @@ private:
     InstAnnotationMap m_instAnnotationMap;
 
     // Acceleration caches for linker decisions that previously scanned all global instructions.
+    List<UnownedStringSlice> m_linkageNames;
     List<IRInst*> m_hlslExports;
     List<IRInst*> m_globalParams;
     List<IRInst*> m_knownBuiltins;

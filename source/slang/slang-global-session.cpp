@@ -722,11 +722,15 @@ SlangResult Session::_readBuiltinModule(
     // After the AST module has been read in, we next look
     // to deserialize the IR module.
     //
-    RefPtr<IRModule> irModule;
-    SLANG_RETURN_ON_FAIL(readSerializedModuleIR(irChunk, this, sourceLocReader, irModule));
-
-    irModule->setName(module->getNameObj());
-    module->setIRModule(irModule);
+    RefPtr<BuiltinIR> builtin;
+    SLANG_RETURN_ON_FAIL(readSerializedBuiltinIR(
+        irChunk,
+        this,
+        sourceLocReader,
+        module->getNameObj(),
+        builtin,
+        fileContents));
+    module->setBuiltinIR(builtin);
 
     // Put in the loaded module map
     linkage->mapNameToLoadedModules.add(sessionNamePool->getName(moduleName), module);

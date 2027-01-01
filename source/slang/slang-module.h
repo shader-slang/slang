@@ -7,6 +7,7 @@
 //
 
 #include "core/slang-string-util.h"
+#include "slang-builtin-ir.h"
 #include "slang-entry-point.h"
 #include "slang-linkable.h"
 #include "slang/ast/slang-ast-builder.h"
@@ -318,8 +319,24 @@ public:
     /// Get the AST for the module (if it has been parsed)
     ModuleDecl* getModuleDecl() { return m_moduleDecl; }
 
-    /// The the IR for the module (if it has been generated)
-    IRModule* getIRModule() { return m_irModule; }
+    /// Returns complete IR, including when a builtin is stored as an archive.
+    IRModule* getIRModule()
+    {
+        return m_builtinIR ? m_builtinIR->getFullModule() : m_irModule.Ptr();
+    }
+
+    // Once a client has requested the complete module, subsequent links should
+    // use that same IR, including any edits the client has made to it.
+    BuiltinIR* getDeferredBuiltinIR() const
+    {
+        return m_builtinIR && !m_builtinIR->isFullyLoaded() ? m_builtinIR.Ptr() : nullptr;
+    }
+
+    void setBuiltinIR(BuiltinIR* source)
+    {
+        SLANG_ASSERT(!m_irModule && !m_builtinIR);
+        m_builtinIR = source;
+    }
 
     /// Get the list of other modules this module depends on
     List<Module*> const& getModuleDependencyList()
@@ -353,7 +370,11 @@ public:
     ///
     /// This should only be called once, during creation of the module.
     ///
-    void setIRModule(IRModule* irModule) { m_irModule = irModule; }
+    void setIRModule(IRModule* irModule)
+    {
+        m_irModule = irModule;
+        m_builtinIR = nullptr;
+    }
 
     Index getEntryPointCount() SLANG_OVERRIDE { return 0; }
     RefPtr<EntryPoint> getEntryPoint(Index index) SLANG_OVERRIDE
@@ -478,6 +499,7 @@ private:
 
     // The IR for the module
     RefPtr<IRModule> m_irModule = nullptr;
+    RefPtr<BuiltinIR> m_builtinIR;
 
     List<ShaderParamInfo> m_shaderParams;
     SpecializationParams m_specializationParams;

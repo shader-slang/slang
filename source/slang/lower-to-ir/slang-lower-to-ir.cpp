@@ -540,6 +540,27 @@ struct SharedIRGenContext
     // prelink into the current module after lowering.
     List<IRInst*> externalSymbolsToPrelink;
 
+    List<BuiltinIR*> prelinkBuiltins;
+
+    /// Append matching symbols, materializing deferred definitions if needed and
+    /// recording their library for prelink locking. Keep the returned lock while
+    /// inspecting builtin symbols and release it before requesting another load.
+    BuiltinIR::ReadLock findImportedSymbols(
+        Module* owner,
+        const String& name,
+        List<IRInst*>& symbols)
+    {
+        if (auto builtin = owner->getDeferredBuiltinIR())
+        {
+            if (!prelinkBuiltins.contains(builtin))
+                prelinkBuiltins.add(builtin);
+            return builtin->findSymbols(name.getUnownedSlice(), symbols);
+        }
+        if (auto irModule = owner->getIRModule())
+            symbols.addRange(irModule->findSymbolByMangledName(name));
+        return {};
+    }
+
     // The local variables that hold by-value parameters whose type can hold a class reference.
     List<IRVar*> paramVarsThatCanHoldClassReference;
 
@@ -12743,12 +12764,9 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // Absent while the builtin modules are themselves being built:
         // `autodiff.meta.slang` imports `core.meta.slang` before core has lowered
         // IR to borrow.
-        auto owningIRModule = owningModule->getIRModule();
-        if (!owningIRModule)
-            return false;
-
         String mangledName = getMangledName(context->astBuilder, decl);
-        auto symbols = owningIRModule->findSymbolByMangledName(mangledName);
+        List<IRInst*> symbols;
+        auto readLock = context->shared->findImportedSymbols(owningModule, mangledName, symbols);
 
         // Search the list rather than taking the first entry: a mangled name maps
         // to a *list* of symbols, and only one of them is the interface. Finding
@@ -12786,6 +12804,11 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         if (!borrowedSymbol)
             return false;
 
+        // The name literal stays alive when the module grows. Release the
+        // read lock before nested declaration lowering can load more symbols.
+        auto borrowedName = getMangledName(borrowedSymbol);
+        readLock = {};
+
         NestedContext declContext(this);
         auto declBuilder = declContext.getBuilder();
         auto declSubContext = declContext.getContext();
@@ -12805,7 +12828,7 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         // halves are in hand at this point, which is the only place the failure can
         // still be attributed to the code that caused it.
         SLANG_RELEASE_ASSERT(
-            getMangledName(declVal) == getMangledName(borrowedSymbol) &&
+            getMangledName(declVal) == borrowedName &&
             "borrowed interface declaration and its prelink symbol disagree on the mangled name");
 
         context->shared->externalSymbolsToPrelink.add(borrowedSymbol);
@@ -14641,10 +14664,10 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
             // the body of the IRFunc from the imported module to the current module.
             //
             auto importedModule = getModule(decl);
-            auto irModule = importedModule->getIRModule();
-            SLANG_ASSERT(irModule && "Module containing imported decl does not have an IRModule.");
             String mangledName = getMangledName(context->astBuilder, decl);
-            auto importedFunc = irModule->findSymbolByMangledName(mangledName);
+            List<IRInst*> importedFunc;
+            auto readLock =
+                subContext->shared->findImportedSymbols(importedModule, mangledName, importedFunc);
             SLANG_ASSERT(importedFunc.getCount() > 0);
             subContext->shared->externalSymbolsToPrelink.add(importedFunc[0]);
         }
@@ -16448,7 +16471,13 @@ RefPtr<IRModule> generateIRForTranslationUnit(
 
     // Before we can do any validation, we need to prelink [unsafeForceInlineEarly]
     // functions.
-    prelinkIR(translationUnit->module, module, context->shared->externalSymbolsToPrelink);
+    {
+        // No loads occur during cloning. A writer only locks its own library.
+        List<BuiltinIR::ReadLock> readLocks;
+        for (auto builtin : context->shared->prelinkBuiltins)
+            readLocks.add(builtin->lockForRead());
+        prelinkIR(translationUnit->module, module, context->shared->externalSymbolsToPrelink);
+    }
 
     // First, lower error handling logic into normal control flow.
     // This includes lowering throwing functions into functions that
