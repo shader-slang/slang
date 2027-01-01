@@ -4141,6 +4141,90 @@ static bool isMissingRequiredClassReferenceInitializer(
     return true;
 }
 
+// Checks whether a folded initializer refers to its own declaration.
+// For `extern static const int A = A + 1`, folding keeps A symbolic and does not
+// visit its initializer. This check catches the direct cycle before IR lowering
+// recurses into it (issue #14556); cycles through other declarations are not followed.
+static bool _linkTimeIntValReferencesDecl(Val* val, Decl* decl)
+{
+    if (!val)
+        return false;
+    if (auto declRefIntVal = as<DeclRefIntVal>(val))
+        return declRefIntVal->getDeclRef().getDecl() == decl;
+    if (auto cast = as<TypeCastIntVal>(val))
+        return _linkTimeIntValReferencesDecl(cast->getBase(), decl);
+    if (auto op = as<BuiltinOperationIntVal>(val))
+    {
+        for (auto arg : op->getArgs())
+            if (_linkTimeIntValReferencesDecl(arg, decl))
+                return true;
+        return false;
+    }
+    if (auto poly = as<PolynomialIntVal>(val))
+    {
+        for (auto term : poly->getTerms())
+            for (auto factor : term->getParamFactors())
+                if (_linkTimeIntValReferencesDecl(factor->getParam(), decl))
+                    return true;
+        return false;
+    }
+    return false;
+}
+
+// Checks whether the checked initializer expression refers to its own declaration.
+// Unlike the folded-value check above, this inspects the expression before constant
+// folding can cancel the reference away. For `extern static const int A = A - A`, folding
+// returns 0 with no surviving reference, so only this expression walk catches the cycle.
+// A reference to a different declaration, as in `B = A + 3`, is left to resolve at link time.
+static bool _initExprReferencesDecl(Expr* expr, Decl* decl)
+{
+    if (!expr)
+        return false;
+    if (auto declRefExpr = as<DeclRefExpr>(expr))
+        return declRefExpr->declRef.getDecl() == decl;
+    if (auto parenExpr = as<ParenExpr>(expr))
+        return _initExprReferencesDecl(parenExpr->base, decl);
+    if (auto builtinCastExpr = as<BuiltinCastExpr>(expr))
+        return _initExprReferencesDecl(builtinCastExpr->base, decl);
+    if (auto memberExpr = as<MemberExpr>(expr))
+        return _initExprReferencesDecl(memberExpr->baseExpression, decl);
+    if (auto swizzleExpr = as<SwizzleExpr>(expr))
+        return _initExprReferencesDecl(swizzleExpr->base, decl);
+    if (auto indexExpr = as<IndexExpr>(expr))
+    {
+        if (_initExprReferencesDecl(indexExpr->baseExpression, decl))
+            return true;
+        for (auto idx : indexExpr->indexExprs)
+            if (_initExprReferencesDecl(idx, decl))
+                return true;
+        return false;
+    }
+    if (auto builtinOpExpr = as<BuiltinOperatorExpr>(expr))
+    {
+        for (auto arg : builtinOpExpr->arguments)
+            if (_initExprReferencesDecl(arg, decl))
+                return true;
+        return false;
+    }
+    if (auto invokeExpr = as<InvokeExpr>(expr))
+    {
+        if (_initExprReferencesDecl(invokeExpr->functionExpr, decl))
+            return true;
+        for (auto arg : invokeExpr->arguments)
+            if (_initExprReferencesDecl(arg, decl))
+                return true;
+        return false;
+    }
+    if (auto initListExpr = as<InitializerListExpr>(expr))
+    {
+        for (auto arg : initListExpr->args)
+            if (_initExprReferencesDecl(arg, decl))
+                return true;
+        return false;
+    }
+    return false;
+}
+
 void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
 {
     DiagnoseIsAllowedInitExpr(varDecl, getSink());
@@ -4197,7 +4281,33 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
         //
         if (!varDecl->val)
         {
-            varDecl->val = _validateCircularVarDefinition(varDecl);
+            // Store the checked initializer as the extern's overridable default.
+            // For `extern static const int B = A + 1`, A stays symbolic until linking.
+            // Folding B as a reference here would store B itself and never resolve it.
+            // A direct self-reference is diagnosed before it reaches IR lowering.
+            if (varDecl->hasModifier<ExternModifier>() && varDecl->hasModifier<ConstModifier>() &&
+                isScalarIntegerType(varDecl->type))
+            {
+                varDecl->val =
+                    tryConstantFoldExpr(initExpr, ConstantFoldingKind::LinkTime, nullptr);
+                // A direct self-reference is a circular definition. The folded-value check
+                // catches references that survive folding (A + 1); the expression check catches
+                // those that folding cancels away (A - A). Either way, diagnose before the
+                // initializer can reach IR lowering's unguarded recursion (issue #14556).
+                if (varDecl->val &&
+                    (_linkTimeIntValReferencesDecl(varDecl->val, varDecl) ||
+                     _initExprReferencesDecl(initExpr, varDecl)))
+                {
+                    getSink()->diagnose(
+                        Diagnostics::VariableUsedInItsOwnDefinition{.decl = varDecl});
+                    varDecl->val =
+                        m_astBuilder->getOrCreate<ErrorIntVal>(m_astBuilder->getIntType());
+                }
+            }
+            if (!varDecl->val)
+            {
+                varDecl->val = _validateCircularVarDefinition(varDecl);
+            }
             // If this is a global `static const` variable and we still couldn't constant-fold
             // its initializer (and no new error was emitted during init checking, e.g. for an
             // undefined identifier, a circular definition, or a type error), check whether the

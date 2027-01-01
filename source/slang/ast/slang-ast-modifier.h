@@ -1103,8 +1103,12 @@ FIDDLE()
 class GLSLBindingAttribute : public Attribute
 {
     FIDDLE(...)
-    FIDDLE() int32_t binding = 0;
-    FIDDLE() int32_t set = 0;
+    // Descriptor indices, kept symbolic until parameter binding resolves them
+    // against the linked program. A missing argument stays null and defaults to 0.
+    // GLSL binding/set qualifiers are validated separately, so a later qualifier
+    // must preserve the value supplied by an earlier one.
+    FIDDLE() IntVal* binding = nullptr;
+    FIDDLE() IntVal* set = nullptr;
 };
 
 FIDDLE()
@@ -1123,7 +1127,8 @@ FIDDLE()
 class GLSLOffsetLayoutAttribute : public Attribute
 {
     FIDDLE(...)
-    FIDDLE() int64_t offset;
+    // Error recovery may leave the offset unset while later checks still read it.
+    FIDDLE() int64_t offset = 0;
 };
 
 // Implicitly added offset qualifier when no offset is specified.

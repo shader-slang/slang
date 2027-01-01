@@ -1137,6 +1137,70 @@ static bool _maybeDiagnoseMissingVulkanLayoutModifier(
     return false;
 }
 
+// Resolves binding/set arguments to descriptor indices using the linked program.
+// For example, `extern static const int Slot = 3; [[vk::binding(Slot)]]` uses
+// binding 3 unless a linked module overrides Slot. An omitted argument defaults to 0.
+// Unresolved values and values outside uint32 are diagnosed and replaced with 0 so
+// layout can continue collecting errors without adding a whole-space binding error.
+static void _resolveGLSLBindingAttribute(
+    ParameterBindingContext* context,
+    GLSLBindingAttribute* attr,
+    IntegerLiteralValue& outBinding,
+    IntegerLiteralValue& outSet)
+{
+    outBinding = 0;
+    outSet = 0;
+    auto program = context->getTargetProgram()->getProgram();
+    bool anyUnresolved = false;
+    bool bindingOutOfRange = false;
+    bool setOutOfRange = false;
+    IntegerLiteralValue outOfRangeBindingValue = 0;
+    IntegerLiteralValue outOfRangeSetValue = 0;
+    if (attr->binding)
+    {
+        if (auto bindingVal = program->tryFoldIntVal(attr->binding))
+        {
+            outBinding = bindingVal->getValue();
+            if (outBinding < 0 || outBinding > 0xFFFFFFFF)
+            {
+                bindingOutOfRange = true;
+                outOfRangeBindingValue = outBinding;
+                outBinding = 0;
+            }
+        }
+        else
+            anyUnresolved = true;
+    }
+    if (attr->set)
+    {
+        if (auto setVal = program->tryFoldIntVal(attr->set))
+        {
+            outSet = setVal->getValue();
+            if (outSet < 0 || outSet > 0xFFFFFFFF)
+            {
+                setOutOfRange = true;
+                outOfRangeSetValue = outSet;
+                outSet = 0;
+            }
+        }
+        else
+            anyUnresolved = true;
+    }
+    // Report each error category once per attribute. If both values are out of
+    // range, report the binding value to avoid two errors at the same location.
+    if (bindingOutOfRange || setOutOfRange)
+    {
+        getSink(context)->diagnose(Diagnostics::BindingAttributeValueOutOfRange{
+            .value = (bindingOutOfRange ? outOfRangeBindingValue : outOfRangeSetValue),
+            .location = attr->loc});
+    }
+    if (anyUnresolved)
+    {
+        getSink(context)->diagnose(
+            Diagnostics::BindingAttributeRequiresConcreteValue{.location = attr->loc});
+    }
+}
+
 static void addExplicitParameterBindings_GLSL(
     ParameterBindingContext* context,
     RefPtr<ParameterInfo> parameterInfo,
@@ -1251,9 +1315,12 @@ static void addExplicitParameterBindings_GLSL(
             // Try to find `binding` and `set`
             if (auto glslBindingAttr = varDecl.getDecl()->findModifier<GLSLBindingAttribute>())
             {
+                IntegerLiteralValue binding;
+                IntegerLiteralValue set;
+                _resolveGLSLBindingAttribute(context, glslBindingAttr, binding, set);
                 info[kResInfo].resInfo = foundResInfo;
-                info[kResInfo].semanticInfo.index = glslBindingAttr->binding;
-                info[kResInfo].semanticInfo.space = glslBindingAttr->set;
+                info[kResInfo].semanticInfo.index = binding;
+                info[kResInfo].semanticInfo.space = set;
             }
         }
         else if (
@@ -1264,15 +1331,18 @@ static void addExplicitParameterBindings_GLSL(
             // Try to find `set`
             if (auto attr = varDecl.getDecl()->findModifier<GLSLBindingAttribute>())
             {
+                IntegerLiteralValue binding;
+                IntegerLiteralValue set;
+                _resolveGLSLBindingAttribute(context, attr, binding, set);
                 info[kResInfo].resInfo = foundResInfo;
-                if (attr->binding != 0)
+                if (binding != 0)
                 {
                     getSink(context)->diagnose(Diagnostics::WholeSpaceParameterRequiresZeroBinding{
                         .paramName = varDecl.getName(),
-                        .binding = (int64_t)attr->binding,
+                        .binding = binding,
                         .location = attr->loc});
                 }
-                info[kResInfo].semanticInfo.index = attr->set;
+                info[kResInfo].semanticInfo.index = set;
                 info[kResInfo].semanticInfo.space = 0;
             }
         }
@@ -1521,25 +1591,28 @@ static bool addExplicitVkBindingForEntryPointParameter(
     {
         if (auto explicitResourceInfo = findVkBindingEntryPointParameterResourceInfo(varLayout))
         {
+            IntegerLiteralValue binding;
+            IntegerLiteralValue set;
+            _resolveGLSLBindingAttribute(context, attr, binding, set);
             LayoutSemanticInfo semanticInfo;
             LayoutSize count = explicitResourceInfo->count;
             if (explicitResourceInfo->kind == LayoutResourceKind::DescriptorTableSlot)
             {
                 semanticInfo.kind = LayoutResourceKind::DescriptorTableSlot;
-                semanticInfo.index = attr->binding;
-                semanticInfo.space = attr->set;
+                semanticInfo.index = binding;
+                semanticInfo.space = set;
             }
             else if (explicitResourceInfo->kind == LayoutResourceKind::SubElementRegisterSpace)
             {
                 semanticInfo.kind = LayoutResourceKind::SubElementRegisterSpace;
-                if (attr->binding != 0)
+                if (binding != 0)
                 {
                     getSink(context)->diagnose(Diagnostics::WholeSpaceParameterRequiresZeroBinding{
                         .paramName = varDecl.getName(),
-                        .binding = (int64_t)attr->binding,
+                        .binding = binding,
                         .location = attr->loc});
                 }
-                semanticInfo.index = attr->set;
+                semanticInfo.index = set;
                 semanticInfo.space = 0;
             }
             else
