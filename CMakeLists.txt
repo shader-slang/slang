@@ -203,6 +203,16 @@ option(
     "Enable Clang time trace profiling for build analysis"
 )
 option(SLANG_ENABLE_PCH "Enable precompiled headers for faster builds" ON)
+if(
+    SLANG_ENABLE_PCH
+    AND SLANG_ENABLE_COVERAGE
+    AND CMAKE_CXX_COMPILER_ID MATCHES "Clang"
+)
+    # CMake's Clang PCH wrapper marks project headers as system headers.
+    # Clang can then omit coverage mappings for inline functions in those headers.
+    message(STATUS "Disabling precompiled headers for Clang coverage")
+    set(SLANG_ENABLE_PCH OFF)
+endif()
 
 option(
     SLANG_STANDARD_MODULE_DEVELOP_BUILD
