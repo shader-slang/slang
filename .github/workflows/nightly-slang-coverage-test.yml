@@ -405,6 +405,17 @@ jobs:
 
           LIBSLANG="$BUILD_DIR/$CONFIG/lib/libslang.$LIB_EXT"
 
+          # -dump lists mismatched function names and hashes on stderr. Run it
+          # separately because it also adds debug output to the report on stdout.
+          if $LLVM_COV report -dump "$LIBSLANG" -instr-profile="$COVERAGE_DIR/slang-test.profdata" \
+            > /dev/null 2> llvm-cov-mismatches.txt; then
+            awk '/^hash-mismatch:/ { count++ }
+                 END { printf "LLVM coverage mismatches: %d (see llvm-cov-mismatches.txt)\n", count }' \
+              llvm-cov-mismatches.txt
+          else
+            echo "::warning::Could not collect LLVM coverage diagnostics. See llvm-cov-mismatches.txt."
+          fi
+
           # Load slangc compiler-only ignore patterns (shared definition)
           source tools/coverage/slangc-ignore-patterns.sh
 
@@ -595,12 +606,10 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: coverage-${{ matrix.os }}-${{ matrix.platform }}
-          # coverage-html-slangc/ and libslang.* are Linux/macOS-only; the
-          # Cobertura XML and slangc LCOV are Windows-only;
-          # coverage-report*.txt are Linux/macOS-only (llvm-cov report
-          # text, not produced from OpenCppCoverage).
-          # upload-artifact silently skips missing paths, so one path
-          # list works for all OSes.
+          # Linux and macOS use LLVM. Keep the profile and matching library
+          # together so the mismatch diagnostics can be reproduced locally.
+          # Windows produces Cobertura XML and slangc LCOV instead.
+          # upload-artifact skips paths that don't exist on the current OS.
           path: |
             coverage-summary.json
             coverage-report.txt
@@ -608,8 +617,10 @@ jobs:
             coverage-html/
             coverage-html-slangc/
             coverage-slangc.lcov
-            build/${{ matrix.config }}/coverage-data/slang-test.profdata
-            build/${{ matrix.config }}/lib/libslang.*
+            llvm-cov-mismatches.txt
+            build/coverage-data/slang-test.profdata
+            build/RelWithDebInfo/lib/libslang.so
+            build/RelWithDebInfo/lib/libslang.dylib
             build/coverage-data/full.cobertura.xml
           retention-days: 7
 
