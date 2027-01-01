@@ -130,6 +130,83 @@ SLANG_UNIT_TEST(checkedStructPreservesFieldOrderAndTypes, NoRenderApi)
     SLANG_CHECK(fieldTypes[2]->equals(floatType));
 }
 
+// Box<Counter> holds a required reference just like Direct. Reading the type
+// from the field declaration alone would see T in every Box. Lowering walks
+// the fields again and can still mark item correctly, so check the aggregate
+// type here before relying on its IR decorations.
+SLANG_UNIT_TEST(classReferenceKindUsesSubstitutedFieldTypes, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    auto module = env.checkModuleFromSource(
+        "classReferenceKindUsesSubstitutedFieldTypes",
+        "// A Counter field requires an initialized reference.\n"
+        "class Counter { int value; __init(int n) { value = n; } }\n"
+        "// Direct declares the reference without generic substitution.\n"
+        "struct Direct { Counter item; }\n"
+        "// The type argument determines whether item holds a reference.\n"
+        "struct Box<T> { T item; }\n"
+        "void inspect(Direct direct, Box<Counter> concrete, Box<int> scalar,\n"
+        "             Box<Optional<Counter>> maybe) {}\n");
+    SLANG_CHECK_ABORT(module != nullptr);
+
+    auto inspect = findMemberDecl<FuncDecl>(module->getModuleDecl(), "inspect");
+    SLANG_CHECK_ABORT(inspect != nullptr);
+    auto direct = findMemberDecl<ParamDecl>(inspect, "direct");
+    auto concrete = findMemberDecl<ParamDecl>(inspect, "concrete");
+    auto scalar = findMemberDecl<ParamDecl>(inspect, "scalar");
+    auto maybe = findMemberDecl<ParamDecl>(inspect, "maybe");
+    SLANG_CHECK_ABORT(direct && concrete && scalar && maybe);
+    SLANG_CHECK_ABORT(
+        direct->getType() && concrete->getType() && scalar->getType() && maybe->getType());
+
+    using Kind = HeldClassReferenceKind;
+    auto builder = env.getASTBuilder();
+    SLANG_CHECK(getHeldClassReferenceKind(builder, direct->getType()) == Kind::Required);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, concrete->getType()) == Kind::Required);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, scalar->getType()) == Kind::None);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, maybe->getType()) == Kind::Optional);
+
+    // Lowering reuses a cache across the module. The kind of a concrete
+    // instantiation must be independent of which one was queried first.
+    HeldClassReferenceKindCache scalarFirst;
+    SLANG_CHECK(getHeldClassReferenceKind(builder, scalar->getType(), &scalarFirst) == Kind::None);
+    SLANG_CHECK(
+        getHeldClassReferenceKind(builder, concrete->getType(), &scalarFirst) == Kind::Required);
+
+    HeldClassReferenceKindCache classFirst;
+    SLANG_CHECK(
+        getHeldClassReferenceKind(builder, concrete->getType(), &classFirst) == Kind::Required);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, scalar->getType(), &classFirst) == Kind::None);
+}
+
+// Visiting Counter through Optional first must leave the required reference
+// visible when the same walk reaches the direct Counter field.
+SLANG_UNIT_TEST(requiredClassReferenceSurvivesOptionalSibling, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    auto module = env.checkModuleFromSource(
+        "requiredClassReferenceSurvivesOptionalSibling",
+        "// A Counter field requires an initialized reference.\n"
+        "class Counter { int value; __init(int n) { value = n; } }\n"
+        "// Either field order must retain the required reference beside the optional one.\n"
+        "struct Pair<A, B> { A first; B second; }\n"
+        "void inspect(Pair<Optional<Counter>, Counter> optionalFirst,\n"
+        "             Pair<Counter, Optional<Counter>> requiredFirst) {}\n");
+    SLANG_CHECK_ABORT(module != nullptr);
+
+    auto inspect = findMemberDecl<FuncDecl>(module->getModuleDecl(), "inspect");
+    SLANG_CHECK_ABORT(inspect != nullptr);
+    auto optionalFirst = findMemberDecl<ParamDecl>(inspect, "optionalFirst");
+    auto requiredFirst = findMemberDecl<ParamDecl>(inspect, "requiredFirst");
+    SLANG_CHECK_ABORT(optionalFirst && requiredFirst);
+    SLANG_CHECK_ABORT(optionalFirst->getType() && requiredFirst->getType());
+
+    auto builder = env.getASTBuilder();
+    using Kind = HeldClassReferenceKind;
+    SLANG_CHECK(getHeldClassReferenceKind(builder, optionalFirst->getType()) == Kind::Required);
+    SLANG_CHECK(getHeldClassReferenceKind(builder, requiredFirst->getType()) == Kind::Required);
+}
+
 // A checked declaration can be mangled, and overloads that differ only in
 // parameter types receive different mangled names. Mangling is what keeps
 // overloads distinct across separately-compiled modules, so a collision here
