@@ -174,6 +174,12 @@ public:
 
     Dictionary<TypeLayoutKey, RefPtr<TypeLayout>>& getTypeLayouts() { return typeLayouts; }
 
+    /// The layouts that the pointer type layouts in `typeLayouts` point to.
+    ///
+    /// A `PointerTypeLayout` does not own the layout of its value type, so this list is what
+    /// keeps those layouts alive for as long as the layouts in `typeLayouts`.
+    List<RefPtr<TypeLayout>> pointerValueTypeLayouts;
+
     TypeLayout* getTypeLayout(Type* type, slang::LayoutRules rules);
 
     CompilerOptionSet& getOptionSet() { return optionSet; }
