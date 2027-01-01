@@ -1153,9 +1153,20 @@ struct TypeInliningPass : InliningPassBase
                     if (!arg)
                         return true;
 
+                    // `[noinline]` is the user asking to keep the call boundary. Keep it when
+                    // the argument itself is a forwarded function parameter: SPIR-V accepts a
+                    // parameter as a memory object, so the callee can keep its signature and
+                    // callers stop expanding a large callee. This does not apply to an address
+                    // derived from the parameter (such as a struct field): legalization copies
+                    // those into a temporary variable, which changes aliasing and is not valid
+                    // for atomics on shared or buffer memory.
+                    if (callee->findDecoration<IRNoInlineDecoration>() && as<IRParam>(arg))
+                        return false;
+
+                    auto rootAddr = getRootAddr(arg);
+
                     // If the argument is a refernece to a local variable "memory object",
                     // we don't need to inline.
-                    auto rootAddr = getRootAddr(arg);
                     if (as<IRVar>(rootAddr) || as<IRGlobalVar>(rootAddr))
                         return false;
 
