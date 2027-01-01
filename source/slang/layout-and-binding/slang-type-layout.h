@@ -1035,13 +1035,16 @@ public:
     // Should this derive from SequenceTypeLayout? A pointer is kind of like an array without
     // bounds - in that it can be indexed. Of it it can be looked at as an indirection to a value.
     // Is the "Just Work"iness applicable?
-    // TODO(Yong):
-    // This reference can lead to memory leak when we have `struct S{  S* f; };`
-    // where `f` will have a var layout whose type layout is a pointer type layout
-    // whose valueTypeLayout is the layout for `S` itself, forming a cycle.
-    // We need to stop using reference pointers for layouts and instead allocate all
-    // type layout object from MemoryArena on the linkage.
-    RefPtr<TypeLayout> valueTypeLayout;
+
+    /// The layout of the type that the pointer points to.
+    ///
+    /// A pointer type layout does not own the layout of its value type, because the value type
+    /// can contain the pointer: in `struct Node { Node* next; }` the layout of `Node` owns the
+    /// layout of `next`, and an owning reference from there back to the layout of `Node` would
+    /// form a cycle that reference counting never releases. The value type layout is owned
+    /// instead by whatever requested the layouts being computed: a `ProgramLayout` or a
+    /// `TargetRequest`, in its `pointerValueTypeLayouts`.
+    TypeLayout* valueTypeLayout = nullptr;
 };
 
 // type layout for a variable with stream-output type
@@ -1270,6 +1273,12 @@ public:
 
     /// Holds all of the string literals that have been hashed
     StringSlicePool hashedStringLiteralPool;
+
+    /// The layouts that the pointer type layouts of this program layout point to.
+    ///
+    /// A `PointerTypeLayout` does not own the layout of its value type, so this list is what
+    /// keeps those layouts alive for as long as the program layout.
+    List<RefPtr<TypeLayout>> pointerValueTypeLayouts;
 
     /// The descriptor set/space index reserved for descriptor-handle-capable targets.
     ///
@@ -1720,7 +1729,7 @@ void getMatrixLayoutAxisCounts(
 
 /// Get layout information for a simple varying parameter type.
 ///
-/// A simple varying parameter is a scalar, vector, or matrix.
+/// A simple varying parameter is a scalar, vector, matrix, or pointer.
 ///
 RefPtr<TypeLayout> getSimpleVaryingParameterTypeLayout(
     TypeLayoutContext const& context,
