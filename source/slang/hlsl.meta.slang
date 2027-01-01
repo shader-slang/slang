@@ -15905,13 +15905,9 @@ T rint(T x)
         // Check if the value is exactly halfway between two integers
         if (abs(x - nearest) == T(0.5))
         {
-            // If halfway, choose the even number
-            if ((nearest / T(2)) * T(2) != nearest)
-            {
-                // If the nearest number is odd,
-                // move to the closest even number
-                nearest -= ((x < nearest) ? T(1) : T(-1));
-            }
+            // If halfway, choose the even number. Halving a halfway value is exact and
+            // never gives another halfway value, so `round` cannot be ambiguous here.
+            nearest = T(2) * round(x * T(0.5));
         }
         return nearest;
     }
