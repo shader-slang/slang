@@ -275,7 +275,10 @@ void MetalSourceEmitter::emitEntryPointAttributesImpl(
 
     const auto emitRequiredThreadsPerThreadgroup = [&]()
     {
-        if (getTargetCaps().implies(CapabilityAtom::metallib_4_0))
+        // Metal accepts only literals here, so the host dispatches the size it sets for the
+        // function constant.
+        if (getTargetCaps().implies(CapabilityAtom::metallib_4_0) &&
+            !isMetalThreadGroupSizeSetByDispatch(irFunc))
         {
             Int sizeAlongAxis[kThreadGroupAxisCount];
             getComputeThreadGroupSize(irFunc, sizeAlongAxis);

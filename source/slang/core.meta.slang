@@ -4934,6 +4934,16 @@ attribute_syntax [numthreads(x: int, y: int = 1, z: int = 1)]   : NumThreadsAttr
 __attributeTarget(FuncDecl)
 attribute_syntax [NumThreads(x: int, y: int = 1, z: int = 1)]   : NumThreadsAttribute;
 
+/// Used on a compute, mesh or amplification entry point so that on Metal the dispatch call sets
+/// the threadgroup size, instead of `[numthreads]`.
+/// @remarks On Metal, the compiler does not emit `[[required_threads_per_threadgroup]]` for the
+/// entry point, and `WorkgroupSize()` reads `[[threads_per_threadgroup]]`. A specialization
+/// constant in `[numthreads]` has the same effect without this attribute, because Metal cannot use
+/// a function constant in `[[required_threads_per_threadgroup]]`.
+/// @remarks Other targets ignore this attribute and use the `[numthreads]` size.
+__attributeTarget(FuncDecl)
+attribute_syntax [metal_runtime_threads_per_threadgroup]   : MetalRuntimeThreadsPerThreadgroupAttribute;
+
 /// Indicate a compute shader entry point is only compatible with the specified wave size.
 /// On HLSL this is emitted as `[WaveSize(N)]`, and on WGSL as `@subgroup_size(N)` (with the
 /// `subgroups` and `subgroup_size_control` extensions). SPIR-V and GLSL have no in-shader form,

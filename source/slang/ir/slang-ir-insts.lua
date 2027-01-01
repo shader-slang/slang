@@ -1386,7 +1386,7 @@ local insts = {
 		},
 	},
 	-- An inst to represent the workgroup size of the calling entry point.
-	-- We will materialize this inst during `translateGlobalVaryingVar`.
+	-- We will materialize this inst during `materializeWorkGroupSize`.
 	{ GetWorkGroupSize = { hoistable = true } },
 	-- An inst that returns the current stage of the calling entry point.
 	{ GetCurrentStage = {} },
@@ -2206,6 +2206,9 @@ local insts = {
 			{ vulkanCallablePayloadIn = { struct_name = "VulkanCallablePayloadInDecoration" } },
 			{ earlyDepthStencil = { struct_name = "EarlyDepthStencilDecoration" } },
 			{ postDepthCoverage = { struct_name = "PostDepthCoverageDecoration" } },
+			-- marks a compute, mesh or amplification entry point whose Metal threadgroup size is
+			-- set by the dispatch call, from `[metal_runtime_threads_per_threadgroup]`.
+			{ metalRuntimeThreadsPerThreadgroup = { struct_name = "MetalRuntimeThreadsPerThreadgroupDecoration" } },
 			-- Marks a fragment entry point whose `gl_FragDepth` output is constrained to
 			-- only ever increase / decrease the fixed-function depth (HLSL
 			-- SV_DepthGreaterEqual / SV_DepthLessEqual). Carried on the entry point so the

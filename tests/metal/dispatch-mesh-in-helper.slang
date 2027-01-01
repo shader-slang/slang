@@ -22,7 +22,7 @@ void deadHelper(uint n)
 
 // METAL-NOT: _slang_mesh_payload
 // METAL-NOT: deadHelper
-// METAL: void taskA(uint3 {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
+// METAL: void taskA(uint {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
 // METAL: *_slang_mesh_payload = {{.*}}_slang_mgp.set_threadgroups_per_grid(uint3(
 [shader("amplification")]
 [numthreads(1, 1, 1)]
@@ -31,7 +31,7 @@ void taskA(uint tid : SV_GroupIndex)
     taskImpl(tid);
 }
 
-// METAL: void taskB(uint3 {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
+// METAL: void taskB(uint {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
 // METAL: *_slang_mesh_payload = {{.*}}_slang_mgp.set_threadgroups_per_grid(uint3(
 [shader("amplification")]
 [numthreads(1, 1, 1)]
@@ -40,7 +40,7 @@ void taskB(uint tid : SV_GroupIndex)
     taskImpl(tid + 1u);
 }
 
-// METAL: void taskBranch(uint3 {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
+// METAL: void taskBranch(uint {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
 // METAL: *_slang_mesh_payload = {{.*}}_slang_mgp.set_threadgroups_per_grid(uint3(
 // METAL: *_slang_mesh_payload = {{.*}}_slang_mgp.set_threadgroups_per_grid(uint3(
 [shader("amplification")]
@@ -65,7 +65,7 @@ void taskOuter(uint n)
 }
 
 // A call two helpers deep takes more than one inlining pass to reach the entry point.
-// METAL: void taskNested(uint3 {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
+// METAL: void taskNested(uint {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
 // METAL: *_slang_mesh_payload = {{.*}}_slang_mgp.set_threadgroups_per_grid(uint3(
 [shader("amplification")]
 [numthreads(1, 1, 1)]
@@ -81,7 +81,7 @@ void taskImplGeneric<int N>(uint n)
 }
 
 // A specialized generic helper is an ordinary function by the time the pass runs.
-// METAL: void taskGeneric(uint3 {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
+// METAL: void taskGeneric(uint {{[^,]*}}, Payload_0 object_data* _slang_mesh_payload {{[^,]*}}, mesh_grid_properties _slang_mgp)
 // METAL: *_slang_mesh_payload = {{.*}}_slang_mgp.set_threadgroups_per_grid(uint3(
 [shader("amplification")]
 [numthreads(1, 1, 1)]
@@ -91,7 +91,7 @@ void taskGeneric(uint tid : SV_GroupIndex)
 }
 
 // An entry point that never dispatches gets neither parameter.
-// METAL: void taskNone(uint3 {{[^,)]*}})
+// METAL: void taskNone(uint {{[^,)]*}})
 // METAL-NOT: _slang_mesh_payload
 [shader("amplification")]
 [numthreads(1, 1, 1)]
