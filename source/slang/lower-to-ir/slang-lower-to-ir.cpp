@@ -6612,41 +6612,18 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         UNREACHABLE_RETURN(LoweredValInfo());
     }
 
-    Type* getOriginalTypeFromModifiedType(Type* type)
-    {
-        auto innerType = type;
-        while (auto modifiedType = as<ModifiedType>(innerType))
-            innerType = modifiedType->getBase();
-        return innerType;
-    }
+    // A null pointer disables sharing for the current initializer.
+    Dictionary<Type*, IRInst*>* defaultStructValues = nullptr;
 
-    // True when this aggregate's concrete fields already exist at this point in lowering. Fields
-    // that only materialize during linking — a bodyless `extern struct X;` (`!hasBody`) or a
-    // link-time alias `export struct Foo : IFoo = Bar;` (`aliasedType`) — must not build a
-    // field-wise IRMakeStruct here, or it is emitted over an empty field list and reads out of
-    // bounds once specialization resolves the real fields (shader-slang/slang#12708).
-    // `SynthesizedStructDecl` is excluded for the same reason: it lowers to an autodiff-context
-    // type, not `VarDecl` fields.
-    //
-    // An `__intrinsic_type` declaration such as `Optional<T>` owns no fields either, although the
-    // core module declares it as a `struct`: `visitDeclRefType` lowers it to an IR type with an
-    // opcode of its own (`IROptionalType`), and an IRMakeStruct of that type is not a value of it.
-    //
-    // A class is not such an aggregate either: a value of a class type is a reference to an
-    // object, and an IRMakeStruct of the fields of the class is not a reference. A class
-    // reference has no default value, so `getDefaultVal` leaves it as a `DefaultConstruct`, which
-    // `checkSpecializedClassReferenceInitialization` reports if the program uses it.
-    static bool isConcreteFieldOwningAggregate(DeclRef<AggTypeDecl> aggTypeDeclRef)
-    {
-        auto decl = aggTypeDeclRef.getDecl();
-        if (!decl->hasBody || decl->aliasedType || decl->findModifier<IntrinsicTypeModifier>())
-            return false;
-        return aggTypeDeclRef.as<StructDecl>() || aggTypeDeclRef.as<GLSLInterfaceBlockDecl>();
-    }
-
+    /// Builds the default value of `type`. If semantic checking selected a user-defined
+    /// constructor, we lower the resulting call expression separately.
+    ///
+    /// In `struct Pair { Leaf a; Leaf b; };`, both fields can share a `makeStruct` result
+    /// when `Leaf` has no field initializers. If each enclosing struct contains two fields
+    /// of the previous type, constructing them independently doubles the work at each level.
     LoweredValInfo getDefaultVal(Type* type)
     {
-        type = getOriginalTypeFromModifiedType(type);
+        type = unwrapModifiedType(type);
 
         auto irType = lowerType(context, type);
         if (auto basicType = as<BasicExpressionType>(type); basicType)
@@ -6711,6 +6688,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             else if (auto aggTypeDeclRef = declRef.as<AggTypeDecl>();
                      aggTypeDeclRef && isConcreteFieldOwningAggregate(aggTypeDeclRef))
             {
+                IRInst* value;
+                if (defaultStructValues && defaultStructValues->tryGetValue(type, value))
+                    return LoweredValInfo::simple(value);
+
                 List<IRInst*> args;
 
                 if (auto structTypeDeclRef = aggTypeDeclRef.as<StructDecl>())
@@ -6732,8 +6713,10 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
                     args.add(irFieldVal);
                 }
 
-                return LoweredValInfo::simple(
-                    getBuilder()->emitMakeStruct(irType, args.getCount(), args.getBuffer()));
+                value = getBuilder()->emitMakeStruct(irType, args.getCount(), args.getBuffer());
+                if (defaultStructValues)
+                    defaultStructValues->add(type, value);
+                return LoweredValInfo::simple(value);
             }
         }
         return LoweredValInfo::simple(getBuilder()->emitDefaultConstruct(irType));
@@ -6745,18 +6728,23 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             getBuilder()->emitDefaultConstruct(lowerType(context, expr->type)));
     }
 
+    /// Builds the default value of a field after substituting the enclosing type's
+    /// generic arguments. We lower a typed empty list in the enclosing initializer so
+    /// repeated fields can share the same value.
     LoweredValInfo getDefaultVal(DeclRef<VarDeclBase> decl)
     {
-        if (auto initExpr = decl.getDecl()->initExpr)
+        if (auto initExpr = getFieldInitializerToEvaluate(decl.getDecl()))
         {
+            // For `uint id = nextID();`, each instance needs its own call. We clear
+            // `defaultStructValues` before lowering the call so we cannot cache an
+            // enclosing struct that contains its result.
+            defaultStructValues = nullptr;
             return lowerRValueExpr(context, initExpr);
         }
-        else
-        {
-            Type* type = decl.substitute(getASTBuilder(), decl.getDecl()->type);
-            SLANG_ASSERT(type);
-            return getDefaultVal(type);
-        }
+
+        auto type = getType(getASTBuilder(), decl);
+        SLANG_ASSERT(type);
+        return getDefaultVal(type);
     }
 
     LoweredValInfo visitMakeArrayFromElementExpr(MakeArrayFromElementExpr* expr)
@@ -6770,18 +6758,18 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             getBuilder()->emitMakeArrayFromElement(irType, irDefaultElement));
     }
 
+    /// Lowers a checked initializer list and supplies defaults for omitted elements.
+    /// For example, the checker supplies an empty list to zero-initialize `static Pair p;`
+    /// in HLSL. We share default struct values only within that list because an instruction
+    /// emitted for one initializer may not dominate a use in another.
     LoweredValInfo visitInitializerListExpr(InitializerListExpr* expr)
     {
-        // Allocate a temporary of the given type
         auto type = expr->type;
         IRType* irType = lowerType(context, type);
         List<IRInst*> args;
 
         UInt argCount = expr->args.getCount();
 
-        // If the initializer list was empty, then the user was
-        // asking for default initialization.
-        //
         if (argCount == 0)
         {
             // Semantic checking rejects default initialization of an interface in
@@ -6791,6 +6779,21 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             if (expr->isDeprecatedInterfaceDefault)
                 context->getSink()->diagnose(
                     Diagnostics::InterfaceDefaultInitializer{.expr = expr});
+
+            // Scalars, vectors, matrices and arrays of them have no struct fields to share.
+            auto elementType = unwrapArrayType(unwrapModifiedType(type.type));
+            if (as<ArithmeticExpressionType>(elementType))
+                return getDefaultVal(type.type);
+
+            // We keep a local copy of the pointer so we can return the dictionary to the pool
+            // even if a field initializer clears `defaultStructValues`.
+            auto& pool = getBuilder()->getModule()->getContainerPool();
+            auto values = pool.template getDictionary<Type, IRInst>();
+            defaultStructValues = values;
+            SLANG_DEFER({
+                defaultStructValues = nullptr;
+                pool.free(values);
+            });
             return getDefaultVal(type.type);
         }
 
@@ -6952,10 +6955,6 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
             }
         }
 
-        // If none of the above cases matched, then we had better
-        // have zero arguments in the initializer list, in which
-        // case we are just looking for default initialization.
-        //
         SLANG_UNEXPECTED("unhandled case for initializer list codegen");
         UNREACHABLE_RETURN(LoweredValInfo());
     }

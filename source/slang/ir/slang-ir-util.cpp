@@ -2547,6 +2547,12 @@ bool isZero(IRInst* inst)
 
 bool isAllZeroBitsConstant(IRInst* inst)
 {
+    InstHashSet knownZeros;
+    return isAllZeroBitsConstant(inst, knownZeros);
+}
+
+bool isAllZeroBitsConstant(IRInst* inst, InstHashSet& knownZeros)
+{
     switch (inst->getOp())
     {
     case kIROp_IntLit:
@@ -2561,7 +2567,6 @@ bool isAllZeroBitsConstant(IRInst* inst)
     case kIROp_FloatCast:
     case kIROp_CastIntToFloat:
     case kIROp_CastFloatToInt:
-        return isAllZeroBitsConstant(inst->getOperand(0));
     case kIROp_MakeVector:
     case kIROp_MakeVectorFromScalar:
     case kIROp_MakeMatrix:
@@ -2569,11 +2574,19 @@ bool isAllZeroBitsConstant(IRInst* inst)
     case kIROp_MakeArray:
     case kIROp_MakeArrayFromElement:
     case kIROp_MakeStruct:
+        // In `makeStruct(pair, pair)`, checking `pair` once avoids visiting its fields twice.
+        // We borrow a set from the module only when we encounter a value with multiple uses.
+        if (!knownZeros.set && inst->hasMoreThanOneUse())
+            knownZeros = InstHashSet(inst->getModule());
+        if (knownZeros.set && knownZeros.contains(inst))
+            return true;
         for (UInt i = 0; i < inst->getOperandCount(); i++)
         {
-            if (!isAllZeroBitsConstant(inst->getOperand(i)))
+            if (!isAllZeroBitsConstant(inst->getOperand(i), knownZeros))
                 return false;
         }
+        if (knownZeros.set)
+            knownZeros.add(inst);
         return true;
     default:
         return false;
