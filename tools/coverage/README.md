@@ -154,4 +154,5 @@ Deploy the report repository's staging/marker change before enabling this
 source-side check. Its `reports/publication.json` marker is generated from the
 report repository's workflow SHA, not the compiler source SHA.
 
-Tests: `python3 -m unittest discover -s tools/coverage/tests -p test_wait_for_pages.py -v`.
+To run the coverage tool tests locally, use
+`python3 -m unittest discover -s tools/coverage/tests -v` from the repository root.
