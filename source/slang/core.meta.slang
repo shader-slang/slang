@@ -164,25 +164,43 @@ interface __IHashable
     uint getHashCode();
 }
 
-/// Return a hash code for the bits of `value`.
-uint __hashBits(uint64_t value)
+/// Return a hash code for the 32 bits of `value`.
+uint __hashBits(uint value)
 {
     // The table of a dictionary uses the low bits of a hash code, so values that differ only
     // in their high bits, or only by a multiple of the table size, need hash codes that differ
-    // in the low bits. We mix the bits with the finalizer of MurmurHash3.
-    uint64_t bits = value;
-    bits ^= bits >> 33;
-    bits *= 0xff51afd7ed558ccdULL;
-    bits ^= bits >> 33;
-    bits *= 0xc4ceb9fe1a85ec53ULL;
-    bits ^= bits >> 33;
-    return uint(bits);
+    // in the low bits. We mix the bits with the 32-bit finalizer of MurmurHash3. A hash code
+    // has 32 bits, and we compute it in 32 bits because not every target has a 64-bit integer:
+    // WGSL and Direct3D 11 have none, and on Vulkan and Direct3D 12 it is an optional feature
+    // of the device.
+    uint bits = value;
+    bits ^= bits >> 16;
+    bits *= 0x85ebca6bU;
+    bits ^= bits >> 13;
+    bits *= 0xc2b2ae35U;
+    bits ^= bits >> 16;
+    return bits;
 }
 
 /// Return a hash code that is computed from two hash codes and that depends on their order.
 uint __combineHash(uint first, uint second)
 {
-    return __hashBits((uint64_t(first) << 32) | uint64_t(second));
+    // We mix `second` into `first` with the step that MurmurHash3 applies to each 32-bit block
+    // of its input, and then mix the bits of the result.
+    uint block = second * 0xcc9e2d51U;
+    block = (block << 15) | (block >> 17);
+    block *= 0x1b873593U;
+    uint bits = first ^ block;
+    bits = (bits << 13) | (bits >> 19);
+    bits = bits * 5U + 0xe6546b64U;
+    return __hashBits(bits);
+}
+
+/// Return a hash code for the 64 bits of `value`.
+uint __hashBits64(uint64_t value)
+{
+    // We combine the two halves, so that only taking them apart needs a 64-bit integer.
+    return __combineHash(uint(value >> 32), uint(value));
 }
 
 /// Return whether `first` and `second` are identical by the conformance of `T` to `__IHashable`.
@@ -2401,6 +2419,13 @@ __magic_type(DynamicType)
 __intrinsic_type($(kIROp_DynamicType))
 struct __Dynamic
 {};
+
+/// Return whether the code is being generated with debug information, which is every level
+/// of `-g` but `-g0`. The compiler replaces the call by a constant when it links the program
+/// for a target, so a check that library code guards with this function leaves no code in a
+/// program without debug information.
+__intrinsic_op($(kIROp_IsDebugInfoEnabled))
+bool __isDebugInfoEnabled();
 
 //@public:
 

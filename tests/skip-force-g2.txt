@@ -84,6 +84,9 @@ tests/bugs/sample-grad-clamp-lod.slang
 tests/bugs/uav-write-index.hlsl
 tests/bugs/vk-structured-buffer-load.hlsl
 
+# tests/collections/: The test checks that a program without debug information has no code for the precondition checks of the containers. The option turns the checks on.
+tests/collections/debug-checks.slang.1
+
 # tests/compute/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 tests/compute/comma-operator.slang.2
 tests/compute/half-texture.slang.2
