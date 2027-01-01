@@ -4158,6 +4158,14 @@ public:
         DeclRefBase* snd,
         bool sndLVal);
 
+    bool tryUnifyGenericArgs(
+        GenericInferenceContext& constraints,
+        UnificationOptions options,
+        Val::OperandView<Val> fst,
+        bool fstIsLVal,
+        Val::OperandView<Val> snd,
+        bool sndIsLVal);
+
     bool tryUnifyGenericAppDeclRef(
         GenericInferenceContext& constraints,
         UnificationOptions unificationOptions,

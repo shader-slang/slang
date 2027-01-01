@@ -3737,6 +3737,26 @@ bool SemanticsVisitor::tryUnifyDeclRef(
         sndIsLVal);
 }
 
+// Collect constraints from every corresponding argument, even if an earlier pair mismatches.
+// The solver can still use the remaining arguments to specialize and diagnose the call.
+bool SemanticsVisitor::tryUnifyGenericArgs(
+    GenericInferenceContext& constraints,
+    UnificationOptions options,
+    Val::OperandView<Val> fst,
+    bool fstIsLVal,
+    Val::OperandView<Val> snd,
+    bool sndIsLVal)
+{
+    SLANG_RELEASE_ASSERT(fst.getCount() == snd.getCount());
+    bool okay = true;
+    for (Index i = 0; i < fst.getCount(); ++i)
+    {
+        if (!TryUnifyVals(constraints, options, fst[i], fstIsLVal, snd[i], sndIsLVal))
+            okay = false;
+    }
+    return okay;
+}
+
 bool SemanticsVisitor::tryUnifyGenericAppDeclRef(
     GenericInferenceContext& constraints,
     UnificationOptions unificationOptions,
@@ -3754,23 +3774,13 @@ bool SemanticsVisitor::tryUnifyGenericAppDeclRef(
     if (fstGen->getGenericDecl() != sndGen->getGenericDecl())
         return false;
 
-    // Their arguments must unify
-    SLANG_RELEASE_ASSERT(fstGen->getArgs().getCount() == sndGen->getArgs().getCount());
-    Index argCount = fstGen->getArgs().getCount();
-    bool okay = true;
-    for (Index aa = 0; aa < argCount; ++aa)
-    {
-        if (!TryUnifyVals(
-                constraints,
-                unificationOptions,
-                fstGen->getArgs()[aa],
-                fstIsLVal,
-                sndGen->getArgs()[aa],
-                sndIsLVal))
-        {
-            okay = false;
-        }
-    }
+    bool okay = tryUnifyGenericArgs(
+        constraints,
+        unificationOptions,
+        fstGen->getArgs(),
+        fstIsLVal,
+        sndGen->getArgs(),
+        sndIsLVal);
 
     // Their "base" specializations must unify
     auto fstBase = fst->getBase();
@@ -4615,6 +4625,33 @@ bool SemanticsVisitor::TryUnifyTypes(
                 QualType(fstScalarType, fst.isLeftValue),
                 QualType(sndVectorType->getElementType(), snd.isLeftValue));
         }
+    }
+
+    // Consider first(input) with these declarations:
+    //
+    //     T first<T>(__UnsizedStructuredBuffer<T> values) { return values[0]; }
+    //     StructuredBuffer<uint> input;
+    //
+    // Sized and unsized buffers have different declarations but share the same generic
+    // parameters in hlsl.meta.slang. Discarding the length preserves the element type,
+    // layout and layout witness, so matching their arguments infers T = uint.
+    // As with scalar-to-vector inference, matching nested types can supply constraints.
+    // Coercion still checks whether the entire argument can convert after specialization.
+    const bool isReadOnlyBufferConversion =
+        as<HLSLSizedStructuredBufferType>(fst) && as<HLSLUnsizedStructuredBufferType>(snd);
+    const bool isReadWriteBufferConversion =
+        as<HLSLSizedRWStructuredBufferType>(fst) && as<HLSLUnsizedRWStructuredBufferType>(snd);
+
+    // The converted view is a value, so it cannot supply an l-value for a reference or output.
+    if (!snd.isLeftValue && (isReadOnlyBufferConversion || isReadWriteBufferConversion))
+    {
+        return tryUnifyGenericArgs(
+            constraints,
+            unificationOptions,
+            findInnerMostGenericArgs(as<DeclRefType>(fst)->getDeclRefBase()),
+            fst.isLeftValue,
+            findInnerMostGenericArgs(as<DeclRefType>(snd)->getDeclRefBase()),
+            snd.isLeftValue);
     }
 
     if (auto fstUniformParamGroupType = as<UniformParameterGroupType>(fst))
