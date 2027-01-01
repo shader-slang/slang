@@ -7094,6 +7094,167 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         return allocateCoverageBranchSiteID(context);
     }
 
+    // Returns true if evaluating `expr` when its value is not needed has no observable effect:
+    // it reads only initialized values already available to the current thread and cannot trap.
+    // Scalar value computations built from literals, variables declared with an initializer,
+    // plain field/swizzle accesses on non-pointer values, builtin scalar conversions, nested
+    // short-circuit logic, and builtin operators other than division, modulo and shifts qualify.
+    // Calls, accessor-backed member reads, user-defined conversions, pointer or index loads,
+    // reads of uninitialized variables or groupshared variables, and `out`, write-only or raw
+    // `__ref` parameters stay guarded, as do potentially trapping operations.
+
+    // Returns true when the current function can be differentiated. Reverse-mode autodiff
+    // propagates a zero gradient through an unselected select arm and multiplies it by that
+    // arm's primal values, so if an unselected arm overflows to infinity the product is NaN.
+    // Computed selects therefore stay branch diamonds in differentiable functions so the
+    // reverse pass only runs for the selected arm.
+    static bool isInDifferentiableFunction(IRGenContext* context)
+    {
+        if (!context->funcDecl)
+            return false;
+        return context->funcDecl->findModifier<DifferentiableAttribute>() != nullptr ||
+               context->funcDecl->findModifier<MaybeDifferentiableAttribute>() != nullptr;
+    }
+
+    static bool isSafeToEvaluateUnconditionally(Expr* expr)
+    {
+        if (!expr)
+            return false;
+        if (as<BoolLiteralExpr>(expr) || as<IntegerLiteralExpr>(expr) ||
+            as<FloatingPointLiteralExpr>(expr))
+            return true;
+        if (auto paren = as<ParenExpr>(expr))
+            return isSafeToEvaluateUnconditionally(paren->base);
+        if (auto varExpr = as<VarExpr>(expr))
+        {
+            // Arithmetic values may be read directly; a struct value is only read through a
+            // plain field access, and other value types (classes, arrays, resources, ...) stay
+            // guarded.
+            if (!as<ArithmeticExpressionType>(varExpr->type.type))
+            {
+                auto declRefType = as<DeclRefType>(varExpr->type.type);
+                if (!declRefType || !as<StructDecl>(declRefType->getDeclRef().getDecl()))
+                    return false;
+            }
+            auto decl = varExpr->declRef.getDecl();
+            if (!decl)
+                return false;
+            // An `in`, `inout` or borrowed parameter is initialized on entry, and a declaration's
+            // own initializer has already run by the time an expression using it is evaluated.
+            // An `out`, write-only or raw `__ref` parameter has no guaranteed input value and
+            // may address memory that is uninitialized or invalid, so it stays guarded.
+            if (auto paramDecl = as<ParamDecl>(decl))
+            {
+                if (paramDecl->hasModifier<HLSLGroupSharedModifier>())
+                    return false;
+                switch (getParamPassingMode(paramDecl))
+                {
+                case ParamPassingMode::In:
+                case ParamPassingMode::BorrowIn:
+                case ParamPassingMode::BorrowInOut:
+                    return true;
+                default:
+                    return false;
+                }
+            }
+            auto varDecl = as<VarDeclBase>(decl);
+            if (!varDecl)
+                return false;
+            // A groupshared variable can be written by other invocations, so reading it eagerly
+            // would add a data race that the guard elided.
+            if (varDecl->hasModifier<HLSLGroupSharedModifier>())
+                return false;
+            // A declaration's own initializer has already run by the time an expression using it
+            // is evaluated. Reading any other variable earlier than the short-circuit would read
+            // it can observe uninitialized storage on a skipped path.
+            return varDecl->initExpr != nullptr;
+        }
+        if (auto memberExpr = as<MemberExpr>(expr))
+        {
+            if (as<DerefMemberExpr>(memberExpr))
+                return false;
+            // A property or ref-accessor member read invokes its accessor; keep that guarded.
+            if (!as<VarDeclBase>(memberExpr->declRef.getDecl()))
+                return false;
+            auto baseExpr = memberExpr->baseExpression;
+            if (!baseExpr || as<PtrTypeBase>(baseExpr->type.type))
+                return false;
+            return isSafeToEvaluateUnconditionally(baseExpr);
+        }
+        if (auto swizzle = as<SwizzleExpr>(expr))
+            return isSafeToEvaluateUnconditionally(swizzle->base);
+        if (auto matrixSwizzle = as<MatrixSwizzleExpr>(expr))
+            return isSafeToEvaluateUnconditionally(matrixSwizzle->base);
+        if (auto builtinOp = as<BuiltinOperatorExpr>(expr))
+        {
+            switch (builtinOp->op)
+            {
+            case BuiltinOperationKind::Div:
+            case BuiltinOperationKind::Mod:
+            case BuiltinOperationKind::Lsh:
+            case BuiltinOperationKind::Rsh:
+                return false;
+            default:
+                break;
+            }
+            for (auto arg : builtinOp->arguments)
+            {
+                if (!isSafeToEvaluateUnconditionally(arg))
+                    return false;
+            }
+            return true;
+        }
+        if (auto implicitCast = as<ImplicitCastExpr>(expr))
+        {
+            if (!as<BasicExpressionType>(implicitCast->type.type) ||
+                implicitCast->arguments.getCount() != 1)
+                return false;
+            // A conversion with an initializer function can have side effects; only a builtin
+            // conversion, which either names its target type directly or lowers to a pure
+            // numeric cast intrinsic, is safe to run eagerly.
+            bool isBuiltinConversion = as<SharedTypeExpr>(implicitCast->functionExpr) != nullptr;
+            if (!isBuiltinConversion)
+            {
+                if (auto declRef = as<DeclRefExpr>(implicitCast->functionExpr))
+                {
+                    auto calleeDecl = declRef->declRef.getDecl();
+                    if (auto intrinsicMod = calleeDecl->findModifier<IntrinsicOpModifier>())
+                    {
+                        switch (IROp(getIntrinsicOp(calleeDecl, intrinsicMod)))
+                        {
+                        case kIROp_IntCast:
+                        case kIROp_FloatCast:
+                        case kIROp_CastIntToFloat:
+                        case kIROp_CastPtrToBool:
+                            isBuiltinConversion = true;
+                            break;
+                        default:
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!isBuiltinConversion)
+                return false;
+            return isSafeToEvaluateUnconditionally(implicitCast->arguments[0]);
+        }
+        if (auto builtinCast = as<BuiltinCastExpr>(expr))
+        {
+            return as<BasicExpressionType>(builtinCast->type.type) &&
+                   isSafeToEvaluateUnconditionally(builtinCast->base);
+        }
+        if (auto logicExpr = as<LogicOperatorShortCircuitExpr>(expr))
+        {
+            for (auto arg : logicExpr->arguments)
+            {
+                if (!isSafeToEvaluateUnconditionally(arg))
+                    return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
     LoweredValInfo visitSelectExpr(SelectExpr* expr)
     {
         // A vector typed `select` expr will turn into a normal `select` op.
@@ -7109,6 +7270,27 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         if (!isEmittingCodeThatRuns(context))
         {
             return visitInvokeExpr(expr);
+        }
+
+        // When both arms are pure value computations, evaluating the arm that is not selected
+        // cannot be observed. Emit a `select` instead of a branch diamond so a large shader does
+        // not grow two basic blocks per scalar conditional expression. Differentiable functions
+        // keep the branch so reverse-mode autodiff does not multiply a zero gradient by a
+        // non-finite primal value from the unselected arm.
+        if (!context->traceBranchCoverage &&
+            !isInDifferentiableFunction(context) &&
+            as<BasicExpressionType>(expr->type.type) &&
+            isSafeToEvaluateUnconditionally(expr->arguments[1]) &&
+            isSafeToEvaluateUnconditionally(expr->arguments[2]))
+        {
+            auto builder = context->irBuilder;
+            auto irCond = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[0]));
+            auto trueVal = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[1]));
+            auto falseVal = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[2]));
+            auto type = lowerType(context, expr->type.type);
+            IRInst* selectOperands[3] = {irCond, trueVal, falseVal};
+            auto result = builder->emitIntrinsicInst(type, kIROp_Select, 3, selectOperands);
+            return LoweredValInfo::simple(result);
         }
 
         // A scalar typed `select` expr will turn into an if-else to implement short circuiting
@@ -7160,6 +7342,21 @@ struct ExprLoweringVisitorBase : public ExprVisitor<Derived, LoweredValInfo>
         // where there are no blocks to branch between, so the operator becomes an `and` or `or`
         // inst over both operands.
         if (!isEmittingCodeThatRuns(context))
+        {
+            auto left = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[0]));
+            auto right = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[1]));
+            auto type = lowerType(context, expr->type.type);
+            auto result = expr->flavor == LogicOperatorShortCircuitExpr::Flavor::And
+                              ? builder->emitAnd(type, left, right)
+                              : builder->emitOr(type, left, right);
+            return LoweredValInfo::simple(result);
+        }
+
+        // When the right operand is a pure value computation, evaluating it even if the left
+        // operand decides the result cannot be observed. Emit a single `and`/`or` instead of a
+        // branch diamond so a large shader does not grow two basic blocks per short-circuit
+        // operator; branch coverage still needs the diamond to attribute each arm.
+        if (!context->traceBranchCoverage && isSafeToEvaluateUnconditionally(expr->arguments[1]))
         {
             auto left = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[0]));
             auto right = getSimpleVal(context, lowerRValueExpr(context, expr->arguments[1]));
