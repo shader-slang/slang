@@ -22,17 +22,22 @@
 //TEST:SIMPLE(filecheck=KEPT): -target spirv -entry computeMain -stage compute -g2
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -g2
 
+// `Constants` is the content of the constant buffer whose address the functions below take.
 struct Constants
 {
     float scale;
 }
 
+// `WithTexture` is data that holds a resource, so the compiler rejects a pointer to it that the
+// code uses.
 struct WithTexture
 {
     Texture2D texture;
     float4 value;
 }
 
+// `Holder` has such a pointer as its field. A local variable of this type keeps its debug
+// variable, where a local variable of the pointer type itself loses it.
 struct Holder
 {
     WithTexture* data;

@@ -251,6 +251,8 @@ struct UnreadData
     float4 value;
 }
 
+// `UnreadHolder` has such a pointer as its field. Only the local variables of `ignoreHolders` have
+// this type, so with debug information only their debug variables keep it.
 struct UnreadHolder
 {
     UnreadData* data;
@@ -279,18 +281,23 @@ float4 testNextToUnusedStruct()
 
 // A struct with such a pointer as a field, which the code makes from plain data. The code that
 // `reinterpret` becomes has no location, so the compiler reports the pointer at the struct.
+//
+// `RawRecord` is the plain data in the buffer: it holds an address, not a pointer.
 struct RawRecord
 {
     uint64_t address;
     uint64_t count;
 }
 
+// `RecordData` is the data with a texture that the pointer in a `Record` points to.
 struct RecordData
 {
     Texture2D texture;
     float4 value;
 }
 
+// `Record` is the struct that the code reinterprets a `RawRecord` as. It has a pointer to
+// `RecordData` where `RawRecord` has an address.
 struct Record
 /*CHECK:
        ^^^^^^ error E38208
