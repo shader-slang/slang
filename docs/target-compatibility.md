@@ -17,7 +17,7 @@ Items with ^ means there is some discussion about support later in the document 
 | u/int64_t Intrinsics                                 | No    | No        | Yes     | Yes            | Yes   | Yes       |
 | [int matrix](#int-matrix)                            | Yes   | Yes       | No +    | Yes            | No    | Yes       |
 | [tex.GetDimensions](#tex-get-dimensions)             | Yes   | Yes       | Yes     | Partial ^      | Yes   | Yes       |
-| [SM6.0 Wave Intrinsics](#sm6-wave)                   | No    | Yes       | Partial | Yes ^          | No    | No        |
+| [SM6.0 Wave Intrinsics](#sm6-wave)                   | No    | Yes       | Partial | Yes ^          | No    | Partial ^ |
 | SM6.0 Quad Intrinsics                                | No    | Yes       | No +    | No             | No    | No        |
 | [SM6.5 Wave Intrinsics](#sm6.5-wave)                 | No    | Yes ^     | No +    | Yes ^          | No    | No        |
 | [WaveMask Intrinsics](#wave-mask)                    | Yes ^ | Yes ^     | Yes +   | Yes            | No    | No        |
@@ -98,6 +98,8 @@ are currently written as zero. GetDimensions works on Buffer resource types on C
 CUDA has premliminary support for Wave Intrinsics, introduced in [PR #1352](https://github.com/shader-slang/slang/pull/1352). Slang synthesizes the 'WaveMask' based on program flow and the implied 'programmer view' of execution. This support is built on top of WaveMask intrinsics with Wave Intrinsics being replaced with WaveMask Intrinsic calls with Slang generating the code to calculate the appropriate WaveMasks.
 
 Please read [PR #1352](https://github.com/shader-slang/slang/pull/1352) for a better description of the status.
+
+On the C++ CPU targets each thread is a wave of one lane, and most SM6.0 wave intrinsics return the one-lane result; the quad, shuffle and match forms stay unsupported. See [the CPU target notes](cpu-target.md).
 
 <a id="sm6.5-wave"></a>
 

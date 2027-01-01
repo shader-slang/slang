@@ -60,6 +60,11 @@ private:
     // A CUDA warp is always 32 lanes wide.
     static constexpr Int kCudaWarpSize = 32;
 
+    // The CPU targets run a group's threads one after another, so a wave is one lane. This holds
+    // for the LLVM CPU path too (`isCPUTarget` covers it): its wave intrinsics stay unavailable (the
+    // `llvm` capability, not `cpp`), but it drops `[WaveSize]` all the same, so it warns as well.
+    static constexpr Int kCpuWaveSize = 1;
+
     // Diagnose `[WaveSize(N)]` on the targets that cannot request a wave size N. The decoration is
     // checked here, right after linking, rather than in the target emitters, so that the
     // diagnostic uses the location recorded when the attribute was lowered instead of depending on
@@ -72,17 +77,21 @@ private:
     //     void computeMain() { ... }
     //
     // HLSL emits it as `[WaveSize(64)]`, WGSL as `@subgroup_size(64)`, and SPIR-V leaves the size
-    // to the pipeline creation. Metal has no way to request a SIMD-group width, and a CUDA warp
-    // is always 32 lanes wide, so on those two targets the attribute is dropped. Dropping it
+    // to the pipeline creation. Metal has no way to request a SIMD-group width, a CUDA warp
+    // is always 32 lanes wide, and on the CPU targets every thread is a wave of one lane (while
+    // `[WaveSize]` only accepts 4..128), so on those targets the attribute is dropped. Dropping it
     // silently would let code that sizes its groupshared memory by the requested width compute
     // wrong results, so we warn instead. WGSL needs one more check: the workgroup's x dimension
     // must be a multiple of the subgroup size.
     //
-    // Only a literal wave size is checked here. Like `[numthreads]`, `[WaveSize]` accepts a
-    // link-time constant expression such as `[WaveSize(W * 2)]`, and its operand stays an
-    // arithmetic instruction until `simplifyIR` folds it, which happens after this pass. The
-    // passes that inspect `[numthreads]` this early (e.g. `emitCalcGroupExtents`) likewise skip
-    // an operand that is not an `IRIntLit`, and the emitters read the folded value later.
+    // Like `[numthreads]`, `[WaveSize]` accepts a link-time constant expression such as
+    // `[WaveSize(W * 2)]`, and its operand stays an arithmetic instruction until `simplifyIR`
+    // folds it, which happens after this pass. The checks that need the value (CUDA, WGPU) skip a
+    // non-literal operand, as the passes that inspect `[numthreads]` this early (e.g.
+    // `emitCalcGroupExtents`) do; the emitters read the folded value later. The CPU targets need no
+    // value: every size a literal may have (4..128) is wider than their one-lane wave (an expression
+    // is not range-checked, but is expected to stay in that range), so an expression is diagnosed
+    // there too.
     void checkWaveSizeDecoration(IRFunc* entryPoint, IRWaveSizeDecoration* decoration)
     {
         // Metal drops the attribute whatever its value is.
@@ -96,7 +105,17 @@ private:
 
         auto waveSizeLiteral = as<IRIntLit>(decoration->getOperand(0));
         if (!waveSizeLiteral)
+        {
+            if (isCPUTarget(m_target))
+            {
+                m_sink->diagnose(
+                    Diagnostics::WaveSizeExpressionMismatchOnTarget{
+                        .target = getTargetName(),
+                        .targetWaveSize = int(kCpuWaveSize),
+                        .location = decoration->sourceLoc});
+            }
             return;
+        }
         const Int waveSize = Int(waveSizeLiteral->getValue());
 
         if (isCUDATarget(m_target))
@@ -109,6 +128,15 @@ private:
                     .targetWaveSize = int(kCudaWarpSize),
                     .location = decoration->sourceLoc});
             }
+        }
+        else if (isCPUTarget(m_target))
+        {
+            // `[WaveSize]` only accepts 4..128, so it can never be honored here.
+            m_sink->diagnose(Diagnostics::WaveSizeMismatchOnTarget{
+                .waveSize = int(waveSize),
+                .target = getTargetName(),
+                .targetWaveSize = int(kCpuWaveSize),
+                .location = decoration->sourceLoc});
         }
         else if (isWGPUTarget(m_target))
         {
