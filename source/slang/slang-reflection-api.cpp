@@ -1612,7 +1612,7 @@ SLANG_API SlangReflectionTypeLayout* spReflectionTypeLayout_GetElementTypeLayout
     }
     else if (auto ptrTypeLayout = as<PointerTypeLayout>(typeLayout))
     {
-        return convert(ptrTypeLayout->valueTypeLayout.Ptr());
+        return convert(ptrTypeLayout->valueTypeLayout);
     }
     else if (auto streamOutputTypeLayout = as<StreamOutputTypeLayout>(typeLayout))
     {
