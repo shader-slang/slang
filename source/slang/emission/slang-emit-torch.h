@@ -25,6 +25,7 @@ protected:
     virtual SlangResult calcTypeName(IRType* type, CodeGenTarget target, StringBuilder& out)
         override;
     virtual void emitModuleImpl(IRModule* module, DiagnosticSink* sink) override;
+    virtual ExportStyle _getExportStyle(IRInst* inst) override;
 };
 
 } // namespace Slang

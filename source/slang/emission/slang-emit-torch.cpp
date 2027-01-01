@@ -235,4 +235,15 @@ void TorchCppSourceEmitter::emitModuleImpl(IRModule* module, DiagnosticSink* sin
     m_writer->emit("}\n");
 }
 
+CPPSourceEmitter::ExportStyle TorchCppSourceEmitter::_getExportStyle(IRInst* inst)
+{
+    // The functions of a torch module with a name that is not mangled are the ones that the
+    // Python module binds and the kernels that the CUDA source of the module defines. They have
+    // C++ linkage on both sides, so they get the marker that the torch prelude defines as
+    // nothing, and not `extern "C"`.
+    if (inst->findDecoration<IRExternCppDecoration>())
+        return ExportStyle::Exported;
+    return Super::_getExportStyle(inst);
+}
+
 } // namespace Slang

@@ -332,6 +332,33 @@ static void _addFile(
         cmdLine.addPrefixPathArg("/LIBPATH:", libPath);
     }
 
+    // An image without a C runtime library has only the inputs and the libraries of the command
+    // line.
+    if (options.disableCRT)
+        cmdLine.addArg("/NODEFAULTLIB");
+
+    // The loader calls the entry point of the image directly.
+    if (options.entryPointName.count)
+    {
+        StringBuilder entryPoint;
+        entryPoint << "/ENTRY:" << asStringSlice(options.entryPointName);
+        cmdLine.addArg(entryPoint);
+    }
+
+    // Without an option for the subsystem, the linker derives it from the functions that the
+    // image defines: an image with `main` is a console program.
+    switch (options.subsystem)
+    {
+    case CompileOptions::Subsystem::Default:
+        break;
+    case CompileOptions::Subsystem::Console:
+        cmdLine.addArg("/SUBSYSTEM:CONSOLE");
+        break;
+    case CompileOptions::Subsystem::Windows:
+        cmdLine.addArg("/SUBSYSTEM:WINDOWS");
+        break;
+    }
+
     // Add compiler specific options from user.
     for (auto compilerSpecificArg : options.compilerSpecificArguments)
     {

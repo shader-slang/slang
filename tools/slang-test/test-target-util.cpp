@@ -9,17 +9,68 @@ namespace Slang
 // them: `vk` emits SPIR-V directly, and `glsl` emits GLSL and then compiles it to SPIR-V. They are
 // two targets. Each one has its path in its arguments, so a run that changes the default path of
 // the suite (`-emit-spirv-via-glsl`) does not make them the same test.
+//
+// `cpu` and `llvm` are also the two paths of the compiler to a program for the host: `cpu` emits
+// C++ and compiles it, and `llvm` emits object code with LLVM. They name the path in their `slangc`
+// arguments for the same reason.
 static const TestTarget kTestTargets[] = {
-    {TestTargetFlag::Vk, "vk", RenderApiType::Vulkan, {"-vk", "-emit-spirv-directly", nullptr}},
-    {TestTargetFlag::Glsl, "glsl", RenderApiType::Vulkan, {"-vk", "-emit-spirv-via-glsl", nullptr}},
-    {TestTargetFlag::Dx11, "dx11", RenderApiType::D3D11, {"-dx11", nullptr, nullptr}},
-    {TestTargetFlag::Dx12, "dx12", RenderApiType::D3D12, {"-dx12", nullptr, nullptr}},
-    {TestTargetFlag::Metal, "metal", RenderApiType::Metal, {"-metal", nullptr, nullptr}},
-    {TestTargetFlag::Cuda, "cuda", RenderApiType::CUDA, {"-cuda", nullptr, nullptr}},
-    {TestTargetFlag::Cpu, "cpu", RenderApiType::CPU, {"-cpu", nullptr, nullptr}},
-    {TestTargetFlag::Wgpu, "wgpu", RenderApiType::WebGPU, {"-wgpu", nullptr, nullptr}},
-    {TestTargetFlag::Llvm, "llvm", RenderApiType::LLVM, {"-llvm", nullptr, nullptr}},
+    {TestTargetFlag::Vk, "vk", RenderApiType::Vulkan, {"-vk", "-emit-spirv-directly", nullptr}, {}},
+    {TestTargetFlag::Glsl,
+     "glsl",
+     RenderApiType::Vulkan,
+     {"-vk", "-emit-spirv-via-glsl", nullptr},
+     {}},
+    {TestTargetFlag::Dx11, "dx11", RenderApiType::D3D11, {"-dx11", nullptr, nullptr}, {}},
+    {TestTargetFlag::Dx12, "dx12", RenderApiType::D3D12, {"-dx12", nullptr, nullptr}, {}},
+    {TestTargetFlag::Metal, "metal", RenderApiType::Metal, {"-metal", nullptr, nullptr}, {}},
+    {TestTargetFlag::Cuda, "cuda", RenderApiType::CUDA, {"-cuda", nullptr, nullptr}, {}},
+    {TestTargetFlag::Cpu,
+     "cpu",
+     RenderApiType::CPU,
+     {"-cpu", nullptr, nullptr},
+     {"-emit-cpu-via-cpp", nullptr}},
+    {TestTargetFlag::Wgpu, "wgpu", RenderApiType::WebGPU, {"-wgpu", nullptr, nullptr}, {}},
+    {TestTargetFlag::Llvm,
+     "llvm",
+     RenderApiType::LLVM,
+     {"-llvm", nullptr, nullptr},
+     {"-emit-cpu-via-llvm", nullptr}},
 };
+
+// The way that the lines of one test command use the targets.
+struct TestCommandTargets
+{
+    const char* command;
+
+    // The targets that a line can name in `targets=`.
+    TestTargetFlags supported;
+
+    // The targets of a line that has no `targets=`.
+    TestTargetFlags defaults;
+
+    // True if a test of the command runs `slangc`, and false if it runs `render-test`. A test
+    // gets the arguments of its target for that tool.
+    bool runsSlangc;
+};
+
+static const TestCommandTargets kTestCommandTargets[] = {
+    {"COMPARE_COMPUTE", TestTargetFlag::AllOf, TestTargetFlag::AllOf, false},
+    {"COMPARE_COMPUTE_EX", TestTargetFlag::AllOf, TestTargetFlag::AllOf, false},
+    {"COMPARE_RENDER_COMPUTE", TestTargetFlag::AllOf, TestTargetFlag::AllOf, false},
+    {"EXECUTABLE", TestTargetFlag::Cpu | TestTargetFlag::Llvm, TestTargetFlag::Cpu, true},
+};
+
+// Returns the entry of `command` in `kTestCommandTargets`, or null if the command does not accept
+// `targets=`.
+static const TestCommandTargets* findTestCommandTargets(const UnownedStringSlice& command)
+{
+    for (const auto& commandTargets : kTestCommandTargets)
+    {
+        if (command == commandTargets.command)
+            return &commandTargets;
+    }
+    return nullptr;
+}
 
 Index getTestTargetCount()
 {
@@ -45,13 +96,32 @@ const TestTarget& getTestTarget(TestTargetFlags flag)
 
 bool isTargetsOptionSupportedByCommand(const UnownedStringSlice& command)
 {
-    return command == "COMPARE_COMPUTE" || command == "COMPARE_COMPUTE_EX" ||
-           command == "COMPARE_RENDER_COMPUTE";
+    return findTestCommandTargets(command) != nullptr;
 }
 
-void appendTestTargetArgs(const TestTarget& target, List<String>& ioArgs)
+TestTargetFlags getSupportedTestTargets(const UnownedStringSlice& command)
 {
-    for (const char* const* arg = target.renderTestArgs; *arg; ++arg)
+    const TestCommandTargets* commandTargets = findTestCommandTargets(command);
+    return commandTargets ? commandTargets->supported : 0;
+}
+
+TestTargetFlags getDefaultTestTargets(const UnownedStringSlice& command)
+{
+    const TestCommandTargets* commandTargets = findTestCommandTargets(command);
+    return commandTargets ? commandTargets->defaults : 0;
+}
+
+void appendTestTargetArgs(
+    const UnownedStringSlice& command,
+    const TestTarget& target,
+    List<String>& ioArgs)
+{
+    const TestCommandTargets* commandTargets = findTestCommandTargets(command);
+    SLANG_RELEASE_ASSERT(commandTargets && (commandTargets->supported & target.flag));
+
+    const char* const* args =
+        commandTargets->runsSlangc ? target.slangcArgs : target.renderTestArgs;
+    for (const char* const* arg = args; *arg; ++arg)
         ioArgs.add(*arg);
 }
 
@@ -80,31 +150,41 @@ bool isTestTargetName(const UnownedStringSlice& name)
     return name == "all" || name == "none" || findTargetFlag(name) != 0;
 }
 
-static String getValidNames()
+static String getValidNames(TestTargetFlags supportedTargets)
 {
     StringBuilder names;
     names << "all";
     for (const auto& target : kTestTargets)
-        names << ", " << target.label;
+    {
+        if (supportedTargets & target.flag)
+            names << ", " << target.label;
+    }
     return names.produceString();
 }
 
+// Sets `outError` for the name `name` of the token `token`, which is not the label of a target
+// in `supportedTargets`, and returns the failure.
 static SlangResult reportUnknownTarget(
     const UnownedStringSlice& token,
     const UnownedStringSlice& name,
+    TestTargetFlags supportedTargets,
     String& outError)
 {
     StringBuilder error;
-    error << "unknown target '" << name << "'";
+    if (findTargetFlag(name) != 0)
+        error << "the command does not support the target '" << name << "'";
+    else
+        error << "unknown target '" << name << "'";
     if (token != name)
         error << " in '" << token << "'";
-    error << ". Valid names are: " << getValidNames();
+    error << ". Valid names are: " << getValidNames(supportedTargets);
     outError = error.produceString();
     return SLANG_E_INVALID_ARG;
 }
 
 SlangResult parseTestTargets(
     const UnownedStringSlice& value,
+    TestTargetFlags supportedTargets,
     TestTargetFlags& outTargets,
     String& outError)
 {
@@ -139,7 +219,7 @@ SlangResult parseTestTargets(
 
         if (token == "all")
         {
-            result |= TestTargetFlag::AllOf;
+            result |= supportedTargets;
         }
         else if (token.startsWith(UnownedStringSlice("all-")))
         {
@@ -156,19 +236,19 @@ SlangResult parseTestTargets(
                 if (!isLastName)
                     names = names.tail(hyphen + 1);
 
-                const TestTargetFlags flag = findTargetFlag(name);
+                const TestTargetFlags flag = findTargetFlag(name) & supportedTargets;
                 if (flag == 0)
-                    return reportUnknownTarget(token, name, outError);
+                    return reportUnknownTarget(token, name, supportedTargets, outError);
                 removed |= flag;
             }
 
-            result |= TestTargetFlag::AllOf & ~removed;
+            result |= supportedTargets & ~removed;
         }
         else
         {
-            const TestTargetFlags flag = findTargetFlag(token);
+            const TestTargetFlags flag = findTargetFlag(token) & supportedTargets;
             if (flag == 0)
-                return reportUnknownTarget(token, token, outError);
+                return reportUnknownTarget(token, token, supportedTargets, outError);
             result |= flag;
         }
     }

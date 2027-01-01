@@ -37,11 +37,11 @@ bool doesTargetSupportClassInstances(TargetRequest* targetReq)
     switch (targetReq->getTarget())
     {
     case CodeGenTarget::HostCPPSource:
+        return true;
     case CodeGenTarget::HostExecutable:
     case CodeGenTarget::HostSharedLibrary:
-        return true;
     case CodeGenTarget::HostHostCallable:
-        // A host callable is built from host C++ unless the user asks for LLVM.
+        // These targets are built from host C++ unless the user asks for LLVM.
         return !isCPUTargetViaLLVM(targetReq);
     default:
         return false;

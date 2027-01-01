@@ -3344,6 +3344,8 @@ bool isCPUTargetViaLLVM(TargetRequest* targetReq)
     case CodeGenTarget::ShaderObjectCode:
     case CodeGenTarget::HostHostCallable:
     case CodeGenTarget::ShaderHostCallable:
+    case CodeGenTarget::HostExecutable:
+    case CodeGenTarget::HostSharedLibrary:
         return emitViaLLVM;
     }
 }
@@ -5450,6 +5452,40 @@ static TypeLayoutResult _updateLayout(
     return result;
 }
 
+/// Compute the layout of `valueType`, the type that `ptrTypeLayout` points to, and make it the
+/// value type layout of `ptrTypeLayout`.
+static void _createPointerValueTypeLayout(
+    TypeLayoutContext& context,
+    PointerTypeLayout* ptrTypeLayout,
+    Type* valueType)
+{
+    // A pointer points to data in memory, so the layout of its value type does not depend on the
+    // rules for whatever holds the pointer itself, be it a constant buffer or a varying
+    // parameter: the value type is laid out with the scalar layout rules in every case.
+    //
+    TypeLayoutResult valueTypeLayout;
+    if (context.rules != &kScalarLayoutRulesImpl_)
+    {
+        auto subContext = context.with(&kScalarLayoutRulesImpl_);
+        valueTypeLayout = _createTypeLayout(subContext, valueType);
+    }
+    else
+    {
+        valueTypeLayout = _createTypeLayout(context, valueType);
+    }
+
+    // The pointer type layout does not own the layout of its value type. The owner is whatever
+    // requested the layouts that `context` computes, and it lives as long as every layout it
+    // hands out: the program layout, when the layouts of a program's parameters are being
+    // computed, and otherwise the target request, which caches the layout of a type that is
+    // requested through reflection in `TargetRequest::getTypeLayout`.
+    //
+    auto& owner = context.programLayout ? context.programLayout->pointerValueTypeLayouts
+                                        : context.targetReq->pointerValueTypeLayouts;
+    owner.add(valueTypeLayout.layout);
+    ptrTypeLayout->valueTypeLayout = valueTypeLayout.layout;
+}
+
 static TypeLayoutResult _createTypeLayout(TypeLayoutContext& context, Type* type)
 {
     if (context.recursionDepth >= kMaxTypeNestingDepth)
@@ -5801,18 +5837,7 @@ static TypeLayoutResult _createTypeLayout(TypeLayoutContext& context, Type* type
 
         ptrLayout->addResourceUsage(info.kind, info.size);
 
-        TypeLayoutResult valueTypeLayout;
-        if (context.rules != &kScalarLayoutRulesImpl_)
-        {
-            auto subContext = context.with(&kScalarLayoutRulesImpl_);
-            valueTypeLayout = _createTypeLayout(subContext, ptrType->getValueType());
-        }
-        else
-        {
-            valueTypeLayout = _createTypeLayout(context, ptrType->getValueType());
-        }
-
-        setPointerValueTypeLayout(context, ptrLayout, valueTypeLayout.layout);
+        _createPointerValueTypeLayout(context, ptrLayout, ptrType->getValueType());
 
         return result;
     }
@@ -6420,9 +6445,9 @@ RefPtr<TypeLayout> getSimpleVaryingParameterTypeLayout(
 
         return typeLayout;
     }
-    else if (as<PtrType>(type))
+    else if (auto ptrType = as<PtrType>(type))
     {
-        RefPtr<TypeLayout> typeLayout = new PointerTypeLayout();
+        RefPtr<PointerTypeLayout> typeLayout = new PointerTypeLayout();
         typeLayout->type = type;
         typeLayout->rules = rules;
 
@@ -6431,6 +6456,16 @@ RefPtr<TypeLayout> getSimpleVaryingParameterTypeLayout(
             auto info = varyingRules[rr]->GetPointerLayout(context);
             typeLayout->addResourceUsage(info.kind, info.size);
         }
+
+        // Only the pointer itself is passed as a varying parameter. What it points to is data in
+        // memory, so we lay the value type out as we do for a pointer anywhere else, and not as
+        // a varying parameter.
+        //
+        // Laying out a type records the layout in the context, and `context` is not ours to
+        // change, so we lay the value type out in a copy.
+        //
+        auto valueContext = context;
+        _createPointerValueTypeLayout(valueContext, typeLayout, ptrType->getValueType());
 
         return typeLayout;
     }
@@ -6602,22 +6637,6 @@ RefPtr<TypeLayout> createTypeLayoutWith(
     SLANG_RELEASE_ASSERT(rules);
     auto c = context.with(rules);
     return createTypeLayout(c, type);
-}
-
-void setPointerValueTypeLayout(
-    const TypeLayoutContext& context,
-    PointerTypeLayout* ptrTypeLayout,
-    TypeLayout* valueTypeLayout)
-{
-    // The owner of a layout is whatever requested it, and it lives as long as every layout it
-    // hands out: the program layout, when the layouts of a program's parameters are being
-    // computed, and otherwise the target request, which caches the layout of a type that is
-    // requested through reflection in `TargetRequest::getTypeLayout`.
-    //
-    auto& owner = context.programLayout ? context.programLayout->pointerValueTypeLayouts
-                                        : context.targetReq->pointerValueTypeLayouts;
-    owner.add(valueTypeLayout);
-    ptrTypeLayout->valueTypeLayout = valueTypeLayout;
 }
 
 

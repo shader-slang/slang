@@ -1041,8 +1041,9 @@ public:
     /// A pointer type layout does not own the layout of its value type, because the value type
     /// can contain the pointer: in `struct Node { Node* next; }` the layout of `Node` owns the
     /// layout of `next`, and an owning reference from there back to the layout of `Node` would
-    /// form a cycle that reference counting never releases. `setPointerValueTypeLayout` gives the
-    /// value type layout to the owner of the layouts being computed instead.
+    /// form a cycle that reference counting never releases. The value type layout is owned
+    /// instead by whatever requested the layouts being computed: a `ProgramLayout` or a
+    /// `TargetRequest`, in its `pointerValueTypeLayouts`.
     TypeLayout* valueTypeLayout = nullptr;
 };
 
@@ -1728,7 +1729,7 @@ void getMatrixLayoutAxisCounts(
 
 /// Get layout information for a simple varying parameter type.
 ///
-/// A simple varying parameter is a scalar, vector, or matrix.
+/// A simple varying parameter is a scalar, vector, matrix, or pointer.
 ///
 RefPtr<TypeLayout> getSimpleVaryingParameterTypeLayout(
     TypeLayoutContext const& context,
@@ -1745,13 +1746,6 @@ RefPtr<TypeLayout> createTypeLayoutWith(
     const TypeLayoutContext& context,
     LayoutRulesImpl* rules,
     Type* type);
-
-/// Make `valueTypeLayout` the layout of the type that `ptrTypeLayout` points to, and keep it alive
-/// for as long as the layouts that `context` computes.
-void setPointerValueTypeLayout(
-    const TypeLayoutContext& context,
-    PointerTypeLayout* ptrTypeLayout,
-    TypeLayout* valueTypeLayout);
 
 //
 
