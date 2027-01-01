@@ -8,6 +8,10 @@
 // variable below would be the one thing left with the pointer type. The compiler drops such a
 // debug variable, so the debugger does not show the variable, and the program compiles and runs
 // as it does without debug information.
+//
+// Debug information that only names such a pointer type stays, and it is not a reason to reject
+// the program either: the debug information of a function that the compiler has inlined keeps
+// the type of the function, and the debug variable of a struct that no code uses keeps the struct.
 
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF): -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF): -output-using-type -Xslang -g2
@@ -15,6 +19,7 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF): -output-using-type -Xslang -O0 -Xslang -g2
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -g2 -validate-with-downstream-compiler
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv -entry computeMain -stage compute -g3 -validate-with-downstream-compiler
+//TEST:SIMPLE(filecheck=KEPT): -target spirv -entry computeMain -stage compute -g2
 //TEST:SIMPLE(filecheck=METAL): -target metal -entry computeMain -stage compute -g2
 
 struct Constants
@@ -28,6 +33,11 @@ struct WithTexture
     float4 value;
 }
 
+struct Holder
+{
+    WithTexture* data;
+}
+
 //TEST_INPUT: cbuffer(data=[3.0 0 0 0]):name=gConstants
 ConstantBuffer<Constants> gConstants;
 
@@ -37,7 +47,7 @@ Texture2D<float4> inputTexture;
 //TEST_INPUT: ubuffer(data=[0 0 0 0], stride=8):name=gAddresses
 StructuredBuffer<uint64_t> gAddresses;
 
-//TEST_INPUT: ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT: ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<float> outputBuffer;
 
 static Texture2D<float4> cachedTexture;
@@ -69,9 +79,37 @@ float ignorePointers()
     return plainLocal;
 }
 
-// SPIRV-NOT: %{{constantsAddress|cachedAddress|unreadPointer[A-Za-z]*}} = OpExtInst
+// A function that is always inlined, with the address of a constant buffer as its parameter. The
+// debug information of the function stays after the call is inlined.
+[ForceInline]
+float readScale(ConstantBuffer<Constants>* scaleAddress)
+{
+    return (*scaleAddress).scale;
+}
+
+float readThroughParameter(ConstantBuffer<Constants> constants)
+{
+    return readScale(__getAddress(constants)) * 2;
+}
+
+// Local variables of a struct with such a pointer as a field, which no code is left for. They
+// keep their debug variables.
+float ignoreHolders()
+{
+    Holder unreadHolder;
+    Holder unreadCopy;
+    unreadCopy = unreadHolder;
+    return 5;
+}
+
+// SPIRV-NOT: %{{constantsAddress|cachedAddress|scaleAddress|unreadPointer[A-Za-z]*}} = OpExtInst
 // SPIRV: %plainLocal = OpExtInst %void %{{[0-9]+}} DebugLocalVariable
-// SPIRV-NOT: %{{constantsAddress|cachedAddress|unreadPointer[A-Za-z]*}} = OpExtInst
+// SPIRV-NOT: %{{constantsAddress|cachedAddress|scaleAddress|unreadPointer[A-Za-z]*}} = OpExtInst
+
+// KEPT: [[READ_SCALE:%[0-9]+]] = OpString "{{readScale}}"
+// KEPT-DAG: = OpExtInst %void %{{[0-9]+}} DebugFunction [[READ_SCALE]]
+// KEPT-DAG: %unreadHolder = OpExtInst %void %{{[0-9]+}} DebugLocalVariable
+// KEPT-DAG: %unreadCopy = OpExtInst %void %{{[0-9]+}} DebugLocalVariable
 
 // METAL: computeMain
 
@@ -87,4 +125,8 @@ void computeMain()
     outputBuffer[1] = cachedTexture.Load(int3(0, 0, 0)).x;
     // BUF-NEXT: 4.0
     outputBuffer[2] = ignorePointers();
+    // BUF-NEXT: 6.0
+    outputBuffer[3] = readThroughParameter(gConstants);
+    // BUF-NEXT: 5.0
+    outputBuffer[4] = ignoreHolders();
 }

@@ -151,10 +151,6 @@ struct HeldData
 // `Holder<T>` holds a pointer to data of its type parameter, so the pointer type exists only once
 // the struct is specialized.
 struct Holder<T>
-/*CHECK:
-       ^^^^^^ error E38208
-       ^^^^^^ a pointer cannot point to 'HeldData'
-*/
 {
     T* data;
     float4 scale;
@@ -164,6 +160,8 @@ struct Holder<T>
 float4 readHolder(Holder<HeldData> holder)
 {
     return holder.data.value * holder.scale;
+//CHECK:               ^^^^^ error E38208
+//CHECK:               ^^^^^ a pointer cannot point to 'HeldData'
 }
 
 float4 testGenericStruct()
@@ -244,6 +242,73 @@ float4 testConstantBufferAddress(ConstantBuffer<Constants> constants)
     return readConstants(__getAddress(constants));
 }
 
+// A pointer that the code reads through, next to local variables of a struct with such a pointer
+// as a field, which no code is left for. With debug information, the debug variables keep the
+// struct, and the compiler still reports the pointer at its use by the code.
+struct UnreadData
+{
+    Texture2D texture;
+    float4 value;
+}
+
+struct UnreadHolder
+{
+    UnreadData* data;
+}
+
+float4 readKept()
+{
+    UnreadData* kept = (UnreadData*)gAddresses[12];
+//CHECK:               ^ error E38208
+//CHECK:               ^ a pointer cannot point to 'UnreadData'
+    return kept.value;
+}
+
+float4 ignoreHolders()
+{
+    UnreadHolder unreadHolder;
+    UnreadHolder unreadCopy;
+    unreadCopy = unreadHolder;
+    return float4(0);
+}
+
+float4 testNextToUnusedStruct()
+{
+    return readKept() + ignoreHolders();
+}
+
+// A struct with such a pointer as a field, which the code makes from plain data. The code that
+// `reinterpret` becomes has no location, so the compiler reports the pointer at the struct.
+struct RawRecord
+{
+    uint64_t address;
+    uint64_t count;
+}
+
+struct RecordData
+{
+    Texture2D texture;
+    float4 value;
+}
+
+struct Record
+/*CHECK:
+       ^^^^^^ error E38208
+       ^^^^^^ a pointer cannot point to 'RecordData'
+*/
+{
+    RecordData* data;
+    uint64_t count;
+}
+
+StructuredBuffer<RawRecord> gRecords;
+
+float4 testReinterpreted()
+{
+    Record record = reinterpret<Record>(gRecords[0]);
+    return float4(record.count);
+}
+
 // A pointer to plain data is fine, and so is a pointer to data with a `DescriptorHandle`, which
 // is the type for a resource that is stored in memory. A struct with a texture that the code
 // passes by value or as an `inout` parameter is fine as well.
@@ -287,5 +352,6 @@ void computeMain()
 {
     output[0] = testLocalUsed() + testLocalUnused() + testParameter() + testGeneric() +
                 testField() + testGenericStruct() + testNested() + testCycle() + testDirect() +
-                testConstantBufferAddress(gConstants) + testAllowed();
+                testConstantBufferAddress(gConstants) + testNextToUnusedStruct() +
+                testReinterpreted() + testAllowed();
 }

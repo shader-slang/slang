@@ -803,16 +803,72 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
     }
 }
 
-/// Return true if the pointer type `ptrType` has no use other than as the type of an address
-/// inside the data that another pointer points to, as `&p->field` is.
-static bool isOnlyTypeOfProjectedAddresses(IRInst* ptrType)
+/// Return true if the code of the program uses the pointer type `ptrType`, directly or as a part
+/// of another type, and store the location of the nearest such use in `outLoc`. A use by debug
+/// information is not a use by the code.
+static bool findNearestUseByCode(IRInst* ptrType, SourceLoc& outLoc)
 {
-    for (auto use = ptrType->firstUse; use; use = use->nextUse)
+    // An entry is `ptrType` or a type that is built from it. When the way to the type leads over
+    // a field of a struct, the entry has the location of the first such field, which is that of
+    // the declaration of its struct: the struct is where the program names the pointer type.
+    struct Entry
     {
-        if (!isAddressInst(use->getUser()))
-            return false;
+        IRInst* type;
+        SourceLoc fieldLoc;
+    };
+    List<Entry> workList;
+    HashSet<IRInst*> visited;
+    workList.add(Entry{ptrType, SourceLoc()});
+    visited.add(ptrType);
+    bool isUsedByCode = false;
+    for (Index i = 0; i < workList.getCount(); i++)
+    {
+        auto entry = workList[i];
+        for (auto use = entry.type->firstUse; use; use = use->nextUse)
+        {
+            auto user = use->getUser();
+
+            // With debug information, the type of a function that was inlined stays in its
+            // `DebugFunction`, and a struct that no code uses stays in a debug variable.
+            if (isDebugInfoInst(user))
+                continue;
+
+            // For `p->texture`, with `p` a pointer to a struct, the address of the field has a
+            // pointer type of its own. The type of `p` is the one to report, because a pointer to
+            // a resource inside pointed-to data can only come from a pointer to that data.
+            if (entry.type == ptrType && isAddressInst(user))
+                continue;
+
+            // A struct holds the type of a field through the field. The code uses a struct, or a
+            // type that is built from another type, only if it uses that type in turn.
+            auto fieldLoc = entry.fieldLoc;
+            if (auto field = as<IRStructField>(user))
+            {
+                if (!fieldLoc.isValid())
+                    fieldLoc = field->sourceLoc;
+                user = field->getParent();
+            }
+            else if (!as<IRType>(user))
+            {
+                // An instruction that a pass makes can be without a location, as the code that
+                // `reinterpret<T>` becomes is. The walk then goes on to the nearest use that has
+                // one.
+                isUsedByCode = true;
+                if (fieldLoc.isValid())
+                    outLoc = fieldLoc;
+                else if (user->sourceLoc.isValid())
+                    outLoc = user->sourceLoc;
+                else
+                    outLoc = findNearestUseLoc(user);
+                if (outLoc.isValid())
+                    return true;
+                continue;
+            }
+            if (visited.add(user))
+                workList.add(Entry{user, fieldLoc});
+        }
     }
-    return true;
+    return isUsedByCode;
 }
 
 /// Return true if `inst` is a pointer type whose pointed-to data holds a resource, and store one
@@ -827,9 +883,10 @@ static bool isPointerToResourceType(IRInst* inst, IRType*& outResourceType)
 bool removeDebugVarsOfPointersToResources(IRModule* module)
 {
     // The work list holds the pointer types that the check rejects and every type that a type
-    // constructor builds from one, such as a pointer to such a pointer or an array of them. A
-    // struct with a field of such a type is not on the list: a value of the struct comes from a
-    // variable or a call, which uses the struct without any debug variable.
+    // constructor builds from one, such as a pointer to such a pointer or an array of them. The
+    // `DebugValue`s of a variable of such a type hold pointers that the code may not have
+    // otherwise. A struct with a field of such a type is not on the list: its debug variable
+    // stays, and the check does not count it as a use of the pointer type.
     List<IRInst*> workList;
     HashSet<IRInst*> visited;
     for (auto globalInst : module->getGlobalInsts())
@@ -874,18 +931,17 @@ void checkUnsupportedPointersToResources(
             continue;
         auto valueType = cast<IRPtrType>(globalInst)->getValueType();
 
-        // For `p->texture`, with `p` a pointer to a struct, the address of the field has a pointer
-        // type of its own. The type of `p` is the one to report, because a pointer to a resource
-        // inside pointed-to data can only come from a pointer to that data. The same test skips a
-        // type without any use, which a pass leaves behind when it replaces a type.
-        if (isOnlyTypeOfProjectedAddresses(globalInst))
+        // The test also skips a type without any use, which a pass leaves behind when it replaces
+        // a type.
+        SourceLoc useLoc;
+        if (!findNearestUseByCode(globalInst, useLoc))
             continue;
 
         sink->diagnose(Diagnostics::PointerToResourceType{
             .valueType = valueType,
             .target = target->getTarget(),
             .resourceType = resourceType,
-            .location = findNearestUseLoc(globalInst)});
+            .location = useLoc});
     }
 }
 
