@@ -1008,8 +1008,8 @@ void CPPSourceEmitter::emitFunctionPreambleImpl(IRInst* inst)
     // prevent linking clashes. Its forward declaration and its definition both get the specifier
     // from here, so the two agree on the linkage of the function. A function without a body,
     // such as an `__extern_cpp` function, is defined outside the module and keeps external
-    // linkage: its declaration is `SLANG_PRELUDE_EXPORT`, and C++ rejects a declaration that is
-    // both `static` and `extern "C"`.
+    // linkage: its declaration is `extern "C"`, and C++ rejects a declaration that is both
+    // `static` and `extern "C"`.
     if (auto func = as<IRFunc>(inst); func && isDefinition(func) && !isPublicOrExportedFunc(func))
     {
         m_writer->emit("static ");
@@ -2235,53 +2235,55 @@ void CPPSourceEmitter::emitVarDecorationsImpl(IRInst* inst)
     Super::emitVarDecorationsImpl(inst);
 }
 
-void CPPSourceEmitter::_getExportStyle(IRInst* inst, bool& outIsExport, bool& outIsExternC)
+CPPSourceEmitter::ExportStyle CPPSourceEmitter::_getExportStyle(IRInst* inst)
 {
-    outIsExport = false;
-    outIsExternC = false;
-    // Specially handle export, as we don't want to emit it multiple times
-    if (getTargetProgram()->getOptionSet().getBoolOption(CompilerOptionName::GenerateWholeProgram))
-    {
-        if (auto nameHint = inst->findDecoration<IRNameHintDecoration>())
-        {
-            if (nameHint->getName() == "main")
-            {
-                // Don't output any decorations on main function.
-                return;
-            }
-        }
+    // An image exports only its `[DllExport]` functions to the code that loads it, as an image
+    // of the LLVM backend does.
+    if (inst->findDecoration<IRDllExportDecoration>())
+        return ExportStyle::Exported;
 
-        // If public/export made it externally visible
-        for (auto decoration : inst->getDecorations())
+    // `__extern_cpp`, `public` and `export` decide the name and the linkage of a function
+    // inside the image.
+    for (auto decoration : inst->getDecorations())
+    {
+        switch (decoration->getOp())
         {
-            const auto op = decoration->getOp();
-            if (op == kIROp_ExternCppDecoration)
-            {
-                outIsExternC = true;
-            }
-            else if (op == kIROp_PublicDecoration || op == kIROp_HLSLExportDecoration)
-            {
-                outIsExport = true;
-            }
+        case kIROp_ExternCppDecoration:
+        case kIROp_PublicDecoration:
+        case kIROp_HLSLExportDecoration:
+            return ExportStyle::ExternC;
+        default:
+            break;
         }
     }
+    return ExportStyle::None;
 }
 
 void CPPSourceEmitter::_maybeEmitExportLike(IRInst* inst)
 {
-    bool isExternC = false;
-    bool isExported = false;
-    _getExportStyle(inst, isExternC, isExported);
+    // Specially handle export, as we don't want to emit it multiple times
+    if (!getTargetProgram()->getOptionSet().getBoolOption(CompilerOptionName::GenerateWholeProgram))
+        return;
 
-    // TODO(JS): Currently export *also* implies it's extern "C" and we can't list twice
-    if (isExported)
+    if (auto nameHint = inst->findDecoration<IRNameHintDecoration>())
     {
-        m_writer->emit("SLANG_PRELUDE_EXPORT\n");
+        // Don't output any decorations on main function.
+        if (nameHint->getName() == "main")
+            return;
     }
-    else if (isExternC)
+
+    switch (_getExportStyle(inst))
     {
+    case ExportStyle::None:
+        break;
+    case ExportStyle::ExternC:
         // It's name is not manged.
         m_writer->emit("extern \"C\"\n");
+        break;
+    case ExportStyle::Exported:
+        // The macro also gives the function a name that is not mangled.
+        m_writer->emit("SLANG_PRELUDE_EXPORT\n");
+        break;
     }
 }
 

@@ -2,19 +2,22 @@
 
 // Example of using 'NativeString'
 
-export __extern_cpp NativeString getString(NativeString in)
+[DllExport]
+NativeString getString(NativeString in)
 {
     return in;
 }
 
 export __extern_cpp __global int intGlobal = 10;
 
-export __extern_cpp void setGlobal(int v)
+[DllExport]
+void setGlobal(int v)
 {
     intGlobal = v;
 }
 
-export __extern_cpp int getGlobal()
+[DllExport]
+int getGlobal()
 {
     return intGlobal;
 }
@@ -34,17 +37,20 @@ interface ICountGood
 
 export __extern_cpp __global ICountGood globalCounter;
 
-export __extern_cpp void setCounter(ICountGood counter)
+[DllExport]
+void setCounter(ICountGood counter)
 {
     globalCounter = counter;
 }
 
-export __extern_cpp int nextCount()
+[DllExport]
+int nextCount()
 {
     return globalCounter.nextCount();
 }
 
-export __extern_cpp int calcHash(NativeString text, IDoThings doThings)
+[DllExport]
+int calcHash(NativeString text, IDoThings doThings)
 {
     return doThings.calcHash(text);
 }

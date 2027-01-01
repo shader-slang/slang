@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 __generic<T> extension Ptr<T> {
   static func FromHandle(uint64_t handle) -> Ptr<T> {
     return (Ptr<T>)handle;

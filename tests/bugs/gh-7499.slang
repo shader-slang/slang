@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 public void f(Ptr<int> arr, inout int size)
 {
     for (int i = 0; i < 1; ++i)

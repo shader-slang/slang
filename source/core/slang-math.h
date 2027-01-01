@@ -275,17 +275,34 @@ inline unsigned short FloatToHalf(float val)
     return (unsigned short)(sign | result);
 }
 
+// Widens the Half with the bit pattern `input` to a Float32, exactly. An infinity and a NaN keep
+// their fraction in the high bits of the Float32 fraction.
 inline float HalfToFloat(unsigned short input)
 {
-    static const auto magic = Math::FloatIntUnion::makeFromInt((127 + (127 - 15)) << 23);
-    static const auto was_infnan = Math::FloatIntUnion::makeFromInt((127 + 16) << 23);
-    Math::FloatIntUnion o;
-    o.ivalue = (input & 0x7fff) << 13; // exponent/mantissa bits
-    o.fvalue *= magic.fvalue;          // exponent adjust
-    if (o.fvalue >= was_infnan.fvalue) // make sure Inf/NaN survive
-        o.ivalue |= 255 << 23;
-    o.ivalue |= (input & 0x8000) << 16; // sign bit
-    return o.fvalue;
+    // We use integer operations only, so the result does not depend on the floating-point
+    // environment: in a mode that reads subnormal operands as zero, a floating-point multiply
+    // would turn a Half subnormal into zero.
+    const unsigned int sign = (input & 0x8000u) << 16;
+    const unsigned int exponent = (input >> 10) & 0x1fu;
+    unsigned int fraction = input & 0x03ffu;
+    if (exponent == 31)
+        return IntAsFloat(int(sign | 0x7f800000u | (fraction << 13)));
+    // Float32 uses bias 127; Half uses bias 15.
+    if (exponent != 0)
+        return IntAsFloat(int(sign | ((exponent + 112) << 23) | (fraction << 13)));
+    if (fraction == 0)
+        return IntAsFloat(int(sign));
+
+    // A Half subnormal is fraction * 2^-24, which is a normal Float32. Each shift that moves the
+    // highest set bit of the fraction toward the implicit bit lowers the exponent by one,
+    // starting from the exponent of the minimum normal Half, 2^-14.
+    unsigned int floatExponent = 127 - 14;
+    while ((fraction & 0x0400u) == 0)
+    {
+        fraction <<= 1;
+        floatExponent--;
+    }
+    return IntAsFloat(int(sign | (floatExponent << 23) | ((fraction & 0x03ffu) << 13)));
 }
 
 inline unsigned short FloatToBFloat16(float val)

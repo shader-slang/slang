@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // The C++ backend emits a `static const` variable whose initializer calls a function as a global
 // constant, ahead of every function definition, so the function must be declared before the
