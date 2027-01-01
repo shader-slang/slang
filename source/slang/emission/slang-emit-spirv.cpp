@@ -295,6 +295,7 @@ void SpvInstParent::addInst(SpvInst* inst)
     SLANG_ASSERT(inst);
     SLANG_ASSERT(!inst->nextSibling);
 
+    inst->parent = this;
     if (m_firstChild == nullptr)
     {
         m_firstChild = m_lastChild = inst;
@@ -307,7 +308,6 @@ void SpvInstParent::addInst(SpvInst* inst)
     //
     m_lastChild->nextSibling = inst;
     inst->prevSibling = m_lastChild;
-    inst->parent = this;
     m_lastChild = inst;
 }
 
