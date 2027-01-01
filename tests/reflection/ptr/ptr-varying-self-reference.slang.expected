@@ -1,0 +1,477 @@
+result code = 0
+standard error = {
+}
+standard output = {
+{
+    "version": "1.1",
+    "parameters": [
+
+    ],
+    "globalScope": {
+        "kind": "none",
+        "parameters": [
+
+        ]
+    },
+    "entryPoints": [
+        {
+            "name": "vertexMain",
+            "stage": "vertex",
+            "scope": {
+                "kind": "none",
+                "parameters": [
+                    {
+                        "name": "input",
+                        "stage": "vertex",
+                        "binding": {"kind": "varyingInput", "index": 0, "count": 2},
+                        "type": {
+                            "kind": "struct",
+                            "name": "VertexInput",
+                            "fields": [
+                                {
+                                    "name": "node",
+                                    "type": {
+                                        "kind": "pointer",
+                                        "valueType": {
+                                            "kind": "struct",
+                                            "name": "Node",
+                                            "fields": [
+                                                {
+                                                    "name": "next",
+                                                    "type": {
+                                                        "kind": "pointer",
+                                                        "valueType": "Node",
+                                                        "sizes": [
+                                                            {"kind": "uniform", "value": 8, "alignment": 8}
+                                                        ]
+                                                    },
+                                                    "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0}
+                                                },
+                                                {
+                                                    "name": "value",
+                                                    "type": {
+                                                        "kind": "vector",
+                                                        "elementCount": 4,
+                                                        "elementType": {
+                                                            "kind": "scalar",
+                                                            "scalarType": "float32"
+                                                        },
+                                                        "sizes": [
+                                                            {"kind": "uniform", "value": 16, "alignment": 4}
+                                                        ]
+                                                    },
+                                                    "binding": {"kind": "uniform", "offset": 8, "size": 16, "elementStride": 4}
+                                                }
+                                            ],
+                                            "sizes": [
+                                                {"kind": "uniform", "value": 24, "alignment": 8}
+                                            ]
+                                        },
+                                        "sizes": [
+                                            {"kind": "varyingInput", "value": 1}
+                                        ]
+                                    },
+                                    "stage": "vertex",
+                                    "binding": {"kind": "varyingInput", "index": 0},
+                                    "semanticName": "NODE"
+                                },
+                                {
+                                    "name": "position",
+                                    "type": {
+                                        "kind": "vector",
+                                        "elementCount": 4,
+                                        "elementType": {
+                                            "kind": "scalar",
+                                            "scalarType": "float32"
+                                        },
+                                        "sizes": [
+                                            {"kind": "varyingInput", "value": 1}
+                                        ]
+                                    },
+                                    "stage": "vertex",
+                                    "binding": {"kind": "varyingInput", "index": 1},
+                                    "semanticName": "POSITION"
+                                }
+                            ],
+                            "sizes": [
+                                {"kind": "varyingInput", "value": 2}
+                            ]
+                        }
+                    }
+                ]
+            },
+            "parameters": [
+                {
+                    "name": "input",
+                    "stage": "vertex",
+                    "binding": {"kind": "varyingInput", "index": 0, "count": 2},
+                    "type": {
+                        "kind": "struct",
+                        "name": "VertexInput",
+                        "fields": [
+                            {
+                                "name": "node",
+                                "type": {
+                                    "kind": "pointer",
+                                    "valueType": "Node",
+                                    "sizes": [
+                                        {"kind": "varyingInput", "value": 1}
+                                    ]
+                                },
+                                "stage": "vertex",
+                                "binding": {"kind": "varyingInput", "index": 0},
+                                "semanticName": "NODE"
+                            },
+                            {
+                                "name": "position",
+                                "type": {
+                                    "kind": "vector",
+                                    "elementCount": 4,
+                                    "elementType": {
+                                        "kind": "scalar",
+                                        "scalarType": "float32"
+                                    },
+                                    "sizes": [
+                                        {"kind": "varyingInput", "value": 1}
+                                    ]
+                                },
+                                "stage": "vertex",
+                                "binding": {"kind": "varyingInput", "index": 1},
+                                "semanticName": "POSITION"
+                            }
+                        ],
+                        "sizes": [
+                            {"kind": "varyingInput", "value": 2}
+                        ]
+                    }
+                }
+            ],
+            "result": {
+                "stage": "vertex",
+                "binding": {"kind": "varyingOutput", "index": 0},
+                "type": {
+                    "kind": "struct",
+                    "name": "VertexOutput",
+                    "fields": [
+                        {
+                            "name": "position",
+                            "type": {
+                                "kind": "vector",
+                                "elementCount": 4,
+                                "elementType": {
+                                    "kind": "scalar",
+                                    "scalarType": "float32"
+                                },
+                                "sizes": [
+
+                                ]
+                            },
+                            "semanticName": "SV_POSITION"
+                        },
+                        {
+                            "name": "node",
+                            "type": {
+                                "kind": "pointer",
+                                "valueType": "Node",
+                                "sizes": [
+                                    {"kind": "varyingOutput", "value": 1}
+                                ]
+                            },
+                            "stage": "vertex",
+                            "binding": {"kind": "varyingOutput", "index": 0},
+                            "semanticName": "NODE"
+                        }
+                    ],
+                    "sizes": [
+                        {"kind": "varyingOutput", "value": 1}
+                    ]
+                }
+            }
+        },
+        {
+            "name": "fragmentMain",
+            "stage": "fragment",
+            "scope": {
+                "kind": "none",
+                "parameters": [
+                    {
+                        "name": "input",
+                        "stage": "fragment",
+                        "binding": {"kind": "varyingInput", "index": 0, "count": 5},
+                        "type": {
+                            "kind": "struct",
+                            "name": "FragmentInput",
+                            "fields": [
+                                {
+                                    "name": "node",
+                                    "type": {
+                                        "kind": "pointer",
+                                        "valueType": {
+                                            "kind": "struct",
+                                            "name": "Node",
+                                            "fields": [
+                                                {
+                                                    "name": "next",
+                                                    "type": {
+                                                        "kind": "pointer",
+                                                        "valueType": "Node",
+                                                        "sizes": [
+                                                            {"kind": "uniform", "value": 8, "alignment": 8}
+                                                        ]
+                                                    },
+                                                    "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0}
+                                                },
+                                                {
+                                                    "name": "value",
+                                                    "type": {
+                                                        "kind": "vector",
+                                                        "elementCount": 4,
+                                                        "elementType": {
+                                                            "kind": "scalar",
+                                                            "scalarType": "float32"
+                                                        },
+                                                        "sizes": [
+                                                            {"kind": "uniform", "value": 16, "alignment": 4}
+                                                        ]
+                                                    },
+                                                    "binding": {"kind": "uniform", "offset": 8, "size": 16, "elementStride": 4}
+                                                }
+                                            ],
+                                            "sizes": [
+                                                {"kind": "uniform", "value": 24, "alignment": 8}
+                                            ]
+                                        },
+                                        "sizes": [
+                                            {"kind": "varyingInput", "value": 1}
+                                        ]
+                                    },
+                                    "stage": "fragment",
+                                    "binding": {"kind": "varyingInput", "index": 0},
+                                    "semanticName": "NODE"
+                                },
+                                {
+                                    "name": "nodes",
+                                    "type": {
+                                        "kind": "array",
+                                        "elementCount": 2,
+                                        "elementType": {
+                                            "kind": "pointer",
+                                            "valueType": "Node",
+                                            "sizes": [
+                                                {"kind": "varyingInput", "value": 1}
+                                            ]
+                                        },
+                                        "sizes": [
+                                            {"kind": "varyingInput", "value": 2}
+                                        ]
+                                    },
+                                    "stage": "fragment",
+                                    "binding": {"kind": "varyingInput", "index": 1, "count": 2},
+                                    "semanticName": "NODES"
+                                },
+                                {
+                                    "name": "first",
+                                    "type": {
+                                        "kind": "pointer",
+                                        "valueType": {
+                                            "kind": "struct",
+                                            "name": "First",
+                                            "fields": [
+                                                {
+                                                    "name": "second",
+                                                    "type": {
+                                                        "kind": "pointer",
+                                                        "valueType": {
+                                                            "kind": "struct",
+                                                            "name": "Second",
+                                                            "fields": [
+                                                                {
+                                                                    "name": "first",
+                                                                    "type": {
+                                                                        "kind": "pointer",
+                                                                        "valueType": "First",
+                                                                        "sizes": [
+                                                                            {"kind": "uniform", "value": 8, "alignment": 8}
+                                                                        ]
+                                                                    },
+                                                                    "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0}
+                                                                },
+                                                                {
+                                                                    "name": "value",
+                                                                    "type": {
+                                                                        "kind": "vector",
+                                                                        "elementCount": 4,
+                                                                        "elementType": {
+                                                                            "kind": "scalar",
+                                                                            "scalarType": "float32"
+                                                                        },
+                                                                        "sizes": [
+                                                                            {"kind": "uniform", "value": 16, "alignment": 4}
+                                                                        ]
+                                                                    },
+                                                                    "binding": {"kind": "uniform", "offset": 8, "size": 16, "elementStride": 4}
+                                                                }
+                                                            ],
+                                                            "sizes": [
+                                                                {"kind": "uniform", "value": 24, "alignment": 8}
+                                                            ]
+                                                        },
+                                                        "sizes": [
+                                                            {"kind": "uniform", "value": 8, "alignment": 8}
+                                                        ]
+                                                    },
+                                                    "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0}
+                                                },
+                                                {
+                                                    "name": "value",
+                                                    "type": {
+                                                        "kind": "vector",
+                                                        "elementCount": 4,
+                                                        "elementType": {
+                                                            "kind": "scalar",
+                                                            "scalarType": "float32"
+                                                        },
+                                                        "sizes": [
+                                                            {"kind": "uniform", "value": 16, "alignment": 4}
+                                                        ]
+                                                    },
+                                                    "binding": {"kind": "uniform", "offset": 8, "size": 16, "elementStride": 4}
+                                                }
+                                            ],
+                                            "sizes": [
+                                                {"kind": "uniform", "value": 24, "alignment": 8}
+                                            ]
+                                        },
+                                        "sizes": [
+                                            {"kind": "varyingInput", "value": 1}
+                                        ]
+                                    },
+                                    "stage": "fragment",
+                                    "binding": {"kind": "varyingInput", "index": 3},
+                                    "semanticName": "FIRST"
+                                },
+                                {
+                                    "name": "normal",
+                                    "type": {
+                                        "kind": "vector",
+                                        "elementCount": 3,
+                                        "elementType": {
+                                            "kind": "scalar",
+                                            "scalarType": "float32"
+                                        },
+                                        "sizes": [
+                                            {"kind": "varyingInput", "value": 1}
+                                        ]
+                                    },
+                                    "stage": "fragment",
+                                    "binding": {"kind": "varyingInput", "index": 4},
+                                    "semanticName": "NORMAL"
+                                }
+                            ],
+                            "sizes": [
+                                {"kind": "varyingInput", "value": 5}
+                            ]
+                        }
+                    }
+                ]
+            },
+            "parameters": [
+                {
+                    "name": "input",
+                    "stage": "fragment",
+                    "binding": {"kind": "varyingInput", "index": 0, "count": 5},
+                    "type": {
+                        "kind": "struct",
+                        "name": "FragmentInput",
+                        "fields": [
+                            {
+                                "name": "node",
+                                "type": {
+                                    "kind": "pointer",
+                                    "valueType": "Node",
+                                    "sizes": [
+                                        {"kind": "varyingInput", "value": 1}
+                                    ]
+                                },
+                                "stage": "fragment",
+                                "binding": {"kind": "varyingInput", "index": 0},
+                                "semanticName": "NODE"
+                            },
+                            {
+                                "name": "nodes",
+                                "type": {
+                                    "kind": "array",
+                                    "elementCount": 2,
+                                    "elementType": {
+                                        "kind": "pointer",
+                                        "valueType": "Node",
+                                        "sizes": [
+                                            {"kind": "varyingInput", "value": 1}
+                                        ]
+                                    },
+                                    "sizes": [
+                                        {"kind": "varyingInput", "value": 2}
+                                    ]
+                                },
+                                "stage": "fragment",
+                                "binding": {"kind": "varyingInput", "index": 1, "count": 2},
+                                "semanticName": "NODES"
+                            },
+                            {
+                                "name": "first",
+                                "type": {
+                                    "kind": "pointer",
+                                    "valueType": "First",
+                                    "sizes": [
+                                        {"kind": "varyingInput", "value": 1}
+                                    ]
+                                },
+                                "stage": "fragment",
+                                "binding": {"kind": "varyingInput", "index": 3},
+                                "semanticName": "FIRST"
+                            },
+                            {
+                                "name": "normal",
+                                "type": {
+                                    "kind": "vector",
+                                    "elementCount": 3,
+                                    "elementType": {
+                                        "kind": "scalar",
+                                        "scalarType": "float32"
+                                    },
+                                    "sizes": [
+                                        {"kind": "varyingInput", "value": 1}
+                                    ]
+                                },
+                                "stage": "fragment",
+                                "binding": {"kind": "varyingInput", "index": 4},
+                                "semanticName": "NORMAL"
+                            }
+                        ],
+                        "sizes": [
+                            {"kind": "varyingInput", "value": 5}
+                        ]
+                    }
+                }
+            ],
+            "result": {
+                "stage": "fragment",
+                "binding": {"kind": "varyingOutput", "index": 0},
+                "semanticName": "SV_TARGET",
+                "type": {
+                    "kind": "vector",
+                    "elementCount": 4,
+                    "elementType": {
+                        "kind": "scalar",
+                        "scalarType": "float32"
+                    },
+                    "sizes": [
+                        {"kind": "varyingOutput", "value": 1}
+                    ]
+                }
+            }
+        }
+    ],
+    "bindlessSpaceIndex": 0
+}
+}
