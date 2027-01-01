@@ -647,6 +647,10 @@ public:
     ///
     Fossil::AnyValPtr readValPtr();
 
+    /// Return the address of the next value in the serialized blob without
+    /// advancing the reader. The address is valid while the blob is alive.
+    void* getDataCursor() const { return _state.dataCursor; }
+
     void flush();
 
 private:

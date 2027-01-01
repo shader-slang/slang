@@ -30,6 +30,10 @@
 namespace Slang
 {
 
+/// Find a standalone .slang-module file beside the compiler, given an import
+/// path such as "slang/numerics". Return an empty string if the file is absent.
+String findStandardModulePath(String const& moduleName);
+
 /// A dictionary of modules to be considered when resolving `import`s,
 /// beyond those that would normally be found through a `Linkage`.
 ///
@@ -90,6 +94,15 @@ struct ContainerTypeKey
 /// A context for loading and re-using code modules.
 class Linkage : public RefObject, public slang::ISession
 {
+private:
+    // The builtin linkage belongs to the session and cannot retain it.
+    Session* m_session = nullptr;
+
+    // Other linkages keep the session alive even after the client releases it.
+    // Declare this reference before the linkage's AST builder so the builder
+    // can still increment the session's epoch during destruction.
+    RefPtr<Session> m_retainedSession;
+
 public:
     SLANG_COM_INTERFACE(
         0xa3f29c15,
@@ -449,11 +462,6 @@ public:
     RefPtr<SharedSemanticsContext> getSemanticsForReflection();
 
 private:
-    /// The global Slang library session that this linkage is a child of
-    Session* m_session = nullptr;
-
-    RefPtr<Session> m_retainedSession;
-
     /// Tracks state of modules currently being loaded.
     ///
     /// This information is used to diagnose cases where

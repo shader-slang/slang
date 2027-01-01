@@ -17,6 +17,7 @@
 #include "slang/semantic-checking/slang-check-impl.h"
 #include "slang/slang-mangle.h"
 #include "slang/slang-module.h"
+#include "slang/slang-session.h"
 #include "static-unit-test-env.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -63,6 +64,31 @@ bool isDirectMember(ContainerDecl* containerDecl, Decl* candidate)
 }
 
 } // namespace
+
+// Reflection can query a type before and after loading a module that extends it.
+SLANG_UNIT_TEST(reflectionFindsLaterExtensions, NoRenderApi)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    auto types = env.checkModuleFromSource("types", "public struct Foo {}");
+    SLANG_CHECK_ABORT(types);
+    auto foo = findMemberDecl<StructDecl>(types->getModuleDecl(), "Foo");
+    SLANG_CHECK_ABORT(foo);
+
+    auto context = types->getLinkage()->getSemanticsForReflection();
+    SLANG_CHECK(context->getCandidateExtensionsForTypeDecl(foo).getCount() == 0);
+
+    auto extensions = env.checkModuleFromSource(
+        "extensions",
+        "import types; public extension Foo { public typealias Answer = int; }");
+    SLANG_CHECK_ABORT(extensions);
+
+    // The first query picks up the new extension. Repeating the query must
+    // not append a second copy of the same declaration.
+    auto& candidates = context->getCandidateExtensionsForTypeDecl(foo);
+    SLANG_CHECK_ABORT(candidates.getCount() == 1);
+    SLANG_CHECK(getModuleDecl(candidates[0]) == extensions->getModuleDecl());
+    SLANG_CHECK(context->getCandidateExtensionsForTypeDecl(foo).getCount() == 1);
+}
 
 // The checker produces a `ModuleDecl` whose direct members are the declarations
 // written in the source.

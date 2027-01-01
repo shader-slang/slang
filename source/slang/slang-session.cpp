@@ -41,8 +41,12 @@ static String getStandardModuleDirPath()
     return stdModuleDirPath;
 }
 
-static String findStandardModulePath(String const& stdModuleDirPath, String const& moduleName)
+String findStandardModulePath(String const& moduleName)
 {
+    auto stdModuleDirPath = getStandardModuleDirPath();
+    if (!stdModuleDirPath.getLength())
+        return String();
+
     // Standard modules are co-located with libslang.so/slang.dll under
     // SLANG_STANDARD_MODULE_DIR_NAME.
     // Hierarchical imports map to subdirectories, e.g. "slang/neural" or "experimental/workgraph".
@@ -2069,6 +2073,8 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
     if (ComPtr<ISlangBlob> embeddedModule =
             tryLoadStandardModuleFromMonolithicLibrary(moduleName->text))
     {
+        // We own the decompressed bytes, so another session can reuse this blob.
+        getSessionImpl()->shareStandardModuleFile(moduleName->text, embeddedModule);
         auto pathInfo = PathInfo::makeFromString(moduleName->text);
         RefPtr<Module> module = loadModuleImpl(
             moduleName,
@@ -2085,33 +2091,44 @@ RefPtr<Module> Linkage::_findOrImportModuleWithoutPolicy(
         }
     }
 
-    auto standardModuleDirPath = getStandardModuleDirPath();
-    if (standardModuleDirPath.getLength() > 0)
+    String standardModulePath = findStandardModulePath(moduleName->text);
+    if (standardModulePath.getLength() > 0)
     {
-        String standardModulePath = findStandardModulePath(standardModuleDirPath, moduleName->text);
-        if (standardModulePath.getLength() > 0)
+        // Found standard module, load it directly
+        ComPtr<ISlangBlob> fileContents;
+        SlangResult result =
+            getFileSystemExt()->loadFile(standardModulePath.getBuffer(), fileContents.writeRef());
+        if (SLANG_SUCCEEDED(result))
         {
-            // Found standard module, load it directly
-            ComPtr<ISlangBlob> fileContents;
-            SlangResult result = getFileSystemExt()->loadFile(
-                standardModulePath.getBuffer(),
-                fileContents.writeRef());
-            if (SLANG_SUCCEEDED(result))
+            // The default file system also keeps a reference to this blob.
+            // For example, importing slang.numerics.differentiable would
+            // otherwise leave a private copy in each linkage's file cache.
+            // Leave client-supplied file systems and their blobs alone.
+            if (!m_fileSystem)
             {
-                auto pathInfo = PathInfo::makeFromString(standardModulePath);
-                RefPtr<Module> module = loadModuleImpl(
-                    moduleName,
-                    pathInfo,
-                    fileContents,
-                    requestingLoc,
-                    sink,
-                    nullptr,
-                    ModuleBlobType::IR,
-                    /*isSpeculativeLoad*/ true);
-                if (module)
-                {
-                    return module;
-                }
+                // setFileSystem(nullptr) wraps the OS file system in a CacheFileSystem.
+                auto cache = as<CacheFileSystem>(getFileSystemExt());
+                SLANG_ASSERT(cache);
+                auto info = cache->getPathMap().tryGetValue(standardModulePath);
+                SLANG_ASSERT(info && *info);
+                auto& cachedFile = (*info)->m_fileBlob;
+                SLANG_ASSERT(cachedFile.get() == fileContents.get());
+                getSessionImpl()->shareStandardModuleFile(moduleName->text, cachedFile);
+                fileContents = cachedFile;
+            }
+            auto pathInfo = PathInfo::makeFromString(standardModulePath);
+            RefPtr<Module> module = loadModuleImpl(
+                moduleName,
+                pathInfo,
+                fileContents,
+                requestingLoc,
+                sink,
+                nullptr,
+                ModuleBlobType::IR,
+                /*isSpeculativeLoad*/ true);
+            if (module)
+            {
+                return module;
             }
         }
     }
@@ -2611,9 +2628,8 @@ SlangResult Linkage::loadSerializedModuleContents(
         return SLANG_FAIL;
     module->setModuleDecl(moduleDecl);
 
-    RefPtr<IRModule> irModule;
-    SLANG_RETURN_ON_FAIL(readSerializedModuleIR(irChunk, session, sourceLocReader, irModule));
-    module->setIRModule(irModule);
+    SLANG_RETURN_ON_FAIL(
+        session->loadModuleIR(module, blobHoldingSerializedData, irChunk, sourceLocReader));
 
     module->clearFileDependency();
     IncludeSystem includeSystem(&getSearchDirectories(), getFileSystemExt(), getSourceManager());

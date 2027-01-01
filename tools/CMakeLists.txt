@@ -615,6 +615,7 @@ if(
         PRECOMPILE_HEADERS ${SLANG_TOOLS_PCH}
         FOLDER test
     )
+    add_dependencies(slang-static-unit-test slang-numerics-modules)
     # The tests include internal slang headers that transitively pull in the
     # FIDDLE and capability generated headers. The `slang` target consumes those
     # as PRIVATE link dependencies so their include directories do not
