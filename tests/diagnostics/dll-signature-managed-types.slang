@@ -1,11 +1,13 @@
 //TEST:SIMPLE(filecheck=CHECK,exit-code=2): -target host-cpp -entry main -stage compute
 
 // A `[DllImport]` or `[DllExport]` signature, and a `[COM]` interface method implemented in Slang,
-// rejects managed types, whose lifetime native code cannot honor: a `String` anywhere except a
-// by-value input parameter, and any class, resource, ordinary interface, unsized array, or
-// aggregate or pointer that contains a managed type. A `[COM]` interface is accepted on its own,
-// but not inside an aggregate, where copying its bytes would skip its reference count. Each
-// diagnostic points at the function's declaration line, which follows its attribute.
+// rejects managed types, whose lifetime native code cannot honor: a `String` where no call
+// converts it, and any class, resource, ordinary interface, unsized array, or aggregate or
+// pointer that contains a managed type. A `String` is converted as a by-value input parameter,
+// and in a call of native code also as the result and as an `out`, `inout` or `__constref`
+// parameter, which `native-marshal-by-reference.slang` covers. A `[COM]` interface is accepted
+// on its own, but not inside an aggregate, where copying its bytes would skip its reference
+// count. Each diagnostic points at the function's declaration line, which follows its attribute.
 // `dll-import-plain-data-signature.slang` and `dll-export-com-interface-cpp-target.slang` cover
 // the accepted forms.
 
@@ -48,6 +50,11 @@ struct ThingHolder
 {
     IThing thing;
     int id;
+}
+
+enum ImportError
+{
+    Missing = 1,
 }
 
 [COM("7A2C3D4E-5F60-4B7C-9D8E-0F1A2B3C4D5E")]
@@ -101,14 +108,43 @@ int importNamedArray(Named values[2]);
 void importClass(Node node);
 
 // CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
-// CHECK-DAG: 'importInOutString' cannot use 'string' as a by-reference parameter;
-[DllImport("native", "importInOutString")]
-void importInOutString(inout String text);
+// CHECK-DAG: 'exportInOutString' cannot use 'string' as a by-reference parameter;
+[DllExport]
+export void exportInOutString(inout String text)
+{
+    text = "x";
+}
 
 // CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'importStringPointer' cannot use '{{.*}}' as a parameter;
 [DllImport("native", "importStringPointer")]
 void importStringPointer(String* text);
+
+// A `ref` parameter is the variable of the caller itself, and a conversion gives native code a
+// copy.
+//
+// CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importRefString' cannot use 'string' as a 'ref' parameter;
+[DllImport("native", "importRefString")]
+void importRefString(__ref String text);
+
+// The direction of the call makes no difference to a `ref` parameter.
+//
+// CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'exportRefString' cannot use 'string' as a 'ref' parameter;
+[DllExport]
+export void exportRefString(__ref String text)
+{
+    text = "x";
+}
+
+// A function that `throws` returns its value and its error in one struct, so its `String`
+// result is a `String` inside another type, which no call converts.
+//
+// CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
+// CHECK-DAG: 'importStringOrThrow' cannot use '{{.*}}' as a result;
+[DllImport("native", "importStringOrThrow")]
+String importStringOrThrow() throws ImportError;
 
 // CHECK-DAG: dll-signature-managed-types.slang:[[# @LINE+3]]:
 // CHECK-DAG: 'importBuffer' cannot use '{{.*}}StructuredBuffer{{.*}}' as a parameter;
@@ -154,8 +190,15 @@ export __extern_cpp int main()
     int unsized[] = { 1, 2 };
     importNamedArray(values);
     importClass(new Node());
-    importInOutString(text);
     importStringPointer(&text);
+    importRefString(text);
+    do
+    {
+        text = try importStringOrThrow();
+    }
+    catch (error: ImportError)
+    {
+    }
     importBuffer(gBuffer);
     importNamedTuple(makeTuple(1, values[0]));
     importUnsized(unsized);

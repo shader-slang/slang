@@ -173,6 +173,10 @@ Dictionary<IRInst*, IRInst*> buildInterfaceRequirementDict(IRInterfaceType* inte
 
 bool isComInterfaceType(IRType* type);
 
+/// Returns the witness of the `__INativeMarshal` conformance of `type` that `signatureDecl`
+/// names with a `NativeMarshalWitnessDecoration`, or null if it names none for `type`.
+IRInst* findNativeMarshalWitness(IRInst* signatureDecl, IRType* type);
+
 // If `type` is a vector, returns its element type. Otherwise, return `type`.
 IRType* getVectorElementType(IRType* type);
 

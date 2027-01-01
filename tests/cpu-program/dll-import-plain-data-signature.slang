@@ -4,9 +4,10 @@
 // tuples, and fixed-size arrays of them, raw pointers to such values (including self-referential
 // and mutually recursive structs), `out` parameters that point at such values, and
 // `NativeString`. A `String` is accepted
-// only as an input parameter, which the import borrows as `const char*` and the export copies into
-// a new `String`. `dll-signature-managed-types.slang` checks that every other use of a managed
-// type is rejected.
+// as an input parameter, which the import borrows as `const char*` and the export copies into
+// a new `String`, and an import also accepts it as the result and as a by-reference parameter,
+// which `native-marshal-by-reference.slang` covers. `dll-signature-managed-types.slang` checks
+// that every other use of a managed type is rejected.
 
 struct Pair
 {
