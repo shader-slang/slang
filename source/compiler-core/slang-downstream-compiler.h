@@ -277,8 +277,8 @@ struct DownstreamCompileOptions
     Slice<TerminatedCharSlice> includePaths;
     Slice<TerminatedCharSlice> libraryPaths;
 
-    /// Libraries to link against, except the ones that the compiled code needs by itself, which
-    /// are in `runtimeLibraries`.
+    /// Libraries to link against, except the runtime libraries of Slang and the libraries that
+    /// they need, which are in `runtimeLibraries`.
     Slice<IArtifact*> libraries;
 
     Slice<CapabilityVersion> requiredCapabilityVersions;
@@ -326,10 +326,10 @@ struct DownstreamCompileOptions
     /// nor the default libraries, so `entryPointName` names the function at which it starts.
     bool disableCRT = false;
 
-    /// Libraries to link against that the compiled code needs by itself, such as the runtime
-    /// library of Slang, each before the libraries that it needs. The code of `libraries` and of
-    /// `compilerSpecificArguments` can use them too, so a compiler whose linker resolves symbols
-    /// in the order of its command line puts them after both, in the order of this list.
+    /// The runtime libraries of Slang, such as `slang-rt`, and the libraries that they need, each
+    /// before the libraries that it needs. The code of `libraries` and of
+    /// `compilerSpecificArguments` can call a runtime library too, so a compiler whose linker
+    /// resolves symbols in the order of its command line puts this list after both, in its order.
     Slice<IArtifact*> runtimeLibraries;
 };
 static_assert(std::is_trivially_copyable_v<DownstreamCompileOptions>);
