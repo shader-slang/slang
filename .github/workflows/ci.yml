@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should-run: ${{ steps.filter.outputs.should-run }}
+      run-static: ${{ steps.static.outputs.run-static }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
@@ -49,6 +50,18 @@ jobs:
       - id: filter
         run: |
           echo "should-run=${{ steps.diff.outputs.diff-ok == 'false' || steps.filter_docs.outputs.should-run }}" >> "$GITHUB_OUTPUT"
+
+      - name: Select static unit tests
+        id: static
+        if: >-
+          github.event_name == 'pull_request' &&
+          steps.filter.outputs.should-run == 'true' &&
+          steps.diff.outputs.diff-ok == 'true'
+        continue-on-error: true
+        run: |
+          # Include both sides of moves without changing the docs-only filter's input.
+          git diff --no-renames --name-only -z "origin/${GITHUB_BASE_REF}...HEAD" > "$RUNNER_TEMP/static-files"
+          node .github/scripts/static-unit-test-filter.js < "$RUNNER_TEMP/static-files" >> "$GITHUB_OUTPUT"
 
   # Low-priority gate. This job runs for every PR/dispatch that needs CI, but
   # only nv-slang-bot[bot] workflow_dispatch runs can ever yield. Those are the
@@ -115,6 +128,47 @@ jobs:
         run: |
           echo "::error::priority-gate-yielded: higher-priority CI is active; ci-retry-yielded-bot will rerun this bot CI when quiet"
           exit 1
+
+  # The pilot runs alongside PR builds. Only an explicit negative path match
+  # skips it when CI is needed, so a failed diff or selector still runs the tests.
+  # Keep this job out of check-ci until we have measured its impact.
+  static-unit-test:
+    name: linux-debug-gcc-x86_64 / static unit tests (advisory)
+    needs: [filter, wait-for-human-priority]
+    if: >-
+      github.event_name == 'pull_request' &&
+      needs.filter.outputs.should-run == 'true' &&
+      needs.filter.outputs.run-static != 'false' &&
+      needs.wait-for-human-priority.result == 'success'
+    continue-on-error: true
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+          submodules: "false"
+          fetch-depth: "250"
+          fetch-tags: true
+
+      - name: Update submodules
+        uses: ./.github/actions/submodule-update-retry
+        timeout-minutes: 15
+        with:
+          fetch-depth: "250"
+
+      - uses: ./.github/actions/slang-static-test
+        with:
+          os: linux
+          compiler: gcc
+          platform: x86_64
+          config: debug
+
+      - name: Report advisory failure
+        if: failure()
+        run: echo "::warning::The static unit test job failed. See the failed step for details."
 
   # Linux x86_64 builds run in the CI container.
   #

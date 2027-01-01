@@ -110,6 +110,10 @@ above and collapses the result into one aggregate job. The `check-*` workflows
 are cheap, focused gates that run independently of it. Most are path-filtered so
 they stay off PRs they cannot apply to.
 
+On selected compiler PRs, `ci.yml` also runs an advisory Linux Debug build of
+`slang-static-unit-test` alongside the required builds. It shares the build and
+test steps with `nightly-slang-static.yml`, which runs the full matrix.
+
 **Per-PR versus merge queue.** A change is validated at two different commits.
 `pull_request` tests your branch previewed against the base branch as it looked
 then; `merge_group` re-tests after approval against the queue's tentative merge
