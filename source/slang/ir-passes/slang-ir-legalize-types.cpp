@@ -204,6 +204,35 @@ static LegalVal legalizeOperand(IRTypeLegalizationContext* context, IRInst* irVa
     return LegalVal::simple(irValue);
 }
 
+/// Adds one logical argument to a call or branch. It can map to zero or more actual arguments.
+static void addLegalizedArg(ShortList<IRInst*>& args, LegalVal const& legalVal)
+{
+    // Recurse over the structure of `legalVal` in the same order as the legalized parameters.
+    switch (legalVal.flavor)
+    {
+    case LegalVal::Flavor::simple:
+        args.add(legalVal.getSimple());
+        break;
+    case LegalVal::Flavor::implicitDeref:
+        // A texture split out of a constant buffer is already a value. Its implicit
+        // dereference contributes no extra argument.
+        addLegalizedArg(args, legalVal.getImplicitDeref());
+        break;
+    case LegalVal::Flavor::tuple:
+        for (auto const& element : legalVal.getTuple()->elements)
+            addLegalizedArg(args, element.val);
+        break;
+    case LegalVal::Flavor::pair:
+        addLegalizedArg(args, legalVal.getPair()->ordinaryVal);
+        addLegalizedArg(args, legalVal.getPair()->specialVal);
+        break;
+    case LegalVal::Flavor::none:
+        break;
+    default:
+        SLANG_UNEXPECTED("unhandled legalized val flavor");
+    }
+}
+
 /// Helper type for legalization an IR `call` instruction
 struct LegalCallBuilder
 {
@@ -220,49 +249,6 @@ struct LegalCallBuilder
 
     /// The legalized arguments for the call
     ShortList<IRInst*> m_args;
-
-    /// Add a logical argument to the call (which may map to zero or mmore actual arguments)
-    void addArg(LegalVal const& val)
-    {
-        // In order to add the argument(s) for `val`,
-        // we will recurse over its structure.
-
-        switch (val.flavor)
-        {
-        case LegalVal::Flavor::none:
-            break;
-
-        case LegalVal::Flavor::simple:
-            m_args.add(val.getSimple());
-            break;
-
-        case LegalVal::Flavor::implicitDeref:
-            addArg(val.getImplicitDeref());
-            break;
-
-        case LegalVal::Flavor::pair:
-            {
-                auto pairVal = val.getPair();
-                addArg(pairVal->ordinaryVal);
-                addArg(pairVal->specialVal);
-            }
-            break;
-
-        case LegalVal::Flavor::tuple:
-            {
-                auto tuplePsuedoVal = val.getTuple();
-                for (auto elem : val.getTuple()->elements)
-                {
-                    addArg(elem.val);
-                }
-            }
-            break;
-
-        default:
-            SLANG_UNEXPECTED("uhandled val flavor");
-            break;
-        }
-    }
 
     /// Build a new call based on the original, given the expected `resultType`.
     ///
@@ -422,8 +408,10 @@ private:
         case LegalVal::Flavor::pair:
             {
                 auto pairType = resultType.getPair();
-                auto specialVal = _addOutArg(pairType->specialType);
+                // Match _addOutParam and _writeResultParam. For a constant buffer
+                // containing a texture, the buffer comes before the extracted texture.
                 auto ordinaryVal = _addOutArg(pairType->ordinaryType);
+                auto specialVal = _addOutArg(pairType->specialType);
 
                 RefPtr<PairPseudoVal> pairVal = new PairPseudoVal();
                 pairVal->pairInfo = pairType->pairInfo;
@@ -490,7 +478,7 @@ static LegalVal legalizeCall(IRTypeLegalizationContext* context, IRCall* callIns
     for (UInt i = 0; i < argCount; i++)
     {
         auto legalArg = legalizeOperand(context, callInst->getArg(i));
-        builder.addArg(legalArg);
+        addLegalizedArg(builder.m_args, legalArg);
     }
 
     auto legalResultType = legalizeType(context, callInst->getFullType());
@@ -717,57 +705,15 @@ static LegalVal legalizeRetVal(
     return LegalVal();
 }
 
-static void _addVal(ShortList<IRInst*>& rs, const LegalVal& legalVal)
-{
-    switch (legalVal.flavor)
-    {
-    case LegalVal::Flavor::simple:
-        rs.add(legalVal.getSimple());
-        break;
-    case LegalVal::Flavor::tuple:
-        for (auto element : legalVal.getTuple()->elements)
-            _addVal(rs, element.val);
-        break;
-    case LegalVal::Flavor::pair:
-        _addVal(rs, legalVal.getPair()->ordinaryVal);
-        _addVal(rs, legalVal.getPair()->specialVal);
-        break;
-    case LegalVal::Flavor::none:
-        break;
-    default:
-        SLANG_UNEXPECTED("unhandled legalized val flavor");
-    }
-}
-
 static LegalVal legalizeUnconditionalBranch(
     IRTypeLegalizationContext* context,
     ArrayView<LegalVal> args,
     IRUnconditionalBranch* branchInst)
 {
     ShortList<IRInst*> newArgs;
-    for (auto arg : args)
-    {
-        switch (arg.flavor)
-        {
-        case LegalVal::Flavor::none:
-            break;
-        case LegalVal::Flavor::simple:
-            newArgs.add(arg.getSimple());
-            break;
-        case LegalVal::Flavor::pair:
-            _addVal(newArgs, arg.getPair()->ordinaryVal);
-            _addVal(newArgs, arg.getPair()->specialVal);
-            break;
-        case LegalVal::Flavor::tuple:
-            for (auto element : arg.getTuple()->elements)
-            {
-                _addVal(newArgs, element.val);
-            }
-            break;
-        default:
-            SLANG_UNIMPLEMENTED_X("Unknown legalized val flavor.");
-        }
-    }
+    for (auto const& arg : args)
+        addLegalizedArg(newArgs, arg);
+
     context->builder->emitIntrinsicInst(
         nullptr,
         branchInst->getOp(),
@@ -776,7 +722,14 @@ static LegalVal legalizeUnconditionalBranch(
     return LegalVal();
 }
 
-static LegalVal legalizeLoad(IRTypeLegalizationContext* context, LegalVal legalPtrVal)
+/// Loads the leaves of a legalized pointer, preserving any implicit dereferences
+/// that belong to the result. For example, a texture split out of a ConstantBuffer
+/// in a local struct still needs a load from its own local variable. Accessing that
+/// texture through the buffer then requires no further load.
+static LegalVal legalizeLoad(
+    IRTypeLegalizationContext* context,
+    LegalType const& resultType,
+    LegalVal const& legalPtrVal)
 {
     switch (legalPtrVal.flavor)
     {
@@ -784,44 +737,51 @@ static LegalVal legalizeLoad(IRTypeLegalizationContext* context, LegalVal legalP
         return LegalVal();
 
     case LegalVal::Flavor::simple:
-        {
-            return LegalVal::simple(context->builder->emitLoad(legalPtrVal.getSimple()));
-        }
-        break;
+        return LegalVal::simple(context->builder->emitLoad(legalPtrVal.getSimple()));
 
     case LegalVal::Flavor::implicitDeref:
-        // We have turne a pointer(-like) type into its pointed-to (value)
-        // type, and so the operation of loading goes away; we just use
-        // the underlying value.
+        // createLegalPtrType represents Ptr<implicitDeref<T>> as implicitDeref<Ptr<T>>.
+        // If the result still has the wrapper, the load consumes the real pointer inside it.
+        if (resultType.flavor == LegalType::Flavor::implicitDeref)
+            return LegalVal::implicitDeref(legalizeLoad(
+                context,
+                resultType.getImplicitDeref()->valueType,
+                legalPtrVal.getImplicitDeref()));
+
+        // Otherwise we have turned a pointer-like type into its pointed-to type,
+        // so the load goes away and we just use the underlying value.
         return legalPtrVal.getImplicitDeref();
 
     case LegalVal::Flavor::pair:
         {
+            auto pairType = resultType.getPair();
             auto ptrPairVal = legalPtrVal.getPair();
-
-            auto ordinaryVal = legalizeLoad(context, ptrPairVal->ordinaryVal);
-            auto specialVal = legalizeLoad(context, ptrPairVal->specialVal);
+            auto ordinaryVal =
+                legalizeLoad(context, pairType->ordinaryType, ptrPairVal->ordinaryVal);
+            auto specialVal = legalizeLoad(context, pairType->specialType, ptrPairVal->specialVal);
             return LegalVal::pair(ordinaryVal, specialVal, ptrPairVal->pairInfo);
         }
 
     case LegalVal::Flavor::tuple:
         {
-            // We need to emit a load for each element of
-            // the tuple.
+            // Legalize the load for each element of the tuple. Match each pointer to
+            // its result type so we know which implicit dereferences to preserve.
+            auto tupleType = resultType.getTuple();
             auto ptrTupleVal = legalPtrVal.getTuple();
+            SLANG_ASSERT(tupleType->elements.getCount() == ptrTupleVal->elements.getCount());
             RefPtr<TuplePseudoVal> tupleVal = new TuplePseudoVal();
-
-            for (auto ee : legalPtrVal.getTuple()->elements)
+            for (Index i = 0; i < ptrTupleVal->elements.getCount(); ++i)
             {
+                auto const& field = tupleType->elements[i];
+                auto const& ptr = ptrTupleVal->elements[i];
+                SLANG_ASSERT(field.key == ptr.key);
                 TuplePseudoVal::Element element;
-                element.key = ee.key;
-                element.val = legalizeLoad(context, ee.val);
-
+                element.key = ptr.key;
+                element.val = legalizeLoad(context, field.type, ptr.val);
                 tupleVal->elements.add(element);
             }
             return LegalVal::tuple(tupleVal);
         }
-        break;
 
     default:
         SLANG_UNEXPECTED("unhandled case");
@@ -1157,9 +1117,9 @@ static LegalVal legalizeFieldExtract(
                 UNREACHABLE_RETURN(LegalVal());
             }
 
-            // If the field we are extracting has a pair type,
-            // that means it exists on both the ordinary and
-            // special sides.
+            // The flags on `pairElement` tell us which sides of the enclosing struct
+            // contain the field. A `ConstantBuffer` field can split into a pair
+            // while both parts stay on the special side of the struct.
             RefPtr<PairInfo> fieldPairInfo;
             LegalType ordinaryType = type;
             LegalType specialType = type;
@@ -1425,9 +1385,9 @@ static LegalVal legalizeFieldAddress(
                 UNREACHABLE_RETURN(LegalVal());
             }
 
-            // If the field we are extracting has a pair type,
-            // that means it exists on both the ordinary and
-            // special sides.
+            // The flags on `pairElement` tell us which sides of the enclosing struct
+            // contain the field. A `ConstantBuffer` field can split into a pair
+            // while both parts stay on the special side of the struct.
             RefPtr<PairInfo> fieldPairInfo;
             LegalType ordinaryType = type;
             LegalType specialType = type;
@@ -1561,11 +1521,8 @@ static LegalVal legalizeGetElement(
 
     case LegalVal::Flavor::tuple:
         {
-            // The operand is a tuple of pointer-like
-            // values, we want to extract the element
-            // corresponding to a field. We will handle
-            // this by simply returning the corresponding
-            // element from the operand.
+            // The array has split into a tuple of arrays. Use the same index
+            // in each array to assemble the tuple for one element.
             auto ptrTupleInfo = legalPtrOperand.getTuple();
 
             RefPtr<TuplePseudoVal> resTupleInfo = new TuplePseudoVal();
@@ -1670,11 +1627,8 @@ static LegalVal legalizeGetElementPtr(
 
     case LegalVal::Flavor::tuple:
         {
-            // The operand is a tuple of pointer-like
-            // values, we want to extract the element
-            // corresponding to a field. We will handle
-            // this by simply returning the corresponding
-            // element from the operand.
+            // The array has split into a tuple of arrays. Use the same index
+            // in each array to get pointers to the fields of one element.
             auto ptrTupleInfo = legalPtrOperand.getTuple();
 
             RefPtr<TuplePseudoVal> resTupleInfo = new TuplePseudoVal();
@@ -1756,7 +1710,8 @@ static LegalVal legalizeMakeStruct(
             List<IRInst*> args;
             for (UInt aa = 0; aa < argCount; ++aa)
             {
-                // Ignore none values.
+                // Only an optimizable struct can omit a field that legalized to `none`.
+                // Otherwise a `void` operand preserves the positions of later fields.
                 if (legalArgs[aa].flavor == LegalVal::Flavor::none)
                 {
                     if (!legalType.getSimple()->findDecoration<IROptimizableTypeDecoration>())
@@ -1927,7 +1882,8 @@ static LegalVal legalizeMakeArray(
             {
                 LegalVal arg = legalArgs[argIndex];
 
-                // The argument must be a pair.
+                // Split each element into ordinary and special parts. Use `none` for
+                // any missing part so the indices in the two arrays stay aligned.
                 if (arg.flavor == LegalVal::Flavor::pair)
                 {
                     auto argPair = arg.getPair();
@@ -2031,95 +1987,112 @@ static LegalVal legalizeMakeArray(
     }
 }
 
-static LegalVal legalizeDefaultConstruct(IRTypeLegalizationContext* context, LegalType legalType)
+/// Builds a value with the shape of `legalType`. Calls `emitLeaf` once per simple
+/// leaf with its `IRType` and uses the returned value for that leaf.
+///
+/// Default and undefined values have no operands to decompose. Their legalized type
+/// alone determines the shape, so the same walk applies when legalizing resources,
+/// existential types and empty types.
+///
+/// A `wrappedBuffer` describes storage for a parameter group with statically bound
+/// existential payloads. Binding wraps uses back to the original unbound type, so
+/// that storage is handled by declaration legalization, outside this walk.
+template<typename EmitLeaf>
+static LegalVal buildLegalValFromLeaves(LegalType const& legalType, EmitLeaf const& emitLeaf)
 {
-    auto builder = context->builder;
-
     switch (legalType.flavor)
     {
     case LegalType::Flavor::none:
         return LegalVal();
 
     case LegalType::Flavor::simple:
-        {
-            return LegalVal::simple(builder->emitDefaultConstruct(legalType.getSimple()));
-        }
+        return LegalVal::simple(emitLeaf(legalType.getSimple()));
+
+    case LegalType::Flavor::implicitDeref:
+        // A texture extracted from a ConstantBuffer is already a value. Preserve
+        // the wrapper so a later load through the buffer consumes the indirection.
+        return LegalVal::implicitDeref(
+            buildLegalValFromLeaves(legalType.getImplicitDeref()->valueType, emitLeaf));
 
     case LegalType::Flavor::pair:
         {
             auto pairType = legalType.getPair();
-            auto pairInfo = pairType->pairInfo;
-            LegalType ordinaryType = pairType->ordinaryType;
-            LegalType specialType = pairType->specialType;
-
-            LegalVal ordinaryVal = legalizeDefaultConstruct(context, ordinaryType);
-
-            LegalVal specialVal = legalizeDefaultConstruct(context, specialType);
-
-            return LegalVal::pair(ordinaryVal, specialVal, pairInfo);
+            LegalVal ordinaryVal = buildLegalValFromLeaves(pairType->ordinaryType, emitLeaf);
+            LegalVal specialVal = buildLegalValFromLeaves(pairType->specialType, emitLeaf);
+            return LegalVal::pair(ordinaryVal, specialVal, pairType->pairInfo);
         }
-        break;
 
     case LegalType::Flavor::tuple:
         {
-            auto tupleType = legalType.getTuple();
-
-            RefPtr<TuplePseudoVal> resTupleInfo = new TuplePseudoVal();
-            for (auto typeElem : tupleType->elements)
+            RefPtr<TuplePseudoVal> tupleVal = new TuplePseudoVal();
+            for (auto typeElem : legalType.getTuple()->elements)
             {
-                auto elemKey = typeElem.key;
-                TuplePseudoVal::Element resElem;
-                resElem.key = elemKey;
-                resElem.val = legalizeDefaultConstruct(context, typeElem.type);
-                resTupleInfo->elements.add(resElem);
+                TuplePseudoVal::Element valElem;
+                valElem.key = typeElem.key;
+                valElem.val = buildLegalValFromLeaves(typeElem.type, emitLeaf);
+                tupleVal->elements.add(valElem);
             }
-            return LegalVal::tuple(resTupleInfo);
+            return LegalVal::tuple(tupleVal);
         }
 
     default:
-        SLANG_UNEXPECTED("unhandled");
+        SLANG_UNEXPECTED("unhandled legal type flavor for a value built from its type");
         UNREACHABLE_RETURN(LegalVal());
     }
 }
 
-static LegalVal legalizeUndefined(IRTypeLegalizationContext* context, IRInst* inst)
+static LegalVal legalizeDefaultConstruct(
+    IRTypeLegalizationContext* context,
+    LegalType const& legalType)
 {
-    // HACK: We check here if an undefined value we are trying to legalize is
-    // of an opaque type (such as a texture, buffer, or sampler), and issue
-    // a diagnostic (since there is really no way to make such code compile
-    // correctly for may of our downstream compilers).
-    //
-    // TODO(tfoley): This is emphatically *not* the right place for a diagnostic
-    // like this to be issued. We need rigorous checking for use of undefined
-    // values in the front-end. Once the front-end's checking can be trusted,
-    // the back-end should be able to remove any code that appears to use
-    // an uninitialized value of opaque type, since such code would have undefined
-    // behavior anyway.
-    //
-    IRType* opaqueType = nullptr;
-    if (isOpaqueType(inst->getFullType(), &opaqueType))
-    {
-        SourceLoc loc = findBestSourceLocFromUses(inst);
+    auto builder = context->builder;
+    return buildLegalValFromLeaves(
+        legalType,
+        [&](IRType* leafType) { return builder->emitDefaultConstruct(leafType); });
+}
 
-        if (!loc.isValid())
-            loc = getDiagnosticPos(opaqueType);
-
-        context->m_sink->diagnose(
-            Diagnostics::UseOfUninitializedOpaqueHandle{.handleType = opaqueType, .location = loc});
-    }
-
-    // It is not ideal, but this pass legalizes an undefined value to... nothing.
-    //
-    // As a result, in any context that tries to consume a `LegalVal` based on its type,
-    // we need to be prepared not only for a value that matches the structure of that type,
-    // but also the possibility of an empty value like this.
-    //
-    // TODO(tfoley): We should *either* have a distinct case of `LegalVal` to represent
-    // undefined-ness, or this code should follow the same flow as the other cases by
-    // recursively decomposing the structure of the instruction's type and building up
-    // a `LegalVal` that just happens to have undefined values at its leaves.
-    //
-    return LegalVal();
+/// Preserves the kind of undefined value at every leaf. Each
+/// `LoadFromUninitializedMemory` needs a fresh value fixed across its uses.
+/// A module-scope `Poison` needs leaves that can also live at module scope,
+/// so reuse the builder's poison for each type.
+///
+/// Consider this example:
+///
+///     struct Args { Texture2D t; float4 d; }
+///     float4 getD(Args args) { return args.d; }
+///     Args args;
+///     output[0] = getD(args);
+///
+/// `args` is never written, so SSA formation turns it into a `LoadFromUninitializedMemory<Args>`.
+/// This pass moves resource fields out of structs, so `Args` legalizes to a pair of an ordinary
+/// part `{ float4 d; }` and a special part `(Texture2D t)`. We build the same pair from an
+/// undefined ordinary struct and an undefined `Texture2D`, and the call passes each part as its
+/// own argument. Since `getD` returns only `d`, the texture can be discarded.
+/// On the direct SPIR-V path, `eliminateUndefinedOpaqueHandles` rewrites recognized
+/// accesses and `diagnoseUndefinedOpaqueHandles` reports unsupported uses that remain.
+static LegalVal legalizeUndefined(
+    IRTypeLegalizationContext* context,
+    IRUndefined* undefined,
+    LegalType const& legalType)
+{
+    // The presence of a resource field alone does not tell us whether it is used.
+    // TODO(tfoley): We need rigorous checking for use of undefined values in the front-end.
+    auto builder = context->builder;
+    return buildLegalValFromLeaves(
+        legalType,
+        [&](IRType* leafType) -> IRInst*
+        {
+            switch (undefined->getOp())
+            {
+            case kIROp_LoadFromUninitializedMemory:
+                return builder->emitLoadFromUninitializedMemory(leafType);
+            case kIROp_Poison:
+                return builder->getPoison(leafType);
+            default:
+                SLANG_UNEXPECTED("unhandled kind of undefined value");
+                UNREACHABLE_RETURN(nullptr);
+            }
+        });
 }
 
 static LegalVal legalizeInst(
@@ -2132,7 +2105,7 @@ static LegalVal legalizeInst(
     switch (inst->getOp())
     {
     case kIROp_Load:
-        result = legalizeLoad(context, args[0]);
+        result = legalizeLoad(context, type, args[0]);
         break;
 
     case kIROp_GetValueFromBoundInterface:
@@ -2215,7 +2188,7 @@ static LegalVal legalizeInst(
         break;
     case kIROp_LoadFromUninitializedMemory:
     case kIROp_Poison:
-        return legalizeUndefined(context, inst);
+        return legalizeUndefined(context, cast<IRUndefined>(inst), type);
     case kIROp_GpuForeach:
         // This case should only happen when compiling for a target that does not support
         // GpuForeach

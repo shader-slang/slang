@@ -6618,7 +6618,7 @@ fatal(
     "use-of-uninitialized-opaque-handle",
     56003,
     "use of uninitialized opaque handle",
-    span { loc = "location", message = "use of uninitialized opaque handle '~handleType:IRInst'." }
+    span { loc = "location", message = "use of uninitialized opaque handle '~handleType:String'." }
 )
 
 err(

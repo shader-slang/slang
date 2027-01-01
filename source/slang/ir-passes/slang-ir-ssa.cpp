@@ -701,6 +701,7 @@ IRInst* applyAccessChain(
             auto index = accessChain->getOperand(1);
             auto type = cast<IRPtrTypeBase>(accessChain->getDataType())->getValueType();
             auto baseValue = applyAccessChain(context, builder, baseChain, leafVarValue);
+            IRBuilderSourceLocRAII sourceLoc(builder, accessChain->sourceLoc);
             return builder->emitElementExtract(type, baseValue, index);
         }
     }
