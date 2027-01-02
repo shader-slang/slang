@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // A class-typed value refers to an object, so a field reached through it is writable even when
 // the handle itself is immutable: a `let` binding, the `this` of an ordinary method or of an

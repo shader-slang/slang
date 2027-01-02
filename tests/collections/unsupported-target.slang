@@ -1,9 +1,9 @@
 //TEST:SIMPLE(diag=CAPABILITY):-target spirv -stage compute -entry computeMain -experimental-feature
 //TEST:SIMPLE(diag=HOLDER):-target spirv -stage compute -entry readHolderMain -experimental-feature
 
-// A list keeps its elements in an array on the heap, which only host C++ code has, so the list
-// type requires the capability `cpu_host_cpp`. Capability checking rejects an entry point of
-// any other target that declares a list, also when it calls no operation that uses the array.
+// A list keeps its elements in an array on the heap, which only host code has, so the list
+// type requires the capability `cpu_host`. Capability checking rejects an entry point of any
+// other target that declares a list, also when it calls no operation that uses the array.
 // Code generation reports a list that capability checking lets through, because the program
 // only holds it in a field that no code names. The array type and the list are declared in a
 // precompiled module, so neither has a location, and code generation points at the nearest use

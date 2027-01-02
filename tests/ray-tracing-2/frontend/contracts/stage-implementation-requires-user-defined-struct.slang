@@ -37,7 +37,7 @@ class InvalidClosestHit : rt::IClosestHitShader
       ^^^^^^^^^^^^^^^^^ invalid structural ray-tracing stage implementation
       ^^^^^^^^^^^^^^^^^ structural ray-tracing stage implementation 'InvalidClosestHit' must be declared as a struct
       ^^^^^^^^^^^^^^^^^ subtype missing target/stage support
-      ^^^^^^^^^^^^^^^^^ subtype 'InvalidClosestHit' must have the same target/stage support as the supertype
+      ^^^^^^^^^^^^^^^^^ subtype 'InvalidClosestHit' must support every target/stage that the supertype supports
 */
 //CHECK: see declaration of 'IClosestHitShader'
 {
