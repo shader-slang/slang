@@ -52,15 +52,16 @@ void checkTargetDefinedConstantIntOps(
 /// concerns run-time operations with a target-defined result, which only some targets reject.
 void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink);
 
-/// Diagnose every class in `module` if `target` cannot represent class instances; see
-/// `doesTargetSupportClassInstances`.
+/// Diagnose every class in `module` if `target` cannot represent class instances, and every
+/// array object type if it cannot represent array objects; see `doesTargetSupportClassInstances`
+/// and `doesTargetSupportArrayObjects`.
 ///
 /// The check runs after linking, specialization and dead-code elimination, when the classes that
 /// remain are the ones that the generated code uses. A class that nothing uses is gone by then,
 /// together with the destroy function that the front end generated for it.
 ///
 /// The check is a backstop. The front end already rejects a class used on an unsupported target,
-/// because every class requires the capability `cpu_host_cpp`. This check reports a class only
+/// because every class requires the capability `cpu_host`. This check reports a class only
 /// when that capability check is turned off (`-ignore-capabilities`) or lets the use through,
 /// so that no target receives a class that it cannot represent.
 void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink);

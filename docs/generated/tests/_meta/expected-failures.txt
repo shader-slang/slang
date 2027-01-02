@@ -186,3 +186,10 @@ docs/generated/tests/design/target-pipelines/hlsl/stress-many-case-switch.slang
 # the generated C++, where it no longer appears, and needs regenerating; remove
 # the entry once its regenerated bundle passes.
 docs/generated/tests/design/ast-reference/types/stringtype-literal-emitted.slang
+
+# https://github.com/shader-slang/slang/pull/15342 — a subtype has to support every
+# target and stage of its supertype, and can support more of them, so the text of
+# E36118 changed. This bundle expects the old text, "must have the same
+# target/stage support as the supertype", and needs regenerating; remove the
+# entry once its regenerated bundle passes.
+docs/generated/tests/coverage/check-decl/capability-inheritance-mismatch.slang
