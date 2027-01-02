@@ -1802,6 +1802,16 @@ private:
         if (!typeConstraintDecl)
             return WitnessConstraintInferenceResult::NotApplicable;
 
+        // An optional constraint is decided for the arguments that the rest of
+        // the reference determines; it does not take part in choosing them.
+        // Given `int which<T>(T x) where optional T : IDifferentiable`, the
+        // call `which(4)` has to solve `T = int` and leave the constraint
+        // unsatisfied, as the same declaration without the constraint does.
+        // Shape inference would instead join `int` with `IDifferentiable` and
+        // propose `T = float`.
+        if (typeConstraintDecl->hasModifier<OptionalConstraintModifier>())
+            return WitnessConstraintInferenceResult::NotApplicable;
+
         // The subject side must be ready before the shape comparison is useful.
         // In `T : IFoo<U>`, comparing before `T` is known would only restate the
         // source constraint; after `T` is solved to a concrete type, the subtype
@@ -1823,8 +1833,8 @@ private:
         // against an interface shape and uses facet unification to append
         // ordinary constraints into `m_context.discoveredConstraints`. The
         // witness solver does not interpret failure here as proof failure; the
-        // normal witness step below remains responsible for accepting optional
-        // constraints or rejecting required ones.
+        // normal witness step remains responsible for accepting or rejecting
+        // the constraint.
         auto joinedSub = m_visitor->TryJoinTypes(&m_context, QualType(sub), QualType(sup));
 
         // Joining can also produce a better subject type. For `sqrt(1)`, call
@@ -1865,8 +1875,6 @@ private:
         // subject `vector<float, N>` should discover `T = float`, while a
         // direct subject `T` discovers the simpler `T = float` constraint.
         UnificationOptions unificationOptions;
-        unificationOptions.optionalConstraint =
-            constraintDecl->hasModifier<OptionalConstraintModifier>();
         unificationOptions.equalityConstraint = constraintDecl->isEqualityConstraint;
         if (m_visitor->TryUnifyTypes(
                 m_context,
@@ -3568,9 +3576,9 @@ bool SemanticsVisitor::TryUnifyVals(
         auto sndParam = getDeclRefIntValIgnoringCasts(sndInt);
 
         if (fstParam)
-            TryUnifyIntParam(constraints, unificationOptions, fstParam->getDeclRef(), sndInt);
+            TryUnifyIntParam(constraints, fstParam->getDeclRef(), sndInt);
         if (sndParam)
-            TryUnifyIntParam(constraints, unificationOptions, sndParam->getDeclRef(), fstInt);
+            TryUnifyIntParam(constraints, sndParam->getDeclRef(), fstInt);
 
         // Direct generic value parameters above can add inference facts such as `N = M + 1`.
         // Other non-constant integer values are harder: this routine does not solve arithmetic
@@ -3793,12 +3801,10 @@ bool SemanticsVisitor::TryUnifyTypeParam(
     // Record one ordinary type-argument fact discovered by unification. Equality
     // unification records an exact answer; ordinary call inference records a
     // type-join fact that may merge with other argument/parameter facts later.
-    auto priority = unificationOptions.optionalConstraint ? ConstraintPriority::Optional
-                                                          : ConstraintPriority::Required;
     constraints.discoveredConstraints.add(SolverConstraint::makeOrdinaryArg(
         typeParamDecl,
         type,
-        priority,
+        ConstraintPriority::Required,
         getOrdinaryArgMergeMode(unificationOptions),
         unificationOptions.indexInTypePack,
         type.isLeftValue));
@@ -3808,7 +3814,6 @@ bool SemanticsVisitor::TryUnifyTypeParam(
 
 bool SemanticsVisitor::TryUnifyIntParam(
     GenericInferenceContext& constraints,
-    UnificationOptions unificationOptions,
     GenericValueParamDecl* paramDecl,
     IntVal* val)
 {
@@ -3819,11 +3824,6 @@ bool SemanticsVisitor::TryUnifyIntParam(
     if (!isRelevantGeneric(constraints, paramDecl->parentDecl))
         return false;
 
-    // Value arguments are exact answers. Even if value unification is reached
-    // while a witness is doing shape inference, the discovered fact is still
-    // `N = 4`, not something that should use type-join merging.
-    auto priority = unificationOptions.optionalConstraint ? ConstraintPriority::Optional
-                                                          : ConstraintPriority::Required;
     // If `val` is of different type than `paramDecl`, we want to insert a type cast.
     if (val->getType() != paramDecl->getType())
     {
@@ -3831,10 +3831,13 @@ bool SemanticsVisitor::TryUnifyIntParam(
         val = cast;
     }
 
+    // Value arguments are exact answers. Even if value unification is reached
+    // while a witness is doing shape inference, the discovered fact is still
+    // `N = 4`, not something that should use type-join merging.
     constraints.discoveredConstraints.add(SolverConstraint::makeOrdinaryArg(
         paramDecl,
         val,
-        priority,
+        ConstraintPriority::Required,
         SolverConstraint::OrdinaryArgMergeMode::Exact));
 
     return true;
@@ -3842,28 +3845,21 @@ bool SemanticsVisitor::TryUnifyIntParam(
 
 bool SemanticsVisitor::TryUnifyIntParam(
     GenericInferenceContext& constraints,
-    UnificationOptions unificationOptions,
     DeclRef<VarDeclBase> const& varRef,
     IntVal* val)
 {
     if (auto genericValueParamRef = varRef.as<GenericValueParamDecl>())
     {
-        return TryUnifyIntParam(
-            constraints,
-            unificationOptions,
-            genericValueParamRef.getDecl(),
-            val);
+        return TryUnifyIntParam(constraints, genericValueParamRef.getDecl(), val);
     }
     else if (auto genericValuePackParamRef = varRef.as<GenericValuePackParamDecl>())
     {
         if (!isRelevantGeneric(constraints, genericValuePackParamRef.getDecl()->parentDecl))
             return false;
-        auto priority = unificationOptions.optionalConstraint ? ConstraintPriority::Optional
-                                                              : ConstraintPriority::Required;
         constraints.discoveredConstraints.add(SolverConstraint::makeOrdinaryArg(
             genericValuePackParamRef.getDecl(),
             val,
-            priority,
+            ConstraintPriority::Required,
             SolverConstraint::OrdinaryArgMergeMode::Exact));
         return true;
     }

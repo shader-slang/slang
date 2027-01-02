@@ -173,6 +173,8 @@ int myGenericMethod<T>(T arg) where optional T: IFoo
 }
 ```
 
+An optional constraint does not take part in inferring generic arguments. A call infers the arguments as if the constraint were not written, and the constraint is then checked for those arguments. With the declaration above, `myGenericMethod(1)` infers `T` as `int` and takes the path without the conformance, even if `float` conforms to `IFoo`. A generic parameter that appears only in an optional constraint, such as `U` in `where optional T: IBar<U>`, is not inferred from that constraint: unless the parameter has a default, it has to be given explicitly.
+
 ### Using Generic Parameters in Attributes
 
 Slang allows referencing generic parameters in bracket attributes. This is particularly useful for shader entry points where you want to control attributes like workgroup sizes at compile time.
