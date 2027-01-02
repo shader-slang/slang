@@ -112,6 +112,31 @@ static void _addFile(
     return SLANG_OK;
 }
 
+/// Returns the argument that makes the file at `path` an input of the linker, which reads an
+/// argument that starts with a dash or a slash as an option.
+static String _getLinkerInputArg(const UnownedStringSlice& path)
+{
+    StringBuilder arg;
+    if (path.startsWith("-"))
+    {
+        // The path is relative: `-dir\user.lib` is the file `.\-dir\user.lib`.
+        arg << ".\\" << path;
+    }
+    else
+    {
+        // A path that starts with slashes is one from the root of the current drive, or of a
+        // network share: `/libs/user.lib` is the file `\libs/user.lib`.
+        Index nameIndex = 0;
+        while (nameIndex < path.getLength() && path[nameIndex] == '/')
+        {
+            arg << "\\";
+            nameIndex++;
+        }
+        arg << path.tail(nameIndex);
+    }
+    return arg.produceString();
+}
+
 /* static */ SlangResult VisualStudioCompilerUtil::calcArgs(
     const CompileOptions& options,
     CommandLine& cmdLine)
@@ -307,21 +332,36 @@ static void _addFile(
         libPathPool.add(libPath);
     }
 
-    // Link libraries.
-    for (IArtifact* artifact : options.libraries)
+    // Link libraries. The linker resolves a symbol with any library of its command line, so the
+    // runtime libraries need no position of their own.
+    for (const auto& libraries : {options.libraries, options.runtimeLibraries})
     {
-        auto desc = artifact->getDesc();
-
-        if (ArtifactDescUtil::isCpuBinary(desc) && desc.kind == ArtifactKind::Library)
+        for (IArtifact* artifact : libraries)
         {
-            // Get the libray name and path
-            ComPtr<IOSFileArtifactRepresentation> fileRep;
-            SLANG_RETURN_ON_FAIL(artifact->requireFile(ArtifactKeep::Yes, fileRep.writeRef()));
+            auto desc = artifact->getDesc();
 
-            const UnownedStringSlice path(fileRep->getPath());
-            libPathPool.add(Path::getParentDirectory(path));
-            // We need the extension for windows
-            cmdLine.addArg(ArtifactDescUtil::getBaseNameFromPath(desc, path) + ".lib");
+            if (ArtifactDescUtil::isCpuBinary(desc) && desc.kind == ArtifactKind::Library)
+            {
+                ComPtr<IOSFileArtifactRepresentation> fileRep;
+                SLANG_RETURN_ON_FAIL(artifact->requireFile(ArtifactKeep::Yes, fileRep.writeRef()));
+
+                const UnownedStringSlice path(fileRep->getPath());
+                if (fileRep->getKind() == IOSFileArtifactRepresentation::Kind::NameOnly)
+                {
+                    // A library that has only a name, such as `slang-rt`, is one that the linker
+                    // finds in its library paths. The linker wants the extension of the file.
+                    cmdLine.addArg(ArtifactDescUtil::getBaseNameFromPath(desc, path) + ".lib");
+                }
+                else
+                {
+                    // Consider `slangc main.slang -target exe -o main.exe -r sub\user.lib`. The
+                    // library is a file, so the linker gets its path, as it gets the path of an
+                    // object file. With `user.lib` and `/LIBPATH:sub` the linker would search
+                    // for a library of that name instead, and it searches the current directory
+                    // first, so a `user.lib` there would replace the file that the user named.
+                    cmdLine.addArg(_getLinkerInputArg(path));
+                }
+            }
         }
     }
 

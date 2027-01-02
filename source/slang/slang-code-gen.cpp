@@ -2,6 +2,7 @@
 #include "slang-code-gen.h"
 
 #include "compiler-core/slang-slice-allocator.h"
+#include "core/slang-platform.h"
 #include "core/slang-type-convert-util.h"
 #include "core/slang-type-text-util.h"
 #include "slang-compiler.h"
@@ -641,6 +642,7 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
     List<DownstreamCompileOptions::CapabilityVersion> requiredCapabilityVersions;
     List<String> compilerSpecificArguments;
     List<ComPtr<IArtifact>> libraries;
+    List<ComPtr<IArtifact>> runtimeLibraries;
     List<String> libraryPaths;
 
     // Set compiler specific args
@@ -875,7 +877,15 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
             libraryPaths.add(
                 Path::combine(Path::getParentDirectory(Path::getExecutablePath()), "../lib"));
 
-            libraries.add(_createNamedLibraryArtifact(toSlice("slang-rt")));
+            // `slang-rt` is a runtime library: the code that the user links with the program
+            // can call it as well, so the link has it after the inputs of the user.
+            runtimeLibraries.add(_createNamedLibraryArtifact(toSlice("slang-rt")));
+
+            // A static `slang-rt` does not record the libraries that it needs, so the link names
+            // after it the library of `dlopen`, which is a library of its own in C libraries
+            // such as glibc before 2.34.
+            if (PlatformUtil::isFamily(PlatformFamily::Linux, PlatformUtil::getPlatformKind()))
+                runtimeLibraries.add(_createNamedLibraryArtifact(toSlice("dl")));
         }
     }
 
@@ -1147,6 +1157,7 @@ SlangResult CodeGenContext::compileSourceWithDownstream(
     options.compilerSpecificArguments = allocator.allocate(compilerSpecificArguments);
     options.requiredCapabilityVersions = SliceUtil::asSlice(requiredCapabilityVersions);
     options.libraries = SliceUtil::asSlice(libraries);
+    options.runtimeLibraries = SliceUtil::asSlice(runtimeLibraries);
     options.libraryPaths = allocator.allocate(libraryPaths);
 
     if (m_targetProfile.getFamily() == ProfileFamily::DX)
