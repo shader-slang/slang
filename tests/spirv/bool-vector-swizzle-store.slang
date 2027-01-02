@@ -13,6 +13,7 @@
 // SPIRV: OpEntryPoint
 // SPIRV-NOT: OpTypePointer StorageBuffer %bool
 
+// An element of the storage buffer, with a `bool` vector of each size.
 struct Data
 {
     bool2 v2;
@@ -52,10 +53,10 @@ void computeMain()
     // `v4.x` and `v4.z` keep their value.
     buf[0].v4.wy = bool2(t, f);
 
-    // CHECK: 1
+    // CHECK: {{^}}1{{$}}
     output[0] = digits(bool4(f, f, buf[0].v2));
-    // CHECK-NEXT: 11
+    // CHECK-NEXT: {{^}}11{{$}}
     output[1] = digits(bool4(f, buf[0].v3));
-    // CHECK-NEXT: 1001
+    // CHECK-NEXT: {{^}}1001{{$}}
     output[2] = digits(buf[0].v4);
 }

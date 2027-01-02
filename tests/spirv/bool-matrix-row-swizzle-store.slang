@@ -13,6 +13,8 @@
 // SPIRV: OpEntryPoint
 // SPIRV-NOT: OpTypePointer StorageBuffer %bool
 
+// An element of the storage buffer. The matrix is not square, so that a mix-up of rows and columns
+// changes the result.
 struct Data
 {
     bool2x3 m;
@@ -48,8 +50,8 @@ void computeMain()
     // A matrix swizzle writes to several rows.
     buf[0].m._m01_m00_m11 = bool3(t, f, f);
 
-    // CHECK: 11
+    // CHECK: {{^}}11{{$}}
     output[0] = digits(buf[0].m[0]);
-    // CHECK-NEXT: 1
+    // CHECK-NEXT: {{^}}1{{$}}
     output[1] = digits(buf[0].m[1]);
 }

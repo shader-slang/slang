@@ -15,6 +15,8 @@
 // METAL: computeMain
 // WGSL: fn computeMain
 
+// An element of the storage buffer, with an `int` and a `float` matrix, because targets store them
+// in different ways.
 struct Data
 {
     int2x3 intMatrix;
@@ -54,8 +56,8 @@ void computeMain()
     buf[0].intMatrix._m01_m00_m11 = int3(9, 0, 1);
     buf[0].floatMatrix._m01_m00_m11 = float3(9, 0, 1);
 
-    // CHECK: 93817
+    // CHECK: {{^}}93817{{$}}
     output[0] = digits(buf[0].intMatrix[0]) * 1000 + digits(buf[0].intMatrix[1]);
-    // CHECK-NEXT: 93817
+    // CHECK-NEXT: {{^}}93817{{$}}
     output[1] = digits(int3(buf[0].floatMatrix[0])) * 1000 + digits(int3(buf[0].floatMatrix[1]));
 }
