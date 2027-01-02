@@ -5,12 +5,11 @@
 
 // Address-space specialization must reuse a specialization when a caller is processed again
 // (#13643). `f`, `g` and `h` each pass `Span.load` a pointer into the uniform address space, so
-// they must all share one `Span_load`. Each call site without pointer arguments puts its callee on
-// the work list again, so `f` is processed three times, `g` twice and `h` once, and every later
-// visit must key its already-rewritten call on `Span.load` and reuse the existing `Span_load`.
-// The call counts differ on purpose: an unwanted copy made on a later visit is only emitted if
-// some caller still calls it after the pass, and with unequal counts `f`, `g` and `h` would each
-// end up calling a different copy.
+// they must all share one `Span_load`. Any later visit of a function must key its already-rewritten
+// call on `Span.load` and reuse the existing `Span_load`. The call counts differ on purpose: they
+// once made `f`, `g` and `h` be visited a different number of times (a callee went on the work
+// list once per call site, until #15368), and an unwanted copy made on a later visit is only
+// emitted if some caller still calls it after the pass.
 
 // SAME-COUNT-1: fn Span_load_{{[0-9]+}}(
 // SAME-NOT: fn Span_load_{{[0-9]+}}(
@@ -23,8 +22,8 @@
 // DISTINCT-NOT: fn Span_load_{{[0-9]+}}(
 
 // A caller that takes a pointer is itself specialized: `accumulate` is cloned for the
-// function-space `acc`. `viaLocal` is processed twice, and on its second visit its call already
-// targets that clone, which must be reused rather than cloned again. The clone's `Span_load`
+// function-space `acc`. If `viaLocal` is visited again, its call already targets that clone,
+// which must be reused rather than cloned again. The clone's `Span_load`
 // call must reuse the one `Span_load` that `f` also calls.
 
 // CLONED-COUNT-1: fn accumulate_{{[0-9]+}}(
