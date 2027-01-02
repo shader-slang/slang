@@ -307,10 +307,91 @@ static size_t _calcBackingElementSizeInBytes(IRInst* resourceInst)
     return 4;
 }
 
-static bool _isResourceRead(IRCall* call)
+CUDASurfaceAccessInfo getCUDASurfaceAccessInfo(IRInst* resourceInst, bool isWrite)
 {
-    IRType* returnType = call->getDataType();
-    return returnType && (as<IRVoidType>(returnType) == nullptr);
+    CUDASurfaceAccessInfo info;
+    info.xScale = _calcBackingElementSizeInBytes(resourceInst);
+
+    IRFormatDecoration* formatDecoration = _findImageFormatDecoration(resourceInst);
+    if (!formatDecoration || !_isConvertRequired(formatDecoration->getFormat(), resourceInst))
+        return info;
+
+    info.isFormatConversion = true;
+    auto textureType = as<IRTextureTypeBase>(resourceInst->getDataType());
+    SLANG_ASSERT(textureType);
+    const bool isLayered = textureType->isArray();
+    if (isWrite)
+    {
+        // A converting write is available for every element the prelude instantiates —
+        // `float`, `uint` and `int` of width 1, 2 or 4 — because `sust.p` converts in hardware
+        // to the surface's format and keeps the channels the format stores. Only the read can
+        // lack a conversion, so the write returns before the read's checks. An element the
+        // prelude does not instantiate — a `half4` texel on `r16f`, say — still passes here:
+        // the prelude declares the converting writes generically, so such a write compiles in
+        // Slang and fails later in the CUDA toolchain, and Slang emits no diagnostic of its
+        // own for it.
+        info.xScale = 1;
+        return info;
+    }
+
+    switch (formatDecoration->getFormat())
+    {
+    case ImageFormat::r16f:
+    case ImageFormat::rg16f:
+    case ImageFormat::rgba16f:
+        {
+            info.requiresHalf = true;
+
+            // The converting read is defined per element width: `surf*read_convert<T>` reads a
+            // `ushortN` value with the same component count as `T` and reinterprets it as
+            // `halfN`, so it only preserves the texel when the element width matches the
+            // format's channel count — `float` on `r16f`, `float2` on `rg16f`, `float4` on
+            // `rgba16f`. The prelude instantiates those reads only for `float` elements, so
+            // every other element base type is rejected too, along with layered surfaces,
+            // which have no converting read at all. `getIRVectorElementSize` and
+            // `getIRVectorBaseType` read the raw opcode without unwrapping, so the
+            // `dropNormAttributes` call below unwraps first and a norm-attributed element
+            // type is measured by the base type it wraps; the element count is a literal
+            // whenever this function runs — both the image-subscript legalization pass and
+            // emission run after the specialization passes that resolve generic value
+            // parameters — so the helpers' plain dereference cannot fail.
+            auto elementType = dropNormAttributes(textureType->getElementType());
+            const UInt elementCount = UInt(getIRVectorElementSize(elementType));
+            BaseType elementBaseType = BaseType::Void;
+            if (auto basicType = as<IRBasicType>(getIRVectorBaseType(elementType)))
+                elementBaseType = basicType->getBaseType();
+
+            const UInt formatChannelCount =
+                UInt(getImageFormatInfo(formatDecoration->getFormat()).channelCount);
+
+            if (isLayered)
+                info.isConversionAvailable = false;
+            else if (elementBaseType != BaseType::Float)
+                info.isConversionAvailable = false;
+            else if (elementCount != formatChannelCount)
+                info.isConversionAvailable = false;
+        }
+        break;
+    default:
+        info.isConversionAvailable = false;
+        break;
+    }
+    return info;
+}
+
+Index getCUDASurfaceDimensionCount(SlangResourceShape shape)
+{
+    switch (shape)
+    {
+    case SLANG_TEXTURE_1D:
+        return 1;
+    case SLANG_TEXTURE_2D:
+        return 2;
+    case SLANG_TEXTURE_3D:
+        return 3;
+    default:
+        return 0;
+    }
 }
 
 static bool _isResourceWrite(IRCall* call)
@@ -556,72 +637,38 @@ const char* IntrinsicExpandContext::_emitSpecial(const char* cursor)
         {
             // The $C intrinsic is a mechanism to change the name of an invocation depending on if
             // there is a format conversion required between the type associated by the resource and
-            // the backing ImageFormat. Currently this is only implemented on CUDA, where there are
-            // specialized versions of the RWTexture writes that will do a format conversion.
+            // the backing ImageFormat. Currently this is only implemented on CUDA, where the
+            // prelude has specialized versions of the surface reads and writes that perform the
+            // conversion.
             if (isCUDATarget(m_emitter->getTargetReq()))
             {
-                IRInst* resourceInst = m_callInst->getArg(0);
-
-                if (IRFormatDecoration* formatDecoration = _findImageFormatDecoration(resourceInst))
+                const CUDASurfaceAccessInfo access =
+                    getCUDASurfaceAccessInfo(m_callInst->getArg(0), _isResourceWrite(m_callInst));
+                if (access.requiresHalf)
                 {
-                    const ImageFormat imageFormat = formatDecoration->getFormat();
-                    if (_isConvertRequired(imageFormat, resourceInst))
+                    CUDAExtensionTracker* extensionTracker =
+                        as<CUDAExtensionTracker>(m_emitter->getExtensionTracker());
+                    if (extensionTracker)
                     {
-                        // If the function returns something it's a reader so we may need to convert
-                        // and in doing so require half
-                        if (_isResourceRead(m_callInst))
-                        {
-                            // If the source format if half derived, then we need to enable half
-                            switch (imageFormat)
-                            {
-                            case ImageFormat::r16f:
-                            case ImageFormat::rg16f:
-                            case ImageFormat::rgba16f:
-                                {
-                                    CUDAExtensionTracker* extensionTracker =
-                                        as<CUDAExtensionTracker>(m_emitter->getExtensionTracker());
-                                    if (extensionTracker)
-                                    {
-                                        extensionTracker->requireBaseType(BaseType::Half);
-                                    }
-                                    break;
-                                }
-                            default:
-                                break;
-                            }
-                        }
-
-                        // Append _convert on the name to signify we need to use a code path, that
-                        // will automatically do the format conversion.
-                        m_writer->emit("_convert");
+                        extensionTracker->requireBaseType(BaseType::Half);
                     }
                 }
+
+                if (access.isFormatConversion)
+                    m_writer->emit("_convert");
             }
             break;
         }
 
     case 'E':
         {
-            /// Sometimes accesses need to be scaled. For example in CUDA the x coordinate for
-            /// surface access is byte addressed. $E will return the byte size of the *backing
-            /// element*.
-
-            IRInst* resourceInst = m_callInst->getArg(0);
-            size_t elemSizeInBytes = _calcBackingElementSizeInBytes(resourceInst);
-
-            // If we have a format converstion and its a *write* we don't need to scale
-            if (IRFormatDecoration* formatDecoration = _findImageFormatDecoration(resourceInst))
-            {
-                const ImageFormat imageFormat = formatDecoration->getFormat();
-                if (_isConvertRequired(imageFormat, resourceInst) && _isResourceWrite(m_callInst))
-                {
-                    // If there is a conversion *and* it's a write we don't need to scale.
-                    elemSizeInBytes = 1;
-                }
-            }
-
-            SLANG_ASSERT(elemSizeInBytes > 0);
-            m_writer->emitUInt64(UInt64(elemSizeInBytes));
+            // `$E` appears only in CUDA surface accessor strings, where it is the scale applied to
+            // the x coordinate (the backing element size, or 1 for a converting write).
+            size_t xScale =
+                getCUDASurfaceAccessInfo(m_callInst->getArg(0), _isResourceWrite(m_callInst))
+                    .xScale;
+            SLANG_ASSERT(xScale > 0);
+            m_writer->emitUInt64(UInt64(xScale));
             break;
         }
 

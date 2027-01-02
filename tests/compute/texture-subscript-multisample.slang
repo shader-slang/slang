@@ -1,11 +1,18 @@
 //TEST:SIMPLE(filecheck=METAL_ERROR,exit-code=2): -target metal -entry computeMain -stage compute
 //TEST:SIMPLE(filecheck=METALLIB,exit-code=2): -target metallib -entry computeMain -stage compute
+// Under default options, CUDA rejects the write in the entry-point capability check (E36107),
+// before the image-subscript pass can report it. With capability checking off, the pass's own
+// diagnostic is the backstop.
+//TEST:SIMPLE(filecheck=CUDA_ERROR,exit-code=2): -target cuda -entry computeMain -stage compute
+//TEST:SIMPLE(filecheck=CUDA_PASS,exit-code=2): -target cuda -entry computeMain -stage compute -ignore-capabilities
 // Metal currently lacks multisampled texture write support.
 // Due to this, Metal compute test is disabled
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=BUF): -output-using-type
 
 //METAL_ERROR: error[E41404]: cannot write to multisampled texture
 //METALLIB: error[E41404]: cannot write to multisampled texture
+//CUDA_ERROR: error[E36107]: unavailable features in entry point
+//CUDA_PASS: error[E41404]: cannot write to multisampled texture
 
 //TEST_INPUT: RWTexture2D(format=RGBA8Sint, size=4, content = zero, sampleCount=two, mipMaps = 1):name outputTexture2DMS
 RWTexture2DMS<int4> outputTexture2DMS;

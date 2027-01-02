@@ -339,6 +339,28 @@ where:
 
 Not all combinations of these options are supported, and some combinations may be unsupported on some targets.
 
+#### Partial Texel Writes
+
+A shader can write to some components of a texel and leave the rest untouched:
+
+```hlsl
+RWTexture2D<float4> tex;
+tex[coord].w  = 1.0;                  // one component
+tex[coord].xy = float2(1.0, 2.0);     // several components
+```
+
+The target language defines how such a write can be expressed, so Slang lowers it per target:
+
+* **D3D (HLSL)**: the write is passed through to the generated HLSL unchanged, and its semantics are those of the downstream HLSL compiler.
+* **Metal, Vulkan (SPIR-V), GLSL**: these backends have no component-masked texture store, so Slang lowers the write into a non-atomic read-modify-write of the whole texel: the texel is loaded, the written components are updated in an intermediate value, and the whole texel is stored back.
+* **CUDA**: the same read-modify-write lowering, built from CUDA surface reads and writes (`surf*Dread`/`surf*Dwrite`).
+* **CPU**: partial texel writes are not supported on this target yet — the generated C++ does not compile.
+* **WGSL**: partial texel writes are not supported on this target yet — the generated WGSL is invalid and is rejected by downstream tooling (#13361).
+
+On CUDA, a partial write whose `[format(...)]` differs from what the element type would store needs one of the format-converting surface reads the CUDA prelude defines: the format must be one of `r16f`, `rg16f` or `rgba16f` with a matching element type (`float`, `float2` or `float4` respectively), and an array texture has no converting read at all, so anything else reports an error. A partial write whose format matches its element type, like the plain `RWTexture2D<float4>` above, needs no conversion and takes the ordinary surface path.
+
+Because every lowered form is a plain load-modify-store, partial writes to the same texel from different invocations race with each other, and one invocation's write can be lost — even when the invocations write different components. Prefer whole-texel writes when the value is available up front.
+
 #### Sampler
 
 Sampler types encapsulate parameters that control addressing and filtering for texture-sampling operations.

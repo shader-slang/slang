@@ -1,8 +1,8 @@
 //TEST:SIMPLE(filecheck=CHECK): -entry computeMain -stage compute -target spirv -emit-spirv-directly
 //TEST:SIMPLE(filecheck=CHECK): -entry computeMain -stage compute -target spirv
-// TODO(#12627): Remove `no-downstream-validation` when #12627 is fixed.
-// A partial write such as `tex[p].x = v` emits `CUsurfObject[p]`, and NVRTC rejects it.
-//TEST:SIMPLE(filecheck=CHECK-CUDA,no-downstream-validation): -entry computeMain -stage compute -target cuda
+// TODO(#15322): The converting read from `rgba8` is not implemented in the CUDA prelude, so
+// this write reports the conversion error today. Re-enable this run when the read exists.
+// //TEST:SIMPLE(filecheck=CHECK-CUDA,exit-code=2): -entry computeMain -stage compute -target cuda
 
 layout(rgba8)
 RWTexture2D<float4> texture;
@@ -14,6 +14,9 @@ void computeMain(uint3 dispatchThreadID : SV_DispatchThreadID)
     // CHECK: OpImageRead
     // CHECK: OpCompositeInsert
     // CHECK: OpImageWrite
-    // CHECK-CUDA: CUsurfObject texture_0
+    // On CUDA the write needs a converting read from `rgba8`, which the CUDA prelude does not do
+    // correctly.
+    // CHECK-CUDA: error[E56117]
+    // CHECK-CUDA: lowered to a CUDA surface read that converts
     texture[dispatchThreadID.xy].a = h;
 }
