@@ -1000,11 +1000,9 @@ struct ForwardDiffTranslationContext
     static void emitCalleeAnnotationsForHigherOrderDiff(
         IRBuilder* builder,
         DifferentiableTypeConformanceContext* context,
-        IRInst* primalCallee)
+        IRInst* primalCallee,
+        IRInst* fwdDiffCallee)
     {
-        auto fwdDiffCallee =
-            context->tryGetAssociationOfKind(primalCallee, AnnotationKind::ForwardDerivative);
-
         // The FwdDiffForwardDerivativeWitnessTable annotation stores
         // `fwd_diff : IForwardDifferentiable<fwd_diff>` directly.
         //
@@ -1326,7 +1324,8 @@ struct ForwardDiffTranslationContext
             primalCallee,
             AnnotationKind::ForwardDerivative));
 
-        if (!diffCallee || as<IRVoidLit>(diffCallee))
+        const bool hasForwardDerivative = diffCallee && !as<IRVoidLit>(diffCallee);
+        if (!hasForwardDerivative)
         {
             // TODO: It may be better to lower this as a SynthesizedFuncDecl from the front-end
             // if a function is backward-differentiable, but not forward-differentiable.
@@ -1553,9 +1552,19 @@ struct ForwardDiffTranslationContext
         if (!isPointerPairMethod)
             argBuilder.markInstAsMixedDifferential(callInst, diffReturnType);
 
-        IRBuilder annotationBuilder(argBuilder.getModule());
-        annotationBuilder.setInsertInto(argBuilder.getModule());
-        emitCalleeAnnotationsForHigherOrderDiff(&annotationBuilder, &diffTypeContext, primalCallee);
+        // A [MaybeDifferentiable] requirement can specialize to a method with no derivative.
+        // Its optional lookup returns a void literal. A trivial forward call generated here
+        // has no higher-order conformances of its own to propagate.
+        if (hasForwardDerivative)
+        {
+            IRBuilder annotationBuilder(argBuilder.getModule());
+            annotationBuilder.setInsertInto(argBuilder.getModule());
+            emitCalleeAnnotationsForHigherOrderDiff(
+                &annotationBuilder,
+                &diffTypeContext,
+                primalCallee,
+                diffCallee);
+        }
 
         // Stick a link back the primal callee so that any future passes can
         // use this info (e.g. backward AD pass would want to retreive the primalCallee

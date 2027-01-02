@@ -87,6 +87,10 @@ bool isTypePack(Type* type);
 bool isAbstractTypePack(Type* type);
 bool isPackType(Type* type);
 
+/// Forms the pair type used in a forward derivative signature. A type pack becomes
+/// a pack of pairs, with the witness selecting the value or pointer pair for each element.
+Type* getEffectiveDiffPairType(Type* primalType, SubtypeWitness* diffWitness);
+
 // Base class for types that can be used in arithmetic expressions
 FIDDLE(abstract)
 class ArithmeticExpressionType : public DeclRefType

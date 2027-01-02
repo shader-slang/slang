@@ -1,6 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=CHECK): -output-using-type
 
-//TEST_INPUT:ubuffer(data=[0 0 0 0 0], stride=4):out,name=outputBuffer
+//TEST_INPUT:ubuffer(data=[0 0 0 0 0 99 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 interface IBar
@@ -39,6 +39,12 @@ int sumBars<each T : IBar>(expand each T values)
     int sum = 0;
     expand(sum += (each values).getValue());
     return sum;
+}
+
+// All elements share BarA's conformance. Forwarding U must preserve the pack length.
+int sumUniform<each U>(expand each U values) where U == BarA
+{
+    return sumBars<U>(expand each values);
 }
 
 Wrapper<T> makeWrapper<T : IBar>(T value)
@@ -93,4 +99,10 @@ void computeMain()
 
     // CHECK: 10
     outputBuffer[4] = expandExplicit(BarA(2), BarB(3), BarC(5));
+
+    // CHECK: 0
+    outputBuffer[5] = sumUniform();
+
+    // CHECK: 7
+    outputBuffer[6] = sumUniform(BarA(2), BarA(5));
 }
