@@ -41,7 +41,7 @@ struct PrettyWriter
     void write(char const* text) { write(UnownedStringSlice(text)); }
     void write(char const* text, size_t length) { write(UnownedStringSlice(text, length)); }
 
-    /// Write the slice as an escaped string
+    /// Write the slice as a JSON string literal (escaped per StringEscapeUtil::Style::JSON)
     void writeEscapedString(const UnownedStringSlice& slice);
 
     /// Call before items in a comma-separated JSON list to emit the comma if/when needed

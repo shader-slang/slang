@@ -3,20 +3,23 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "a",
             "binding": {"kind": "subElementRegisterSpace", "index": 0},
             "type": {
+                "fullName": "ParameterBlock<A>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "A",
                     "kind": "struct",
                     "name": "A",
                     "fields": [
                         {
                             "name": "x",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -38,12 +41,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "A",
                         "kind": "struct",
                         "name": "A",
                         "fields": [
                             {
                                 "name": "x",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -68,14 +73,17 @@ standard output = {
             "name": "b",
             "binding": {"kind": "subElementRegisterSpace", "index": 1},
             "type": {
+                "fullName": "ParameterBlock<B>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "B",
                     "kind": "struct",
                     "name": "B",
                     "fields": [
                         {
                             "name": "y",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -97,12 +105,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "y",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -127,14 +137,17 @@ standard output = {
             "name": "c",
             "binding": {"kind": "subElementRegisterSpace", "index": 2},
             "type": {
+                "fullName": "ParameterBlock<C>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "C",
                     "kind": "struct",
                     "name": "C",
                     "fields": [
                         {
                             "name": "z",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -156,12 +169,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "C",
                         "kind": "struct",
                         "name": "C",
                         "fields": [
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -190,14 +205,17 @@ standard output = {
                 "name": "a",
                 "binding": {"kind": "subElementRegisterSpace", "index": 0},
                 "type": {
+                    "fullName": "ParameterBlock<A>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "A",
                         "kind": "struct",
                         "name": "A",
                         "fields": [
                             {
                                 "name": "x",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -219,12 +237,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "A",
                             "kind": "struct",
                             "name": "A",
                             "fields": [
                                 {
                                     "name": "x",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -249,14 +269,17 @@ standard output = {
                 "name": "b",
                 "binding": {"kind": "subElementRegisterSpace", "index": 1},
                 "type": {
+                    "fullName": "ParameterBlock<B>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "y",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -278,12 +301,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "B",
                             "kind": "struct",
                             "name": "B",
                             "fields": [
                                 {
                                     "name": "y",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -308,14 +333,17 @@ standard output = {
                 "name": "c",
                 "binding": {"kind": "subElementRegisterSpace", "index": 2},
                 "type": {
+                    "fullName": "ParameterBlock<C>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "C",
                         "kind": "struct",
                         "name": "C",
                         "fields": [
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -337,12 +365,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "C",
                             "kind": "struct",
                             "name": "C",
                             "fields": [
                                 {
                                     "name": "z",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [

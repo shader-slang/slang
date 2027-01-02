@@ -3,13 +3,15 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "cbThing",
             "type": {
+                "fullName": "ConstantBuffer<Thing, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "Thing",
                     "kind": "struct",
                     "name": "Thing",
                     "fields": [
@@ -24,6 +26,7 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "Thing",
                         "kind": "struct",
                         "name": "Thing",
                         "fields": [
@@ -43,14 +46,17 @@ standard output = {
             "name": "cbAnotherThing",
             "binding": {"kind": "constantBuffer", "index": 0},
             "type": {
+                "fullName": "ConstantBuffer<AnotherThing, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "AnotherThing",
                     "kind": "struct",
                     "name": "AnotherThing",
                     "fields": [
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -62,6 +68,7 @@ standard output = {
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -80,12 +87,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "AnotherThing",
                         "kind": "struct",
                         "name": "AnotherThing",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -97,6 +106,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -121,10 +131,12 @@ standard output = {
             "name": "outputBuffer",
             "binding": {"kind": "unorderedAccess", "index": 0},
             "type": {
+                "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32",
                     "sizes": [
@@ -143,8 +155,10 @@ standard output = {
             {
                 "name": "cbThing",
                 "type": {
+                    "fullName": "ConstantBuffer<Thing, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "Thing",
                         "kind": "struct",
                         "name": "Thing",
                         "fields": [
@@ -159,6 +173,7 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "Thing",
                             "kind": "struct",
                             "name": "Thing",
                             "fields": [
@@ -178,14 +193,17 @@ standard output = {
                 "name": "cbAnotherThing",
                 "binding": {"kind": "constantBuffer", "index": 0},
                 "type": {
+                    "fullName": "ConstantBuffer<AnotherThing, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "AnotherThing",
                         "kind": "struct",
                         "name": "AnotherThing",
                         "fields": [
                             {
                                 "name": "a",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -197,6 +215,7 @@ standard output = {
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -215,12 +234,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "AnotherThing",
                             "kind": "struct",
                             "name": "AnotherThing",
                             "fields": [
                                 {
                                     "name": "a",
                                     "type": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32",
                                         "sizes": [
@@ -232,6 +253,7 @@ standard output = {
                                 {
                                     "name": "b",
                                     "type": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32",
                                         "sizes": [
@@ -256,10 +278,12 @@ standard output = {
                 "name": "outputBuffer",
                 "binding": {"kind": "unorderedAccess", "index": 0},
                 "type": {
+                    "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32",
                         "sizes": [
@@ -284,9 +308,11 @@ standard output = {
                         "name": "dispatchThreadID",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -302,9 +328,11 @@ standard output = {
                     "name": "dispatchThreadID",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },

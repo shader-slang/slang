@@ -3,15 +3,17 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "g_TextureHeap",
             "binding": {"kind": "descriptorTableSlot", "space": 1, "index": 0},
             "type": {
+                "fullName": "__DynamicResource<__DynamicResourceKind.General>[]",
                 "kind": "array",
                 "elementCount": 0,
                 "elementType": {
+                    "fullName": "__DynamicResource<__DynamicResourceKind.General>",
                     "kind": "DynamicResource",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -26,9 +28,11 @@ standard output = {
             "name": "g_SamplerHeap",
             "binding": {"kind": "descriptorTableSlot", "space": 1, "index": 2},
             "type": {
+                "fullName": "__DynamicResource<__DynamicResourceKind.Sampler>[]",
                 "kind": "array",
                 "elementCount": 0,
                 "elementType": {
+                    "fullName": "__DynamicResource<__DynamicResourceKind.Sampler>",
                     "kind": "DynamicResource",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -43,6 +47,7 @@ standard output = {
             "name": "g_SingleDynamicResourceA",
             "binding": {"kind": "descriptorTableSlot", "space": 2, "index": 0},
             "type": {
+                "fullName": "__DynamicResource<__DynamicResourceKind.General>",
                 "kind": "DynamicResource",
                 "sizes": [
                     {"kind": "descriptorTableSlot", "value": 1}
@@ -53,6 +58,7 @@ standard output = {
             "name": "g_SingleDynamicResourceB",
             "binding": {"kind": "descriptorTableSlot", "space": 2, "index": 1},
             "type": {
+                "fullName": "__DynamicResource<__DynamicResourceKind.General>",
                 "kind": "DynamicResource",
                 "sizes": [
                     {"kind": "descriptorTableSlot", "value": 1}
@@ -63,6 +69,7 @@ standard output = {
             "name": "g_SingleDynamicResourceC",
             "binding": {"kind": "descriptorTableSlot", "space": 2, "index": 2},
             "type": {
+                "fullName": "__DynamicResource<__DynamicResourceKind.General>",
                 "kind": "DynamicResource",
                 "sizes": [
                     {"kind": "descriptorTableSlot", "value": 1}
@@ -77,9 +84,11 @@ standard output = {
                 "name": "g_TextureHeap",
                 "binding": {"kind": "descriptorTableSlot", "space": 1, "index": 0},
                 "type": {
+                    "fullName": "__DynamicResource<__DynamicResourceKind.General>[]",
                     "kind": "array",
                     "elementCount": 0,
                     "elementType": {
+                        "fullName": "__DynamicResource<__DynamicResourceKind.General>",
                         "kind": "DynamicResource",
                         "sizes": [
                             {"kind": "descriptorTableSlot", "value": 1}
@@ -94,9 +103,11 @@ standard output = {
                 "name": "g_SamplerHeap",
                 "binding": {"kind": "descriptorTableSlot", "space": 1, "index": 2},
                 "type": {
+                    "fullName": "__DynamicResource<__DynamicResourceKind.Sampler>[]",
                     "kind": "array",
                     "elementCount": 0,
                     "elementType": {
+                        "fullName": "__DynamicResource<__DynamicResourceKind.Sampler>",
                         "kind": "DynamicResource",
                         "sizes": [
                             {"kind": "descriptorTableSlot", "value": 1}
@@ -111,6 +122,7 @@ standard output = {
                 "name": "g_SingleDynamicResourceA",
                 "binding": {"kind": "descriptorTableSlot", "space": 2, "index": 0},
                 "type": {
+                    "fullName": "__DynamicResource<__DynamicResourceKind.General>",
                     "kind": "DynamicResource",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -121,6 +133,7 @@ standard output = {
                 "name": "g_SingleDynamicResourceB",
                 "binding": {"kind": "descriptorTableSlot", "space": 2, "index": 1},
                 "type": {
+                    "fullName": "__DynamicResource<__DynamicResourceKind.General>",
                     "kind": "DynamicResource",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -131,6 +144,7 @@ standard output = {
                 "name": "g_SingleDynamicResourceC",
                 "binding": {"kind": "descriptorTableSlot", "space": 2, "index": 2},
                 "type": {
+                    "fullName": "__DynamicResource<__DynamicResourceKind.General>",
                     "kind": "DynamicResource",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -150,9 +164,11 @@ standard output = {
                         "name": "tid",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<int,2>",
                             "kind": "vector",
                             "elementCount": 2,
                             "elementType": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32"
                             },
@@ -168,9 +184,11 @@ standard output = {
                     "name": "tid",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<int,2>",
                         "kind": "vector",
                         "elementCount": 2,
                         "elementType": {
+                            "fullName": "int",
                             "kind": "scalar",
                             "scalarType": "int32"
                         },

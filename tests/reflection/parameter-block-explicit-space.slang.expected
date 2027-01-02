@@ -3,23 +3,27 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "a",
             "binding": {"kind": "subElementRegisterSpace", "index": 2},
             "type": {
+                "fullName": "ParameterBlock<A>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "A",
                     "kind": "struct",
                     "name": "A",
                     "fields": [
                         {
                             "name": "au",
                             "type": {
+                                "fullName": "vector<float,4>",
                                 "kind": "vector",
                                 "elementCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -32,12 +36,15 @@ standard output = {
                         {
                             "name": "at1",
                             "type": {
+                                "fullName": "Texture2D<vector<float,4>>",
                                 "kind": "resource",
                                 "baseShape": "texture2D",
                                 "resultType": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     }
@@ -51,12 +58,15 @@ standard output = {
                         {
                             "name": "at2",
                             "type": {
+                                "fullName": "Texture2D<vector<float,4>>",
                                 "kind": "resource",
                                 "baseShape": "texture2D",
                                 "resultType": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     }
@@ -70,6 +80,7 @@ standard output = {
                         {
                             "name": "as",
                             "type": {
+                                "fullName": "SamplerState",
                                 "kind": "samplerState",
                                 "sizes": [
                                     {"kind": "samplerState", "value": 1}
@@ -92,15 +103,18 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "A",
                         "kind": "struct",
                         "name": "A",
                         "fields": [
                             {
                                 "name": "au",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -113,12 +127,15 @@ standard output = {
                             {
                                 "name": "at1",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -132,12 +149,15 @@ standard output = {
                             {
                                 "name": "at2",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -151,6 +171,7 @@ standard output = {
                             {
                                 "name": "as",
                                 "type": {
+                                    "fullName": "SamplerState",
                                     "kind": "samplerState",
                                     "sizes": [
                                         {"kind": "samplerState", "value": 1}
@@ -180,17 +201,21 @@ standard output = {
             "name": "b",
             "binding": {"kind": "subElementRegisterSpace", "index": 3},
             "type": {
+                "fullName": "ParameterBlock<B>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "B",
                     "kind": "struct",
                     "name": "B",
                     "fields": [
                         {
                             "name": "bu",
                             "type": {
+                                "fullName": "vector<float,4>",
                                 "kind": "vector",
                                 "elementCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -203,12 +228,15 @@ standard output = {
                         {
                             "name": "bt",
                             "type": {
+                                "fullName": "Texture2D<vector<float,4>>",
                                 "kind": "resource",
                                 "baseShape": "texture2D",
                                 "resultType": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     }
@@ -222,6 +250,7 @@ standard output = {
                         {
                             "name": "bs",
                             "type": {
+                                "fullName": "SamplerState",
                                 "kind": "samplerState",
                                 "sizes": [
                                     {"kind": "samplerState", "value": 1}
@@ -244,15 +273,18 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "bu",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -265,12 +297,15 @@ standard output = {
                             {
                                 "name": "bt",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -284,6 +319,7 @@ standard output = {
                             {
                                 "name": "bs",
                                 "type": {
+                                    "fullName": "SamplerState",
                                     "kind": "samplerState",
                                     "sizes": [
                                         {"kind": "samplerState", "value": 1}
@@ -317,17 +353,21 @@ standard output = {
                 "name": "a",
                 "binding": {"kind": "subElementRegisterSpace", "index": 2},
                 "type": {
+                    "fullName": "ParameterBlock<A>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "A",
                         "kind": "struct",
                         "name": "A",
                         "fields": [
                             {
                                 "name": "au",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -340,12 +380,15 @@ standard output = {
                             {
                                 "name": "at1",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -359,12 +402,15 @@ standard output = {
                             {
                                 "name": "at2",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -378,6 +424,7 @@ standard output = {
                             {
                                 "name": "as",
                                 "type": {
+                                    "fullName": "SamplerState",
                                     "kind": "samplerState",
                                     "sizes": [
                                         {"kind": "samplerState", "value": 1}
@@ -400,15 +447,18 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "A",
                             "kind": "struct",
                             "name": "A",
                             "fields": [
                                 {
                                     "name": "au",
                                     "type": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -421,12 +471,15 @@ standard output = {
                                 {
                                     "name": "at1",
                                     "type": {
+                                        "fullName": "Texture2D<vector<float,4>>",
                                         "kind": "resource",
                                         "baseShape": "texture2D",
                                         "resultType": {
+                                            "fullName": "vector<float,4>",
                                             "kind": "vector",
                                             "elementCount": 4,
                                             "elementType": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32"
                                             }
@@ -440,12 +493,15 @@ standard output = {
                                 {
                                     "name": "at2",
                                     "type": {
+                                        "fullName": "Texture2D<vector<float,4>>",
                                         "kind": "resource",
                                         "baseShape": "texture2D",
                                         "resultType": {
+                                            "fullName": "vector<float,4>",
                                             "kind": "vector",
                                             "elementCount": 4,
                                             "elementType": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32"
                                             }
@@ -459,6 +515,7 @@ standard output = {
                                 {
                                     "name": "as",
                                     "type": {
+                                        "fullName": "SamplerState",
                                         "kind": "samplerState",
                                         "sizes": [
                                             {"kind": "samplerState", "value": 1}
@@ -488,17 +545,21 @@ standard output = {
                 "name": "b",
                 "binding": {"kind": "subElementRegisterSpace", "index": 3},
                 "type": {
+                    "fullName": "ParameterBlock<B>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "bu",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -511,12 +572,15 @@ standard output = {
                             {
                                 "name": "bt",
                                 "type": {
+                                    "fullName": "Texture2D<vector<float,4>>",
                                     "kind": "resource",
                                     "baseShape": "texture2D",
                                     "resultType": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         }
@@ -530,6 +594,7 @@ standard output = {
                             {
                                 "name": "bs",
                                 "type": {
+                                    "fullName": "SamplerState",
                                     "kind": "samplerState",
                                     "sizes": [
                                         {"kind": "samplerState", "value": 1}
@@ -552,15 +617,18 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "B",
                             "kind": "struct",
                             "name": "B",
                             "fields": [
                                 {
                                     "name": "bu",
                                     "type": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -573,12 +641,15 @@ standard output = {
                                 {
                                     "name": "bt",
                                     "type": {
+                                        "fullName": "Texture2D<vector<float,4>>",
                                         "kind": "resource",
                                         "baseShape": "texture2D",
                                         "resultType": {
+                                            "fullName": "vector<float,4>",
                                             "kind": "vector",
                                             "elementCount": 4,
                                             "elementType": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32"
                                             }
@@ -592,6 +663,7 @@ standard output = {
                                 {
                                     "name": "bs",
                                     "type": {
+                                        "fullName": "SamplerState",
                                         "kind": "samplerState",
                                         "sizes": [
                                             {"kind": "samplerState", "value": 1}
@@ -634,9 +706,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

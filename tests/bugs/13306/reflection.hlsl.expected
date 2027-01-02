@@ -3,12 +3,13 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "x",
             "binding": {"kind": "uniform", "offset": 0, "size": 4, "elementStride": 0},
             "type": {
+                "fullName": "uint",
                 "kind": "scalar",
                 "scalarType": "uint32",
                 "sizes": [
@@ -20,13 +21,16 @@ standard output = {
             "name": "Settings",
             "binding": {"kind": "constantBuffer", "index": 2},
             "type": {
+                "fullName": "ConstantBuffer<SLANG_ParameterGroup_Settings, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "SLANG_ParameterGroup_Settings",
                     "kind": "struct",
                     "fields": [
                         {
                             "name": "y",
                             "type": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32",
                                 "sizes": [
@@ -38,9 +42,11 @@ standard output = {
                         {
                             "name": "z",
                             "type": {
+                                "fullName": "vector<float,4>",
                                 "kind": "vector",
                                 "elementCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -60,11 +66,13 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "SLANG_ParameterGroup_Settings",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "y",
                                 "type": {
+                                    "fullName": "uint",
                                     "kind": "scalar",
                                     "scalarType": "uint32",
                                     "sizes": [
@@ -76,9 +84,11 @@ standard output = {
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -104,12 +114,15 @@ standard output = {
             "name": "gTex",
             "binding": {"kind": "shaderResource", "index": 3},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -123,13 +136,16 @@ standard output = {
             "name": "output",
             "binding": {"kind": "unorderedAccess", "index": 1},
             "type": {
+                "fullName": "RWStructuredBuffer<vector<float,4>, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
@@ -151,6 +167,7 @@ standard output = {
                 "name": "x",
                 "binding": {"kind": "uniform", "offset": 0, "size": 4, "elementStride": 0},
                 "type": {
+                    "fullName": "uint",
                     "kind": "scalar",
                     "scalarType": "uint32",
                     "sizes": [
@@ -162,13 +179,16 @@ standard output = {
                 "name": "Settings",
                 "binding": {"kind": "constantBuffer", "index": 2},
                 "type": {
+                    "fullName": "ConstantBuffer<SLANG_ParameterGroup_Settings, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "SLANG_ParameterGroup_Settings",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "y",
                                 "type": {
+                                    "fullName": "uint",
                                     "kind": "scalar",
                                     "scalarType": "uint32",
                                     "sizes": [
@@ -180,9 +200,11 @@ standard output = {
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -202,11 +224,13 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "SLANG_ParameterGroup_Settings",
                             "kind": "struct",
                             "fields": [
                                 {
                                     "name": "y",
                                     "type": {
+                                        "fullName": "uint",
                                         "kind": "scalar",
                                         "scalarType": "uint32",
                                         "sizes": [
@@ -218,9 +242,11 @@ standard output = {
                                 {
                                     "name": "z",
                                     "type": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -246,12 +272,15 @@ standard output = {
                 "name": "gTex",
                 "binding": {"kind": "shaderResource", "index": 3},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -265,13 +294,16 @@ standard output = {
                 "name": "output",
                 "binding": {"kind": "unorderedAccess", "index": 1},
                 "type": {
+                    "fullName": "RWStructuredBuffer<vector<float,4>, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         },
@@ -297,9 +329,11 @@ standard output = {
                         "name": "tid",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -315,9 +349,11 @@ standard output = {
                     "name": "tid",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },

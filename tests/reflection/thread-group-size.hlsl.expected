@@ -3,16 +3,18 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "b",
             "binding": {"kind": "unorderedAccess", "index": 0},
             "type": {
+                "fullName": "RWStructuredBuffer<float, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "float",
                     "kind": "scalar",
                     "scalarType": "float32",
                     "sizes": [
@@ -32,10 +34,12 @@ standard output = {
                 "name": "b",
                 "binding": {"kind": "unorderedAccess", "index": 0},
                 "type": {
+                    "fullName": "RWStructuredBuffer<float, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32",
                         "sizes": [
@@ -60,9 +64,11 @@ standard output = {
                         "name": "tid",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -78,9 +84,11 @@ standard output = {
                     "name": "tid",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },

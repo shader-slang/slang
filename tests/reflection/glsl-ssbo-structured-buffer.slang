@@ -29,6 +29,7 @@ void computeMain()
 // HLSL: "name": "arrayBlock",
 // HLSL: "kind": "shaderStorageBuffer",
 // HLSL-NEXT: "elementType": {
+// HLSL-NEXT: "fullName": "uint",
 // HLSL-NEXT: "kind": "scalar",
 // HLSL-NEXT: "scalarType": "uint32",
 // HLSL-NEXT: "sizes": [
@@ -36,6 +37,7 @@ void computeMain()
 // HLSL: "name": "structBlock",
 // HLSL: "kind": "shaderStorageBuffer",
 // HLSL-NEXT: "elementType": {
+// HLSL-NEXT: "fullName": "SLANG_ParameterGroup_StructBlock",
 // HLSL-NEXT: "kind": "struct",
 // HLSL: "name": "u",
 // HLSL: "binding": {"kind": "uniform", "offset": 16, "size": 4, "elementStride": 0}

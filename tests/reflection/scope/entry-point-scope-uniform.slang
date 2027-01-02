@@ -11,7 +11,7 @@ void main(uniform float4 uColor, uniform float uGain)
 {
 }
 
-//CHECK: "version": "1.1"
+//CHECK: "version": "1.2"
 
 //CHECK: "entryPoints": [
 //CHECK: "name": "main"

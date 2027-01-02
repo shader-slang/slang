@@ -21,7 +21,7 @@ void main()
 {
 }
 
-//CHECK: "version": "1.1"
+//CHECK: "version": "1.2"
 
 // The global scope binds directly (no scope-level container), with the parameter
 // block appearing as one of its parameters.

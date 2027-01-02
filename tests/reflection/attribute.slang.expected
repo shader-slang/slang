@@ -3,20 +3,23 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "param",
             "binding": {"kind": "constantBuffer", "index": 1},
             "type": {
+                "fullName": "ParameterBlock<A>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "A",
                     "kind": "struct",
                     "name": "A",
                     "fields": [
                         {
                             "name": "x",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -28,6 +31,7 @@ standard output = {
                         {
                             "name": "y",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -64,12 +68,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "A",
                         "kind": "struct",
                         "name": "A",
                         "fields": [
                             {
                                 "name": "x",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -81,6 +87,7 @@ standard output = {
                             {
                                 "name": "y",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -123,14 +130,17 @@ standard output = {
             "name": "param2",
             "binding": {"kind": "constantBuffer", "index": 2},
             "type": {
+                "fullName": "ParameterBlock<B>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "B",
                     "kind": "struct",
                     "name": "B",
                     "fields": [
                         {
                             "name": "x",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -142,6 +152,7 @@ standard output = {
                         {
                             "name": "z",
                             "type": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32",
                                 "sizes": [
@@ -178,12 +189,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "x",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -195,6 +208,7 @@ standard output = {
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -245,6 +259,7 @@ standard output = {
             ],
             "binding": {"kind": "uniform", "offset": 0, "size": 4, "elementStride": 0},
             "type": {
+                "fullName": "int",
                 "kind": "scalar",
                 "scalarType": "int32",
                 "sizes": [
@@ -256,12 +271,14 @@ standard output = {
             "name": "param3",
             "binding": {"kind": "uniform", "offset": 16, "size": 4, "elementStride": 0},
             "type": {
+                "fullName": "D",
                 "kind": "struct",
                 "name": "D",
                 "fields": [
                     {
                         "name": "a",
                         "type": {
+                            "fullName": "int",
                             "kind": "scalar",
                             "scalarType": "int32",
                             "sizes": [
@@ -296,6 +313,7 @@ standard output = {
             ],
             "binding": {"kind": "uniform", "offset": 20, "size": 4, "elementStride": 0},
             "type": {
+                "fullName": "int",
                 "kind": "scalar",
                 "scalarType": "int32",
                 "sizes": [
@@ -306,14 +324,17 @@ standard output = {
         {
             "name": "po",
             "type": {
+                "fullName": "StructWithPointer",
                 "kind": "struct",
                 "name": "StructWithPointer",
                 "fields": [
                     {
                         "name": "attrib",
                         "type": {
+                            "fullName": "Ptr<StructWithAttribute, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                             "kind": "pointer",
                             "valueType": {
+                                "fullName": "StructWithAttribute",
                                 "kind": "struct",
                                 "name": "StructWithAttribute",
                                 "fields": [
@@ -351,14 +372,17 @@ standard output = {
                 "name": "param",
                 "binding": {"kind": "constantBuffer", "index": 1},
                 "type": {
+                    "fullName": "ParameterBlock<A>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "A",
                         "kind": "struct",
                         "name": "A",
                         "fields": [
                             {
                                 "name": "x",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -370,6 +394,7 @@ standard output = {
                             {
                                 "name": "y",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -406,12 +431,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "A",
                             "kind": "struct",
                             "name": "A",
                             "fields": [
                                 {
                                     "name": "x",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -423,6 +450,7 @@ standard output = {
                                 {
                                     "name": "y",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -465,14 +493,17 @@ standard output = {
                 "name": "param2",
                 "binding": {"kind": "constantBuffer", "index": 2},
                 "type": {
+                    "fullName": "ParameterBlock<B>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "x",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -484,6 +515,7 @@ standard output = {
                             {
                                 "name": "z",
                                 "type": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32",
                                     "sizes": [
@@ -520,12 +552,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "B",
                             "kind": "struct",
                             "name": "B",
                             "fields": [
                                 {
                                     "name": "x",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -537,6 +571,7 @@ standard output = {
                                 {
                                     "name": "z",
                                     "type": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32",
                                         "sizes": [
@@ -587,6 +622,7 @@ standard output = {
                 ],
                 "binding": {"kind": "uniform", "offset": 0, "size": 4, "elementStride": 0},
                 "type": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32",
                     "sizes": [
@@ -598,12 +634,14 @@ standard output = {
                 "name": "param3",
                 "binding": {"kind": "uniform", "offset": 16, "size": 4, "elementStride": 0},
                 "type": {
+                    "fullName": "D",
                     "kind": "struct",
                     "name": "D",
                     "fields": [
                         {
                             "name": "a",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -638,6 +676,7 @@ standard output = {
                 ],
                 "binding": {"kind": "uniform", "offset": 20, "size": 4, "elementStride": 0},
                 "type": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32",
                     "sizes": [
@@ -648,12 +687,14 @@ standard output = {
             {
                 "name": "po",
                 "type": {
+                    "fullName": "StructWithPointer",
                     "kind": "struct",
                     "name": "StructWithPointer",
                     "fields": [
                         {
                             "name": "attrib",
                             "type": {
+                                "fullName": "Ptr<StructWithAttribute, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                 "kind": "pointer",
                                 "valueType": "StructWithAttribute",
                                 "sizes": [
@@ -681,9 +722,11 @@ standard output = {
                         "name": "dispatchThreadID",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -704,6 +747,7 @@ standard output = {
                         ],
                         "binding": {"kind": "uniform", "offset": 0, "size": 4, "elementStride": 0},
                         "type": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32",
                             "sizes": [
@@ -723,6 +767,7 @@ standard output = {
                         ],
                         "binding": {"kind": "uniform", "offset": 4, "size": 4, "elementStride": 0},
                         "type": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32",
                             "sizes": [
@@ -737,9 +782,11 @@ standard output = {
                     "name": "dispatchThreadID",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },
@@ -760,6 +807,7 @@ standard output = {
                     ],
                     "binding": {"kind": "uniform", "offset": 0, "size": 4, "elementStride": 0},
                     "type": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32",
                         "sizes": [
@@ -779,6 +827,7 @@ standard output = {
                     ],
                     "binding": {"kind": "uniform", "offset": 4, "size": 4, "elementStride": 0},
                     "type": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32",
                         "sizes": [

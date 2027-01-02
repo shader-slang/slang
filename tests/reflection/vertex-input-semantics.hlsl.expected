@@ -3,7 +3,7 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
 
     ],
@@ -26,9 +26,11 @@ standard output = {
                         "binding": {"kind": "varyingInput", "index": 0},
                         "semanticName": "A",
                         "type": {
+                            "fullName": "vector<float,4>",
                             "kind": "vector",
                             "elementCount": 4,
                             "elementType": {
+                                "fullName": "float",
                                 "kind": "scalar",
                                 "scalarType": "float32"
                             },
@@ -43,15 +45,18 @@ standard output = {
                         "binding": {"kind": "varyingInput", "index": 1, "count": 3},
                         "semanticName": "B",
                         "type": {
+                            "fullName": "B",
                             "kind": "struct",
                             "name": "B",
                             "fields": [
                                 {
                                     "name": "b0",
                                     "type": {
+                                        "fullName": "vector<int,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "int",
                                             "kind": "scalar",
                                             "scalarType": "int32"
                                         },
@@ -66,15 +71,18 @@ standard output = {
                                 {
                                     "name": "b1",
                                     "type": {
+                                        "fullName": "X",
                                         "kind": "struct",
                                         "name": "X",
                                         "fields": [
                                             {
                                                 "name": "x0",
                                                 "type": {
+                                                    "fullName": "vector<float,4>",
                                                     "kind": "vector",
                                                     "elementCount": 4,
                                                     "elementType": {
+                                                        "fullName": "float",
                                                         "kind": "scalar",
                                                         "scalarType": "float32"
                                                     },
@@ -90,9 +98,11 @@ standard output = {
                                             {
                                                 "name": "x1",
                                                 "type": {
+                                                    "fullName": "vector<float,4>",
                                                     "kind": "vector",
                                                     "elementCount": 4,
                                                     "elementType": {
+                                                        "fullName": "float",
                                                         "kind": "scalar",
                                                         "scalarType": "float32"
                                                     },
@@ -126,21 +136,25 @@ standard output = {
                         "stage": "vertex",
                         "binding": {"kind": "varyingInput", "index": 4, "count": 3},
                         "type": {
+                            "fullName": "C",
                             "kind": "struct",
                             "name": "C",
                             "fields": [
                                 {
                                     "name": "c0",
                                     "type": {
+                                        "fullName": "X",
                                         "kind": "struct",
                                         "name": "X",
                                         "fields": [
                                             {
                                                 "name": "x0",
                                                 "type": {
+                                                    "fullName": "vector<float,4>",
                                                     "kind": "vector",
                                                     "elementCount": 4,
                                                     "elementType": {
+                                                        "fullName": "float",
                                                         "kind": "scalar",
                                                         "scalarType": "float32"
                                                     },
@@ -155,9 +169,11 @@ standard output = {
                                             {
                                                 "name": "x1",
                                                 "type": {
+                                                    "fullName": "vector<float,4>",
                                                     "kind": "vector",
                                                     "elementCount": 4,
                                                     "elementType": {
+                                                        "fullName": "float",
                                                         "kind": "scalar",
                                                         "scalarType": "float32"
                                                     },
@@ -182,9 +198,11 @@ standard output = {
                                 {
                                     "name": "c1",
                                     "type": {
+                                        "fullName": "vector<int,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "int",
                                             "kind": "scalar",
                                             "scalarType": "int32"
                                         },
@@ -211,9 +229,11 @@ standard output = {
                     "binding": {"kind": "varyingInput", "index": 0},
                     "semanticName": "A",
                     "type": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         },
@@ -228,15 +248,18 @@ standard output = {
                     "binding": {"kind": "varyingInput", "index": 1, "count": 3},
                     "semanticName": "B",
                     "type": {
+                        "fullName": "B",
                         "kind": "struct",
                         "name": "B",
                         "fields": [
                             {
                                 "name": "b0",
                                 "type": {
+                                    "fullName": "vector<int,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32"
                                     },
@@ -251,15 +274,18 @@ standard output = {
                             {
                                 "name": "b1",
                                 "type": {
+                                    "fullName": "X",
                                     "kind": "struct",
                                     "name": "X",
                                     "fields": [
                                         {
                                             "name": "x0",
                                             "type": {
+                                                "fullName": "vector<float,4>",
                                                 "kind": "vector",
                                                 "elementCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -275,9 +301,11 @@ standard output = {
                                         {
                                             "name": "x1",
                                             "type": {
+                                                "fullName": "vector<float,4>",
                                                 "kind": "vector",
                                                 "elementCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -311,21 +339,25 @@ standard output = {
                     "stage": "vertex",
                     "binding": {"kind": "varyingInput", "index": 4, "count": 3},
                     "type": {
+                        "fullName": "C",
                         "kind": "struct",
                         "name": "C",
                         "fields": [
                             {
                                 "name": "c0",
                                 "type": {
+                                    "fullName": "X",
                                     "kind": "struct",
                                     "name": "X",
                                     "fields": [
                                         {
                                             "name": "x0",
                                             "type": {
+                                                "fullName": "vector<float,4>",
                                                 "kind": "vector",
                                                 "elementCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -340,9 +372,11 @@ standard output = {
                                         {
                                             "name": "x1",
                                             "type": {
+                                                "fullName": "vector<float,4>",
                                                 "kind": "vector",
                                                 "elementCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -367,9 +401,11 @@ standard output = {
                             {
                                 "name": "c1",
                                 "type": {
+                                    "fullName": "vector<int,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "int",
                                         "kind": "scalar",
                                         "scalarType": "int32"
                                     },
@@ -391,9 +427,11 @@ standard output = {
             "result": {
                 "semanticName": "SV_POSITION",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

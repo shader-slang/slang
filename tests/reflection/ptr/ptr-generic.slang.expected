@@ -3,20 +3,23 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "genericPtr",
             "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0},
             "type": {
+                "fullName": "Ptr<GenericStruct<int, 4>, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                 "kind": "pointer",
                 "valueType": {
+                    "fullName": "GenericStruct<int, 4>",
                     "kind": "struct",
                     "name": "GenericStruct",
                     "fields": [
                         {
                             "name": "someT",
                             "type": {
+                                "fullName": "int",
                                 "kind": "scalar",
                                 "scalarType": "int32",
                                 "sizes": [
@@ -28,9 +31,11 @@ standard output = {
                         {
                             "name": "values",
                             "type": {
+                                "fullName": "int[4]",
                                 "kind": "array",
                                 "elementCount": 4,
                                 "elementType": {
+                                    "fullName": "int",
                                     "kind": "scalar",
                                     "scalarType": "int32",
                                     "sizes": [
@@ -47,14 +52,17 @@ standard output = {
                         {
                             "name": "genericPtr",
                             "type": {
+                                "fullName": "Ptr<GenericStruct<float, 2>, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                 "kind": "pointer",
                                 "valueType": {
+                                    "fullName": "GenericStruct<float, 2>",
                                     "kind": "struct",
                                     "name": "GenericStruct",
                                     "fields": [
                                         {
                                             "name": "someT",
                                             "type": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32",
                                                 "sizes": [
@@ -66,9 +74,11 @@ standard output = {
                                         {
                                             "name": "values",
                                             "type": {
+                                                "fullName": "int[2]",
                                                 "kind": "array",
                                                 "elementCount": 2,
                                                 "elementType": {
+                                                    "fullName": "int",
                                                     "kind": "scalar",
                                                     "scalarType": "int32",
                                                     "sizes": [
@@ -85,8 +95,9 @@ standard output = {
                                         {
                                             "name": "genericPtr",
                                             "type": {
+                                                "fullName": "Ptr<GenericStruct<float, 2>, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                                                 "kind": "pointer",
-                                                "valueType": "GenericStruct",
+                                                "valueType": "GenericStruct<float, 2>",
                                                 "sizes": [
                                                     {"kind": "uniform", "value": 8, "alignment": 8}
                                                 ]
@@ -118,10 +129,12 @@ standard output = {
             "name": "outputBuffer",
             "binding": {"kind": "uniform", "offset": 8, "size": 16, "elementStride": 0},
             "type": {
+                "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                 "kind": "resource",
                 "baseShape": "structuredBuffer",
                 "access": "readWrite",
                 "resultType": {
+                    "fullName": "int",
                     "kind": "scalar",
                     "scalarType": "int32",
                     "sizes": [
@@ -142,8 +155,9 @@ standard output = {
                 "name": "genericPtr",
                 "binding": {"kind": "uniform", "offset": 0, "size": 8, "elementStride": 0},
                 "type": {
+                    "fullName": "Ptr<GenericStruct<int, 4>, Access.ReadWrite, AddressSpace.Device, DefaultDataLayout>",
                     "kind": "pointer",
-                    "valueType": "GenericStruct",
+                    "valueType": "GenericStruct<int, 4>",
                     "sizes": [
                         {"kind": "uniform", "value": 8, "alignment": 8}
                     ]
@@ -153,10 +167,12 @@ standard output = {
                 "name": "outputBuffer",
                 "binding": {"kind": "uniform", "offset": 8, "size": 16, "elementStride": 0},
                 "type": {
+                    "fullName": "RWStructuredBuffer<int, DefaultDataLayout>",
                     "kind": "resource",
                     "baseShape": "structuredBuffer",
                     "access": "readWrite",
                     "resultType": {
+                        "fullName": "int",
                         "kind": "scalar",
                         "scalarType": "int32",
                         "sizes": [
@@ -182,9 +198,11 @@ standard output = {
                         "name": "dispatchThreadID",
                         "semanticName": "SV_DISPATCHTHREADID",
                         "type": {
+                            "fullName": "vector<uint,3>",
                             "kind": "vector",
                             "elementCount": 3,
                             "elementType": {
+                                "fullName": "uint",
                                 "kind": "scalar",
                                 "scalarType": "uint32"
                             },
@@ -200,9 +218,11 @@ standard output = {
                     "name": "dispatchThreadID",
                     "semanticName": "SV_DISPATCHTHREADID",
                     "type": {
+                        "fullName": "vector<uint,3>",
                         "kind": "vector",
                         "elementCount": 3,
                         "elementType": {
+                            "fullName": "uint",
                             "kind": "scalar",
                             "scalarType": "uint32"
                         },

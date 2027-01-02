@@ -18,7 +18,7 @@ void main(uint3 tid : SV_DispatchThreadID)
 {
 }
 
-//CHECK: "version": "1.1"
+//CHECK: "version": "1.2"
 
 // The global scope is wrapped in the automatically-introduced constant buffer,
 // and that constant buffer has its own binding at register b0. The loose globals

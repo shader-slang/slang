@@ -3,23 +3,27 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "A",
             "binding": {"kind": "constantBuffer", "index": 0},
             "type": {
+                "fullName": "ConstantBuffer<SLANG_ParameterGroup_A, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "SLANG_ParameterGroup_A",
                     "kind": "struct",
                     "fields": [
                         {
                             "name": "aa",
                             "type": {
+                                "fullName": "matrix<float,3,4>",
                                 "kind": "matrix",
                                 "rowCount": 3,
                                 "columnCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -32,10 +36,12 @@ standard output = {
                         {
                             "name": "ab",
                             "type": {
+                                "fullName": "matrix<float,3,4,MatrixLayoutMode.RowMajor>",
                                 "kind": "matrix",
                                 "rowCount": 3,
                                 "columnCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -48,10 +54,12 @@ standard output = {
                         {
                             "name": "ac",
                             "type": {
+                                "fullName": "matrix<float,3,4,MatrixLayoutMode.ColumnMajor>",
                                 "kind": "matrix",
                                 "rowCount": 3,
                                 "columnCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -71,15 +79,18 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "SLANG_ParameterGroup_A",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "aa",
                                 "type": {
+                                    "fullName": "matrix<float,3,4>",
                                     "kind": "matrix",
                                     "rowCount": 3,
                                     "columnCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -92,10 +103,12 @@ standard output = {
                             {
                                 "name": "ab",
                                 "type": {
+                                    "fullName": "matrix<float,3,4,MatrixLayoutMode.RowMajor>",
                                     "kind": "matrix",
                                     "rowCount": 3,
                                     "columnCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -108,10 +121,12 @@ standard output = {
                             {
                                 "name": "ac",
                                 "type": {
+                                    "fullName": "matrix<float,3,4,MatrixLayoutMode.ColumnMajor>",
                                     "kind": "matrix",
                                     "rowCount": 3,
                                     "columnCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -137,23 +152,28 @@ standard output = {
             "name": "B",
             "binding": {"kind": "constantBuffer", "index": 1},
             "type": {
+                "fullName": "ConstantBuffer<SLANG_ParameterGroup_B, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "SLANG_ParameterGroup_B",
                     "kind": "struct",
                     "fields": [
                         {
                             "name": "b",
                             "type": {
+                                "fullName": "SB",
                                 "kind": "struct",
                                 "name": "SB",
                                 "fields": [
                                     {
                                         "name": "ba",
                                         "type": {
+                                            "fullName": "matrix<float,3,4>",
                                             "kind": "matrix",
                                             "rowCount": 3,
                                             "columnCount": 4,
                                             "elementType": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32"
                                             },
@@ -166,10 +186,12 @@ standard output = {
                                     {
                                         "name": "bb",
                                         "type": {
+                                            "fullName": "matrix<float,3,4,MatrixLayoutMode.RowMajor>",
                                             "kind": "matrix",
                                             "rowCount": 3,
                                             "columnCount": 4,
                                             "elementType": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32"
                                             },
@@ -182,10 +204,12 @@ standard output = {
                                     {
                                         "name": "bc",
                                         "type": {
+                                            "fullName": "matrix<float,3,4,MatrixLayoutMode.ColumnMajor>",
                                             "kind": "matrix",
                                             "rowCount": 3,
                                             "columnCount": 4,
                                             "elementType": {
+                                                "fullName": "float",
                                                 "kind": "scalar",
                                                 "scalarType": "float32"
                                             },
@@ -212,21 +236,25 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "SLANG_ParameterGroup_B",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "SB",
                                     "kind": "struct",
                                     "name": "SB",
                                     "fields": [
                                         {
                                             "name": "ba",
                                             "type": {
+                                                "fullName": "matrix<float,3,4>",
                                                 "kind": "matrix",
                                                 "rowCount": 3,
                                                 "columnCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -239,10 +267,12 @@ standard output = {
                                         {
                                             "name": "bb",
                                             "type": {
+                                                "fullName": "matrix<float,3,4,MatrixLayoutMode.RowMajor>",
                                                 "kind": "matrix",
                                                 "rowCount": 3,
                                                 "columnCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -255,10 +285,12 @@ standard output = {
                                         {
                                             "name": "bc",
                                             "type": {
+                                                "fullName": "matrix<float,3,4,MatrixLayoutMode.ColumnMajor>",
                                                 "kind": "matrix",
                                                 "rowCount": 3,
                                                 "columnCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -295,17 +327,21 @@ standard output = {
                 "name": "A",
                 "binding": {"kind": "constantBuffer", "index": 0},
                 "type": {
+                    "fullName": "ConstantBuffer<SLANG_ParameterGroup_A, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "SLANG_ParameterGroup_A",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "aa",
                                 "type": {
+                                    "fullName": "matrix<float,3,4>",
                                     "kind": "matrix",
                                     "rowCount": 3,
                                     "columnCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -318,10 +354,12 @@ standard output = {
                             {
                                 "name": "ab",
                                 "type": {
+                                    "fullName": "matrix<float,3,4,MatrixLayoutMode.RowMajor>",
                                     "kind": "matrix",
                                     "rowCount": 3,
                                     "columnCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -334,10 +372,12 @@ standard output = {
                             {
                                 "name": "ac",
                                 "type": {
+                                    "fullName": "matrix<float,3,4,MatrixLayoutMode.ColumnMajor>",
                                     "kind": "matrix",
                                     "rowCount": 3,
                                     "columnCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -357,15 +397,18 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "SLANG_ParameterGroup_A",
                             "kind": "struct",
                             "fields": [
                                 {
                                     "name": "aa",
                                     "type": {
+                                        "fullName": "matrix<float,3,4>",
                                         "kind": "matrix",
                                         "rowCount": 3,
                                         "columnCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -378,10 +421,12 @@ standard output = {
                                 {
                                     "name": "ab",
                                     "type": {
+                                        "fullName": "matrix<float,3,4,MatrixLayoutMode.RowMajor>",
                                         "kind": "matrix",
                                         "rowCount": 3,
                                         "columnCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -394,10 +439,12 @@ standard output = {
                                 {
                                     "name": "ac",
                                     "type": {
+                                        "fullName": "matrix<float,3,4,MatrixLayoutMode.ColumnMajor>",
                                         "kind": "matrix",
                                         "rowCount": 3,
                                         "columnCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -423,23 +470,28 @@ standard output = {
                 "name": "B",
                 "binding": {"kind": "constantBuffer", "index": 1},
                 "type": {
+                    "fullName": "ConstantBuffer<SLANG_ParameterGroup_B, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "SLANG_ParameterGroup_B",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "b",
                                 "type": {
+                                    "fullName": "SB",
                                     "kind": "struct",
                                     "name": "SB",
                                     "fields": [
                                         {
                                             "name": "ba",
                                             "type": {
+                                                "fullName": "matrix<float,3,4>",
                                                 "kind": "matrix",
                                                 "rowCount": 3,
                                                 "columnCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -452,10 +504,12 @@ standard output = {
                                         {
                                             "name": "bb",
                                             "type": {
+                                                "fullName": "matrix<float,3,4,MatrixLayoutMode.RowMajor>",
                                                 "kind": "matrix",
                                                 "rowCount": 3,
                                                 "columnCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -468,10 +522,12 @@ standard output = {
                                         {
                                             "name": "bc",
                                             "type": {
+                                                "fullName": "matrix<float,3,4,MatrixLayoutMode.ColumnMajor>",
                                                 "kind": "matrix",
                                                 "rowCount": 3,
                                                 "columnCount": 4,
                                                 "elementType": {
+                                                    "fullName": "float",
                                                     "kind": "scalar",
                                                     "scalarType": "float32"
                                                 },
@@ -498,21 +554,25 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "SLANG_ParameterGroup_B",
                             "kind": "struct",
                             "fields": [
                                 {
                                     "name": "b",
                                     "type": {
+                                        "fullName": "SB",
                                         "kind": "struct",
                                         "name": "SB",
                                         "fields": [
                                             {
                                                 "name": "ba",
                                                 "type": {
+                                                    "fullName": "matrix<float,3,4>",
                                                     "kind": "matrix",
                                                     "rowCount": 3,
                                                     "columnCount": 4,
                                                     "elementType": {
+                                                        "fullName": "float",
                                                         "kind": "scalar",
                                                         "scalarType": "float32"
                                                     },
@@ -525,10 +585,12 @@ standard output = {
                                             {
                                                 "name": "bb",
                                                 "type": {
+                                                    "fullName": "matrix<float,3,4,MatrixLayoutMode.RowMajor>",
                                                     "kind": "matrix",
                                                     "rowCount": 3,
                                                     "columnCount": 4,
                                                     "elementType": {
+                                                        "fullName": "float",
                                                         "kind": "scalar",
                                                         "scalarType": "float32"
                                                     },
@@ -541,10 +603,12 @@ standard output = {
                                             {
                                                 "name": "bc",
                                                 "type": {
+                                                    "fullName": "matrix<float,3,4,MatrixLayoutMode.ColumnMajor>",
                                                     "kind": "matrix",
                                                     "rowCount": 3,
                                                     "columnCount": 4,
                                                     "elementType": {
+                                                        "fullName": "float",
                                                         "kind": "scalar",
                                                         "scalarType": "float32"
                                                     },
@@ -590,9 +654,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

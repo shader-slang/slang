@@ -3,18 +3,21 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "t",
             "binding": {"kind": "descriptorTableSlot", "index": 0},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -28,6 +31,7 @@ standard output = {
             "name": "s",
             "binding": {"kind": "descriptorTableSlot", "index": 1},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "descriptorTableSlot", "value": 1}
@@ -38,16 +42,20 @@ standard output = {
             "name": "C",
             "binding": {"kind": "descriptorTableSlot", "index": 2},
             "type": {
+                "fullName": "ConstantBuffer<SLANG_ParameterGroup_C, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "SLANG_ParameterGroup_C",
                     "kind": "struct",
                     "fields": [
                         {
                             "name": "c",
                             "type": {
+                                "fullName": "vector<float,3>",
                                 "kind": "vector",
                                 "elementCount": 3,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -67,14 +75,17 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "SLANG_ParameterGroup_C",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "vector<float,3>",
                                     "kind": "vector",
                                     "elementCount": 3,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -104,12 +115,15 @@ standard output = {
                 "name": "t",
                 "binding": {"kind": "descriptorTableSlot", "index": 0},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -123,6 +137,7 @@ standard output = {
                 "name": "s",
                 "binding": {"kind": "descriptorTableSlot", "index": 1},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "descriptorTableSlot", "value": 1}
@@ -133,16 +148,20 @@ standard output = {
                 "name": "C",
                 "binding": {"kind": "descriptorTableSlot", "index": 2},
                 "type": {
+                    "fullName": "ConstantBuffer<SLANG_ParameterGroup_C, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "SLANG_ParameterGroup_C",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "c",
                                 "type": {
+                                    "fullName": "vector<float,3>",
                                     "kind": "vector",
                                     "elementCount": 3,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -162,14 +181,17 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "SLANG_ParameterGroup_C",
                             "kind": "struct",
                             "fields": [
                                 {
                                     "name": "c",
                                     "type": {
+                                        "fullName": "vector<float,3>",
                                         "kind": "vector",
                                         "elementCount": 3,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -208,9 +230,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },

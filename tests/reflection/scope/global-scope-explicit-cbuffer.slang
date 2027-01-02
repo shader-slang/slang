@@ -21,7 +21,7 @@ void main()
 {
 }
 
-//CHECK: "version": "1.1"
+//CHECK: "version": "1.2"
 
 //CHECK: "globalScope": {
 //CHECK: "kind": "none"

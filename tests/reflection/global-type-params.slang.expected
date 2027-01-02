@@ -3,20 +3,23 @@ standard error = {
 }
 standard output = {
 {
-    "version": "1.1",
+    "version": "1.2",
     "parameters": [
         {
             "name": "arg",
             "binding": {"kind": "generic", "index": 0},
             "type": {
+                "fullName": "ParameterBlock<S>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "S",
                     "kind": "struct",
                     "name": "S",
                     "fields": [
                         {
                             "name": "p",
                             "type": {
+                                "fullName": "TParam2",
                                 "kind": "GenericTypeParameter",
                                 "name": "TParam2",
                                 "sizes": [
@@ -35,12 +38,14 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "S",
                         "kind": "struct",
                         "name": "S",
                         "fields": [
                             {
                                 "name": "p",
                                 "type": {
+                                    "fullName": "TParam2",
                                     "kind": "GenericTypeParameter",
                                     "name": "TParam2",
                                     "sizes": [
@@ -65,8 +70,10 @@ standard output = {
             "name": "arg1",
             "binding": {"kind": "generic", "index": 0},
             "type": {
+                "fullName": "ParameterBlock<TParam>",
                 "kind": "parameterBlock",
                 "elementType": {
+                    "fullName": "TParam",
                     "kind": "GenericTypeParameter",
                     "name": "TParam",
                     "sizes": [
@@ -78,6 +85,7 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "TParam",
                         "kind": "GenericTypeParameter",
                         "name": "TParam",
                         "sizes": [
@@ -95,12 +103,15 @@ standard output = {
             "name": "t",
             "binding": {"kind": "shaderResource", "index": 0},
             "type": {
+                "fullName": "Texture2D<vector<float,4>>",
                 "kind": "resource",
                 "baseShape": "texture2D",
                 "resultType": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     }
@@ -114,6 +125,7 @@ standard output = {
             "name": "s",
             "binding": {"kind": "samplerState", "index": 0},
             "type": {
+                "fullName": "SamplerState",
                 "kind": "samplerState",
                 "sizes": [
                     {"kind": "samplerState", "value": 1}
@@ -124,16 +136,20 @@ standard output = {
             "name": "CB",
             "binding": {"kind": "constantBuffer", "index": 0},
             "type": {
+                "fullName": "ConstantBuffer<SLANG_ParameterGroup_CB, DefaultDataLayout>",
                 "kind": "constantBuffer",
                 "elementType": {
+                    "fullName": "SLANG_ParameterGroup_CB",
                     "kind": "struct",
                     "fields": [
                         {
                             "name": "u",
                             "type": {
+                                "fullName": "vector<float,4>",
                                 "kind": "vector",
                                 "elementCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -146,9 +162,11 @@ standard output = {
                         {
                             "name": "v",
                             "type": {
+                                "fullName": "vector<float,4>",
                                 "kind": "vector",
                                 "elementCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -161,9 +179,11 @@ standard output = {
                         {
                             "name": "w",
                             "type": {
+                                "fullName": "vector<float,4>",
                                 "kind": "vector",
                                 "elementCount": 4,
                                 "elementType": {
+                                    "fullName": "float",
                                     "kind": "scalar",
                                     "scalarType": "float32"
                                 },
@@ -183,14 +203,17 @@ standard output = {
                 },
                 "elementVarLayout": {
                     "type": {
+                        "fullName": "SLANG_ParameterGroup_CB",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "u",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -203,9 +226,11 @@ standard output = {
                             {
                                 "name": "v",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -218,9 +243,11 @@ standard output = {
                             {
                                 "name": "w",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -250,14 +277,17 @@ standard output = {
                 "name": "arg",
                 "binding": {"kind": "generic", "index": 0},
                 "type": {
+                    "fullName": "ParameterBlock<S>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "S",
                         "kind": "struct",
                         "name": "S",
                         "fields": [
                             {
                                 "name": "p",
                                 "type": {
+                                    "fullName": "TParam2",
                                     "kind": "GenericTypeParameter",
                                     "name": "TParam2",
                                     "sizes": [
@@ -276,12 +306,14 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "S",
                             "kind": "struct",
                             "name": "S",
                             "fields": [
                                 {
                                     "name": "p",
                                     "type": {
+                                        "fullName": "TParam2",
                                         "kind": "GenericTypeParameter",
                                         "name": "TParam2",
                                         "sizes": [
@@ -306,8 +338,10 @@ standard output = {
                 "name": "arg1",
                 "binding": {"kind": "generic", "index": 0},
                 "type": {
+                    "fullName": "ParameterBlock<TParam>",
                     "kind": "parameterBlock",
                     "elementType": {
+                        "fullName": "TParam",
                         "kind": "GenericTypeParameter",
                         "name": "TParam",
                         "sizes": [
@@ -319,6 +353,7 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "TParam",
                             "kind": "GenericTypeParameter",
                             "name": "TParam",
                             "sizes": [
@@ -336,12 +371,15 @@ standard output = {
                 "name": "t",
                 "binding": {"kind": "shaderResource", "index": 0},
                 "type": {
+                    "fullName": "Texture2D<vector<float,4>>",
                     "kind": "resource",
                     "baseShape": "texture2D",
                     "resultType": {
+                        "fullName": "vector<float,4>",
                         "kind": "vector",
                         "elementCount": 4,
                         "elementType": {
+                            "fullName": "float",
                             "kind": "scalar",
                             "scalarType": "float32"
                         }
@@ -355,6 +393,7 @@ standard output = {
                 "name": "s",
                 "binding": {"kind": "samplerState", "index": 0},
                 "type": {
+                    "fullName": "SamplerState",
                     "kind": "samplerState",
                     "sizes": [
                         {"kind": "samplerState", "value": 1}
@@ -365,16 +404,20 @@ standard output = {
                 "name": "CB",
                 "binding": {"kind": "constantBuffer", "index": 0},
                 "type": {
+                    "fullName": "ConstantBuffer<SLANG_ParameterGroup_CB, DefaultDataLayout>",
                     "kind": "constantBuffer",
                     "elementType": {
+                        "fullName": "SLANG_ParameterGroup_CB",
                         "kind": "struct",
                         "fields": [
                             {
                                 "name": "u",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -387,9 +430,11 @@ standard output = {
                             {
                                 "name": "v",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -402,9 +447,11 @@ standard output = {
                             {
                                 "name": "w",
                                 "type": {
+                                    "fullName": "vector<float,4>",
                                     "kind": "vector",
                                     "elementCount": 4,
                                     "elementType": {
+                                        "fullName": "float",
                                         "kind": "scalar",
                                         "scalarType": "float32"
                                     },
@@ -424,14 +471,17 @@ standard output = {
                     },
                     "elementVarLayout": {
                         "type": {
+                            "fullName": "SLANG_ParameterGroup_CB",
                             "kind": "struct",
                             "fields": [
                                 {
                                     "name": "u",
                                     "type": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -444,9 +494,11 @@ standard output = {
                                 {
                                     "name": "v",
                                     "type": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -459,9 +511,11 @@ standard output = {
                                 {
                                     "name": "w",
                                     "type": {
+                                        "fullName": "vector<float,4>",
                                         "kind": "vector",
                                         "elementCount": 4,
                                         "elementType": {
+                                            "fullName": "float",
                                             "kind": "scalar",
                                             "scalarType": "float32"
                                         },
@@ -500,9 +554,11 @@ standard output = {
                 "binding": {"kind": "varyingOutput", "index": 0},
                 "semanticName": "SV_TARGET",
                 "type": {
+                    "fullName": "vector<float,4>",
                     "kind": "vector",
                     "elementCount": 4,
                     "elementType": {
+                        "fullName": "float",
                         "kind": "scalar",
                         "scalarType": "float32"
                     },
@@ -520,6 +576,7 @@ standard output = {
             "constraints": 
             [
                 {
+                    "fullName": "IBase",
                     "kind": "Interface",
                     "name": "IBase"
                 }
@@ -530,6 +587,7 @@ standard output = {
             "constraints": 
             [
                 {
+                    "fullName": "IBase",
                     "kind": "Interface",
                     "name": "IBase"
                 }
