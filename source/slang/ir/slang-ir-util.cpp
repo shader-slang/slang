@@ -1449,9 +1449,22 @@ enum class AddressAliasingClass
     DescriptorHandle, // A bindless buffer or resource.
 };
 
-AddressAliasingClass getAliasingClass(IRInst* addr)
+// Returns the aliasing class of the memory that `addr` points to. `root` is the result of
+// `getRootBufferOrAddr(addr)`, which `canAddressesPotentiallyAlias` uses as the storage
+// identity when comparing two addresses of the same class.
+AddressAliasingClass getAliasingClass(IRInst* addr, IRInst* root)
 {
-    if (auto globalParam = as<IRGlobalParam>(addr))
+    // A buffer element pointer addresses the contents of the buffer, not the memory that stores
+    // the buffer handle. On targets that flatten shader parameters into a struct (such as CUDA),
+    // the handle is loaded from a field of a `ConstantBuffer<GlobalParams>` global param, so
+    // `root` is that global param. Classifying the element pointer by `root` would call this
+    // address a `ConstantBuffer`, and `canAddrClassesAlias` would then report that a store to
+    // the buffer cannot alias a load from the same buffer, which lets `simplifyForEmit` re-issue
+    // the load after the store. Element pointers belong to the resource address class instead.
+    if (as<IRRWStructuredBufferGetElementPtr>(getRootAddr(addr)))
+        return AddressAliasingClass::DescriptorHandle;
+
+    if (auto globalParam = as<IRGlobalParam>(root))
     {
         auto type = unwrapArray(globalParam->getDataType());
         if (!type)
@@ -1487,16 +1500,14 @@ AddressAliasingClass getAliasingClass(IRInst* addr)
             return AddressAliasingClass::Unknown;
         }
     }
-    else if (as<IRVar>(addr))
+    else if (as<IRVar>(root))
         return AddressAliasingClass::Var;
-    else if (as<IRGlobalVar>(addr))
+    else if (as<IRGlobalVar>(root))
         return AddressAliasingClass::Var;
-    else if (as<IRRWStructuredBufferGetElementPtr>(addr))
-        return AddressAliasingClass::DescriptorHandle;
-    else if (as<IRCastDescriptorHandleToResource>(addr))
+    else if (as<IRCastDescriptorHandleToResource>(root))
         return AddressAliasingClass::DescriptorHandle;
 
-    auto type = addr->getDataType();
+    auto type = root->getDataType();
     if (isUserPointerType(type))
         return AddressAliasingClass::UserPointer;
     return AddressAliasingClass::Unknown;
@@ -1579,8 +1590,8 @@ bool canAddressesPotentiallyAlias(
     auto root1 = getRootBufferOrAddr(addr1);
     auto root2 = getRootBufferOrAddr(addr2);
 
-    auto addr1Class = getAliasingClass(root1);
-    auto addr2Class = getAliasingClass(root2);
+    auto addr1Class = getAliasingClass(addr1, root1);
+    auto addr2Class = getAliasingClass(addr2, root2);
 
     if (!canAddrClassesAlias(addr1Class, addr2Class))
         return false;
