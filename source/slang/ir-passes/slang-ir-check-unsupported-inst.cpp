@@ -746,36 +746,102 @@ static void checkUnsupportedMetalInsts(IRModule* module, DiagnosticSink* sink)
     }
 }
 
-/// Return the location of the nearest instruction that uses `type`, directly or as a part of
-/// another type, and has a location.
-static SourceLoc findNearestUseLoc(IRInst* type)
+/// Says whether a field of a struct is a use of the type of the field by the code of a program.
+enum class StructFieldUse
+{
+    /// A field is a use of its type, whatever uses the struct of the field.
+    Included,
+
+    /// A field is not a use of its type: the code uses the type where it uses the struct.
+    Excluded,
+};
+
+/// Find the location at which to report a diagnostic about `type`, and store it in `outLoc`: the
+/// nearest use of `type` by the code, directly or as a part of another type, that has a location.
+/// Return true if the code uses `type`; a use by debug information is not a use by the code.
+static bool findBestSourceLocForDiagnostic(
+    IRInst* type,
+    StructFieldUse structFieldUse,
+    SourceLoc& outLoc)
 {
     // A type that the core module or a precompiled module declares has no location, and neither
     // do the types that are built from it, so the nearest location can be several uses away.
     // For a field of type `ArrayList<int>` in a struct of the program, the way leads from
     // `RuntimeArrayObject<int>` over `Optional<RuntimeArrayObject<int>>` and the struct
     // `ArrayList<int>` to that field.
-    List<IRInst*> workList;
+    //
+    // An entry is `type`, a type that is built from it, or an instruction without a location that
+    // uses one of these. When the way to the entry leads over a field of a struct, the entry has
+    // the location of the first such field, which is that of the declaration of its struct: the
+    // struct is where the program names `type`.
+    struct Entry
+    {
+        IRInst* inst;
+        SourceLoc fieldLoc;
+    };
+    List<Entry> workList;
     HashSet<IRInst*> visited;
-    workList.add(type);
+    workList.add(Entry{type, SourceLoc()});
     visited.add(type);
+
+    // Debug information and a type that is built from `type` are not uses by the code. The
+    // location of the nearest of them is the result if no use by the code has a location, so that
+    // a type that only debug information still names is reported with a location as well.
+    SourceLoc fallbackLoc;
+    bool isUsedByCode = false;
     for (Index i = 0; i < workList.getCount(); i++)
     {
-        for (auto use = workList[i]->firstUse; use; use = use->nextUse)
+        auto entry = workList[i];
+        for (auto use = entry.inst->firstUse; use; use = use->nextUse)
         {
             auto user = use->getUser();
-            // Nothing uses a field. When the field has no location itself, as a field of a
-            // struct in a precompiled module, the walk goes on from the struct that the field
-            // belongs to, because the type of the field is a part of that struct.
-            if (as<IRStructField>(user) && !user->sourceLoc.isValid())
-                user = user->getParent();
-            if (user->sourceLoc.isValid())
-                return user->sourceLoc;
+
+            // For `p->texture`, with `p` a pointer to a struct, the address of the field has a
+            // pointer type of its own. The type of `p` is the one that the program names, so an
+            // instruction that computes the address of a part of pointed-to data is not a use of
+            // its type.
+            if (entry.inst == type && isAddressInst(user))
+                continue;
+
+            // A struct holds the type of a field through the field, so the walk goes on from the
+            // struct of a field.
+            auto fieldLoc = entry.fieldLoc;
+            bool isUseByCode = false;
+            if (auto field = as<IRStructField>(user))
+            {
+                if (!fieldLoc.isValid())
+                    fieldLoc = field->sourceLoc;
+                user = field->getParent();
+                isUseByCode = structFieldUse == StructFieldUse::Included;
+            }
+            else
+            {
+                isUseByCode = !as<IRType>(user) && !isDebugInfoInst(user);
+            }
+
+            // A use can be without a location: a struct of a precompiled module has none, and
+            // neither has an instruction that a pass makes, as the code that `reinterpret<T>`
+            // becomes. The walk then goes on to the nearest use that has one.
+            auto loc = fieldLoc.isValid() ? fieldLoc : user->sourceLoc;
+            if (isUseByCode)
+            {
+                isUsedByCode = true;
+                if (loc.isValid())
+                {
+                    outLoc = loc;
+                    return true;
+                }
+            }
+            else if (!fallbackLoc.isValid())
+            {
+                fallbackLoc = loc;
+            }
             if (visited.add(user))
-                workList.add(user);
+                workList.add(Entry{user, fieldLoc});
         }
     }
-    return SourceLoc();
+    outLoc = fallbackLoc;
+    return isUsedByCode;
 }
 
 // The capability system rejects a class on an unsupported target in the front end (see
@@ -794,8 +860,11 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
         // type of their own.
         if (!as<IRClassDataType>(globalInst) && !as<IRRuntimeArrayObjectType>(globalInst))
             continue;
-        auto loc =
-            globalInst->sourceLoc.isValid() ? globalInst->sourceLoc : findNearestUseLoc(globalInst);
+        // The check reports a class whether or not the code uses it, so it takes only the
+        // location.
+        auto loc = globalInst->sourceLoc;
+        if (!loc.isValid())
+            findBestSourceLocForDiagnostic(globalInst, StructFieldUse::Included, loc);
         sink->diagnose(Diagnostics::ClassTypeNotSupportedOnTarget{
             .type = globalInst,
             .target = target->getTarget(),
@@ -803,81 +872,13 @@ void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, Diagnos
     }
 }
 
-/// Return true if the code of the program uses the pointer type `ptrType`, directly or as a part
-/// of another type, and store the location of the nearest such use in `outLoc`. A use by debug
-/// information is not a use by the code.
-static bool findNearestUseByCode(IRInst* ptrType, SourceLoc& outLoc)
-{
-    // An entry is `ptrType` or a type that is built from it. When the way to the type leads over
-    // a field of a struct, the entry has the location of the first such field, which is that of
-    // the declaration of its struct: the struct is where the program names the pointer type.
-    struct Entry
-    {
-        IRInst* type;
-        SourceLoc fieldLoc;
-    };
-    List<Entry> workList;
-    HashSet<IRInst*> visited;
-    workList.add(Entry{ptrType, SourceLoc()});
-    visited.add(ptrType);
-    bool isUsedByCode = false;
-    for (Index i = 0; i < workList.getCount(); i++)
-    {
-        auto entry = workList[i];
-        for (auto use = entry.type->firstUse; use; use = use->nextUse)
-        {
-            auto user = use->getUser();
-
-            // With debug information, the type of a function that was inlined stays in its
-            // `DebugFunction`, and a struct that no code uses stays in a debug variable.
-            if (isDebugInfoInst(user))
-                continue;
-
-            // For `p->texture`, with `p` a pointer to a struct, the address of the field has a
-            // pointer type of its own. The type of `p` is the one to report, because a pointer to
-            // a resource inside pointed-to data can only come from a pointer to that data.
-            if (entry.type == ptrType && isAddressInst(user))
-                continue;
-
-            // A struct holds the type of a field through the field. The code uses a struct, or a
-            // type that is built from another type, only if it uses that type in turn.
-            auto fieldLoc = entry.fieldLoc;
-            if (auto field = as<IRStructField>(user))
-            {
-                if (!fieldLoc.isValid())
-                    fieldLoc = field->sourceLoc;
-                user = field->getParent();
-            }
-            else if (!as<IRType>(user))
-            {
-                // An instruction that a pass makes can be without a location, as the code that
-                // `reinterpret<T>` becomes is. The walk then goes on to the nearest use that has
-                // one.
-                isUsedByCode = true;
-                if (fieldLoc.isValid())
-                    outLoc = fieldLoc;
-                else if (user->sourceLoc.isValid())
-                    outLoc = user->sourceLoc;
-                else
-                    outLoc = findNearestUseLoc(user);
-                if (outLoc.isValid())
-                    return true;
-                continue;
-            }
-            if (visited.add(user))
-                workList.add(Entry{user, fieldLoc});
-        }
-    }
-    return isUsedByCode;
-}
-
-/// Return true if `inst` is a pointer type whose pointed-to data holds a resource, and store one
-/// such resource type in `outResourceType`.
-static bool isPointerToResourceType(IRInst* inst, IRType*& outResourceType)
+/// Return true if `inst` is a user pointer type whose pointed-to data holds a value of an opaque
+/// type, such as a texture, and store one such opaque type in `outOpaqueType`.
+static bool isUserPointerToOpaqueType(IRInst* inst, IRType*& outOpaqueType)
 {
     if (!isUserPointerType(inst))
         return false;
-    return isOpaqueType(cast<IRPtrType>(inst)->getValueType(), &outResourceType);
+    return isOpaqueType(cast<IRPtrType>(inst)->getValueType(), &outOpaqueType);
 }
 
 bool removeDebugVarsOfPointersToResources(IRModule* module)
@@ -892,7 +893,7 @@ bool removeDebugVarsOfPointersToResources(IRModule* module)
     for (auto globalInst : module->getGlobalInsts())
     {
         IRType* resourceType = nullptr;
-        if (!isPointerToResourceType(globalInst, resourceType))
+        if (!isUserPointerToOpaqueType(globalInst, resourceType))
             continue;
         visited.add(globalInst);
         workList.add(globalInst);
@@ -927,14 +928,15 @@ void checkUnsupportedPointersToResources(
     for (auto globalInst : module->getGlobalInsts())
     {
         IRType* resourceType = nullptr;
-        if (!isPointerToResourceType(globalInst, resourceType))
+        if (!isUserPointerToOpaqueType(globalInst, resourceType))
             continue;
         auto valueType = cast<IRPtrType>(globalInst)->getValueType();
 
-        // The test also skips a type without any use, which a pass leaves behind when it replaces
-        // a type.
+        // The check reports a pointer type only if the code uses it. A field of a struct is not
+        // such a use by itself: the code uses the pointer type where it uses the struct. The test
+        // also skips a type without any use, which a pass leaves behind when it replaces a type.
         SourceLoc useLoc;
-        if (!findNearestUseByCode(globalInst, useLoc))
+        if (!findBestSourceLocForDiagnostic(globalInst, StructFieldUse::Excluded, useLoc))
             continue;
 
         sink->diagnose(Diagnostics::PointerToResourceType{

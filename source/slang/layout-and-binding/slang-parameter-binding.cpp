@@ -764,7 +764,7 @@ static RefPtr<TypeLayout> processEntryPointVaryingParameter(
     EntryPointParameterState const& state,
     RefPtr<VarLayout> varLayout);
 
-static void diagnosePointerToNonOrdinaryData(
+static void diagnosePhysicalPointerToNonPhysicalData(
     ParameterBindingContext* context,
     TypeLayout* typeLayout,
     Decl* paramDecl);
@@ -804,7 +804,7 @@ static void collectGlobalScopeParameter(
     if (!typeLayout)
         return;
 
-    diagnosePointerToNonOrdinaryData(context, typeLayout, varDeclRef.getDecl());
+    diagnosePhysicalPointerToNonPhysicalData(context, typeLayout, varDeclRef.getDecl());
 
     // Now create a variable layout that we can use
     RefPtr<VarLayout> varLayout = _createVarLayout(typeLayout, varDeclRef);
@@ -2496,7 +2496,7 @@ static PointerTypeLayout* findPointerToNonOrdinaryData(
 
 /// Report an error if the parameter `paramDecl`, whose type has the layout `typeLayout`, holds a
 /// pointer to data that holds something that is not data in memory, such as a texture.
-static void diagnosePointerToNonOrdinaryData(
+static void diagnosePhysicalPointerToNonPhysicalData(
     ParameterBindingContext* context,
     TypeLayout* typeLayout,
     Decl* paramDecl)
@@ -3157,7 +3157,7 @@ static RefPtr<TypeLayout> computeEntryPointParameterTypeLayout(
                 paramType);
         }
         auto paramTypeLayout = createTypeLayoutWith(context->layoutContext, layoutRules, paramType);
-        diagnosePointerToNonOrdinaryData(context, paramTypeLayout, paramDeclRef.getDecl());
+        diagnosePhysicalPointerToNonPhysicalData(context, paramTypeLayout, paramDeclRef.getDecl());
         return paramTypeLayout;
     }
     else

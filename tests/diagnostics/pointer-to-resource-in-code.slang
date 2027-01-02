@@ -160,14 +160,14 @@ struct Holder<T>
 float4 readHolder(Holder<HeldData> holder)
 {
     return holder.data.value * holder.scale;
-//CHECK:               ^^^^^ error E38208
-//CHECK:               ^^^^^ a pointer cannot point to 'HeldData'
 }
 
 float4 testGenericStruct()
 {
     Holder<HeldData> holder;
     holder.data = (HeldData*)gAddresses[6];
+//CHECK:          ^ error E38208
+//CHECK:          ^ a pointer cannot point to 'HeldData'
     holder.scale = 2;
     return readHolder(holder);
 }
