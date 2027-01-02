@@ -2,8 +2,7 @@
 range: 16,12 - 16,18
 content:
 ```
-#define marker standardMarker 
-
+#define marker standardMarker
 ```
 
 {REDACTED}.slang(12)
@@ -14,8 +13,7 @@ config: slang.workspaceFlavor="vfx"
 range: 16,12 - 16,18
 content:
 ```
-#define marker vfxMarker 
-
+#define marker vfxMarker
 ```
 
 {REDACTED}.slang(9)
@@ -26,8 +24,7 @@ config: slang.workspaceFlavor="unknownFlavor"
 range: 16,12 - 16,18
 content:
 ```
-#define marker vfxMarker 
-
+#define marker vfxMarker
 ```
 
 {REDACTED}.slang(9)
@@ -38,8 +35,7 @@ config: slang.workspaceFlavor="standard"
 range: 16,12 - 16,18
 content:
 ```
-#define marker standardMarker 
-
+#define marker standardMarker
 ```
 
 {REDACTED}.slang(12)
@@ -50,8 +46,7 @@ config: slang.workspaceFlavor="vfx"
 range: 16,12 - 16,18
 content:
 ```
-#define marker vfxMarker 
-
+#define marker vfxMarker
 ```
 
 {REDACTED}.slang(9)
@@ -62,8 +57,7 @@ config: slang.workspaceFlavor=""
 range: 16,12 - 16,18
 content:
 ```
-#define marker standardMarker 
-
+#define marker standardMarker
 ```
 
 {REDACTED}.slang(12)

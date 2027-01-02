@@ -61,6 +61,9 @@ struct MacroDefinitionContentAssistInfo
     Name* name;
     SourceLoc loc;
     List<Param> params;
+
+    /// The tokens of the macro body, in order, with no EOF token after them.
+    ///
     List<Token> tokenList;
 };
 
