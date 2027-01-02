@@ -379,8 +379,9 @@ SLANG_UNIT_TEST(gccLinkerDiagnosticsSectionOffsetMessages, NoRenderApi)
 }
 
 // A line of the linker that starts with an object file is a located message when the source file
-// and the line follow the object file. Other lines start with an object file as well, and they
-// are not errors, so a link that succeeds with them stays a success.
+// and the line follow the object file, and it is an error unless it states another severity.
+// Other lines start with an object file as well, and they are not errors, so a link that succeeds
+// with them stays a success.
 SLANG_UNIT_TEST(gccLinkerDiagnosticsObjectFileLines, NoRenderApi)
 {
     {
@@ -416,6 +417,25 @@ SLANG_UNIT_TEST(gccLinkerDiagnosticsObjectFileLines, NoRenderApi)
             {Severity::Info, Stage::Link, "", 0, "/tmp/cczwQUnk.o: in function `Foo::run()':"},
             {Severity::Warning, Stage::Link, "member.cpp", 0, "custom warning"},
             {Severity::Warning, Stage::Link, "user.o", 0, "detail: explanation"},
+        };
+        checkDiagnostics(diagnostics, expected);
+        SLANG_CHECK(SLANG_SUCCEEDED(diagnostics->getResult()));
+    }
+    {
+        // With `-Wl,--warn-unresolved-symbols` an undefined reference is a warning and the link
+        // succeeds. The linker locates the sixth reference in a row to one symbol by the object
+        // file and the source line, and states the severity after them.
+        auto diagnostics = parseCompilerOutput(
+            "/usr/bin/ld: many.o:/home/user/many.c:13: warning: "
+            "more undefined references to `missing' follow\n",
+            0);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Warning,
+             Stage::Link,
+             "/home/user/many.c",
+             13,
+             "more undefined references to `missing' follow"},
         };
         checkDiagnostics(diagnostics, expected);
         SLANG_CHECK(SLANG_SUCCEEDED(diagnostics->getResult()));

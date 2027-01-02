@@ -303,6 +303,29 @@ static bool _isSectionOffset(const UnownedStringSlice& field)
     return field.startsWith("(") && field.endsWith(")") && field.indexOf(toSlice("+0x")) >= 0;
 }
 
+/// Returns the message that the linker wrote after a location, which starts at the field
+/// `messageIndex`, and sets `outSeverity` to the severity that the message states, or to an error.
+static UnownedStringSlice _getLocatedLinkerMessage(
+    const List<UnownedStringSlice>& split,
+    Index messageIndex,
+    ArtifactDiagnostic::Severity& outSeverity)
+{
+    // The message is an error unless it states another severity at its start, as the linker
+    // does for a link that succeeds:
+    //
+    //     /tmp/user.o:(.data.rel+0x0): warning: the use of `tmpnam' is dangerous
+    outSeverity = ArtifactDiagnostic::Severity::Error;
+    if (messageIndex + 1 < split.getCount() &&
+        SLANG_SUCCEEDED(_parseSeverity(split[messageIndex].trim(), outSeverity)))
+    {
+        messageIndex++;
+    }
+
+    // The message is the rest of the line, because it can have colons of its own, as the
+    // qualified name of "undefined reference to `Foo::bar()'" has.
+    return UnownedStringSlice(split[messageIndex].begin(), split.getLast().end()).trim();
+}
+
 // Pattern: [objectfile:]file[:line]:(section+0x0):message (a message that the linker locates
 // by an offset in a section)
 // Handles: test-link.c:(.text+0xa):undefined reference to `thing'
@@ -350,26 +373,15 @@ static SlangResult _parseTextSectionError(
     if (fileIndex > 1)
         return SLANG_FAIL;
 
-    // The message is the rest of the line, because it can have colons of its own, as the
-    // qualified name of "undefined reference to `Foo::bar()'" has. It is an error unless it
-    // states another severity at its start, as the linker does for a link that succeeds:
-    //
-    //     /tmp/user.o:(.data.rel+0x0): warning: the use of `tmpnam' is dangerous
-    Index messageIndex = offsetIndex + 1;
-    outDiagnostic.severity = ArtifactDiagnostic::Severity::Error;
-    if (messageIndex + 1 < split.getCount() &&
-        SLANG_SUCCEEDED(_parseSeverity(split[messageIndex].trim(), outDiagnostic.severity)))
-    {
-        messageIndex++;
-    }
-    const UnownedStringSlice text(split[messageIndex].begin(), split.getLast().end());
+    const UnownedStringSlice text =
+        _getLocatedLinkerMessage(split, offsetIndex + 1, outDiagnostic.severity);
 
     outDiagnostic.filePath = allocator.allocate(split[fileIndex].trim());
     outDiagnostic.location.line = lineNumber;
     outDiagnostic.location.column = 0;
     // Only the linker locates a message by a section offset.
     outDiagnostic.stage = ArtifactDiagnostic::Stage::Link;
-    outDiagnostic.text = allocator.allocate(text.trim());
+    outDiagnostic.text = allocator.allocate(text);
     outLineParseResult = LineParseResult::Single;
 
     return SLANG_OK;
@@ -424,9 +436,10 @@ static SlangResult _parseCompilerCommandError(
     return SLANG_OK;
 }
 
-// Pattern: objectfile:file:line:message (a message that the linker locates by a source line of
-// an object file)
+// Pattern: objectfile:file:line:[severity:]message (a message that the linker locates by a
+// source line of an object file)
 // Handles: /tmp/data.o:/home/user/data.c:1: multiple definition of `gValue'; ...
+//          /tmp/user.o:/home/user/user.c:13: warning: more undefined references to `thing' follow
 static SlangResult _parseObjectFileLinkError(
     SliceAllocator& allocator,
     const UnownedStringSlice& line,
@@ -453,14 +466,17 @@ static SlangResult _parseObjectFileLinkError(
     if (SLANG_FAILED(StringUtil::parseInt(split[2].trim(), lineNumber)))
         return SLANG_FAIL;
 
+    // With `--warn-unresolved-symbols` the link succeeds, and the linker locates the sixth
+    // reference in a row to one undefined symbol in this form, with the severity:
+    //
+    //     /tmp/user.o:/home/user/user.c:13: warning: more undefined references to `thing' follow
+    const UnownedStringSlice text = _getLocatedLinkerMessage(split, 3, outDiagnostic.severity);
+
     outDiagnostic.filePath = allocator.allocate(split[1]);
     outDiagnostic.location.line = lineNumber;
     outDiagnostic.location.column = 0;
-    outDiagnostic.severity = ArtifactDiagnostic::Severity::Error;
     outDiagnostic.stage = ArtifactDiagnostic::Stage::Link;
-    // The message is the rest of the line, because it can have colons of its own.
-    const UnownedStringSlice text(split[3].begin(), split.getLast().end());
-    outDiagnostic.text = allocator.allocate(text.trim());
+    outDiagnostic.text = allocator.allocate(text);
     outLineParseResult = LineParseResult::Start;
 
     return SLANG_OK;
