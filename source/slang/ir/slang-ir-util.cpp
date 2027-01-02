@@ -5,6 +5,7 @@
 #include "slang-ir-insts.h"
 #include "slang/ir-passes/slang-ir-dce.h"
 #include "slang/ir-passes/slang-ir-dominators.h"
+#include "slang/ir-passes/slang-ir-explicit-ownership.h"
 #include "slang/slang-rich-diagnostics.h"
 
 namespace Slang
@@ -1770,6 +1771,16 @@ static bool isCallerExclusiveRoot(IRGlobalValueWithCode* func, IRInst* root)
     return false;
 }
 
+bool canReleaseAtStoreChangeAddress(IRGlobalValueWithCode* func, IRStore* store, IRInst* addr)
+{
+    // A store releases the value that it overwrites, and `insertExplicitOwnership` makes that
+    // release an instruction of its own only after the optimization passes. Consider
+    // `pair.first = none;` where the field held the last reference to an object of a class that
+    // declares `__deinit`: the store runs the deinitializer, which can change any memory that
+    // `func` has no exclusive access to, as a callee can.
+    return !isCallerExclusiveRoot(func, getRootAddr(addr)) && canStoreRunUserCode(store);
+}
+
 bool canInstHaveSideEffectAtAddress(
     IRGlobalValueWithCode* func,
     IRInst* inst,
@@ -1803,9 +1814,17 @@ bool canInstHaveSideEffectAtAddress(
         }
         break;
     case kIROp_Store:
-        // If the target of the store inst may overlap addr, return true.
-        if (canAddressesPotentiallyAlias(func, as<IRStore>(inst)->getPtr(), addr))
-            return true;
+        {
+            auto store = as<IRStore>(inst);
+
+            // If the target of the store inst may overlap addr, return true.
+            if (canAddressesPotentiallyAlias(func, store->getPtr(), addr))
+                return true;
+
+            // The release of the value that the store overwrites can change other memory.
+            if (canReleaseAtStoreChangeAddress(func, store, addr))
+                return true;
+        }
         break;
     case kIROp_SwizzledStore:
         // If the target of the swizzled store inst may overlap addr, return true.

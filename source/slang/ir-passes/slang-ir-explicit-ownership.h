@@ -143,6 +143,16 @@
 // marker as a use of its operand whatever the type of the operand is, and removes the markers
 // when it is done.
 //
+// ## The release at a store, before the pass runs
+//
+// The optimization passes run before this pass, so they see a `store` that releases what it
+// overwrites and no `release`. Such a release can run code of the program (see
+// `canReleaseRunUserCode`), which reads and writes memory like a callee. The queries of those
+// passes therefore treat a store for which `canStoreRunUserCode` is true like a call: a function
+// that contains one is neither `ReadNone` nor `NoSideEffect`, a load is forwarded across one,
+// or gets the value that one stored, only if the function has exclusive access to the memory,
+// and a later store to the same memory does not make one redundant.
+//
 // A target runs the pass on SSA form, after every pass that creates or duplicates class values
 // and before `eliminatePhis`. Every later pass has to keep three properties of the result: a
 // reference-holding value is not used after the `release` that ends its lifetime, a copy of a
@@ -159,6 +169,7 @@ namespace Slang
 {
 struct IRInst;
 struct IRModule;
+struct IRStore;
 struct IRType;
 
 /// Remembers the answers of `holdsCountedReferences` and `canReleaseRunUserCode`, which the
@@ -230,7 +241,15 @@ private:
 /// A release runs such code when it releases a COM reference, because the code behind the
 /// interface decides what the release does, or when it destroys an object of a class that
 /// declares `__deinit`, or an object that holds such a reference directly or through other
-/// objects.
+/// objects. A type that the compiler has yet to resolve, such as a generic parameter or an
+/// interface type, can stand for such a type, so the answer for it is yes.
+bool canReleaseRunUserCode(IRType* type);
+
+/// Return the answer of `canReleaseRunUserCode(type)`, which `context` remembers.
 bool canReleaseRunUserCode(ExplicitOwnershipContext& context, IRType* type);
+
+/// Return whether `store` can run code of the program, because it releases the value that it
+/// overwrites and `canReleaseRunUserCode` is true for the type of that value.
+bool canStoreRunUserCode(IRStore* store);
 
 } // namespace Slang

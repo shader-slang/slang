@@ -208,6 +208,51 @@ int readAfterAssignment(bool first)
     return result;
 }
 
+[noinline]
+void clearGuard(inout Optional<Guard> slot)
+{
+    slot = none;
+}
+
+[noinline]
+void clearPlain(inout Optional<Plain> slot)
+{
+    slot = none;
+}
+
+// A store releases the value that it overwrites, and the ownership pass makes that release an
+// instruction only after the optimization passes have run. `clearGuard` runs a deinitializer
+// that way, which may change the counter, so its caller reads `gCounter` again after the call.
+// `class-deinit-store-side-effect.slang` checks what such stores do when the code runs.
+//
+// IR-LABEL: nameHint("readAfterClearGuard")
+// IR: call %clearGuard(
+// IR: {{.*}}= load(%gCounter)
+// IR: return_val(
+[noinline]
+int readAfterClearGuard()
+{
+    Optional<Guard> slot = new Guard(7);
+    gCounter = 0;
+    clearGuard(slot);
+    return gCounter;
+}
+
+// Releasing a `Plain` runs no code of the program, so `clearPlain` has no side effect, and its
+// caller returns the value that it stored before the call.
+//
+// IR-LABEL: nameHint("readAfterClearPlain")
+// IR-NOT: load(%gCounter)
+// IR: return_val(0 : Int)
+[noinline]
+int readAfterClearPlain()
+{
+    Optional<Plain> slot = new Plain(8);
+    gCounter = 0;
+    clearPlain(slot);
+    return gCounter;
+}
+
 interface IMaker
 {
     associatedtype Product;
@@ -505,6 +550,8 @@ void computeMain()
     holdOwner();
     assignGuard();
     readAfterAssignment(true);
+    readAfterClearGuard();
+    readAfterClearPlain();
 
     GuardMaker guardMaker;
     guardMaker.id = 4;
