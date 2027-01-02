@@ -206,6 +206,176 @@ SLANG_UNIT_TEST(gccLinkerDiagnosticsUndefinedReference, NoRenderApi)
         };
         checkDiagnostics(diagnostics, expected);
     }
+    {
+        // The linker of MinGW names the object file and the source file of a reference that
+        // data makes.
+        auto diagnostics = parseCompilerOutput(
+            "/tmp/ccS0JCWe.o:c-compile-link-error.c:"
+            "(.rdata$.refptr.thing[.refptr.thing]+0x0): undefined reference to `thing'\n"
+            "collect2: error: ld returned 1 exit status\n",
+            1);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Error,
+             Stage::Link,
+             "c-compile-link-error.c",
+             0,
+             "undefined reference to `thing'"},
+            {Severity::Error, Stage::Link, "", 0, "ld returned 1 exit status"},
+        };
+        checkDiagnostics(diagnostics, expected);
+    }
+}
+
+// The name of a C++ symbol has colons of its own, which the fields of a message are split at,
+// so the message of a reference is all the fields after its location.
+SLANG_UNIT_TEST(gccLinkerDiagnosticsQualifiedName, NoRenderApi)
+{
+    {
+        // Without debug information, the location is the source file after the line that names
+        // the function, and the object file for a reference that data makes.
+        auto diagnostics = parseCompilerOutput(
+            "/usr/bin/ld: /tmp/ccsL05Ru.o: in function `ns::Foo::baz()':\n"
+            "q-member.cpp:(.text+0x18): undefined reference to `ns::Foo::bar()'\n"
+            "/usr/bin/ld: /tmp/ccZCFPhC.o:(.data.rel+0x0): undefined reference to `Foo::bar()'\n"
+            "collect2: error: ld returned 1 exit status\n",
+            1);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Info, Stage::Link, "", 0, "/tmp/ccsL05Ru.o: in function `ns::Foo::baz()':"},
+            {Severity::Error,
+             Stage::Link,
+             "q-member.cpp",
+             0,
+             "undefined reference to `ns::Foo::bar()'"},
+            {Severity::Error,
+             Stage::Link,
+             "/tmp/ccZCFPhC.o",
+             0,
+             "undefined reference to `Foo::bar()'"},
+            {Severity::Error, Stage::Link, "", 0, "ld returned 1 exit status"},
+        };
+        checkDiagnostics(diagnostics, expected);
+    }
+    {
+        // With debug information, the line follows the source file, and the source file follows
+        // the object file for a reference that data makes.
+        auto diagnostics = parseCompilerOutput(
+            "/usr/bin/ld: /tmp/cclDJVDf.o: in function `ns::Foo::baz()':\n"
+            "/home/user/q-member.cpp:2:(.text+0x18): undefined reference to `ns::Foo::bar()'\n"
+            "/usr/bin/ld: /tmp/ccGJPPwH.o:/home/user/q-data.cpp:3:(.data.rel+0x0): "
+            "undefined reference to `Foo::bar()'\n"
+            "collect2: error: ld returned 1 exit status\n",
+            1);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Info, Stage::Link, "", 0, "/tmp/cclDJVDf.o: in function `ns::Foo::baz()':"},
+            {Severity::Error,
+             Stage::Link,
+             "/home/user/q-member.cpp",
+             2,
+             "undefined reference to `ns::Foo::bar()'"},
+            {Severity::Error,
+             Stage::Link,
+             "/home/user/q-data.cpp",
+             3,
+             "undefined reference to `Foo::bar()'"},
+            {Severity::Error, Stage::Link, "", 0, "ld returned 1 exit status"},
+        };
+        checkDiagnostics(diagnostics, expected);
+    }
+    {
+        // An older linker gives the line without a section offset, and a linker can write its
+        // name without a directory.
+        auto diagnostics = parseCompilerOutput(
+            "/tmp/user-301c8c.o: In function `main':\n"
+            "/home/user/user.cpp:2: undefined reference to `Foo::bar()'\n"
+            "ld: /home/user/user.cpp:3:(.text+0x5): undefined reference to `Foo::baz()'\n"
+            "clang-7: error: linker command failed with exit code 1 (use -v to see invocation)\n",
+            1);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Error,
+             Stage::Link,
+             "/home/user/user.cpp",
+             2,
+             "undefined reference to `Foo::bar()'"},
+            {Severity::Error,
+             Stage::Link,
+             "/home/user/user.cpp",
+             3,
+             "undefined reference to `Foo::baz()'"},
+            {Severity::Error,
+             Stage::Link,
+             "",
+             0,
+             "linker command failed with exit code 1 (use -v to see invocation)"},
+        };
+        checkDiagnostics(diagnostics, expected);
+    }
+}
+
+// The linker locates other messages than an undefined reference by a section offset as well. One
+// that states that it is a warning can come from a link that succeeds, for example for a function
+// of the C library that is dangerous to use, and leaves the result of the compiler a success.
+SLANG_UNIT_TEST(gccLinkerDiagnosticsSectionOffsetMessages, NoRenderApi)
+{
+    {
+        auto diagnostics = parseCompilerOutput(
+            "/usr/bin/ld: /tmp/ccH8M6Vw.o:(.data.rel+0x0): warning: "
+            "the use of `tmpnam' is dangerous, better use `mkstemp'\n"
+            "/usr/bin/ld: /tmp/ccczOg6r.o:/home/user/tmpnam.c:2:(.data.rel+0x0): warning: "
+            "the use of `tmpnam' is dangerous, better use `mkstemp'\n"
+            "/usr/bin/ld: libuser-data.a(user-data.o):(.data.rel+0x0): warning: custom warning\n"
+            "/usr/bin/ld: /tmp/ccLZASR5.o: in function `main':\n"
+            "user-text.c:(.text+0x9): warning: custom warning\n"
+            "/usr/bin/ld: /tmp/ccBPLAHs.o: in function `main':\n"
+            "/home/user/user-text.c:2:(.text+0x9): warning: custom warning\n",
+            0);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Warning,
+             Stage::Link,
+             "/tmp/ccH8M6Vw.o",
+             0,
+             "the use of `tmpnam' is dangerous, better use `mkstemp'"},
+            {Severity::Warning,
+             Stage::Link,
+             "/home/user/tmpnam.c",
+             2,
+             "the use of `tmpnam' is dangerous, better use `mkstemp'"},
+            {Severity::Warning, Stage::Link, "libuser-data.a(user-data.o)", 0, "custom warning"},
+            {Severity::Info, Stage::Link, "", 0, "/tmp/ccLZASR5.o: in function `main':"},
+            {Severity::Warning, Stage::Link, "user-text.c", 0, "custom warning"},
+            {Severity::Info, Stage::Link, "", 0, "/tmp/ccBPLAHs.o: in function `main':"},
+            {Severity::Warning, Stage::Link, "/home/user/user-text.c", 2, "custom warning"},
+        };
+        checkDiagnostics(diagnostics, expected);
+        SLANG_CHECK(SLANG_SUCCEEDED(diagnostics->getResult()));
+    }
+    {
+        // A symbol that two inputs define is an error of the link stage, and the location of
+        // the first definition is part of its message.
+        auto diagnostics = parseCompilerOutput(
+            "/usr/bin/ld: duplicate-b.o: in function `archiveValue':\n"
+            "duplicate.c:(.text+0x0): multiple definition of `archiveValue'; "
+            "duplicate-a.o:duplicate.c:(.text+0x0): first defined here\n"
+            "collect2: error: ld returned 1 exit status\n",
+            1);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Info, Stage::Link, "", 0, "duplicate-b.o: in function `archiveValue':"},
+            {Severity::Error,
+             Stage::Link,
+             "duplicate.c",
+             0,
+             "multiple definition of `archiveValue'; "
+             "duplicate-a.o:duplicate.c:(.text+0x0): first defined here"},
+            {Severity::Error, Stage::Link, "", 0, "ld returned 1 exit status"},
+        };
+        checkDiagnostics(diagnostics, expected);
+        SLANG_CHECK(SLANG_FAILED(diagnostics->getResult()));
+    }
 }
 
 // A message that no pattern recognizes is a note of the link stage when the linker wrote its name
@@ -214,10 +384,12 @@ SLANG_UNIT_TEST(gccLinkerDiagnosticsUndefinedReference, NoRenderApi)
 SLANG_UNIT_TEST(gccLinkerDiagnosticsOtherMessages, NoRenderApi)
 {
     {
+        // With debug information the linker locates a symbol that two inputs define by the
+        // source line alone, which no pattern recognizes.
         auto diagnostics = parseCompilerOutput(
             "/usr/bin/ld: duplicate-b.o: in function `archiveValue':\n"
-            "duplicate.c:(.text+0x0): multiple definition of `archiveValue'; "
-            "duplicate-a.o:duplicate.c:(.text+0x0): first defined here\n"
+            "/home/user/duplicate.c:1: multiple definition of `archiveValue'; "
+            "duplicate-a.o:/home/user/duplicate.c:1: first defined here\n"
             "collect2: error: ld returned 1 exit status\n",
             1);
 
@@ -227,16 +399,19 @@ SLANG_UNIT_TEST(gccLinkerDiagnosticsOtherMessages, NoRenderApi)
              "",
              0,
              "duplicate-b.o: in function `archiveValue':\n"
-             "duplicate.c:(.text+0x0): multiple definition of `archiveValue'; "
-             "duplicate-a.o:duplicate.c:(.text+0x0): first defined here"},
+             "/home/user/duplicate.c:1: multiple definition of `archiveValue'; "
+             "duplicate-a.o:/home/user/duplicate.c:1: first defined here"},
             {Severity::Error, Stage::Link, "", 0, "ld returned 1 exit status"},
         };
         checkDiagnostics(diagnostics, expected);
     }
     {
-        // The gold linker states the severity of an error.
+        // The gold linker states the severity of an error. It locates a reference in a form of
+        // its own, with the function before the section offset, which no pattern recognizes.
         auto diagnostics = parseCompilerOutput(
             "/usr/bin/ld.gold: error: cannot find -luser-missing\n"
+            "/tmp/cc9Gg0V8.o:main.c:function main:(.text+0x9): error: "
+            "undefined reference to 'archiveValue'\n"
             "/usr/bin/ld.gold: error: duplicate-b.o: multiple definition of 'archiveValue'\n"
             "/usr/bin/ld.gold: duplicate-a.o: previous definition here\n"
             "collect2: error: ld returned 1 exit status\n",

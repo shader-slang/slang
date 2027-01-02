@@ -269,14 +269,16 @@ static SlangResult _parseFileLineMessage(
 {
     SLANG_UNUSED(line);
 
-    if (split.getCount() != 3)
+    if (split.getCount() < 3)
         return SLANG_FAIL;
-
-    const auto text = split[2].trim();
 
     // Must contain "undefined reference" to be a link error
-    if (text.indexOf(UnownedStringSlice(GCCPatternStrings::UNDEFINED_REF)) == -1)
+    if (split[2].indexOf(UnownedStringSlice(GCCPatternStrings::UNDEFINED_REF)) == -1)
         return SLANG_FAIL;
+
+    // The message is the rest of the line, because the name of a C++ symbol has colons of its
+    // own: undefined reference to `Foo::bar()'
+    const auto text = UnownedStringSlice(split[2].begin(), split.getLast().end()).trim();
 
     // Parse line number
     Int lineNumber = 0;
@@ -301,7 +303,8 @@ static bool _isSectionOffset(const UnownedStringSlice& field)
     return field.startsWith("(") && field.endsWith(")") && field.indexOf(toSlice("+0x")) >= 0;
 }
 
-// Pattern: file:(section+0x0):message (object file section errors)
+// Pattern: [objectfile:]file[:line]:(section+0x0):message (a message that the linker locates
+// by an offset in a section)
 // Handles: test-link.c:(.text+0xa):undefined reference to `thing'
 //          libuser.a(user.o):(.data.rel+0x0): undefined reference to `thing'
 static SlangResult _parseTextSectionError(
@@ -313,29 +316,60 @@ static SlangResult _parseTextSectionError(
 {
     SLANG_UNUSED(line);
 
-    if (split.getCount() != 3)
-        return SLANG_FAIL;
-
+    // GNU ld writes the object file, then the source file when it knows it, then the line when
+    // the object file has debug information. It leaves the object file out when a line before
+    // the message names it together with the function. The section offset follows:
+    //
+    //     /tmp/user.o:(.data.rel+0x0): ...
+    //     /tmp/user.o:/home/user/user.c:2:(.data.rel+0x0): ...
+    //     user.c:(.text+0x9): ...
+    //     /home/user/user.c:2:(.text+0x9): ...
+    //
     // The section is `.text` for a reference that code makes, and a data section such as
     // `.data.rel` for one that data makes, for example a global function pointer whose initial
     // value is an undefined function.
-    const auto split1 = split[1].trim();
-    if (!_isSectionOffset(split1))
+    Index offsetIndex = -1;
+    for (Index i = 1; i <= 3 && i + 1 < split.getCount(); ++i)
+    {
+        if (_isSectionOffset(split[i].trim()))
+        {
+            offsetIndex = i;
+            break;
+        }
+    }
+    if (offsetIndex < 0)
         return SLANG_FAIL;
 
-    const auto text = split[2].trim();
+    // The file of the diagnostic is the source file when the linker names one, and the object
+    // file otherwise. Only the object file can come before it: the gold linker names the
+    // function there, `user.o:user.c:function main:(.text+0x9)`, which is not this form.
+    Index fileIndex = offsetIndex - 1;
+    Int lineNumber = 0;
+    if (fileIndex > 0 && SLANG_SUCCEEDED(StringUtil::parseInt(split[fileIndex].trim(), lineNumber)))
+        fileIndex--;
+    if (fileIndex > 1)
+        return SLANG_FAIL;
 
-    // Check if this is a link error (contains "undefined reference")
-    // This helps distinguish actual link errors from other (.text section messages
-    bool isLinkError = text.indexOf(UnownedStringSlice(GCCPatternStrings::UNDEFINED_REF)) != -1;
-
-    outDiagnostic.filePath = allocator.allocate(split[0]);
-    outDiagnostic.location.line = 0;
-    outDiagnostic.location.column = 0;
+    // The message is the rest of the line, because it can have colons of its own, as the
+    // qualified name of "undefined reference to `Foo::bar()'" has. It is an error unless it
+    // states another severity at its start, as the linker does for a link that succeeds:
+    //
+    //     /tmp/user.o:(.data.rel+0x0): warning: the use of `tmpnam' is dangerous
+    Index messageIndex = offsetIndex + 1;
     outDiagnostic.severity = ArtifactDiagnostic::Severity::Error;
-    outDiagnostic.stage =
-        isLinkError ? ArtifactDiagnostic::Stage::Link : ArtifactDiagnostic::Stage::Compile;
-    outDiagnostic.text = allocator.allocate(text);
+    if (messageIndex + 1 < split.getCount() &&
+        SLANG_SUCCEEDED(_parseSeverity(split[messageIndex].trim(), outDiagnostic.severity)))
+    {
+        messageIndex++;
+    }
+    const UnownedStringSlice text(split[messageIndex].begin(), split.getLast().end());
+
+    outDiagnostic.filePath = allocator.allocate(split[fileIndex].trim());
+    outDiagnostic.location.line = lineNumber;
+    outDiagnostic.location.column = 0;
+    // Only the linker locates a message by a section offset.
+    outDiagnostic.stage = ArtifactDiagnostic::Stage::Link;
+    outDiagnostic.text = allocator.allocate(text.trim());
     outLineParseResult = LineParseResult::Single;
 
     return SLANG_OK;
@@ -386,40 +420,6 @@ static SlangResult _parseCompilerCommandError(
 
     outDiagnostic.text = allocator.allocate(text);
     outLineParseResult = LineParseResult::Start;
-
-    return SLANG_OK;
-}
-
-// Pattern: filepath:line:section:undefined reference... (link error with line number)
-static SlangResult _parseFileLinkError(
-    SliceAllocator& allocator,
-    const UnownedStringSlice& line,
-    const List<UnownedStringSlice>& split,
-    LineParseResult& outLineParseResult,
-    ArtifactDiagnostic& outDiagnostic)
-{
-    SLANG_UNUSED(line);
-
-    if (split.getCount() != 4)
-        return SLANG_FAIL;
-
-    // Check if this is a link error based on message content
-    if (split[3].indexOf(UnownedStringSlice(GCCPatternStrings::UNDEFINED_REF)) == -1)
-        return SLANG_FAIL;
-
-    // This is a link error with format: filepath:line:section:message
-    Int lineNumber = 0;
-    const auto split1 = split[1].trim();
-    if (SLANG_FAILED(StringUtil::parseInt(split1, lineNumber)))
-        return SLANG_FAIL;
-
-    outDiagnostic.filePath = allocator.allocate(split[0]);
-    outDiagnostic.location.line = lineNumber;
-    outDiagnostic.location.column = 0;
-    outDiagnostic.severity = ArtifactDiagnostic::Severity::Error;
-    outDiagnostic.stage = ArtifactDiagnostic::Stage::Link;
-    outDiagnostic.text = allocator.allocate(split[3]);
-    outLineParseResult = LineParseResult::Single;
 
     return SLANG_OK;
 }
@@ -578,10 +578,11 @@ static const GCCPatternMatcher s_gccPatterns[] = {
     // Link errors (priority 0-99)
     {15, "mold-error", _parseMoldError},
     {20, "gcc13-link-error", _parseGCC13LinkError},
-    {25, "object-file-link-error", _parseObjectFileLinkError},
-    {30, "file-link-error", _parseFileLinkError},
+    // A section offset locates a message whatever the fields before it are, so its pattern
+    // comes before the fallback for a line that starts with an object file.
+    {25, "text-section-error", _parseTextSectionError},
+    {30, "object-file-link-error", _parseObjectFileLinkError},
     {35, "file-line-message", _parseFileLineMessage},
-    {40, "text-section-error", _parseTextSectionError},
 
     // Compiler-prefixed (priority 100-199)
     {100, "compiler-command-error", _parseCompilerCommandError},
