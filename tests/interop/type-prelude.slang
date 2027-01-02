@@ -1,4 +1,7 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpp):
+
+// The test runs on `cpp` only, because it checks that the text of `[RequirePrelude(cpp, ...)]`
+// reaches the C++ source, and the LLVM back end emits no source text.
 
 [RequirePrelude(cpp, "const int PRELUDE = 2; struct Foo{};")]
 [RequirePrelude(glsl, "INVALID_PRELUDE")]

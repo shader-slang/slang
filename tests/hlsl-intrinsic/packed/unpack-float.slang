@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cpu+wgpu+llvm, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cpp+wgpu+llvm, filecheck-buffer=BUF):
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-profile cs_6_6 -render-feature hardware-device
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=BUF):-g0
 

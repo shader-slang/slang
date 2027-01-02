@@ -4,8 +4,8 @@
 // cases because they include the DX11/FXC path, and FXC rejects the generated
 // HLSL `Load<T>` syntax. CPU/Vulkan/D3D12/WGPU still enable it to cover generic
 // typed loads, including the WGSL lowering this test was extended for.
-//TEST:COMPARE_COMPUTE(targets=vk+dx12+cpu+wgpu):-xslang -DBAB_GENERIC_LOAD_COVERAGE
-//TEST:COMPARE_COMPUTE(targets=vk+dx12+cpu+wgpu):-xslang -DRWBAB -xslang -DBAB_GENERIC_LOAD_COVERAGE
+//TEST:COMPARE_COMPUTE(targets=vk+dx12+cpp+wgpu):-xslang -DBAB_GENERIC_LOAD_COVERAGE
+//TEST:COMPARE_COMPUTE(targets=vk+dx12+cpp+wgpu):-xslang -DRWBAB -xslang -DBAB_GENERIC_LOAD_COVERAGE
 //TEST:COMPARE_COMPUTE(targets=all):
 //TEST:COMPARE_COMPUTE(targets=all):-xslang -DRWBAB
 

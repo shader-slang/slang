@@ -1,5 +1,5 @@
 // Test using interface typed shader parameters with texture typed fields.
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu):
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp):
 
 // Type must be marked `public` to ensure it is visible in the generated DLL.
 

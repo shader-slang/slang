@@ -4,7 +4,7 @@
 // In particular these require that the KernelContext is threaded through functions that access globals.
 // Currently this is only really applicable to C++, but for completeness all targets are tested.
 
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu):-output-using-type -compile-arg -O3 -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp):-output-using-type -compile-arg -O3 -xslang -matrix-layout-row-major
 //TEST:COMPARE_COMPUTE(targets=all):-output-using-type -xslang -matrix-layout-row-major
 
 //TEST_INPUT:cbuffer(data=[1.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0  0.0 0.0 1.0 0.0 10.0 20.0 30.0 1.0]):name matrixBuffer

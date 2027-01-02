@@ -9,9 +9,17 @@
 
 // Returns the number of class instances and array objects that are alive. A string with at
 // least one byte is one array object, and the empty string is none.
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 // Returns a new string, so each call adds one array object until its result is released.
@@ -190,6 +198,8 @@ void testCom()
 
 export __extern_cpp int main()
 {
+    // `main` returns 0, and the process ends with that value.
+    // CHECK: result code = 0
     // CHECK: made 4 4 (live 1)
     // CHECK-NEXT: literal (live 0)
     // CHECK-NEXT: 7

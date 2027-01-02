@@ -1,7 +1,7 @@
 // Here we are going to do a very simple calculation with double.
 // For simplicity we are not going to use any intrinsics, and not use any resources that use double
 
-//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpu+llvm):
+//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpp+llvm):
 //TEST:COMPARE_COMPUTE(targets=all-metal-wgpu):-render-feature double
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile sm_6_0
 //TEST:COMPARE_COMPUTE(targets=vk):-render-feature double

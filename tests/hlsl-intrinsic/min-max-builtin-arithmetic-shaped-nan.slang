@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=vk+dx12+cuda+llvm):
-//TEST:COMPARE_COMPUTE(targets=cpu):-Xslang -floating-point-mode -Xslang precise
+//TEST:COMPARE_COMPUTE(targets=cpp):-Xslang -floating-point-mode -Xslang precise
 
 // HLSL/DXIL and SPIR-V's `NMin`/`NMax` return the numeric operand when exactly one input is NaN,
 // and a NaN when both are NaNs. Runtime input prevents constant folding from hiding a difference

@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-cpu-wgpu-llvm):-shaderobj
+//TEST:COMPARE_COMPUTE(targets=all-cpp-wgpu-llvm):-shaderobj
 //TEST:COMPARE_COMPUTE(targets=metal):
 // Not supported in WGSL: Use of traditional atomics intrinsics (InterlockedXXX functions)
 

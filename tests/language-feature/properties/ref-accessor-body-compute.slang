@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK):-output-using-type
 //TEST:SIMPLE(filecheck=METAL):-target metal -entry computeMain -stage compute
 
 // Checks a `ref` accessor with a body in a compute shader, on the targets whose functions can

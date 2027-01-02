@@ -1,6 +1,6 @@
 // gather-texture2darray.slang
 
-//TEST:COMPARE_COMPUTE(targets=vk+cpu+llvm, filecheck-buffer=CHECK):-output-using-type -render-feature hardware-device
+//TEST:COMPARE_COMPUTE(targets=vk+cpp+llvm, filecheck-buffer=CHECK):-output-using-type -render-feature hardware-device
 // `nvHLSLExtns.h` is not found. The test does not define `NV_SHADER_EXTN_SLOT`, so `slang-test` does not add the NVAPI include path for DXC.
 //TEST:SIMPLE(filecheck=HLSL,no-downstream-validation):-target hlsl -profile cs_6_6 -entry computeMain
 // TODO(#14153): Remove `no-downstream-validation` when #14153 is fixed.

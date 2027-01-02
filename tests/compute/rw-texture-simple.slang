@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpu):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpp):-output-using-type
 // Doesn't work on DX11 currently - locks up on binding
 // Produces a different result on DX12 with DXBC than expected(!). So disabled for now
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -output-using-type

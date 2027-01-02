@@ -1,6 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=all-dx12-metal-wgpu):-output-using-type -render-feature double
 //TEST:COMPARE_COMPUTE(targets=vk):-output-using-type -render-feature double
-//TEST:COMPARE_COMPUTE(targets=dx12+cpu):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=dx12+cpp):-output-using-type
 // Not supported in WGSL: Double and other unsupported scalar types
 
 // The problem this test shows is around handling of double with dxbc on D3D12. In that combination

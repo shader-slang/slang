@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpu+llvm):
+//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpp+llvm):
 // No support for int64_t on D3D11 (no sm 6.0)
 // No support with Dx12 with dxbc. Needs SM6.0 + dxil
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_0 -render-feature hardware-device

@@ -77,6 +77,19 @@ SlangResult DownstreamCompilerBase::getPathFromSymbol(void* symbolInLib, slang::
 
 /* !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! CommandLineDownstreamCompiler !!!!!!!!!!!!!!!!!!!!!!*/
 
+// Gives up the ownership of each file of `artifacts` that exists, so that releasing the
+// artifacts leaves those files in place.
+static void disownExistingFiles(const List<ComPtr<IArtifact>>& artifacts)
+{
+    for (IArtifact* artifact : artifacts)
+    {
+        if (!artifact->exists())
+            continue;
+        if (auto fileRep = findRepresentation<IOSFileArtifactRepresentation>(artifact))
+            fileRep->disown();
+    }
+}
+
 SlangResult CommandLineDownstreamCompiler::compile(
     const CompileOptions& inOptions,
     IArtifact** outArtifact)
@@ -164,6 +177,16 @@ SlangResult CommandLineDownstreamCompiler::compile(
             *outArtifact = resultArtifact.detach();
             return productsRes;
         }
+
+        // The compile removes the files that it creates, and none that was there before it.
+        // When the caller chose the module path, the path of a product can hold a file of the
+        // caller that the compiler does not write: a static library `image.lib` beside the
+        // sources of `image.exe`, for which the linker writes no import library. We cannot tell
+        // afterwards whether the compiler replaced a file, so every file that is there now stays
+        // the caller's. A module path that comes from our lock file is unique to this compile,
+        // so only what an earlier compile left behind can be at a path derived from it.
+        if (!lockFile)
+            disownExistingFiles(artifacts);
 
         for (IArtifact* artifact : artifacts)
         {

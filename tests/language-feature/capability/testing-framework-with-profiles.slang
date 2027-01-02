@@ -1,6 +1,6 @@
 
-//TEST:COMPARE_COMPUTE(targets=all-dx11-cpu-llvm, filecheck-buffer=BUF):
-//TEST:COMPARE_COMPUTE(targets=all-dx11-cpu-llvm, filecheck-buffer=BUF):-profile sm_6_1
+//TEST:COMPARE_COMPUTE(targets=all-dx11-cpp-llvm, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=all-dx11-cpp-llvm, filecheck-buffer=BUF):-profile sm_6_1
 // TODO: Remove `no-downstream-validation` when FXC accepts the output. FXC: error X3004: undeclared identifier 'WaveActiveSum'
 //TEST:SIMPLE(filecheck=CHECK,no-downstream-validation): -target hlsl  -entry computeMain -stage compute
 // TODO: Remove `no-downstream-validation` when DXC accepts the output. `-capability sm_6_1` does not change the profile, so `slangc` validates with FXC, and FXC rejects `WaveActiveSum`.

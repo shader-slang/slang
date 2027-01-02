@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=vk+metal, filecheck-buffer=BUFFER):
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=BUFFER):-entry computeMain
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp, filecheck-buffer=BUFFER):-entry computeMain
 
 //TEST_INPUT:ubuffer(data=[9 9 9 9 9 9 9 9 9 9 9 9], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;

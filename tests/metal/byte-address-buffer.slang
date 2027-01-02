@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpu+llvm):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpp+llvm):-output-using-type
 //DISABLE_TEST:COMPARE_COMPUTE_EX:-vk -compute -output-using-type
 
 // VK test disabled due to unhandled global inst

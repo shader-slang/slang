@@ -1,6 +1,6 @@
 // comma-operator.slang
 
-//TEST:COMPARE_COMPUTE(targets=cpu):-xslang -Wno-41024
+//TEST:COMPARE_COMPUTE(targets=cpp):-xslang -Wno-41024
 //TEST:COMPARE_COMPUTE(targets=all): -xslang -Wno-41024
 
 // Test that the "comma operator" behaves as expected

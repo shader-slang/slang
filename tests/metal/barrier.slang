@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal
-//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-cpp-llvm, filecheck-buffer=BUF):-output-using-type
 
 // METAL: threadgroup_barrier
 

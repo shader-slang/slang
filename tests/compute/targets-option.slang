@@ -1,11 +1,11 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpp, filecheck-buffer=CHECK): -output-using-type
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer
 RWStructuredBuffer<int> outputBuffer;
 
 // Every test of these commands defines the macro TARGETS_<TARGET> of its target. The line above
-// runs for the targets vk, glsl, cuda and cpu, and each run defines the macro of its own target.
-#if !defined(TARGETS_VK) && !defined(TARGETS_GLSL) && !defined(TARGETS_CPU) && \
+// runs for the targets vk, glsl, cuda and cpp, and each run defines the macro of its own target.
+#if !defined(TARGETS_VK) && !defined(TARGETS_GLSL) && !defined(TARGETS_CPP) && \
     !defined(TARGETS_CUDA)
 #error "The test does not define the macro of its target."
 #endif
@@ -33,7 +33,7 @@ int macroFitsTarget()
         result = 0;
         break;
     }
-#elif defined(TARGETS_CPU)
+#elif defined(TARGETS_CPP)
     __target_switch
     {
     case cpp:

@@ -304,13 +304,13 @@ void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink)
 }
 
 // True if `target` is a C++/CUDA *kernel* output target. A `String` value is a
-// reference to a reference-counted array of bytes, which host C++ output
-// implements, and the LLVM-backed CPU path treats it as a `NativeString`. The
+// reference to a reference-counted array of bytes on the host targets, and the
+// kernel targets that go through LLVM treat it as a `NativeString`. The
 // C++/CUDA kernel targets implement neither, so emitting a `String` value for
 // one of them would reference an undefined `String` type/method (issue #11297),
 // and it must be diagnosed instead. (CUDA/PTX `String` usage is usually also
-// rejected earlier by capability checks, since `String`'s members are
-// `[require(cpp)]`; this is the backend-agnostic safety net.)
+// rejected earlier by capability checks, since `String`'s members require
+// `cpp` or `cpu_host_llvm`; this is the backend-agnostic safety net.)
 static bool isKernelCPPOrCUDASourceTarget(TargetRequest* target)
 {
     switch (target->getTarget())

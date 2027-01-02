@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=BUF): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp, filecheck-buffer=BUF): -output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=BUF): -output-using-type -render-feature double
 
 // DXC narrows scalar `double` `modf` to `float` and crashes on double matrices, so we check

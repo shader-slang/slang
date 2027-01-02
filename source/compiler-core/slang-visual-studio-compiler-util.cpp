@@ -71,7 +71,12 @@ static void _addFile(
             lockFile,
             outArtifacts);
 
-        if (options.targetType == SLANG_SHADER_SHARED_LIBRARY)
+        // The linker writes an import library and an export file beside every image that exports
+        // a function, whether the image is a shared library or an executable. We list both
+        // files for either kind of image, because the compile flow drops a listed product that
+        // the link did not write.
+        if (targetDesc.kind == ArtifactKind::SharedLibrary ||
+            targetDesc.kind == ArtifactKind::Executable)
         {
             _addFile(
                 modulePath + ".exp",

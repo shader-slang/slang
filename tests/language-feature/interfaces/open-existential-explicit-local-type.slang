@@ -2,7 +2,7 @@
 // associated type `Product` of the concrete type of the value in `maker`. A non-static local
 // variable can have such a type, also when the type is written in its declaration.
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=BUF):-output-using-type
 
 interface IHandle
 {

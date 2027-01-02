@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature -Xslang -floating-point-mode -Xslang precise
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature -Xslang -floating-point-mode -Xslang precise
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=CHECK):-output-using-type -Xslang -experimental-feature
 //TEST:COMPARE_COMPUTE(targets=dx12+cuda, filecheck-buffer=CHECK):-render-features half -output-using-type -Xslang -experimental-feature
 //TEST:SIMPLE(filecheck=SPIRV): -target spirv-asm -entry computeMain -stage compute -experimental-feature

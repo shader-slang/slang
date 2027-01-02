@@ -17,7 +17,7 @@
   ];
   const operatingSystems = [["linux", "Linux"], ["windows", "Windows"], ["macos", "macOS"]];
   const apiNames = {dx11: "DirectX 11", dx12: "DirectX 12", vk: "Vulkan", wgpu: "WebGPU",
-    cuda: "CUDA", cpu: "CPU", llvm: "LLVM", metal: "Metal", mtl: "Metal (mtl)", glsl: "GLSL"};
+    cuda: "CUDA", cpp: "C++", cpu: "CPU", llvm: "LLVM", metal: "Metal", mtl: "Metal (mtl)", glsl: "GLSL"};
   const events = {pull_request: "Pull request", merge_group: "Merge queue", workflow_dispatch: "Manual run"};
   const timelineDate = (run) => run.kind === "replay"
     ? run.sample_date || run.tested_commit_date.slice(0, 10)

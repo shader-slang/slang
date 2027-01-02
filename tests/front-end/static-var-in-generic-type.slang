@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm, filecheck-buffer=CHECK): -output-using-type
+//TEST:COMPARE_COMPUTE(targets=all-cpp-llvm, filecheck-buffer=CHECK): -output-using-type
 // Disabled on LLVM due to lack of barrier support
 struct Ty<T>
 {

@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cuda+cpu+llvm, filecheck-buffer=CHECK):
+//TEST:COMPARE_COMPUTE(targets=vk+metal+cuda+cpp+llvm, filecheck-buffer=CHECK):
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-profile cs_6_0 -render-feature hardware-device
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer

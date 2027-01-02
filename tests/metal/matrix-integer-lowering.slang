@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain -DTYPE=int
-//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=int
-//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=uint
+//TEST:COMPARE_COMPUTE(targets=all-cuda-cpp, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=int
+//TEST:COMPARE_COMPUTE(targets=all-cuda-cpp, filecheck-buffer=BUF):-output-using-type -xslang -DTYPE=uint
 
 #ifndef TYPE
 #define TYPE int

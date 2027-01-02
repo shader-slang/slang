@@ -1,7 +1,7 @@
 //TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain -stage compute -line-directive-mode none -g1
 //TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain -stage compute -line-directive-mode none -g2
 //TEST:SIMPLE(filecheck=CHECK): -target hlsl -entry computeMain -stage compute -line-directive-mode none -g3
-//TEST:COMPARE_COMPUTE(targets=cpu+vk, filecheck-buffer=BUF):-output-using-type -Xslang -g2
+//TEST:COMPARE_COMPUTE(targets=cpp+vk, filecheck-buffer=BUF):-output-using-type -Xslang -g2
 
 // Test that debug information does not keep a copy of a whole value that the program reads only
 // by element. Each function below loads a whole `Table<int>` and reads one element of it per

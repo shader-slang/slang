@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=cpu+vk,filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp+vk,filecheck-buffer=CHECK):-output-using-type
 
 // Test that IR SCCP folds an integer-to-floating-point conversion in the source integer type
 // (gh-14833). `IRIntLit` stores a `uint64_t` with the top bit set as a negative `IRIntegerValue`,

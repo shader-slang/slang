@@ -11,7 +11,7 @@
 // output on all targets, correctly respecting the user's
 // request for row-major layout via command-line option.
 
-//TEST:COMPARE_COMPUTE(targets=cpu):-compile-arg -O3 -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=cpp):-compile-arg -O3 -xslang -matrix-layout-row-major
 //TEST:COMPARE_COMPUTE(targets=all):-xslang -matrix-layout-row-major
 
 

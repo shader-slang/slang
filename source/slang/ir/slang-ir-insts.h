@@ -1067,6 +1067,71 @@ struct IRFuncThrowTypeAttr : IRAttr
     FIDDLE(leafInst())
 };
 
+/// How a function that follows the C calling convention of the target passes one parameter
+/// or its result.
+enum class NativeParamPassing
+{
+    /// The value is passed as its type says: a scalar in a register or on the stack, and an
+    /// aggregate type as the registers that hold its fields in order.
+    Direct,
+    /// An integer narrower than a register, which the side that passes it sign-extends.
+    SignExtend,
+    /// An integer narrower than a register, which the side that passes it zero-extends.
+    ZeroExtend,
+    /// A pointer parameter whose pointee the caller copies to the stack.
+    ByValue,
+    /// A pointer parameter that is the address of the memory for the result of the function.
+    StructReturn,
+};
+
+/// An attribute of a function type that follows the C calling convention of the target.
+///
+/// A function type without the attribute follows the convention of the target for Slang
+/// functions. `lowerNativeCallingConvention` adds the attribute to the functions that native code
+/// calls or defines, after it has rewritten their signatures to what the C convention passes.
+FIDDLE()
+struct IRNativeCallingConventionAttr : IRAttr
+{
+    FIDDLE(leafInst())
+
+    NativeParamPassing getResultPassing() { return getPassing(0); }
+    NativeParamPassing getParamPassing(UInt paramIndex) { return getPassing(1 + paramIndex); }
+
+private:
+    NativeParamPassing getPassing(UInt operandIndex)
+    {
+        return NativeParamPassing(getIntVal(getOperand(operandIndex)));
+    }
+};
+
+/// An attribute of the type of the address of a function that native code defines.
+///
+/// A function that the module declares says by its decorations that it follows the C calling
+/// convention of the target. An address is a value, which has no decorations, so its type
+/// carries the fact: `generateDllImportFuncs` calls an imported function through a value of
+/// this type, whose parameters and result are the ones that Slang code passes.
+/// `lowerNativeCallingConvention` rewrites such calls and replaces the type by the one that
+/// the convention gives the function, which has no `IRNativeFuncAttr`.
+FIDDLE()
+struct IRNativeFuncAttr : IRAttr
+{
+    FIDDLE(leafInst())
+};
+
+/// An attribute of the type of a method of a COM interface, as a virtual table holds it.
+///
+/// Such a function follows the convention of the target for a C++ member function, and its
+/// first parameter is `this`. `lowerClassTypes` gives the type to the fields of a virtual table
+/// and to the functions that it defines for the methods of a class, with the parameters and the
+/// result that Slang code passes. `lowerNativeCallingConvention` rewrites the calls through a
+/// value of the type and the functions of the type, and replaces the type by the one that the
+/// convention gives the function, which has no `IRNativeMemberFuncAttr`.
+FIDDLE()
+struct IRNativeMemberFuncAttr : IRAttr
+{
+    FIDDLE(leafInst())
+};
+
 
 /// An attribute that specifies size information for a single resource kind.
 FIDDLE()

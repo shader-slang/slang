@@ -1,7 +1,7 @@
 // Integer `mad` computes `mvalue * avalue + bvalue` in the operand type for scalar, vector, and
 // matrix operands, so unsigned results wrap modulo the type's width.
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature int64,int16 -output-using-type
 //TEST:COMPARE_COMPUTE(targets=glsl, filecheck-buffer=CHECK):-render-feature int64,int16 -output-using-type

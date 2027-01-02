@@ -1,6 +1,6 @@
 // Disable until GetStringHash has a fallback implementation when the parameter
 // is not a literal.
-//TEST:COMPARE_COMPUTE(targets=all-cpu-llvm):
+//TEST:COMPARE_COMPUTE(targets=all-cpp-llvm):
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name outputBuffer
 

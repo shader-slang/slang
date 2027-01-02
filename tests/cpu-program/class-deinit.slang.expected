@@ -664,6 +664,7 @@ global variables
 live objects: 0
 cycle
 live objects: 2
+address held: 1
 global
   init 99
 live objects: 3
