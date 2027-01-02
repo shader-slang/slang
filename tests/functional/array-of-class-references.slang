@@ -4,13 +4,21 @@
 // per element and a larger one with a loop, so the test builds arrays of both kinds. `main` also
 // prints the number of class instances that are still alive at the end, which must be zero.
 
-//TEST:EXECUTABLE:-experimental-feature
+//TEST:EXECUTABLE(targets=cpu+llvm):-experimental-feature
 
 import slang.functional;
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 // A reference-counted object that holds one integer.

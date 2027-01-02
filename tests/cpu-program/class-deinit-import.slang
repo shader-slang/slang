@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // Checks that a module which imports a class with a deinitializer runs it. The importing
 // module cannot name the deinitializer; it releases its references, and the destroy function
@@ -7,9 +7,17 @@
 
 import "class-deinit-module";
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 [noinline]

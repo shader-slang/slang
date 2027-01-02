@@ -72,6 +72,7 @@ void Session::_setSharedLibraryLoader(ISlangSharedLibraryLoader* loader)
         {
             m_downstreamCompilers[i].setNull();
         }
+        m_slangRuntime.setNull();
 
         // Set the loader
         m_sharedLibraryLoader = loader;

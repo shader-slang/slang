@@ -1621,6 +1621,80 @@ struct ExplicitOwnershipPass
 
         for (auto func : funcs)
             processFunction(func);
+
+        removeStaleReadNoneDecorations(funcs);
+    }
+
+    /// Return whether `func` holds an instruction that allocates an object or changes a
+    /// reference count.
+    static bool allocatesOrCountsObjects(IRFunc* func)
+    {
+        for (auto block : func->getBlocks())
+        {
+            for (auto inst : block->getChildren())
+            {
+                switch (inst->getOp())
+                {
+                case kIROp_AllocObj:
+                case kIROp_AllocRuntimeArrayObject:
+                case kIROp_Retain:
+                case kIROp_Release:
+                    return true;
+                default:
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// Remove the `ReadNone` decoration from each function of `funcs` that allocates an object
+    /// or changes a reference count, and from each function that calls such a function,
+    /// directly or through other functions.
+    void removeStaleReadNoneDecorations(const List<IRGlobalValueWithCode*>& funcs)
+    {
+        // `propagateFuncProperties` infers `ReadNone` while a string is a value: making one is
+        // an instruction without a side effect there. Consider:
+        //
+        //     String makeText() { return "text"; }
+        //     String wrapText() { return makeText(); }
+        //
+        // Both functions are `ReadNone`, and the decoration holds for the passes in front of
+        // this one, which treat a reference as a value that nothing counts. From here on, each
+        // call of `makeText` allocates an object and gives its caller a reference to release,
+        // so two calls cannot be replaced by one. The LLVM emitter passes the decoration on as
+        // the promise that the function accesses only the memory that its arguments point to,
+        // and LLVM would evaluate `wrapText()` once for a loop that calls it in each
+        // iteration, while each iteration releases the string that it received.
+        List<IRFunc*> workList;
+        HashSet<IRFunc*> visitedFuncs;
+        auto addFunc = [&](IRFunc* func)
+        {
+            if (visitedFuncs.add(func))
+                workList.add(func);
+        };
+        for (auto funcOrGlobalVar : funcs)
+        {
+            if (auto func = as<IRFunc>(funcOrGlobalVar); func && allocatesOrCountsObjects(func))
+                addFunc(func);
+        }
+
+        // A function loses the decoration whether its callee had one or not: the helper
+        // functions that `lowerStringType` adds have none, and their callers still do.
+        for (Index i = 0; i < workList.getCount(); i++)
+        {
+            auto func = workList[i];
+            if (auto decoration = func->findDecoration<IRReadNoneDecoration>())
+                decoration->removeAndDeallocate();
+            for (auto use = func->firstUse; use; use = use->nextUse)
+            {
+                auto call = as<IRCall>(use->getUser());
+                if (!call || call->getCallee() != func)
+                    continue;
+                if (auto caller = getParentFunc(call))
+                    addFunc(caller);
+            }
+        }
     }
 
     IRModule* m_module;

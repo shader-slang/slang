@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
 
 // Checks that allocating an array object with a negative number of elements ends the program
 // with an error. The allocator rejects every count whose object size does not fit in `size_t`

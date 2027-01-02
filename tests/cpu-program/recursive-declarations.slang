@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
 
 // Checks structs that refer to themselves through a pointer or an array object, and functions
 // that call themselves. The generated C++ has to declare such a struct or function before the
@@ -7,9 +7,17 @@
 
 import slang.collections;
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 // A pointer to a fixed-size array of the struct.

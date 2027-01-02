@@ -7,9 +7,9 @@
 // Code generation reports the calls whose `T` is another type once the code is specialized.
 // `Optional<int>` is a struct by then, so the message names that struct.
 //
-// Only host C++ code has counted references, so the function requires the capability
-// `cpu_host_cpp`, and capability checking rejects an entry point of any other target that
-// calls it, whatever `T` is.
+// Only host code has counted references, so the function requires the capability `cpu_host`,
+// and capability checking rejects an entry point of any other target that calls it, whatever
+// `T` is.
 //
 // `tests/cpu-program/is-uniquely-referenced.slang` covers the accepted types.
 
