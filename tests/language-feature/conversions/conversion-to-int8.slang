@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+cuda+cpp, filecheck-buffer=CHECK):-output-using-type
 
 // Note: HLSL does not have 8-bit integer types, so dx12 is not tested here
 

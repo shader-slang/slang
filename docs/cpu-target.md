@@ -93,7 +93,7 @@ The `shader` style implies
 * The code *can* be executed in a GPU-kernel like execution model, launched across multiple threads (as described in the [ABI](#abi)) 
 * Currently no reference counting
 * Only functionality from the Slang core module, built in HLSL or anything supplied by a [COM interfaces](#com-interface) is available
-* Currently [slang-llvm](#slang-llvm) only supports the `shader` style
+* Currently [slang-llvm](#slang-llvm) only supports the `shader` style when it compiles the C++ code that Slang emits. The [LLVM targets](llvm-target.md), which `-emit-cpu-via-llvm` selects, support the `host` style as well
 
 The `host` style implies 
 
@@ -182,7 +182,7 @@ Please look at the [ABI](#abi) section for more specifics around ABI usage espec
 
 Limitations of using `slang-llvm`
  
-* Can only currently be used for [shader style](#compile-style) 
+* Can only currently be used for [shader style](#compile-style) when it compiles the C++ code that Slang emits. With `-emit-cpu-via-llvm`, Slang emits LLVM IR itself, and the [LLVM targets](llvm-target.md) support the host style as well: they build executables and shared libraries, with classes, strings and COM interfaces
   * As the JIT for [host-callable](#host-callable) code it cannot produce object files, libraries, OS executables or binaries. The [LLVM targets](llvm-target.md) produce them with `-emit-cpu-via-llvm`
 * Is *limited* because it is not possible to directly access libraries such as the C or C++ standard libraries (see [COM interface](#com-interface) for a work-around)
 * It's not possible to source debug into `slang-llvm` compiled code running on the JIT (see [debugging](#debugging) for a work-around)
@@ -305,6 +305,8 @@ The global can now be set from host code via
 ```
 
 In terms of reflection `__global` variables are not visible.
+
+In the [host style](#compile-style), a global variable can hold a reference to an instance of a `class`, to an array object or to a `String`. The variable keeps the reference until it is assigned, and the generated code never releases it by itself, neither when the process ends nor when a shared library or [host-callable](#host-callable) code is unloaded. The `__deinit` of an object that a global variable still refers to then does not run. Code that needs the object destroyed assigns the variable before it ends: a program before `main` returns, and a library in a function that it exports for its host to call before the unload. The rule is the same on the LLVM targets, and [Global variables that hold references](llvm-target.md#global-variables-that-hold-references) shows both with examples.
 
 ## NativeString
 

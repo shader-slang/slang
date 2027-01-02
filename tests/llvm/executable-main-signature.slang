@@ -7,7 +7,8 @@
 // The startup code of an executable calls `main` as `int main()` or as
 // `int main(int argc, NativeString* argv)`. The LLVM backend reports any other signature as an
 // error on every platform, and it does not link the executable. The test of each line fails to
-// build its executable, so it checks the output of the compiler.
+// build its executable, so it checks the output of the compiler. The lines run on `llvm` only,
+// because the C++ backend does not check the signature of `main`.
 
 #if defined(ARGV_IS_NOT_NATIVE_STRING)
 

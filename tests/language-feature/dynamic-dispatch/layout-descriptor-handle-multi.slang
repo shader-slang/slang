@@ -3,7 +3,7 @@
 // occupies 8 bytes (uint2) on non-bindless targets and must be independently
 // usable after unpacking through dynamic dispatch.
 
-//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpp, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-output-using-type -render-feature bindless
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-output-using-type -profile sm_6_6 -render-feature bindless
 

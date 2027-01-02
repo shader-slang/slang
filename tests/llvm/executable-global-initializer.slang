@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // The initializer of a constant that calls a function is a call at module scope in the IR. A
 // call that can have an effect runs once, before `main`, however many times the program uses

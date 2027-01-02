@@ -2,8 +2,8 @@
 # (.github/workflows/weekly-slang-options.yml)
 #
 # slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
-# subtest, or the name of a test with its API, such as `tests/a.slang.1` or
-# `tests/a.slang (cpu)`. Everything after '#' is a comment.
+# subtest, or the name of a test with its target, such as `tests/a.slang.1` or
+# `tests/a.slang (cpp)`. Everything after '#' is a comment.
 #
 # Each group below starts with the reason that the tests of the group fail with -g2.
 
@@ -173,7 +173,7 @@ tests/hlsl/simple/rw-texture.hlsl
 
 # tests/ir/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.
 tests/ir/dce-rw-buffer-load.slang
-tests/ir/loop-dce.slang (cpu)
+tests/ir/loop-dce.slang (cpp)
 tests/ir/sccp-int-compare-folding.slang.1
 
 # tests/language-feature/: The test checks the exact instructions or the output file of the default debug level. At -g2, the compiler adds debug information, so the expected text does not match.

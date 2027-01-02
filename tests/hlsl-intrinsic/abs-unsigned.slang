@@ -1,6 +1,6 @@
 // `abs` of an unsigned 32-bit or 64-bit integer returns its input unchanged (#13983).
 
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu+llvm, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp+llvm, filecheck-buffer=CHECK):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=vk+glsl, filecheck-buffer=CHECK):-render-feature int64 -output-using-type
 
 // Signed element types still lower to `SAbs`; unsigned ones emit no `SAbs` at all. The

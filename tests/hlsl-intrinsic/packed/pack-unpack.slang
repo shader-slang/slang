@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cpu):
+//TEST:COMPARE_COMPUTE(targets=vk+metal+cpp):
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_6 -render-feature hardware-device
 
 // 16 bit variants are not supported by WGSL.
@@ -6,7 +6,7 @@
 // Debug info for inlining errors can be given out, so disable them for this test.
 //TEST:COMPARE_COMPUTE(targets=cuda):-g0
 
-//TEST:COMPARE_COMPUTE(targets=vk+metal+cpu+llvm):-xslang -DUSE_SLANG_SYNTAX
+//TEST:COMPARE_COMPUTE(targets=vk+metal+cpp+llvm):-xslang -DUSE_SLANG_SYNTAX
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile cs_6_6 -render-feature hardware-device -xslang -DUSE_SLANG_SYNTAX
 
 // 16 bit variants are not supported by WGSL.

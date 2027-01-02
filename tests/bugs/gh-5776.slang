@@ -1,4 +1,4 @@
-//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpu+wgpu):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpp+wgpu):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile sm_6_0 -output-using-type
 
 

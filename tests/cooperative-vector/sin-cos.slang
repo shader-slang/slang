@@ -1,6 +1,6 @@
 //TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=CHECK):-render-feature cooperative-vector -output-using-type -profile cs_6_9 -Xdxc -Vd
-//TEST:COMPARE_COMPUTE(targets=cuda+cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cuda+cpp, filecheck-buffer=CHECK):-output-using-type
 
 // SPIR-V must apply Sin and Cos to scalars, never to a cooperative vector.
 //TEST:SIMPLE(filecheck=SCALAR):-target spirv-asm -entry computeMain -stage compute

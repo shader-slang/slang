@@ -6,7 +6,7 @@
 //TEST:COMPARE_COMPUTE(targets=all-metal-wgpu):
 
 //TEST:COMPARE_COMPUTE(targets=dx12):-profile sm_6_0
-//TEST:COMPARE_COMPUTE(targets=vk+cpu):
+//TEST:COMPARE_COMPUTE(targets=vk+cpp):
 // Passing, but: slang-test: Test context Slang session is leaking #5610
 
 // First we will define some fake interfaces for testing.

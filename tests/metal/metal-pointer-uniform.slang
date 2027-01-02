@@ -1,6 +1,6 @@
 //TEST:SIMPLE(filecheck=METAL): -target metal -stage compute -entry computeMain
 //TEST:SIMPLE(filecheck=METALLIB): -target metallib -stage compute -entry computeMain
-//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpu, filecheck-buffer=BUF):
+//TEST:COMPARE_COMPUTE(targets=vk+cuda+cpp, filecheck-buffer=BUF):
 //TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=BUF): -render-features argument-buffer-tier-2
 
 // This reproduces the specific case that was failing where uniform pointers

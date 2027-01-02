@@ -11,8 +11,7 @@ to its array in place. An array object is a reference and not a value: a copy of
 refers to the same elements.
 
 @remarks Importers must enable experimental features. The containers keep their elements on the
-heap, which only host C++ code has today, so every container requires the capability
-`cpu_host_cpp`.
+heap, which only host code has, so every container requires the capability `cpu_host`.
 
 @remarks A *precondition* of an operation is a condition that has to be true when the operation
 begins. No operation checks its preconditions, and the behavior of a program that performs an
@@ -22,12 +21,22 @@ precondition has none.
 [ExperimentalModule]
 module collections;
 
+/// The function of the runtime library of host code that LLVM generates (`slang-rt`) that ends
+/// the program with an error message.
+__extern_cpp void _slang_rt_end_program_with_error(NativeString format, int first, int second);
+
 /// End the program with an error message, which `format`, `first` and `second` give like the
 /// arguments of `printf`. A message with one number passes zero for `second`.
-[require(cpu_host_cpp)]
+[require(cpu_host)]
 internal void _fail(NativeString format, int first, int second)
 {
-    __intrinsic_asm "slang_endProgramWithError($0, $1, $2)";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_endProgramWithError($0, $1, $2)";
+    case llvm:
+        _slang_rt_end_program_with_error(format, first, second);
+    }
 }
 
 /// An array on the heap whose number of elements is fixed when it is allocated. Library
@@ -111,7 +120,7 @@ public class RuntimeArrayObject
 /// type is an interface.
 __generic<T>
 __intrinsic_op(isUniquelyReferenced)
-[require(cpu_host_cpp)]
+[require(cpu_host)]
 public bool __isUniquelyReferenced(__ref T reference);
 
 /// A list of `T` that grows as elements are appended.
@@ -124,7 +133,7 @@ public bool __isUniquelyReferenced(__ref T reference);
 ///
 /// @remarks A list is not safe to use from more than one thread, and neither are a list and a
 /// copy of it, because the two can share one array.
-[require(cpu_host_cpp)]
+[require(cpu_host)]
 public struct ArrayList<T> : IRWArray<T>, IEnumerable<T>
 {
     /// The array that holds the elements, or `none` for a list without an array, which has no
@@ -608,7 +617,7 @@ public extension<T, let access : Access, let addrSpace : AddressSpace, L : IBuff
 }
 
 /// Two strings are identical when they hold the same bytes.
-[require(cpu_host_cpp)]
+[require(cpu_host)]
 public extension String : IHashable
 {
     public bool isIdenticalTo(String other)
@@ -647,7 +656,7 @@ internal uint64_t _getObjectAddress<T : __ClassType>(T object);
 
 /// Two references to objects are identical when they refer to the same object. The hash code
 /// of a reference does not depend on the state of the object.
-[require(cpu_host_cpp)]
+[require(cpu_host)]
 public extension<T : __ClassType> T : IHashable
 {
     public bool isIdenticalTo(T other)
@@ -659,7 +668,7 @@ public extension<T : __ClassType> T : IHashable
 
 /// Two lists are identical when they have the same number of elements and their elements at
 /// each index are identical. Their capacities have no part in it.
-[require(cpu_host_cpp)]
+[require(cpu_host)]
 public extension<T : IHashable> ArrayList<T> : IHashable
 {
     /// Return the lowest index of an element that is identical to `value`, or `none` when the
@@ -744,7 +753,7 @@ internal HashCode _getStoredHash(HashCode hash)
 /// @remarks The conformance of `K` has to meet the requirements that `IHashable` states. A
 /// dictionary is not safe to use from more than one thread, and neither are a dictionary and a
 /// copy of it, because the two can share their arrays.
-[require(cpu_host_cpp)]
+[require(cpu_host)]
 public struct Dictionary<K : IHashable, V> : IEnumerable<KeyValuePair<K, V>>
 {
     /// An entry as `_entries` stores it.
@@ -1024,7 +1033,7 @@ public struct Dictionary<K : IHashable, V> : IEnumerable<KeyValuePair<K, V>>
 /// Two dictionaries are identical when they have the same number of entries and the entries
 /// at each position of their orders have identical keys and identical values. Two dictionaries
 /// that hold the same entries in different orders are not identical.
-[require(cpu_host_cpp)]
+[require(cpu_host)]
 public extension<K : IHashable, V : IHashable> Dictionary<K, V> : IHashable
 {
     public bool isIdenticalTo(Dictionary<K, V> other)

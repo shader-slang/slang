@@ -5,7 +5,7 @@
 // `IEnumerable<int>`, and for a type that conforms for two element types and is visited
 // through one of them at a time.
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=CHECK):-output-using-type
 
 // The `for`-`in` loop is part of Slang 202c.
 #language slang 202c

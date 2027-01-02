@@ -1,14 +1,26 @@
 //TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
 
-// Checks that the allocator of the host C++ prelude rejects an element count whose object size
-// does not fit in `size_t`. `RuntimeArrayObject<T>` takes its count as an `int`, which is too
-// small for such a count on a 64-bit host, so the test calls the allocator directly.
+// Checks that the allocator of an array object rejects an element count whose object size does
+// not fit in `size_t`. `RuntimeArrayObject<T>` takes its count as an `int`, which is too small
+// for such a count on a 64-bit host, so the test reaches the allocator with a 64-bit count:
+// host C++ calls the allocator of the host C++ prelude directly, and the LLVM back end, whose
+// allocator is a function of `slang-rt` that the generated code calls for the instruction,
+// emits the instruction with such a count.
 
 import slang.collections;
 
+__intrinsic_op(allocRuntimeArrayObject)
+RuntimeArrayObject<int> allocateIntsWithLongCount(int64_t count);
+
 RuntimeArrayObject<int> allocateInts(int64_t count)
 {
-    __intrinsic_asm "slang_allocRuntimeArrayObject<int32_t, &slang_freeRuntimeArrayObject<int32_t>>($0)";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_allocRuntimeArrayObject<int32_t, &slang_freeRuntimeArrayObject<int32_t>>($0)";
+    case llvm:
+        return allocateIntsWithLongCount(count);
+    }
 }
 
 [noinline]

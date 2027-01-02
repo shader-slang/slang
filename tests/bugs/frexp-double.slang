@@ -1,5 +1,5 @@
 //TEST:COMPARE_COMPUTE(targets=all-metal-wgpu, filecheck-buffer=BUF):-output-using-type -render-feature double
-//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpu, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=dx12+cuda+cpp, filecheck-buffer=BUF):-output-using-type
 //metal currently does not support `double`
 // Not supported in WGSL: Double and other unsupported scalar types
 

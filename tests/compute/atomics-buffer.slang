@@ -2,7 +2,7 @@
 
 // TODO: Remove `glsl` from the targets when https://github.com/shader-slang/slang/issues/14592 is fixed. The Vulkan validation layer
 // rejects the buffer view (VUID-VkBufferViewCreateInfo-range-00929).
-//TEST:COMPARE_COMPUTE(targets=all-vk-glsl-metal-cuda-cpu-wgpu-llvm):
+//TEST:COMPARE_COMPUTE(targets=all-vk-glsl-metal-cuda-cpp-wgpu-llvm):
 // Doesn't work on VK - GLSL output doesn't replace InterlockedAdd.
 // Cannot work on CUDA, as outputBuffer becomes a CUsurfObject - which do not appear to have atomics available.
 // If the buffer was a StructuredBuffer this would work on CUDA.

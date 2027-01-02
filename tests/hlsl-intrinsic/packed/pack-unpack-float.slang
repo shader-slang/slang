@@ -3,7 +3,7 @@
 //TEST:SIMPLE(filecheck=CHECK_METAL): -target metal
 //TEST:SIMPLE(filecheck=CHECK_WGSL): -target wgsl
 
-//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cpu+llvm, filecheck-buffer=BUF):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=vk+glsl+metal+cpp+llvm, filecheck-buffer=BUF):-output-using-type
 //TEST:COMPARE_COMPUTE(targets=dx12, filecheck-buffer=BUF):-profile cs_6_6 -render-feature hardware-device -output-using-type
 
 // 16 bit variants are not supported by WGSL.

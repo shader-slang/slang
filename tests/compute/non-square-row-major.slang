@@ -3,8 +3,8 @@
 // Note! This test doesn't work on CUDA or CPU targets, because both these targets
 // assume matrices are tightly packed, whereas GPU targets align rows to 16 bytes.
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=PACKED):-output-using-type -compile-arg -O3 -xslang -matrix-layout-row-major
-//TEST:COMPARE_COMPUTE(targets=all-cuda-cpu-llvm-metal, filecheck-buffer=ALIGNED):-output-using-type -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=PACKED):-output-using-type -compile-arg -O3 -xslang -matrix-layout-row-major
+//TEST:COMPARE_COMPUTE(targets=all-cuda-cpp-llvm-metal, filecheck-buffer=ALIGNED):-output-using-type -xslang -matrix-layout-row-major
 //TEST:COMPARE_COMPUTE(targets=cuda, filecheck-buffer=PACKED):-output-using-type -xslang -matrix-layout-row-major
 //TEST:COMPARE_COMPUTE(targets=metal, filecheck-buffer=PACKED): -output-using-type
 //TEST:COMPARE_COMPUTE(targets=llvm, filecheck-buffer=PACKED):-output-using-type -xslang -fvk-use-scalar-layout -xslang -matrix-layout-row-major

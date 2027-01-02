@@ -1,6 +1,6 @@
 // column-major.slang
 
-//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=BUF):-compile-arg -O3 -Xslang -matrix-layout-column-major
+//TEST:COMPARE_COMPUTE(targets=cpp, filecheck-buffer=BUF):-compile-arg -O3 -Xslang -matrix-layout-column-major
 //TEST:COMPARE_COMPUTE(targets=all, filecheck-buffer=BUF):-Xslang -matrix-layout-column-major
 
 // This data is in column major layout order....

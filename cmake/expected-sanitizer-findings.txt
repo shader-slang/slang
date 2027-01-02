@@ -37,12 +37,6 @@
 # nobody owns them. Surfaced by the repro-validator unit tests.
 LEAK: getPathInfoFromFile
 
-# tests/cpu-program/runtime-array-object-pointer.slang leaks two
-# RuntimeArrayObject<int> objects on purpose. The test pins them and never
-# unpins them, to check that a pin alone keeps an array object alive. Both
-# Direct leak blocks have the test function makeInts in their call stack.
-LEAK: makeInts_0
-
 # #10893: Use-after-free of TypeLayoutReflection in the slang-rhi
 # ShaderObjectLayout cache during render-test CPU compute tests. The cache
 # is keyed by raw TypeLayoutReflection*, and under server-count=1 those

@@ -6,7 +6,7 @@
   if (!root) return;
   const el = (id) => document.getElementById(`ci-${id}`);
   const names = {ALL: "Any OS", linux: "Linux", windows: "Windows", macos: "macOS"};
-  const backendNames = {"No render API": "No render API", cpu: "CPU (cpu)", llvm: "LLVM (llvm)", cuda: "CUDA (cuda)", dx11: "DirectX 11 (dx11)", dx12: "DirectX 12 (dx12)", vk: "Vulkan (vk)", glsl: "GLSL (glsl)", metal: "Metal (metal)", mtl: "Metal (mtl)", wgpu: "WebGPU (wgpu)"};
+  const backendNames = {"No render API": "No render API", cpp: "C++ (cpp)", cpu: "CPU (cpu)", llvm: "LLVM (llvm)", cuda: "CUDA (cuda)", dx11: "DirectX 11 (dx11)", dx12: "DirectX 12 (dx12)", vk: "Vulkan (vk)", glsl: "GLSL (glsl)", metal: "Metal (metal)", mtl: "Metal (mtl)", wgpu: "WebGPU (wgpu)"};
   const number = (value) => Number(value).toLocaleString("en-US");
   const percent = (value) => value === null ? "—" : `${Number(value).toFixed(2)}%`;
   const safe = (value) => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[char]));

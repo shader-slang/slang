@@ -2355,6 +2355,12 @@ static LegalVal legalizeParam(IRTypeLegalizationContext* context, IRParam* origi
 
 static LegalVal legalizeFunc(IRTypeLegalizationContext* context, IRFunc* irFunc);
 
+static IRFuncType* legalizeFuncType(IRTypeLegalizationContext* context, IRFuncType* funcType);
+
+static void legalizeMethodTypesOfComInterface(
+    IRTypeLegalizationContext* context,
+    IRInterfaceType* interfaceType);
+
 static LegalVal legalizeGlobalVar(IRTypeLegalizationContext* context, IRGlobalVar* irGlobalVar);
 
 static LegalVal legalizeGlobalParam(
@@ -2451,6 +2457,10 @@ static LegalVal legalizeInst(IRTypeLegalizationContext* context, IRInst* inst)
         // Just skip these.
         break;
 
+    case kIROp_InterfaceType:
+        legalizeMethodTypesOfComInterface(context, cast<IRInterfaceType>(inst));
+        break;
+
     case kIROp_Func:
         return legalizeFunc(context, cast<IRFunc>(inst));
 
@@ -2500,6 +2510,17 @@ static LegalVal legalizeInst(IRTypeLegalizationContext* context, IRInst* inst)
     // is implicitly one of its operands.
     //
     LegalType legalType = legalizeType(context, inst->getFullType());
+
+    // A method that an instruction looks up in a witness table is the callee of the calls
+    // that use the instruction. `legalizeCall` gives those calls the legalized arguments, so
+    // the method has the function type that legalization gives the functions that implement
+    // it. A later pass such as `insertExplicitOwnership` relies on that when it pairs each
+    // argument of a call with the type of the parameter that receives it.
+    if (inst->getOp() == kIROp_LookupWitnessMethod)
+    {
+        if (auto methodType = as<IRFuncType>(inst->getFullType()))
+            legalType = LegalType::simple(legalizeFuncType(context, methodType));
+    }
 
     // If there was nothing interesting that occured for the operands
     // then we can re-use this instruction as-is.
@@ -2578,15 +2599,10 @@ struct LegalFuncBuilder
     {
     }
 
-    /// Construct a legalized value to represent `oldFunc`
-    LegalVal build(IRFunc* oldFunc)
+    /// Return the legalized form of `oldFuncType`, the type of a function or of a method of an
+    /// interface.
+    IRFuncType* buildType(IRFuncType* oldFuncType)
     {
-        // We can start by computing what the type signature of the
-        // legalized function should be, based on the type signature
-        // of the original.
-        //
-        IRFuncType* oldFuncType = oldFunc->getDataType();
-
         // Each parameter of the original function will translate into
         // zero or more parameters in the legalized function signature.
         //
@@ -2594,20 +2610,14 @@ struct LegalFuncBuilder
         // debug variables keep naming the same parameters.
         //
         UInt oldParamCount = oldFuncType->getParamCount();
-        List<Index> newArgIndices;
-        bool argIndicesChanged = false;
         for (UInt pp = 0; pp < oldParamCount; ++pp)
         {
             auto legalParamType = legalizeType(m_context, oldFuncType->getParamType(pp));
             Index firstNewParamIndex = m_paramTypes.getCount();
             bool isLegalizedParamNonEmpty = _addParam(legalParamType);
             Index newIndex = isLegalizedParamNonEmpty ? firstNewParamIndex : -1;
-            argIndicesChanged = argIndicesChanged || newIndex != Index(pp);
-            newArgIndices.add(newIndex);
-        }
-        if (argIndicesChanged)
-        {
-            m_context->debugVarArgIndexRemaps.add(oldFunc, newArgIndices);
+            m_argIndicesChanged = m_argIndicesChanged || newIndex != Index(pp);
+            m_newArgIndices.add(newIndex);
         }
 
         // We will record how many parameters resulted from
@@ -2615,7 +2625,7 @@ struct LegalFuncBuilder
         // This number will help us in computing how many parameters
         // were added to capture the result type of the function.
         //
-        Index baseLegalParamCount = m_paramTypes.getCount();
+        m_baseLegalParamCount = m_paramTypes.getCount();
 
         // Next we add a result type to the function based on the
         // legalized result type of the original function.
@@ -2626,6 +2636,34 @@ struct LegalFuncBuilder
         //
         auto legalResultType = legalizeType(m_context, oldFuncType->getResultType());
         _addResult(legalResultType);
+
+        // If we didn't bottom out on a result type for the legalized function,
+        // then we should default to returning `void`.
+        //
+        auto irBuilder = m_context->builder;
+        if (!m_resultType)
+        {
+            m_resultType = irBuilder->getVoidType();
+        }
+
+        return irBuilder->getFuncType(
+            m_paramTypes.getCount(),
+            m_paramTypes.getBuffer(),
+            m_resultType);
+    }
+
+    /// Construct a legalized value to represent `oldFunc`
+    LegalVal build(IRFunc* oldFunc)
+    {
+        // We can start by computing what the type signature of the
+        // legalized function should be, based on the type signature
+        // of the original.
+        //
+        auto newFuncType = buildType(oldFunc->getDataType());
+        if (m_argIndicesChanged)
+        {
+            m_context->debugVarArgIndexRemaps.add(oldFunc, m_newArgIndices);
+        }
 
         // If any part of the result type required new function parameters
         // to be introduced, then we want to know how many there were.
@@ -2640,27 +2678,16 @@ struct LegalFuncBuilder
         // legalized result parameters should be prioritized for register
         // allocation).
         //
-        Index resultParamCount = m_paramTypes.getCount() - baseLegalParamCount;
+        Index resultParamCount = m_paramTypes.getCount() - m_baseLegalParamCount;
 
-        // If we didn't bottom out on a result type for the legalized function,
-        // then we should default to returning `void`.
-        //
-        auto irBuilder = m_context->builder;
-        if (!m_resultType)
-        {
-            m_resultType = irBuilder->getVoidType();
-        }
-
-        // We will compute the new IR type for the function and install it
-        // as the data type of original function.
+        // We install the new IR type as the data type of original function.
         //
         // Note: This is one of the few cases where the legalization pass
         // prefers to modify an IR node in-place rather than create a distinct
         // legalized copy of it.
         //
+        auto irBuilder = m_context->builder;
         irBuilder->setInsertBefore(oldFunc);
-        auto newFuncType =
-            irBuilder->getFuncType(m_paramTypes.getCount(), m_paramTypes.getBuffer(), m_resultType);
         irBuilder->setDataType(oldFunc, newFuncType);
 
         // If the function required any new parameters to be created
@@ -2695,7 +2722,7 @@ struct LegalFuncBuilder
                 // those that were declared for the "base" parameters
                 // of the original function.
                 //
-                auto firstResultParamIndex = baseLegalParamCount;
+                auto firstResultParamIndex = m_baseLegalParamCount;
                 auto firstOrdinaryInst = firstBlock->getFirstOrdinaryInst();
                 for (Index i = 0; i < resultParamCount; ++i)
                 {
@@ -2732,6 +2759,17 @@ private:
 
     /// The result type of the legalized function (can be null to represent `void`)
     IRType* m_resultType = nullptr;
+
+    /// For each parameter of the original function, the index of the first parameter that
+    /// represents it in the legalized function, or -1 if it has none.
+    List<Index> m_newArgIndices;
+
+    /// Whether `m_newArgIndices` moves any parameter of the original function.
+    bool m_argIndicesChanged = false;
+
+    /// The number of parameters that represent the parameters of the original function; any
+    /// parameters after them represent its result.
+    Index m_baseLegalParamCount = 0;
 
     /// Add the parameters that represent a value of type `t` to the function signature, and
     /// return whether `t` needed at least one.
@@ -2893,6 +2931,37 @@ static LegalVal legalizeFunc(IRTypeLegalizationContext* context, IRFunc* irFunc)
     auto legalVal = builder.build(irFunc);
     registerLegalizedValue(context, irFunc, legalVal);
     return legalVal;
+}
+
+/// Return the function type that legalization gives a function whose type is `funcType`.
+static IRFuncType* legalizeFuncType(IRTypeLegalizationContext* context, IRFuncType* funcType)
+{
+    return LegalFuncBuilder(context).buildType(funcType);
+}
+
+/// Give each method that the COM interface `interfaceType` requires the function type that
+/// legalization gives the functions that implement the method. An interface that is not a COM
+/// interface stays as it is.
+static void legalizeMethodTypesOfComInterface(
+    IRTypeLegalizationContext* context,
+    IRInterfaceType* interfaceType)
+{
+    // The requirements of an interface are not on the work list (see `hasBeenAddedToWorkList`),
+    // and nothing reads the requirements of an ordinary interface once its dynamic dispatch
+    // has been lowered. The requirements of a COM interface declare its virtual table, which
+    // the C++ emitter and `lowerClassTypes` build after this pass. If a method such as
+    // `int add(int a, Empty e, int b)` kept the parameter `e` of an empty type there, the
+    // virtual table would declare a function with three arguments, while the functions that
+    // implement the method take two and the calls of the method pass two.
+    if (!isComInterfaceType(interfaceType))
+        return;
+
+    for (UInt i = 0; i < interfaceType->getOperandCount(); i++)
+    {
+        auto entry = cast<IRInterfaceRequirementEntry>(interfaceType->getOperand(i));
+        if (auto methodType = as<IRFuncType>(entry->getRequirementVal()))
+            entry->setRequirementVal(legalizeFuncType(context, methodType));
+    }
 }
 
 static void cloneDecorationToVar(IRInst* srcInst, IRInst* varInst)
@@ -3847,6 +3916,10 @@ struct IRTypeLegalizationPass
         // cycle by treating all `IRInterfaceRequirementEntry` instructions
         // as having already been processed, since there is no particular
         // need for us to handle them as part of legalization.
+        //
+        // The requirements of a COM interface are the exception, and
+        // `legalizeMethodTypesOfComInterface` legalizes them when the pass
+        // processes the interface type.
         //
         if (inst->getOp() == kIROp_InterfaceRequirementEntry)
             return true;

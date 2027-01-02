@@ -5,9 +5,17 @@
 // and the conversion in the body of the method refers to that same witness table, so the two
 // refer to each other when the C++ emitter orders the definitions of the module.
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 [COM("5E3A9C41-7B2D-4F60-8A15-D9C4E7B1F026")]

@@ -2,8 +2,8 @@
 # (.github/workflows/weekly-slang-options.yml)
 #
 # slang-test reads this file with -skip-list. Each entry is a path prefix, the name of a
-# subtest, or the name of a test with its API, such as `tests/a.slang.1` or
-# `tests/a.slang (cpu)`. Everything after '#' is a comment.
+# subtest, or the name of a test with its target, such as `tests/a.slang.1` or
+# `tests/a.slang (cpp)`. Everything after '#' is a comment.
 #
 # Each group below starts with the reason that the tests of the group fail with -g3.
 
@@ -77,7 +77,7 @@ tests/bugs/gh-34.hlsl
 tests/bugs/gh-666.slang
 tests/bugs/gh-9396.slang
 tests/bugs/implicit-conversion-binary-op.hlsl
-tests/bugs/interface-lvalue.slang (cpu)
+tests/bugs/interface-lvalue.slang (cpp)
 tests/bugs/legalize-defuse-no-zero-init-non-var-primitive.slang
 tests/bugs/legalize-defuse-no-zero-init-non-var.slang.2
 tests/bugs/metal-return-value-lost.slang
@@ -91,15 +91,15 @@ tests/bugs/vec-init-list.hlsl
 tests/bugs/vk-structured-buffer-load.hlsl
 
 # tests/collections/: The test builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked.
-tests/collections/array-list-for-in.slang (cpu)
-tests/collections/array-list-pointer-append.slang (cpu)
-tests/collections/array-list-pointer-assign.slang (cpu)
-tests/collections/array-list-pointer.slang (cpu)
-tests/collections/array-list-recursive.slang (cpu)
-tests/collections/array-list.slang (cpu)
-tests/collections/dictionary-recursive.slang (cpu)
-tests/collections/dictionary.slang (cpu)
-tests/collections/hashable.slang (cpu)
+tests/collections/array-list-for-in.slang (cpp)
+tests/collections/array-list-pointer-append.slang (cpp)
+tests/collections/array-list-pointer-assign.slang (cpp)
+tests/collections/array-list-pointer.slang (cpp)
+tests/collections/array-list-recursive.slang (cpp)
+tests/collections/array-list.slang (cpp)
+tests/collections/dictionary-recursive.slang (cpp)
+tests/collections/dictionary.slang (cpp)
+tests/collections/hashable.slang (cpp)
 
 # tests/compute/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/compute/comma-operator.slang.2
@@ -116,40 +116,40 @@ tests/compute/nonuniformres-nested-rwstructuredbuf.slang.2
 tests/compute/nonuniformres-nested-rwstructuredbuf.slang.4
 tests/compute/unbounded-array-of-array-syntax.slang.2
 
-# tests/cpu-program/: An entry with (cpu) builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked. The other entries check the exact instructions of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
-tests/cpu-program/class-com.slang (cpu)
-tests/cpu-program/class-construction.slang (cpu)
-tests/cpu-program/class-field-heap-access.slang (cpu)
-tests/cpu-program/class-field-heap-side-effects.slang (cpu)
-tests/cpu-program/class-field-nested-access.slang (cpu)
-tests/cpu-program/class-field-through-subscript.slang (cpu)
-tests/cpu-program/class-field-write-through-immutable-handle.slang (cpu)
-tests/cpu-program/class-new-single-arg.slang (cpu)
-tests/cpu-program/class-ref-accessor.slang (cpu)
-tests/cpu-program/class-reference-counting-import.slang (cpu)
+# tests/cpu-program/: An entry with (cpp) builds and runs a host executable. On Windows, -g3 makes the Visual Studio compiler build the executable with the debug C runtime (/MDd), which defines _DEBUG. The assertions in the Slang headers that the generated code includes then call Slang::handleAssert, which the slang-rt library does not export, so the executable does not link. This is the failure of a local run on Windows; the other platforms are not checked. The other entries check the exact instructions of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
+tests/cpu-program/class-com.slang (cpp)
+tests/cpu-program/class-construction.slang (cpp)
+tests/cpu-program/class-field-heap-access.slang (cpp)
+tests/cpu-program/class-field-heap-side-effects.slang (cpp)
+tests/cpu-program/class-field-nested-access.slang (cpp)
+tests/cpu-program/class-field-through-subscript.slang (cpp)
+tests/cpu-program/class-field-write-through-immutable-handle.slang (cpp)
+tests/cpu-program/class-new-single-arg.slang (cpp)
+tests/cpu-program/class-ref-accessor.slang (cpp)
+tests/cpu-program/class-reference-counting-import.slang (cpp)
 tests/cpu-program/class-reference-counting-ir.slang.1
 tests/cpu-program/class-reference-counting-ir.slang.2
-tests/cpu-program/class-reference-counting.slang (cpu)
-tests/cpu-program/class-type-marker-name.slang (cpu)
-tests/cpu-program/class.slang (cpu)
-tests/cpu-program/cpu-hello-world-test.slang (cpu)
-tests/cpu-program/dll-import-plain-data-signature.slang (cpu)
-tests/cpu-program/global-var-initializer-calls-function.slang (cpu)
-tests/cpu-program/host-cpp-capability.slang (cpu)
-tests/cpu-program/is-uniquely-referenced.slang (cpu)
-tests/cpu-program/pointer-basics.slang (cpu)
-tests/cpu-program/pointer-deref.slang (cpu)
-tests/cpu-program/recursive-declarations.slang (cpu)
-tests/cpu-program/runtime-array-object-global.slang (cpu)
+tests/cpu-program/class-reference-counting.slang (cpp)
+tests/cpu-program/class-type-marker-name.slang (cpp)
+tests/cpu-program/class.slang (cpp)
+tests/cpu-program/cpu-hello-world-test.slang (cpp)
+tests/cpu-program/dll-import-plain-data-signature.slang (cpp)
+tests/cpu-program/global-var-initializer-calls-function.slang (cpp)
+tests/cpu-program/host-cpp-capability.slang (cpp)
+tests/cpu-program/is-uniquely-referenced.slang (cpp)
+tests/cpu-program/pointer-basics.slang (cpp)
+tests/cpu-program/pointer-deref.slang (cpp)
+tests/cpu-program/recursive-declarations.slang (cpp)
+tests/cpu-program/runtime-array-object-global.slang (cpp)
 tests/cpu-program/runtime-array-object-ir.slang.2
-tests/cpu-program/runtime-array-object-negative-count.slang (cpu)
-tests/cpu-program/runtime-array-object-no-class.slang (cpu)
-tests/cpu-program/runtime-array-object-pointer.slang (cpu)
-tests/cpu-program/runtime-array-object-size-overflow.slang (cpu)
-tests/cpu-program/runtime-array-object-take.slang (cpu)
-tests/cpu-program/runtime-array-object-unique.slang (cpu)
-tests/cpu-program/runtime-array-object.slang (cpu)
-tests/cpu-program/string-passing.slang (cpu)
+tests/cpu-program/runtime-array-object-negative-count.slang (cpp)
+tests/cpu-program/runtime-array-object-no-class.slang (cpp)
+tests/cpu-program/runtime-array-object-pointer.slang (cpp)
+tests/cpu-program/runtime-array-object-size-overflow.slang (cpp)
+tests/cpu-program/runtime-array-object-take.slang (cpp)
+tests/cpu-program/runtime-array-object-unique.slang (cpp)
+tests/cpu-program/runtime-array-object.slang (cpp)
+tests/cpu-program/string-passing.slang (cpp)
 
 # tests/cross-compile/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/cross-compile/func-resource-param-array.slang
@@ -189,7 +189,7 @@ tests/fp-denormal-mode/denorm-mode-fp32.slang.1
 tests/front-end/for-loop-trip-count-limits.slang
 tests/front-end/integer-literal-types-intmin.slang
 tests/front-end/integer-literal-types.slang
-tests/front-end/raw-string-literal.slang (cpu)
+tests/front-end/raw-string-literal.slang (cpp)
 
 # tests/glsl/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/glsl/integer-literal-sign-bit.slang
@@ -227,11 +227,11 @@ tests/hlsl/simple/literal-typing.hlsl
 tests/hlsl/simple/rw-texture.hlsl
 
 # tests/interop/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
-tests/interop/type-prelude.slang (cpu)
+tests/interop/type-prelude.slang (cpp)
 
 # tests/ir/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/ir/dce-rw-buffer-load.slang
-tests/ir/loop-dce.slang (cpu)
+tests/ir/loop-dce.slang (cpp)
 tests/ir/sccp-int-compare-folding.slang.1
 
 # tests/language-feature/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
@@ -258,7 +258,7 @@ tests/language-feature/execution-model/vertex-return-struct-emission.slang
 tests/language-feature/execution-model/vertex-return-struct-emission.slang.1
 
 # tests/language-feature/extensions/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
-tests/language-feature/extensions/ptr-extension.slang (cpu)
+tests/language-feature/extensions/ptr-extension.slang (cpp)
 
 # tests/language-feature/groupshared-param/: The test checks the exact instructions or the output file of the default debug level. At -g3, the compiler adds debug information, so the expected text does not match.
 tests/language-feature/groupshared-param/dynamic-dispatch.slang

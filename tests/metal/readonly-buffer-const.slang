@@ -6,7 +6,7 @@
 // Writable buffers stay pointers to mutable memory.
 
 //TEST:SIMPLE(filecheck=CHECK): -target metal -entry computeMain -stage compute
-//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpu, filecheck-buffer=BUFFER):-output-using-type
+//TEST:COMPARE_COMPUTE(targets=metal+cuda+cpp, filecheck-buffer=BUFFER):-output-using-type
 
 struct Pair
 {

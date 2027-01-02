@@ -8,15 +8,31 @@
 
 import slang.collections;
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
+
+__extern_cpp Ptr<void> memcpy(Ptr<int> destination, Ptr<int> source, uintptr_t size);
 
 /// Copy `count` elements from `source` to `destination` with the C function `memcpy`.
 void copyInts(Ptr<int> destination, Ptr<int> source, int count)
 {
-    __intrinsic_asm "memcpy($0, $1, size_t($2) * sizeof(int32_t))";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "memcpy($0, $1, size_t($2) * sizeof(int32_t))";
+    case llvm:
+        memcpy(destination, source, uintptr_t(count) * sizeof(int));
+    }
 }
 
 [noinline]
@@ -41,6 +57,21 @@ int sumThrough(Ptr<int> pointer, int count)
 uint readThroughUnsigned(Ptr<uint> pointer)
 {
     return pointer[0];
+}
+
+// The pointers into the two array objects that `main` pins and never unpins. The program holds
+// them until it ends, so a leak checker finds both array objects in use at that time and
+// reports no leak, which lets the test run under one.
+static Ptr<int> gPinnedArray;
+static Ptr<uint> gPinnedTemporary;
+
+// Reads through the two pointers above. The function is not inlined into `main`, which stores
+// the pointers, so an optimizing compiler cannot replace the variables with the stored values
+// and remove them.
+[noinline]
+int sumThroughPinnedPointers()
+{
+    return sumThrough(gPinnedArray, 4) + int(readThroughUnsigned(gPinnedTemporary));
 }
 
 [noinline]
@@ -157,15 +188,23 @@ export __extern_cpp int main()
 
     // The two array objects below are pinned and never unpinned. Neither has a reference left
     // once its pointer exists, and both stay alive.
-    let pointer = pinNewArray(4);
-    printf("pinned: %d, live objects: %d\n", sumThrough(pointer, 4), int(liveObjectCount()));
+    gPinnedArray = pinNewArray(4);
+    printf(
+        "pinned: %d, live objects: %d\n",
+        sumThrough(gPinnedArray, 4),
+        int(liveObjectCount()));
     // CHECK-NEXT: pinned: 10, live objects: 1
 
     // The cast hides from the compiler that the pointer leads to the temporary array object,
     // whose reference is released before the call that reads through the pointer.
-    let value = readThroughUnsigned(Ptr<uint>(makeInts(5).pin() + 4));
+    gPinnedTemporary = Ptr<uint>(makeInts(5).pin() + 4);
+    let value = readThroughUnsigned(gPinnedTemporary);
     printf("pinned temporary: %d, live objects: %d\n", int(value), int(liveObjectCount()));
     // CHECK-NEXT: pinned temporary: 5, live objects: 2
+
+    // Both array objects are still pinned, and the program still has their pointers.
+    printf("still pinned: %d\n", sumThroughPinnedPointers());
+    // CHECK-NEXT: still pinned: 15
     return 0;
     // CHECK-NEXT: }
 }
