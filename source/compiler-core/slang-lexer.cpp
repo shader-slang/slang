@@ -98,8 +98,8 @@ TokenReader::TokenReader(
         SLANG_ASSERT(!sharedEndOfFile.getNameOrNull());
         SLANG_ASSERT(sharedEndOfFile.getPhysicalSpellingLength() == 0);
         SLANG_ASSERT(sharedEndOfFile.getLogicalSpellingLength() == 0);
-        SLANG_ASSERT(sharedEndOfFile.getLeadingTrivia().getCount() == 0);
-        SLANG_ASSERT(sharedEndOfFile.getTrailingTrivia().getCount() == 0);
+        SLANG_ASSERT(pool->materializeLeadingTrivia(sharedEndOfFile).getCount() == 0);
+        SLANG_ASSERT(pool->materializeTrailingTrivia(sharedEndOfFile).getCount() == 0);
         m_endOfFile = sharedEndOfFile;
         m_endOfFile.m_loc = excludedToken.getLoc();
         m_endOfFile.m_flags = excludedToken.getFlags();

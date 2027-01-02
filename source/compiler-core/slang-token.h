@@ -186,7 +186,11 @@ struct Token
     static constexpr LexemeType type = LexemeTypes::Token;
 
     explicit operator bool() const { return m_object != nullptr; }
-    const TokenObj* getObject() const { return m_object; }
+    /// Returns the shared record for the raw token and its attached trivia.
+    ///
+    /// For an empty token, the result is `nullptr`. A `TokenReader` with
+    /// no token array returns a static EOF record with no owning pool.
+    const TokenObj* tryGetPooledObject() const { return m_object; }
     SourceLoc getLoc() const { return m_loc; }
     TokenFlags getFlags() const { return m_flags; }
     TokenPool* getPool() const { return m_object ? m_object->m_raw->m_pool : nullptr; }
@@ -212,13 +216,14 @@ struct Token
     /// Returns the same nullable name as `getNameOrNull()`.
     Name* getName() const { return getNameOrNull(); }
 
-    /// Returns the spelling range of the raw lexeme.
-    SourceRange getSpellingRange() const { return getRawToken().getSpellingRange(); }
-
-    /// Returns the raw lexeme with this token's location and flags.
-    RawToken getRawToken() const;
-    TriviaList getLeadingTrivia() const;
-    TriviaList getTrailingTrivia() const;
+    /// Returns the byte range of the physical spelling, excluding attached trivia.
+    ///
+    /// The end is one byte past the spelling. An invalid location gives an invalid range.
+    SourceRange getSpellingRange() const
+    {
+        return m_loc.isValid() ? SourceRange(m_loc, m_loc + getPhysicalSpellingLength())
+                               : SourceRange();
+    }
 
     /// Returns a token with the same location and shared record and with the supplied flags.
     Token withFlags(TokenFlags flags) const
@@ -288,7 +293,7 @@ public:
     ConstArrayView<const LexemeObj*> getObjects() const { return m_objects; }
 
 private:
-    friend struct Token;
+    friend class TokenPool;
 
     TriviaList() = default;
     TriviaList(ConstArrayView<const LexemeObj*> objects, SourceLoc loc)
@@ -307,18 +312,6 @@ private:
     ConstArrayView<const LexemeObj*> m_objects;
     SourceLoc m_loc;
 };
-
-inline RawToken Token::getRawToken() const
-{
-    RawToken raw;
-    if (m_object)
-    {
-        raw.m_object = m_object->m_raw;
-        raw.m_loc = m_loc;
-        raw.m_flags = m_flags;
-    }
-    return raw;
-}
 
 static_assert(std::is_trivially_copyable_v<Lexeme>);
 static_assert(std::is_trivially_copyable_v<Token>);
@@ -357,6 +350,29 @@ public:
         RawToken raw,
         ConstArrayView<const LexemeObj*> leading = {},
         ConstArrayView<const LexemeObj*> trailing = {});
+
+    // Callers can inspect the kind, spelling, location, and flags on `Token`.
+    // To get a separate raw lexeme or a list of trivia, they call the owning
+    // `TokenPool`. Any pool can serve a token that has no owner.
+
+    /// Returns the raw lexeme with the location and flags from `token`.
+    ///
+    /// A token with an owner must belong to this pool. For a nonempty token,
+    /// the result shares the raw lexeme record. For an empty token, the result is empty.
+    RawToken materializeRawToken(Token token);
+
+    /// Returns the trivia attached before the raw lexeme of `token`.
+    ///
+    /// A token with an owner must belong to this pool. The result is a view
+    /// into storage that remains valid for the life of the pool. An empty
+    /// token or an EOF without a pool has no trivia.
+    TriviaList materializeLeadingTrivia(Token token);
+
+    /// Returns the trivia attached after the raw lexeme of `token`.
+    ///
+    /// The ownership, lifetime, and empty results follow the same rules
+    /// as `materializeLeadingTrivia`.
+    TriviaList materializeTrailingTrivia(Token token);
 
     /// Creates a token without trivia, using `spelling` for both spellings.
     ///
