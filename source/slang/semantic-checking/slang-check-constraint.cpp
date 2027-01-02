@@ -2979,10 +2979,13 @@ private:
             !checkRequirementProjectionForConstraint(sup))
             return nullptr;
 
-        // The raw declaration also matters for overload ranking: `T : IFoo`
-        // makes this candidate more specific even if `T` has already been
-        // substituted to `float` by the time the witness is computed.
-        if (!markArgConstrainedBySubtypeConstraint(constraintDecl))
+        // The raw declaration also matters for overload ranking: a required
+        // `T : IFoo` makes this candidate more specific even if `T` has already
+        // been substituted to `float` by the time the witness is computed. An
+        // optional constraint does not restrict `T`, so the candidate is ranked
+        // as if the constraint were not written.
+        bool constraintIsOptional = constraintDecl->hasModifier<OptionalConstraintModifier>();
+        if (!constraintIsOptional && !markArgConstrainedBySubtypeConstraint(constraintDecl))
             return nullptr;
 
         if (auto discoveredWitness = m_context.discoveredWitnessArgs.tryGetValue(constraintDecl))
@@ -3044,16 +3047,14 @@ private:
         // required constraint must fail instead of silently carrying a weak
         // proof.
         bool witnessIsOptional = m_visitor->isWitnessUncheckedOptional(subTypeWitness);
-        bool constraintIsOptional = constraintDecl->hasModifier<OptionalConstraintModifier>();
 
         // A concrete witness, or an optional witness for an optional
         // constraint, solves this source constraint.
         if (subTypeWitness && (!witnessIsOptional || constraintIsOptional))
             return subTypeWitness;
 
-        // Optional source constraints can use `NoneWitness` when no proof
-        // exists. Overload ranking later charges this as a failed optional
-        // constraint instead of rejecting the candidate.
+        // An optional source constraint uses `NoneWitness` when no proof
+        // exists, so that the candidate stays applicable.
         if (!subTypeWitness && constraintIsOptional)
             return m_astBuilder->getOrCreate<NoneWitness>();
 
@@ -3408,16 +3409,20 @@ private:
             // through the shared checking paths that produced their witnesses.
             if (constraint.kind != SolverConstraint::Kind::WitnessConstraint)
                 continue;
-            if (!as<GenericTypeConstraintDecl>(constraint.decl))
+            auto typeConstraintDecl = as<GenericTypeConstraintDecl>(constraint.decl);
+            if (!typeConstraintDecl)
                 continue;
 
-            // Optional constraints that failed contribute the optional-failure
-            // cost. Concrete subtype witnesses contribute the cost determined by
-            // the subtype checker, such as the number of interface upcasts.
-            auto witnessArg = getSolvedWitnessArg(constraint.decl);
-            if (as<NoneWitness>(witnessArg))
-                cost += kConversionCost_FailedOptionalConstraint;
-            else if (auto subTypeWitness = as<SubtypeWitness>(witnessArg))
+            // An optional constraint contributes no cost, whether or not it is
+            // satisfied: a candidate is ranked as if its optional constraints
+            // were not written.
+            if (typeConstraintDecl->hasModifier<OptionalConstraintModifier>())
+                continue;
+
+            // The witness of a required constraint contributes the cost
+            // determined by the subtype checker, such as the number of
+            // interface upcasts.
+            if (auto subTypeWitness = as<SubtypeWitness>(getSolvedWitnessArg(constraint.decl)))
                 cost += subTypeWitness->getOverloadResolutionCost();
         }
         return cost;

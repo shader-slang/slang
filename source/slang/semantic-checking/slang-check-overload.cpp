@@ -1308,8 +1308,8 @@ bool SemanticsVisitor::TryCheckOverloadCandidateConstraints(
             }
             else if (!subTypeWitness && constraintIsOptional)
             {
-                // Optional source constraints can be represented by
-                // `NoneWitness` so ranking can charge the optional failure.
+                // An optional source constraint that has no witness is
+                // represented by `NoneWitness`.
                 newArgs.add(m_astBuilder->getOrCreate<NoneWitness>());
             }
             else

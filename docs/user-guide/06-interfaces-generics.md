@@ -173,6 +173,8 @@ int myGenericMethod<T>(T arg) where optional T: IFoo
 }
 ```
 
+An optional constraint does not take part in overload resolution. A function is ranked among the overloads of its name as if its optional constraints were not written, whether or not the arguments satisfy them. Two overloads that differ only in their optional constraints are therefore equally good, and a call that both accept is ambiguous.
+
 ### Using Generic Parameters in Attributes
 
 Slang allows referencing generic parameters in bracket attributes. This is particularly useful for shader entry points where you want to control attributes like workgroup sizes at compile time.
