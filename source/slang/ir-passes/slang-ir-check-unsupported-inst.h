@@ -60,7 +60,7 @@ void checkUnevaluableConstExprInsts(IRModule* module, DiagnosticSink* sink);
 /// together with the destroy function that the front end generated for it.
 ///
 /// The check is a backstop. The front end already rejects a class used on an unsupported target,
-/// because every class requires the capability `cpu_host_cpp`. This check reports a class only
+/// because every class requires the capability `cpu_host`. This check reports a class only
 /// when that capability check is turned off (`-ignore-capabilities`) or lets the use through,
 /// so that no target receives a class that it cannot represent.
 void checkUnsupportedClassTypes(IRModule* module, TargetRequest* target, DiagnosticSink* sink);
