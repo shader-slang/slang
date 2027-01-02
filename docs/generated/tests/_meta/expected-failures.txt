@@ -186,3 +186,11 @@ docs/generated/tests/design/target-pipelines/hlsl/stress-many-case-switch.slang
 # the generated C++, where it no longer appears, and needs regenerating; remove
 # the entry once its regenerated bundle passes.
 docs/generated/tests/design/ast-reference/types/stringtype-literal-emitted.slang
+
+# https://github.com/shader-slang/slang/issues/15350 — a `__target_switch` is
+# checked against the capabilities that its function declares to require, and
+# an invalid `[require]` attribute contributes none. This bundle expects E36101
+# from a function whose own `[require(glsl, _sm_4_0)]` is invalid, where only
+# E36111 for the attribute is reported now, and needs regenerating; remove the
+# entry once its regenerated bundle passes.
+docs/generated/tests/design/cross-cutting/diagnostics-catalog/36101-conflicting-capability-due-to-statement.slang
