@@ -73,9 +73,9 @@ struct TokenReader
     /// If `*end` is EOF, the reader returns that occurrence.
     ///
     /// For any other `*end`, the reader copies `sharedEndOfFile` and supplies
-    /// the location and flags of `*end`. The shared record must have no
-    /// spelling, name, or trivia. It must belong to the same pool as `*end`
-    /// so that both tokens borrow storage with the same lifetime.
+    /// the location and flags of `*end`. Create `sharedEndOfFile` with
+    /// `TokenPool::createEndOfFile()` on the pool that owns `*end` so both
+    /// tokens borrow storage with the same lifetime.
     ///
     /// Callers use this overload when they only need the location and flags
     /// of an excluded non-EOF token.
@@ -166,8 +166,9 @@ struct Lexer
     /// Begins scanning `sourceView`.
     ///
     /// The view and token pool must remain alive during scanning. Returned
-    /// lexemes and tokens borrow their storage from the pool. When supplied,
-    /// `namePool` provides interned names for identifiers and completion requests.
+    /// lexemes and tokens borrow their storage from the token pool. A supplied
+    /// `namePool` must remain alive during the scan. It provides interned names
+    /// for identifiers and completion requests.
     void initialize(
         SourceView* sourceView,
         DiagnosticSink* sink,
@@ -212,6 +213,14 @@ struct Lexer
     /// describe what precedes that lexeme, as the flags of any other token describe what precedes
     /// that token.
     ///
+    /// For raw tokens, including EOF, the lexer records byte ranges in the input
+    /// view. Token accessors can read the spellings directly. To read individual
+    /// trivia lexemes, callers use the owning pool's trivia materialization methods.
+    ///
+    /// Use this method for the entire scan. After consuming a trailing newline, the lexer
+    /// saves where the newline starts and the flags from before it. On the next call, the lexer
+    /// uses those values to return an `EndOfDirective` token. It also keeps the start of the
+    /// next raw token's leading trivia across calls.
     Token readTokenWithNewlines();
 
     /// Reads the remaining tokens with trivia, including EOF.
@@ -252,6 +261,8 @@ struct Lexer
     bool m_hasLineSplice = false;
 
 private:
+    friend class TokenPool;
+
     /// Determines how `_readLexeme` handles trivia at the cursor.
     enum class LexemeReadMode
     {
@@ -264,7 +275,23 @@ private:
     };
 
     Lexeme _readLexeme(LexemeReadMode mode);
-    Token _readToken(bool shouldReturnNewlines);
+    /// Interns the lexemes in a range of previously scanned trivia.
+    ///
+    /// Requires a slice containing only complete trivia lexemes. `loc` is
+    /// the location at `spelling.begin()`. The scan returns pointers to
+    /// interned lexeme records in input order with diagnostics disabled.
+    static List<const LexemeObj*> readTriviaRange(
+        TokenPool* pool,
+        UnownedStringSlice spelling,
+        SourceLoc loc);
+
+    /// Sets the whitespace flags that apply after consuming trivia of `kind`.
+    void _updateTriviaFlags(TokenType kind);
+
+    /// Consumes one item of trivia and updates the flags without constructing a lexeme.
+    ///
+    /// Returns `TokenType::Unknown` if the cursor is already at a raw token or EOF.
+    TokenType _scanSourceTrivia();
 
     /// Removes escaped newlines from `physical`.
     ///
@@ -275,8 +302,21 @@ private:
     TokenPool* m_tokenPool = nullptr;
     List<const LexemeObj*> m_leadingTrivia;
     List<const LexemeObj*> m_trailingTrivia;
-    NewLineTrivia m_pendingNewline;
     List<char> m_logicalSpellingScratch;
+
+    // The lexer leaves the start of the next token's leading trivia fixed
+    // across calls that return delimiters within that trivia.
+    const char* m_sourceLeadingStart = nullptr;
+
+    // To report a trailing newline after its raw token, we remember where
+    // the newline began and the flags from before it was consumed.
+    const char* m_pendingTrailingNewline = nullptr;
+    TokenFlags m_pendingTrailingNewlineFlags = 0;
+    bool m_retainedSource = false;
+    // True when the trailing trivia scan already found the next raw token or EOF.
+    bool m_sourceCursorAtRawToken = false;
+    SourceTokenBlock* m_sourceBlock = nullptr;
+    UInt m_nextSourceSlot = SourceTokenBlock::kCapacity;
 };
 
 
