@@ -1141,8 +1141,18 @@ void MetalSourceEmitter::emitVectorTypeNameImpl(IRType* elementType, IRIntegerVa
 
 void MetalSourceEmitter::emitLoopControlDecorationImpl(IRLoopControlDecoration* decl)
 {
-    // Metal does not support loop control attributes.
-    SLANG_UNUSED(decl);
+    // MSL has no `[unroll]`/`[loop]` attributes, but its Clang front end accepts loop pragmas.
+    switch (decl->getMode())
+    {
+    case kIRLoopControl_Unroll:
+        m_writer->emit("#pragma clang loop unroll(enable)\n");
+        break;
+    case kIRLoopControl_Loop:
+        m_writer->emit("#pragma clang loop unroll(disable)\n");
+        break;
+    default:
+        break;
+    }
 }
 
 static bool _canEmitExport(const Profile& profile)
