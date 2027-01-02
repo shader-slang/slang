@@ -12,6 +12,7 @@ struct IRFunc;
 struct IRInst;
 struct IRParam;
 struct IRDebugDeclare;
+struct IRDebugVar;
 
 struct DebugValueStoreContext
 {
@@ -42,6 +43,10 @@ void remapDebugVarArgIndices(IRFunc* func, ArrayView<IRInst*> oldParamReplacemen
 void resolveDebugDeclares(
     IRModule* module,
     const Func<bool, IRDebugDeclare*>& isDeclarationExpressible);
+
+/// Removes `debugVar` together with its `DebugValue`s and `DebugDeclare`s, for a pass that finds
+/// that the target cannot describe the variable. The debugger does not show the variable then.
+void removeDebugVar(IRDebugVar* debugVar);
 
 } // namespace Slang
 

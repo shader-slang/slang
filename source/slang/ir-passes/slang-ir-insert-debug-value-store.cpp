@@ -414,6 +414,23 @@ static void removeDebugValuesOfDebugVar(IRInst* debugVarAddr)
     }
 }
 
+void removeDebugVar(IRDebugVar* debugVar)
+{
+    removeDebugValuesOfDebugVar(debugVar);
+
+    // With the values gone, the declarations of the variable are its only users.
+    List<IRDebugDeclare*> declares;
+    for (auto use = debugVar->firstUse; use; use = use->nextUse)
+    {
+        auto debugDeclare = as<IRDebugDeclare>(use->getUser());
+        SLANG_RELEASE_ASSERT(debugDeclare);
+        declares.add(debugDeclare);
+    }
+    for (auto debugDeclare : declares)
+        debugDeclare->removeAndDeallocate();
+    debugVar->removeAndDeallocate();
+}
+
 /// Chooses, for each debug variable that has a `DebugDeclare`, between the two descriptions that
 /// insertDebugValueStore gives a reference parameter: the declaration of the storage that the
 /// variable lives in, and the `DebugValue`s that record what is written through the parameter.

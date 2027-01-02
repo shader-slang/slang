@@ -5347,6 +5347,13 @@ err(
     span { loc = "location", message = "structured buffer element type '~type:Type' contains recursive type references" }
 )
 
+err(
+    "pointer-to-resource-type",
+    38208,
+    "pointer to data that holds a resource",
+    span { loc = "location", message = "a pointer cannot point to '~valueType:IRInst' on target '~target:CodeGenTarget', because the pointed-to data holds a resource of type '~resourceType:IRInst'; a pointer can only point to data in memory, and 'DescriptorHandle<T>' is the type for a resource that is stored in memory" }
+)
+
 -- Load semantic checking diagnostics (part 11) - Type layout and parameter binding
 -- (inlined from slang-diagnostics-semantic-checking-11.lua)
 
@@ -5505,6 +5512,13 @@ err(
     39028,
     "not a valid varying parameter",
     span { loc = "decl:Decl", message = "parameter '~paramName:Name' is not a valid varying parameter." }
+)
+
+err(
+    "parameter-holds-pointer-to-resource",
+    39034,
+    "pointer to data that holds a resource",
+    span { loc = "decl:Decl", message = "parameter '~paramName:Name' holds a pointer to '~valueType:Type', and the pointed-to data holds a resource, such as a texture, a sampler or a buffer; a pointer can only point to data in memory, and 'DescriptorHandle<T>' is the type for a resource that is stored in memory" }
 )
 
 err(

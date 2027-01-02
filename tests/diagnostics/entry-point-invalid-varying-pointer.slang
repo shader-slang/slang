@@ -119,10 +119,10 @@ struct VertexOutput
 }
 
 [shader("vertex")]
-VertexOutput vertexOutput(float4 position : POSITION, uniform Texture2D* texture)
+VertexOutput vertexOutput(float4 position : POSITION, uniform uint64_t address)
 {
     VertexOutput output;
     output.position = position;
-    output.texture = texture;
+    output.texture = (Texture2D*)address;
     return output;
 }

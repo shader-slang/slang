@@ -2256,6 +2256,20 @@ Result linkAndOptimizeIR(
 
         validateIRModuleIfEnabled(codeGenContext, irModule);
 
+        // Resource type legalization, below, takes each resource out of the data that holds it.
+        // It cannot do that for data behind a pointer, so we reject such a pointer first.
+        //
+        // Debug information does not decide whether a program compiles, so the check does not
+        // count a use of a pointer type by debug information. A debug variable of such a pointer
+        // type goes before the check all the same: the target cannot describe the variable, and
+        // its `DebugValue`s are the only users of a pointer that nothing reads, as for the `p` of
+        // `WithTexture* p = (WithTexture*)address;`.
+        if (SLANG_PASS(removeDebugVarsOfPointersToResources))
+            SLANG_PASS(eliminateDeadCode, deadCodeEliminationOptions);
+        SLANG_PASS(checkUnsupportedPointersToResources, targetRequest, sink);
+        if (sink->getErrorCount() != 0)
+            return SLANG_FAIL;
+
         if (!validateStructuredBufferResourceTypes(irModule, sink, targetRequest))
             return SLANG_FAIL;
 
