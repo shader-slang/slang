@@ -1179,6 +1179,42 @@ struct LoweredElementTypeContext
         return config;
     }
 
+    /// Replace every `swizzledStore` into the vector at `vectorAddr` with one store per component.
+    ///
+    /// Consider this example, compiled to SPIR-V, where `m` is stored as an `int2`:
+    /// ```
+    /// struct A { bool2 m; };
+    /// RWStructuredBuffer<A> buf;
+    /// buf[0].m.yx = value;
+    /// ```
+    /// The front end emits a single `swizzledStore(addrOfM, value, 1, 0)` for the assignment. No
+    /// conversion function can translate it, because those functions write a whole vector and the
+    /// components that the swizzle leaves out must keep their value. We rewrite it to
+    /// `store(addrOfM[1], value[0])` and `store(addrOfM[0], value[1])`, so that the code that
+    /// handles the address of a component also converts each component to its storage type.
+    static void expandSwizzledStores(IRBuilder& builder, IRInst* vectorAddr)
+    {
+        traverseUses(
+            vectorAddr,
+            [&](IRUse* use)
+            {
+                auto swizzledStore = as<IRSwizzledStore>(use->getUser());
+                if (!swizzledStore || swizzledStore->getDest() != vectorAddr)
+                    return;
+                builder.setInsertBefore(swizzledStore);
+                auto source = swizzledStore->getSource();
+                for (UInt i = 0; i < swizzledStore->getElementCount(); i++)
+                {
+                    auto componentAddr =
+                        builder.emitElementAddress(vectorAddr, swizzledStore->getElementIndex(i));
+                    builder.emitStore(
+                        componentAddr,
+                        builder.emitElementExtract(source, (IRIntegerValue)i));
+                }
+                swizzledStore->removeAndDeallocate();
+            });
+    }
+
     void deferStorageToLogicalCasts(
         IRModule* module,
         List<IRCastStorageToLogicalBase*> castInstWorkList)
@@ -1198,6 +1234,7 @@ struct LoweredElementTypeContext
                 auto castInst = castInstWorkList[i];
                 auto ptrVal = castInst->getOperand(0);
                 auto config = getTypeLoweringConfigFromInst(castInst->getLayoutConfig());
+                expandSwizzledStores(builder, castInst);
                 traverseUses(
                     castInst,
                     [&](IRUse* use)
@@ -2289,6 +2326,7 @@ struct LoweredElementTypeContext
             if (auto storageRowType = as<IRVectorType>(innerArrayType->getElementType()))
                 storageElementType = storageRowType->getElementType();
         }
+        expandSwizzledStores(builder, majorAddr);
         traverseUses(
             majorAddr,
             [&](IRUse* use)
