@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // Checks that a call of a COM method goes through the reference that the variable holds at
 // the call, after the function has replaced the reference that the variable was initialized
@@ -8,9 +8,17 @@
 // replaced reference is released once, and `main` prints the number of objects that are alive
 // at the end, which must be zero.
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 [COM("5B0E7C1D-3A94-4F26-8E57-1C9D2A6B4F03")]

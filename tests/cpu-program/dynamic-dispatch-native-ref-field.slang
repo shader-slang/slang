@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 
 // An interface implementation with a `NativeRef<T>` field. A `NativeRef<T>` is the address of a
 // COM object without a count of its own, so dynamic dispatch packs the field into the AnyValue

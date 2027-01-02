@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu+llvm):
 [COM("BE18F5D2-4522-4AB0-A6EE-1D157FA2B083")]
 interface IFoo
 {

@@ -3,7 +3,7 @@
 //TEST:SIMPLE(diag=CODEGEN):-target spirv -stage compute -entry computeMain -ignore-capabilities -experimental-feature
 //TEST:SIMPLE(diag=HOLDER):-target spirv -stage compute -entry readHolderMain -experimental-feature
 
-// `RuntimeArrayObject<T>` is a class, and only host C++ code can represent an object on the
+// `RuntimeArrayObject<T>` is a class, and only host code can represent an object on the
 // heap, so capability checking rejects an entry point of any other target that uses one. Code
 // generation reports an array that capability checking lets through, as it does for every
 // other class; see `class-unsupported-target.slang`. The type is declared in the
@@ -13,7 +13,7 @@
 import slang.collections;
 
 //CAPABILITY: see definition of 'RuntimeArrayObject.init'
-//CAPABILITY: 'RuntimeArrayObject' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets
+//CAPABILITY: 'RuntimeArrayObject' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host code targets (cpu_host), not on GPU targets
 
 struct Holder
 /*HOLDER:

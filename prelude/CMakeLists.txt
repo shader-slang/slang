@@ -5,6 +5,10 @@
 
 glob_append(prelude_headers "*-prelude.h")
 
+# slang-embed inlines the headers that a prelude header includes, so the embedded source of
+# each prelude depends on every header of this directory.
+glob_append(prelude_included_headers "*.h")
+
 set(prelude_source)
 foreach(input ${prelude_headers})
     get_filename_component(input_name ${input} NAME)
@@ -14,7 +18,7 @@ foreach(input ${prelude_headers})
         COMMAND
             slang-embed "${input}" ${output}
             "-I$<JOIN:$<TARGET_PROPERTY:core,INCLUDE_DIRECTORIES>, -I>"
-        DEPENDS ${input} slang-embed
+        DEPENDS ${input} ${prelude_included_headers} slang-embed
         VERBATIM
     )
     list(APPEND prelude_source ${output})

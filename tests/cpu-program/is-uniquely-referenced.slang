@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(filecheck=CHECK):-experimental-feature
+//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):-experimental-feature
 
 // Checks `__isUniquelyReferenced` on the kinds of counted reference other than an array object:
 // a class reference, an `Optional` of one, a reference in a field of an object, a reference
@@ -15,9 +15,17 @@
 
 import slang.collections;
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 int digit(bool isUnique)

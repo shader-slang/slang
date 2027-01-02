@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(filecheck=CHECK):
+//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
 
 // Checks that a declaration named `__ClassType` in a program is not taken for the interface of
 // the core module that the compiler lets every class conform to. The class `C` below has such
