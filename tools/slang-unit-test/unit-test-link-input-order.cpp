@@ -313,10 +313,22 @@ SLANG_UNIT_TEST(hostExecutableLinksUserCodeThatCallsRuntimeLibrary, NoRenderApi)
 // neither a directory nor the `lib` prefix, and no shared library of the same name replaces it.
 SLANG_UNIT_TEST(gccLinkLibraryFileByPath, NoRenderApi)
 {
-    const char* const paths[] = {"libuser.a", "sub/user.a"};
-    for (const char* path : paths)
+    struct LibraryFile
     {
-        ComPtr<IArtifact> userLibrary = createFileLibrary(path);
+        const char* path;
+        const char* arg;
+    };
+    const LibraryFile files[] = {
+        {"libuser.a", "libuser.a"},
+        {"sub/user.a", "sub/user.a"},
+        // The compiler driver would read a relative path that starts with a dash as an option,
+        // so the argument names the same file with `./` before it.
+        {"-dir/libuser.a", "./-dir/libuser.a"},
+        {"-user.a", "./-user.a"},
+    };
+    for (const LibraryFile& file : files)
+    {
+        ComPtr<IArtifact> userLibrary = createFileLibrary(file.path);
         IArtifact* libraries[] = {userLibrary};
 
         DownstreamCompileOptions options;
@@ -328,7 +340,7 @@ SLANG_UNIT_TEST(gccLinkLibraryFileByPath, NoRenderApi)
         CommandLine cmdLine;
         SLANG_CHECK_ABORT(SLANG_SUCCEEDED(GCCDownstreamCompilerUtil::calcArgs(options, cmdLine)));
 
-        SLANG_CHECK(cmdLine.findArgIndex(UnownedStringSlice(path)) >= 0);
+        SLANG_CHECK(cmdLine.findArgIndex(UnownedStringSlice(file.arg)) >= 0);
         SLANG_CHECK(cmdLine.findArgIndex(toSlice("-luser")) < 0);
         SLANG_CHECK(cmdLine.findArgIndex(toSlice("-L")) < 0);
     }

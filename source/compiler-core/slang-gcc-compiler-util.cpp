@@ -1052,7 +1052,14 @@ static SlangResult _calcLibraryArgs(const Slice<IArtifact*>& libraries, List<Str
                 // name instead: the current directory is not one of them, a file without the
                 // `lib` prefix has no such name, and a shared library `libuser.so` of a library
                 // path comes before the file that the user named.
-                outArgs.add(path);
+                //
+                // The compiler driver reads an argument that starts with a dash as an option, so
+                // the relative path `-dir/libuser.a` is written as `./-dir/libuser.a`.
+                StringBuilder arg;
+                if (path.startsWith("-"))
+                    arg << "./";
+                arg << path;
+                outArgs.add(arg.produceString());
             }
         }
     }
