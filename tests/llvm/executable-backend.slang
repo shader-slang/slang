@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // Each target of an `EXECUTABLE` test selects the backend that emits the executable: `cpu` is
 // the C++ backend, and `llvm` is the LLVM backend. The test fails when a target silently falls

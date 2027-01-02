@@ -78,9 +78,9 @@ bool isTargetsOptionSupportedByCommand(const UnownedStringSlice& command);
 // targets of `all`. The result is 0 for a command that does not accept `targets=`.
 TestTargetFlags getSupportedTestTargets(const UnownedStringSlice& command);
 
-// Returns the targets of a line of the test command that has no `targets=`. A `COMPARE_COMPUTE`
-// line runs on every target. An `EXECUTABLE` line runs on `cpu` only, because LLVM cannot build
-// every host program yet.
+// Returns the targets of a line of the test command that has no `targets=`. Such a line means
+// `targets=all`: a `COMPARE_COMPUTE` line runs on every target, and an `EXECUTABLE` line runs on
+// `cpu` and on `llvm`. A test that belongs to one target names it in `targets=`.
 TestTargetFlags getDefaultTestTargets(const UnownedStringSlice& command);
 
 // Appends the arguments that select `target` in a test of `command` to `ioArgs`. They are the

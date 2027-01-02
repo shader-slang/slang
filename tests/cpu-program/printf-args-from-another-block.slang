@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 //TEST:INTERPRET(filecheck=CHECK):
 
 // An argument of `printf` reaches the generated code when its value is computed in a basic block

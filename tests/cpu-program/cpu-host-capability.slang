@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm, filecheck=CHECK):
+//TEST:EXECUTABLE(filecheck=CHECK):
 
 // A host executable is host code of one of the two backends: its target is `cpu_host_cpp` when
 // the C++ backend builds it and `cpu_host_llvm` when the LLVM backend builds it. The capability
@@ -46,6 +46,8 @@ static const int kExpectedBackend = 2001;
 
 export __extern_cpp int main()
 {
+    // `main` returns 0, and the process ends with that value.
+    // CHECK: result code = 0
     // CHECK: host 1001
     printf("host %d\n", selectHost());
 

@@ -1,9 +1,12 @@
-//TEST:EXECUTABLE:
+//TEST:EXECUTABLE(targets=cpu):
 
 // A host executable is generated from host C++, so its target is `cpu_host_cpp`. The
 // capability `cpp` covers both `cpu_kernel_cpp` and `cpu_host_cpp`, so a switch that has only a
 // `case cpp:` arm selects that arm, and a `case cpu_host_cpp:` arm takes precedence over the
 // `case cpp:` arm.
+//
+// The test runs on `cpu` only, because the target of an executable that the LLVM back end builds
+// is `cpu_host_llvm`. `host-llvm-capability.slang` is the same test for that target.
 
 int selectHostOrKernel()
 {

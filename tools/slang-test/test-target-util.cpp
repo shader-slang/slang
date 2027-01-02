@@ -42,11 +42,9 @@ struct TestCommandTargets
 {
     const char* command;
 
-    // The targets that a line can name in `targets=`.
+    // The targets that a line can name in `targets=`. A line that has no `targets=` runs on
+    // all of them.
     TestTargetFlags supported;
-
-    // The targets of a line that has no `targets=`.
-    TestTargetFlags defaults;
 
     // True if a test of the command runs `slangc`, and false if it runs `render-test`. A test
     // gets the arguments of its target for that tool.
@@ -54,10 +52,10 @@ struct TestCommandTargets
 };
 
 static const TestCommandTargets kTestCommandTargets[] = {
-    {"COMPARE_COMPUTE", TestTargetFlag::AllOf, TestTargetFlag::AllOf, false},
-    {"COMPARE_COMPUTE_EX", TestTargetFlag::AllOf, TestTargetFlag::AllOf, false},
-    {"COMPARE_RENDER_COMPUTE", TestTargetFlag::AllOf, TestTargetFlag::AllOf, false},
-    {"EXECUTABLE", TestTargetFlag::Cpu | TestTargetFlag::Llvm, TestTargetFlag::Cpu, true},
+    {"COMPARE_COMPUTE", TestTargetFlag::AllOf, false},
+    {"COMPARE_COMPUTE_EX", TestTargetFlag::AllOf, false},
+    {"COMPARE_RENDER_COMPUTE", TestTargetFlag::AllOf, false},
+    {"EXECUTABLE", TestTargetFlag::Cpu | TestTargetFlag::Llvm, true},
 };
 
 // Returns the entry of `command` in `kTestCommandTargets`, or null if the command does not accept
@@ -107,8 +105,7 @@ TestTargetFlags getSupportedTestTargets(const UnownedStringSlice& command)
 
 TestTargetFlags getDefaultTestTargets(const UnownedStringSlice& command)
 {
-    const TestCommandTargets* commandTargets = findTestCommandTargets(command);
-    return commandTargets ? commandTargets->defaults : 0;
+    return getSupportedTestTargets(command);
 }
 
 void appendTestTargetArgs(

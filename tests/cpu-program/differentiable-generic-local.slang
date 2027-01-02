@@ -1,4 +1,4 @@
-//TEST:EXECUTABLE(targets=cpu+llvm):
+//TEST:EXECUTABLE:
 
 // Checks that a differentiable generic function with a local variable and a temporary of the
 // generic type compiles for the host and computes the right derivatives. Lowering marks the

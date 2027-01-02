@@ -2,10 +2,10 @@
 //TEST:SIMPLE(diag=HLSL):-target hlsl -stage compute -entry useCounter
 //TEST:SIMPLE(filecheck=NARROWED):-target host-cpp -stage compute -entry useEitherTarget
 
-// Every class requires host C++, and the `[require]` attributes of a class narrow that
-// requirement. `Counter` names only HLSL, which has nothing in common with host C++, so no
-// target can use it. `EitherTarget` names HLSL and C++, and host C++ satisfies what is left of
-// the two alternatives, so the class compiles for host C++. On HLSL, the class requirement
+// Every class requires a host code target, and the `[require]` attributes of a class narrow
+// that requirement. `Counter` names only HLSL, which has nothing in common with host code, so
+// no target can use it. `EitherTarget` names HLSL and C++, and host C++ satisfies what is left
+// of the two alternatives, so the class compiles for host C++. On HLSL, the class requirement
 // itself rules out the target, so the error also explains what a Slang class is.
 
 [require(hlsl)]
@@ -21,7 +21,7 @@ class Counter
 */
 /*HLSL:
       ^^^^^^^ see definition of 'Counter'
-      ^^^^^^^ 'Counter' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host C++ target (cpu_host_cpp), not on GPU targets
+      ^^^^^^^ 'Counter' is a class; a Slang class is a reference-counted heap object, unrelated to the HLSL 'class' keyword, and is supported only on the host code targets (cpu_host), not on GPU targets
 */
 {
     int value;

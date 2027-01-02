@@ -10,9 +10,17 @@
 // `class-deinit-import.slang` a class that another module defines, and `class-deinit-ir.slang`
 // the instructions that the compiler generates.
 
+__extern_cpp int64_t _slang_rt_get_live_object_count();
+
 int64_t liveObjectCount()
 {
-    __intrinsic_asm "slang_getLiveObjectCount()";
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "slang_getLiveObjectCount()";
+    case llvm:
+        return _slang_rt_get_live_object_count();
+    }
 }
 
 static int gDeinitCount = 0;
@@ -1353,6 +1361,23 @@ class Ring
     }
 }
 
+// Returns the address of `ring`, which is not a reference to the object.
+Ptr<void> addressOf(Ring ring)
+{
+    __target_switch
+    {
+    case cpp:
+        __intrinsic_asm "((void*)($0))";
+    case llvm:
+        __intrinsic_asm "%result = getelementptr i8, $0, i64 0";
+    }
+}
+
+// The address of one of the two objects that `testCycle` leaves behind. The program holds it
+// until it ends, so a leak checker finds both objects in use at that time and reports no leak,
+// which lets the test run under one.
+static Ptr<void> gRingAddress;
+
 // Two objects that refer to each other are never destroyed.
 [noinline]
 void testCycle()
@@ -1361,6 +1386,7 @@ void testCycle()
     let b = new Ring();
     a.other = b;
     b.other = a;
+    gRingAddress = addressOf(a);
 }
 
 // ## Initializers of global variables
@@ -1534,6 +1560,7 @@ export __extern_cpp int main()
     printf("cycle\n");
     testCycle();
     printf("live objects: %d\n", int(liveObjectCount()));
+    printf("address held: %d\n", gRingAddress != nullptr ? 1 : 0);
     printf("global\n");
     gGuard = new Guard(99);
     printf("live objects: %d\n", int(liveObjectCount()));

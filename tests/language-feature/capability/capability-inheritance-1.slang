@@ -2,23 +2,18 @@
 
 // Test if InheritanceDecl fail to conform to parent capabilities
 
-// mismatch of target abstract atoms
+// subtype supports a target that the supertype does not, no error
 [require(hlsl)]
 interface IFoo0
-//CHECK:  ^^^^^ see declaration of 'IFoo0'
 {
 }
 [require(hlsl)]
 [require(spirv)]
 struct Foo0 : IFoo0
-/*CHECK:
-       ^^^^ dependencies not compatible on target
-       ^^^^ 'Foo0' has dependencies that are not compatible on the required compilation target 'spirv'.
-*/
 {
 }
 
-// mismatch of target abstract atoms
+// subtype lacks a target of the supertype
 [require(hlsl)]
 [require(spirv)]
 interface IFoo1
@@ -29,7 +24,7 @@ interface IFoo1
 struct Foo1 : IFoo1
 /*CHECK:
        ^^^^ subtype missing target/stage support
-       ^^^^ subtype 'Foo1' must have the same target/stage support as the supertype; 'Foo1' is missing 'spirv'
+       ^^^^ subtype 'Foo1' must support every target/stage that the supertype supports; 'Foo1' is missing 'spirv'
 */
 {
 }
@@ -59,7 +54,7 @@ struct Foo3 : IFoo3
 {
 }
 
-// mismatch of stage abstract atoms
+// subtype lacks a stage of the supertype
 [require(hlsl, compute)]
 interface IFoo4
 //CHECK:  ^^^^^ see declaration of 'IFoo4'
@@ -69,12 +64,12 @@ interface IFoo4
 struct Foo4 : IFoo4
 /*CHECK:
        ^^^^ subtype missing target/stage support
-       ^^^^ subtype 'Foo4' must have the same target/stage support as the supertype; 'Foo4' is missing 'compute'
+       ^^^^ subtype 'Foo4' must support every target/stage that the supertype supports; 'Foo4' is missing 'compute'
 */
 {
 }
 
-// mismatch of stage abstract atoms
+// subtype lacks a stage of the supertype
 [require(fragment)]
 [require(vertex)]
 interface IFoo5
@@ -85,7 +80,7 @@ interface IFoo5
 struct Foo5 : IFoo5
 /*CHECK:
        ^^^^ subtype missing target/stage support
-       ^^^^ subtype 'Foo5' must have the same target/stage support as the supertype; 'Foo5' is missing 'vertex'
+       ^^^^ subtype 'Foo5' must support every target/stage that the supertype supports; 'Foo5' is missing 'vertex'
 */
 {
 }
