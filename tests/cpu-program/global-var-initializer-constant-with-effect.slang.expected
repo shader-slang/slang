@@ -1,0 +1,9 @@
+result code = 0
+standard error = {
+}
+standard output = {
+scalar 1 1 calls 1
+pair 1 10 1 10 calls 1
+shared 1 1 1 calls 1
+counted 1 1 values 1
+}
