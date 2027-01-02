@@ -157,11 +157,11 @@ struct GCCPatternStrings
     static constexpr const char* CLANG = "clang";
     static constexpr const char* GCC = "gcc";
     static constexpr const char* GPP = "g++";
+    static constexpr const char* COLLECT2 = "collect2";
     static constexpr const char* METAL = "metal";
     static constexpr const char* LD = "ld";
     static constexpr const char* MOLD = "mold";
     static constexpr const char* UNDEFINED_REF = "undefined reference";
-    static constexpr const char* TEXT_SECTION = "(.text";
     static constexpr const char* LD_RETURNED = "ld returned";
     static constexpr const char* LINKER_FAILED = "linker command failed";
     static constexpr const char* LINK_KEYWORD = "link";
@@ -258,31 +258,6 @@ static SlangResult _parseSimpleSeverity(
     return SLANG_OK;
 }
 
-// Pattern: ld:message (e.g., "ld: message")
-static SlangResult _parseSimpleLdInfo(
-    SliceAllocator& allocator,
-    const UnownedStringSlice& line,
-    const List<UnownedStringSlice>& split,
-    LineParseResult& outLineParseResult,
-    ArtifactDiagnostic& outDiagnostic)
-{
-    SLANG_UNUSED(line);
-
-    if (split.getCount() != 2)
-        return SLANG_FAIL;
-
-    const auto split0 = split[0].trim();
-    if (split0 != UnownedStringSlice(GCCPatternStrings::LD))
-        return SLANG_FAIL;
-
-    outDiagnostic.stage = ArtifactDiagnostic::Stage::Link;
-    outDiagnostic.severity = ArtifactDiagnostic::Severity::Info;
-    outDiagnostic.text = allocator.allocate(split[1].trim());
-    outLineParseResult = LineParseResult::Start;
-
-    return SLANG_OK;
-}
-
 // Pattern: file:line:message (link error with line number, no column)
 // Handles: /usr/include/stdio2.h:112: undefined reference to `thing'
 static SlangResult _parseFileLineMessage(
@@ -319,8 +294,16 @@ static SlangResult _parseFileLineMessage(
     return SLANG_OK;
 }
 
-// Pattern: file:(.text+0x0):message (object file section errors)
+/// Returns whether `field` is an offset in a section, which is how the linker locates a reference
+/// in an object file: `(.text+0x19)`.
+static bool _isSectionOffset(const UnownedStringSlice& field)
+{
+    return field.startsWith("(") && field.endsWith(")") && field.indexOf(toSlice("+0x")) >= 0;
+}
+
+// Pattern: file:(section+0x0):message (object file section errors)
 // Handles: test-link.c:(.text+0xa):undefined reference to `thing'
+//          libuser.a(user.o):(.data.rel+0x0): undefined reference to `thing'
 static SlangResult _parseTextSectionError(
     SliceAllocator& allocator,
     const UnownedStringSlice& line,
@@ -333,8 +316,11 @@ static SlangResult _parseTextSectionError(
     if (split.getCount() != 3)
         return SLANG_FAIL;
 
+    // The section is `.text` for a reference that code makes, and a data section such as
+    // `.data.rel` for one that data makes, for example a global function pointer whose initial
+    // value is an undefined function.
     const auto split1 = split[1].trim();
-    if (!split1.startsWith(UnownedStringSlice(GCCPatternStrings::TEXT_SECTION)))
+    if (!_isSectionOffset(split1))
         return SLANG_FAIL;
 
     const auto text = split[2].trim();
@@ -371,12 +357,14 @@ static SlangResult _parseCompilerCommandError(
     const auto split0 = split[0].trim();
     const auto text = split[2].trim();
 
-    // Check for compiler names (clang, metal, Clang, g++, gcc)
+    // Check for compiler names (clang, metal, Clang, g++, gcc), and for collect2, the program
+    // of gcc that runs the linker and reports that it failed.
     if (!split0.startsWith(UnownedStringSlice(GCCPatternStrings::CLANG)) &&
         !split0.startsWith(UnownedStringSlice(GCCPatternStrings::METAL)) &&
         !split0.startsWith(UnownedStringSlice::fromLiteral("Clang")) &&
         split0 != UnownedStringSlice(GCCPatternStrings::GPP) &&
-        split0 != UnownedStringSlice(GCCPatternStrings::GCC))
+        split0 != UnownedStringSlice(GCCPatternStrings::GCC) &&
+        split0 != UnownedStringSlice(GCCPatternStrings::COLLECT2))
     {
         return SLANG_FAIL;
     }
@@ -511,42 +499,6 @@ static SlangResult _parseGCC13LinkError(
     return SLANG_OK;
 }
 
-// Pattern: ld:file:line:section:undefined reference... (ld-prefixed linker error)
-static SlangResult _parseLdLinkerError(
-    SliceAllocator& allocator,
-    const UnownedStringSlice& line,
-    const List<UnownedStringSlice>& split,
-    LineParseResult& outLineParseResult,
-    ArtifactDiagnostic& outDiagnostic)
-{
-    SLANG_UNUSED(line);
-
-    if (split.getCount() < 5)
-        return SLANG_FAIL;
-
-    const auto split0 = split[0].trim();
-    if (!split0.startsWith(UnownedStringSlice(GCCPatternStrings::LD)))
-        return SLANG_FAIL;
-
-    // Check for link error indicators
-    Index undefinedIdx = split[4].indexOf(UnownedStringSlice(GCCPatternStrings::UNDEFINED_REF));
-    bool startsWithParen = split[3].trim().startsWith(UnownedStringSlice::fromLiteral("("));
-
-    if (undefinedIdx == -1 && !startsWithParen)
-        return SLANG_FAIL;
-
-    // Link error format: /usr/bin/ld:file:line:section:message
-    outDiagnostic.filePath = allocator.allocate(split[1]);
-    StringUtil::parseInt(split[2], outDiagnostic.location.line);
-    outDiagnostic.location.column = 0;
-    outDiagnostic.severity = ArtifactDiagnostic::Severity::Error;
-    outDiagnostic.stage = ArtifactDiagnostic::Stage::Link;
-    outDiagnostic.text = allocator.allocate(split[4].begin(), split.getLast().end());
-    outLineParseResult = LineParseResult::Single;
-
-    return SLANG_OK;
-}
-
 // Pattern: file:line:column:severity:message (standard compile error)
 static SlangResult _parseStandardCompileError(
     SliceAllocator& allocator,
@@ -624,7 +576,6 @@ namespace
 //   400+:    Fallback/continuation
 static const GCCPatternMatcher s_gccPatterns[] = {
     // Link errors (priority 0-99)
-    {10, "ld-linker-error", _parseLdLinkerError},
     {15, "mold-error", _parseMoldError},
     {20, "gcc13-link-error", _parseGCC13LinkError},
     {25, "object-file-link-error", _parseObjectFileLinkError},
@@ -634,7 +585,6 @@ static const GCCPatternMatcher s_gccPatterns[] = {
 
     // Compiler-prefixed (priority 100-199)
     {100, "compiler-command-error", _parseCompilerCommandError},
-    {110, "simple-ld-info", _parseSimpleLdInfo},
 
     // Standard errors (priority 200-299)
     {200, "standard-compile-error", _parseStandardCompileError},
@@ -647,6 +597,119 @@ static const GCCPatternMatcher s_gccPatterns[] = {
 };
 
 } // anonymous namespace
+
+/// Splits `line` into the fields that its colons separate. The drive letter of a Windows path
+/// stays in the field of the path.
+static void _splitFields(const UnownedStringSlice& line, List<UnownedStringSlice>& outSplit)
+{
+    StringUtil::split(line, ':', outSplit);
+
+    // Handle Windows drive letters (C:, D:, etc.)
+    // Combine drive letter with path: ["C", "path", ...] -> ["C:path", ...]
+    if (outSplit.getCount() > 1 && outSplit[0].getLength() == 1)
+    {
+        const char c = outSplit[0][0];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
+        {
+            UnownedStringSlice path(outSplit[0].begin(), outSplit[1].end());
+            outSplit.removeAt(0);
+            outSplit[0] = path;
+        }
+    }
+}
+
+/// Parses `line`, whose fields are `split`, with the first pattern of `s_gccPatterns` that
+/// recognizes it.
+static void _parseWithPatterns(
+    SliceAllocator& allocator,
+    const UnownedStringSlice& line,
+    const List<UnownedStringSlice>& split,
+    LineParseResult& outLineParseResult,
+    ArtifactDiagnostic& outDiagnostic)
+{
+    // Try each pattern matcher in priority order until one succeeds
+    for (const auto& pattern : s_gccPatterns)
+    {
+        if (SLANG_SUCCEEDED(
+                pattern.tryParse(allocator, line, split, outLineParseResult, outDiagnostic)))
+        {
+            return;
+        }
+    }
+
+    // No pattern matched - should not happen as _parseContinuation always succeeds
+    outLineParseResult = LineParseResult::Continuation;
+}
+
+/// Returns whether `program` names the linker `ld`, which writes its name before its messages.
+static bool _isLinkerProgram(const UnownedStringSlice& program)
+{
+    // The name can have a directory (`/usr/bin/ld`), the target of a cross linker
+    // (`x86_64-linux-gnu-ld`), the flavor of GNU ld (`ld.bfd`, `ld.gold`) and the extension of
+    // an executable of Windows (`ld.exe`).
+    UnownedStringSlice name = program;
+    const Index separatorIndex = Path::findLastSeparatorIndex(name);
+    if (separatorIndex >= 0)
+        name = name.tail(separatorIndex + 1);
+    for (const auto& suffix : {toSlice(".exe"), toSlice(".bfd"), toSlice(".gold")})
+    {
+        if (name.endsWith(suffix))
+            name = name.head(name.getLength() - suffix.getLength());
+    }
+    return name == UnownedStringSlice(GCCPatternStrings::LD) || name.endsWith("-ld");
+}
+
+/// Parses `message`, which the linker wrote after its own name, into a diagnostic of the link
+/// stage.
+static void _parseLinkerMessage(
+    SliceAllocator& allocator,
+    const UnownedStringSlice& message,
+    LineParseResult& outLineParseResult,
+    ArtifactDiagnostic& outDiagnostic)
+{
+    // Consider a link that fails because a member of a static library refers to a function
+    // that nothing defines, and because a library is missing:
+    //
+    //     /usr/bin/ld: libuser.a(user.o):(.data.rel+0x0): undefined reference to `missing'
+    //     /usr/bin/ld: cannot find -lother: No such file or directory
+    //     collect2: error: ld returned 1 exit status
+    //
+    // The first message locates an error in the form that a linker without the name before
+    // its messages uses as well, so one of the patterns recognizes it.
+    List<UnownedStringSlice> split;
+    _splitFields(message, split);
+    _parseWithPatterns(allocator, message, split, outLineParseResult, outDiagnostic);
+
+    if (outLineParseResult == LineParseResult::Continuation)
+    {
+        // No pattern recognizes the second message. The linker does not say whether such a
+        // message is an error, so it is a note: the compiler driver reports in the line after
+        // the messages of the linker that the link failed.
+        outDiagnostic = ArtifactDiagnostic();
+        outDiagnostic.severity = ArtifactDiagnostic::Severity::Info;
+        UnownedStringSlice text = message;
+
+        // A message that does state its severity has it at the start, or after the file that
+        // the message is about:
+        //
+        //     error: user.o: multiple definition of 'thing'
+        //     /tmp/main.o: warning: relocation against `thing' in read-only section `.text'
+        for (Index i = 0; i < 2 && i + 1 < split.getCount(); ++i)
+        {
+            if (SLANG_FAILED(_parseSeverity(split[i].trim(), outDiagnostic.severity)))
+                continue;
+            if (i > 0)
+                outDiagnostic.filePath = allocator.allocate(split[0].trim());
+            text = UnownedStringSlice(split[i + 1].begin(), message.end()).trim();
+            break;
+        }
+
+        outDiagnostic.text = allocator.allocate(text);
+        outLineParseResult = LineParseResult::Start;
+    }
+
+    outDiagnostic.stage = ArtifactDiagnostic::Stage::Link;
+}
 
 static SlangResult _parseGCCFamilyLine(
     SliceAllocator& allocator,
@@ -667,6 +730,13 @@ static SlangResult _parseGCCFamilyLine(
     Link errors with ld prefix:
         /tmp/ccS0JCWe.o:c-compile-link-error.c:(.rdata$.refptr.thing[.refptr.thing]+0x0): undefined
         reference to `thing' collect2: error: ld returned 1 exit status
+
+    Messages that GNU ld writes after its own name:
+        /usr/bin/ld: cannot find -luser: No such file or directory
+        /usr/bin/ld: libuser.a(user.o):(.data.rel+0x0): undefined reference to `thing'
+        /usr/bin/ld: /tmp/ccvGdERe.o: in function `main':
+        c-compile-link-error.c:(.text+0xf): undefined reference to `thing'
+        collect2: error: ld returned 1 exit status
 
     Clang/GCC command errors:
         clang: warning: treating 'c' input as 'c++' when in C++ mode, this behavior is deprecated
@@ -705,33 +775,16 @@ static SlangResult _parseGCCFamilyLine(
 
     // Split by colons to extract diagnostic components
     List<UnownedStringSlice> split;
-    StringUtil::split(line, ':', split);
+    _splitFields(line, split);
 
-    // Handle Windows drive letters (C:, D:, etc.)
-    // Combine drive letter with path: ["C", "path", ...] -> ["C:path", ...]
-    if (split.getCount() > 1 && split[0].getLength() == 1)
+    if (split.getCount() > 1 && _isLinkerProgram(split[0].trim()))
     {
-        const char c = split[0][0];
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
-        {
-            UnownedStringSlice path(split[0].begin(), split[1].end());
-            split.removeAt(0);
-            split[0] = path;
-        }
+        const UnownedStringSlice message(split[1].begin(), line.end());
+        _parseLinkerMessage(allocator, message.trim(), outLineParseResult, outDiagnostic);
+        return SLANG_OK;
     }
 
-    // Try each pattern matcher in priority order until one succeeds
-    for (const auto& pattern : s_gccPatterns)
-    {
-        if (SLANG_SUCCEEDED(
-                pattern.tryParse(allocator, line, split, outLineParseResult, outDiagnostic)))
-        {
-            return SLANG_OK;
-        }
-    }
-
-    // No pattern matched - should not happen as _parseContinuation always succeeds
-    outLineParseResult = LineParseResult::Continuation;
+    _parseWithPatterns(allocator, line, split, outLineParseResult, outDiagnostic);
     return SLANG_OK;
 }
 
@@ -909,8 +962,17 @@ static SlangResult _parseGCCFamilyLine(
         fprintf(stderr, "=== End Parsed Diagnostics ===\n\n");
     }
 
-    if (diagnostics->hasOfAtLeastSeverity(ArtifactDiagnostic::Severity::Error) ||
-        exeRes.resultCode != 0)
+    if (exeRes.resultCode != 0)
+    {
+        // The patterns do not know every line that a compiler or a linker writes, so a compiler
+        // can fail without a line that they take for an error, as
+        // `clang: error: no such file or directory: 'missing.o'` shows. A caller reports the
+        // failure from the error diagnostics, so the whole output becomes one when the lines
+        // gave none.
+        diagnostics->requireErrorDiagnostic();
+    }
+
+    if (diagnostics->hasOfAtLeastSeverity(ArtifactDiagnostic::Severity::Error))
     {
         diagnostics->setResult(SLANG_FAIL);
     }
@@ -948,12 +1010,9 @@ static SlangResult _parseGCCFamilyLine(
     return SLANG_OK;
 }
 
-/// Adds to `outArgs` the `-l` argument of each library of `libraries` that is a binary for the
-/// CPU, and adds the directory of each such library to `ioLibPathPool`.
-static SlangResult _calcLibraryArgs(
-    const Slice<IArtifact*>& libraries,
-    StringSlicePool& ioLibPathPool,
-    List<String>& outArgs)
+/// Adds to `outArgs` the argument that links each library of `libraries` that is a binary for the
+/// CPU.
+static SlangResult _calcLibraryArgs(const Slice<IArtifact*>& libraries, List<String>& outArgs)
 {
     for (IArtifact* artifact : libraries)
     {
@@ -962,14 +1021,26 @@ static SlangResult _calcLibraryArgs(
             artifactDesc.kind == ArtifactKind::Library)
         {
             ComPtr<IOSFileArtifactRepresentation> fileRep;
-
-            // Get the name and path (can be empty) to the library
             SLANG_RETURN_ON_FAIL(artifact->requireFile(ArtifactKeep::Yes, fileRep.writeRef()));
 
             const UnownedStringSlice path(fileRep->getPath());
-            ioLibPathPool.add(Path::getParentDirectory(path));
-
-            outArgs.add(String("-l") + ArtifactDescUtil::getBaseNameFromPath(artifactDesc, path));
+            if (fileRep->getKind() == IOSFileArtifactRepresentation::Kind::NameOnly)
+            {
+                // A library that has only a name, such as `slang-rt`, is one that the linker
+                // finds in its library paths.
+                outArgs.add(
+                    String("-l") + ArtifactDescUtil::getBaseNameFromPath(artifactDesc, path));
+            }
+            else
+            {
+                // Consider `slangc main.slang -target exe -o main -r libuser.a`. The library is
+                // a file, so the linker gets its path, as it gets the path of an object file.
+                // With `-luser` the linker would search its library paths for a library of that
+                // name instead: the current directory is not one of them, a file without the
+                // `lib` prefix has no such name, and a shared library `libuser.so` of a library
+                // path comes before the file that the user named.
+                outArgs.add(path);
+            }
         }
     }
     return SLANG_OK;
@@ -1250,14 +1321,9 @@ static SlangResult _calcLibraryArgs(
 
     // The linkers of this compiler family resolve symbols in the order of the command line: an
     // input can use a library only if the library follows it. The libraries and the arguments of
-    // the user can use the runtime libraries, so the runtime libraries follow both. Their
-    // directories are still among the `-L` arguments, which precede the arguments of the user.
+    // the user can use the runtime libraries, so the runtime libraries follow both.
     List<String> libraryArgs;
-    SLANG_RETURN_ON_FAIL(_calcLibraryArgs(options.libraries, libPathPool, libraryArgs));
-    List<String> runtimeLibraryArgs;
-    SLANG_RETURN_ON_FAIL(
-        _calcLibraryArgs(options.runtimeLibraries, libPathPool, runtimeLibraryArgs));
-
+    SLANG_RETURN_ON_FAIL(_calcLibraryArgs(options.libraries, libraryArgs));
     cmdLine.addArgs(libraryArgs.getBuffer(), libraryArgs.getCount());
 
     if (options.sourceLanguage == SLANG_SOURCE_LANGUAGE_CPP &&
@@ -1285,6 +1351,8 @@ static SlangResult _calcLibraryArgs(
         cmdLine.addArg(arg);
     }
 
+    List<String> runtimeLibraryArgs;
+    SLANG_RETURN_ON_FAIL(_calcLibraryArgs(options.runtimeLibraries, runtimeLibraryArgs));
     cmdLine.addArgs(runtimeLibraryArgs.getBuffer(), runtimeLibraryArgs.getCount());
 
     return SLANG_OK;
