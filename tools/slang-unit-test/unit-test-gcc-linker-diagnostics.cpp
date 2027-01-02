@@ -77,8 +77,8 @@ SLANG_UNIT_TEST(gccLinkerDiagnosticsLibraryNotFound, NoRenderApi)
         "/usr/bin/ld",
         "/usr/bin/ld.bfd",
         "/usr/bin/x86_64-linux-gnu-ld",
-        "C:/msys64/mingw64/bin/../lib/gcc/x86_64-w64-mingw32/13.2.0/../../../../"
-        "x86_64-w64-mingw32/bin/ld.exe",
+        ("C:/msys64/mingw64/bin/../lib/gcc/x86_64-w64-mingw32/13.2.0/../../../../"
+         "x86_64-w64-mingw32/bin/ld.exe"),
     };
     for (const char* linkerName : linkerNames)
     {
