@@ -3,6 +3,7 @@
 #include "compiler-core/slang-artifact-impl.h"
 #include "compiler-core/slang-artifact-representation-impl.h"
 #include "compiler-core/slang-gcc-compiler-util.h"
+#include "compiler-core/slang-visual-studio-compiler-util.h"
 #include "core/slang-io.h"
 #include "core/slang-platform.h"
 #include "core/slang-process-util.h"
@@ -57,10 +58,20 @@ ComPtr<IArtifact> createFileLibrary(const char* path)
     return artifact;
 }
 
+/// A library file of a test: the path that `-r` names, and the argument that the compiler
+/// driver gets for the file.
+struct LibraryFile
+{
+    const char* path;
+    const char* arg;
+};
+
 /// Writes stand-ins for `g++` and `clang++` to `directory`: shell scripts that answer the
 /// version query of the compiler that they replace, and run `body` for any other command line.
 void writeStandInCompilers(const String& directory, const char* body)
 {
+    /// A compiler that a stand-in replaces: the name of its program, and the version text that
+    /// it reports.
     struct StandIn
     {
         const char* name;
@@ -313,11 +324,6 @@ SLANG_UNIT_TEST(hostExecutableLinksUserCodeThatCallsRuntimeLibrary, NoRenderApi)
 // neither a directory nor the `lib` prefix, and no shared library of the same name replaces it.
 SLANG_UNIT_TEST(gccLinkLibraryFileByPath, NoRenderApi)
 {
-    struct LibraryFile
-    {
-        const char* path;
-        const char* arg;
-    };
     const LibraryFile files[] = {
         {"libuser.a", "libuser.a"},
         {"sub/user.a", "sub/user.a"},
@@ -343,6 +349,49 @@ SLANG_UNIT_TEST(gccLinkLibraryFileByPath, NoRenderApi)
         SLANG_CHECK(cmdLine.findArgIndex(UnownedStringSlice(file.arg)) >= 0);
         SLANG_CHECK(cmdLine.findArgIndex(toSlice("-luser")) < 0);
         SLANG_CHECK(cmdLine.findArgIndex(toSlice("-L")) < 0);
+    }
+}
+
+// The linker of Visual Studio gets a library that is a file by its path as well. With `user.lib`
+// and `/LIBPATH:sub` it would search for a library of that name, and it searches the current
+// directory first, so a `user.lib` there would replace the file that the user named. A library
+// that has only a name, as `slang-rt` has, is still one that the linker searches for.
+SLANG_UNIT_TEST(visualStudioLinkLibraryFileByPath, NoRenderApi)
+{
+    const LibraryFile files[] = {
+        {"user.lib", "user.lib"},
+        {"sub\\user.lib", "sub\\user.lib"},
+        {"sub/user.lib", "sub/user.lib"},
+        // The linker would read a path that starts with a dash or a slash as an option, so the
+        // argument names the same file in a form that starts with neither.
+        {"-dir\\user.lib", ".\\-dir\\user.lib"},
+        {"/libs/user.lib", "\\libs/user.lib"},
+        {"//server/share/user.lib", "\\\\server/share/user.lib"},
+    };
+    for (const LibraryFile& file : files)
+    {
+        ComPtr<IArtifact> userLibrary = createFileLibrary(file.path);
+        ComPtr<IArtifact> runtimeLibrary = createNamedLibrary("slang-rt");
+        IArtifact* libraries[] = {userLibrary};
+        IArtifact* runtimeLibraries[] = {runtimeLibrary};
+
+        DownstreamCompileOptions options;
+        options.targetType = SLANG_HOST_EXECUTABLE;
+        options.modulePath = TerminatedCharSlice("test-module");
+        options.libraries = makeSlice(libraries, 1);
+        options.runtimeLibraries = makeSlice(runtimeLibraries, 1);
+
+        CommandLine cmdLine;
+        SLANG_CHECK_ABORT(SLANG_SUCCEEDED(VisualStudioCompilerUtil::calcArgs(options, cmdLine)));
+
+        SLANG_CHECK(cmdLine.findArgIndex(UnownedStringSlice(file.arg)) >= 0);
+        SLANG_CHECK(cmdLine.findArgIndex(toSlice("slang-rt.lib")) >= 0);
+
+        // The directory of the file is not a library path.
+        bool hasLibraryPath = false;
+        for (const String& arg : cmdLine.m_args)
+            hasLibraryPath = hasLibraryPath || arg.startsWith("/LIBPATH:");
+        SLANG_CHECK(!hasLibraryPath);
     }
 }
 
