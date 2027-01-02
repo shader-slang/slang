@@ -1067,6 +1067,43 @@ struct IRFuncThrowTypeAttr : IRAttr
     FIDDLE(leafInst())
 };
 
+/// How a function that follows the C calling convention of the target passes one parameter
+/// or its result.
+enum class NativeParamPassing
+{
+    /// The value is passed as its type says: a scalar in a register or on the stack, and an
+    /// aggregate type as the registers that hold its fields in order.
+    Direct,
+    /// An integer narrower than a register, which the side that passes it sign-extends.
+    SignExtend,
+    /// An integer narrower than a register, which the side that passes it zero-extends.
+    ZeroExtend,
+    /// A pointer parameter whose pointee the caller copies to the stack.
+    ByValue,
+    /// A pointer parameter that is the address of the memory for the result of the function.
+    StructReturn,
+};
+
+/// An attribute of a function type that follows the C calling convention of the target.
+///
+/// A function type without the attribute follows the convention of the target for Slang
+/// functions. `lowerNativeCallingConvention` adds the attribute to the functions that native code
+/// calls or defines, after it has rewritten their signatures to what the C convention passes.
+FIDDLE()
+struct IRNativeCallingConventionAttr : IRAttr
+{
+    FIDDLE(leafInst())
+
+    NativeParamPassing getResultPassing() { return getPassing(0); }
+    NativeParamPassing getParamPassing(UInt paramIndex) { return getPassing(1 + paramIndex); }
+
+private:
+    NativeParamPassing getPassing(UInt operandIndex)
+    {
+        return NativeParamPassing(getIntVal(getOperand(operandIndex)));
+    }
+};
+
 
 /// An attribute that specifies size information for a single resource kind.
 FIDDLE()

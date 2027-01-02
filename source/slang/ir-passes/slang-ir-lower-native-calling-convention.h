@@ -1,0 +1,40 @@
+// slang-ir-lower-native-calling-convention.h
+#pragma once
+
+namespace Slang
+{
+struct IRInst;
+struct IRModule;
+class DiagnosticSink;
+class TargetProgram;
+
+/// Returns whether native code can refer to `inst`, a function or a global variable, by its
+/// symbol: one that is `__extern_cpp`, `[DllExport]` or exported from the module.
+bool isVisibleToNativeCode(IRInst* inst);
+
+/// Returns whether `inst` is a function that native code calls or defines with the C calling
+/// convention: one that `isVisibleToNativeCode` and is not an entry point.
+///
+/// Native code reaches an entry point through the dispatching functions that the back end
+/// generates for it, so an entry point keeps the convention for Slang functions.
+bool isNativeBoundaryFunc(IRInst* inst);
+
+/// Rewrite the functions that native code calls or defines to the C calling convention of the
+/// target, so that the back end can emit their signatures without knowing a convention.
+///
+/// A function whose signature is the same under both conventions keeps its type, and one that
+/// differs only in the extension of a narrow integer gets an `IRNativeCallingConventionAttr`
+/// on its type, which tells the back end how the convention passes each value. A function
+/// with a value that C passes in another form gets a second function. For a definition, a
+/// new function that follows the C convention takes over the symbol and calls the definition.
+/// For a declaration, a new function with the Slang signature takes over every use and calls
+/// the declaration, whose type now follows the C convention.
+///
+/// The pass runs on the targets that emit LLVM IR, after every pass that creates or changes a
+/// function, and reports an error for a signature that it cannot pass on the target.
+void lowerNativeCallingConvention(
+    IRModule* module,
+    TargetProgram* targetProgram,
+    DiagnosticSink* sink);
+
+} // namespace Slang

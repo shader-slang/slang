@@ -329,6 +329,12 @@ public:
 
     ISlangSharedLibrary* getOrLoadSlangLLVM();
 
+    /// Returns `slang-rt`, the runtime library of generated host code, as the shared library
+    /// loader of the session loads it, or null when the loader fails to load it. The result is
+    /// a counted reference, because the session releases its own when the host sets another
+    /// loader.
+    ComPtr<ISlangSharedLibrary> getOrLoadSlangRuntime();
+
     ComPtr<ISlangSharedLibraryLoader>
         m_sharedLibraryLoader; ///< The shared library loader (never null)
 
@@ -342,6 +348,11 @@ public:
     Name* m_completionTokenName = nullptr; ///< The name of a completion request token.
 
     ComPtr<ISlangSharedLibrary> m_slangLLVM = nullptr; ///< slang-llvm, loaded on-demand.
+
+    /// `slang-rt`, loaded on demand by `getOrLoadSlangRuntime`, which takes
+    /// `m_downstreamCompilerMutex` because backend compilation threads can ask for the library
+    /// at the same time.
+    ComPtr<ISlangSharedLibrary> m_slangRuntime;
 
     /// For parsing command line options
     CommandOptions m_commandOptions;
