@@ -63,6 +63,9 @@ void makeFuncReturnViaOutParam(IRBuilder& builder, IRFunc* func)
     }
     for (auto call : callSites)
     {
+        // `legalizeArrayReturnType` leaves a function that is called at module scope unchanged, so
+        // every call is in a block, which can hold the instructions created below.
+        SLANG_ASSERT(as<IRBlock>(call->getParent()));
         builder.setInsertBefore(call);
         auto tmpVar = builder.emitVar(arrayType);
         List<IRInst*> args;
@@ -78,6 +81,18 @@ void makeFuncReturnViaOutParam(IRBuilder& builder, IRFunc* func)
     }
 }
 
+// Return true if `func` is called at module scope, where a call is the value of a global constant.
+static bool isCalledAtModuleScope(IRFunc* func)
+{
+    for (auto use = func->firstUse; use; use = use->nextUse)
+    {
+        auto call = as<IRCall>(use->getUser());
+        if (call && call->getCallee() == func && as<IRModuleInst>(call->getParent()))
+            return true;
+    }
+    return false;
+}
+
 void legalizeArrayReturnType(IRModule* module)
 {
     IRBuilder builder(module);
@@ -88,6 +103,14 @@ void legalizeArrayReturnType(IRModule* module)
         {
             if (func->getResultType()->getOp() == kIROp_ArrayType)
             {
+                // A call at module scope is the value of a global constant, as in
+                // `static const int kTable[3] = makeTable(1);`. Module scope has no order of
+                // execution, so it cannot hold the temporary `var`, the call that writes to it and
+                // the `load` that `makeFuncReturnViaOutParam` creates at a call site, and a
+                // function that is called there keeps returning its array. Only the host-style CPU
+                // targets keep such a call until this pass, and they can return an array by value.
+                if (isCalledAtModuleScope(func))
+                    continue;
                 makeFuncReturnViaOutParam(builder, func);
             }
         }
