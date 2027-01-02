@@ -424,8 +424,9 @@ static SlangResult _parseCompilerCommandError(
     return SLANG_OK;
 }
 
-// Pattern: objectfile:section:section:message (object file link error fallback)
-// Handles patterns like: /tmp/file.o:something:section:message
+// Pattern: objectfile:file:line:message (a message that the linker locates by a source line of
+// an object file)
+// Handles: /tmp/data.o:/home/user/data.c:1: multiple definition of `gValue'; ...
 static SlangResult _parseObjectFileLinkError(
     SliceAllocator& allocator,
     const UnownedStringSlice& line,
@@ -435,7 +436,7 @@ static SlangResult _parseObjectFileLinkError(
 {
     SLANG_UNUSED(line);
 
-    if (split.getCount() != 4)
+    if (split.getCount() < 4)
         return SLANG_FAIL;
 
     // Check if first element has .o or .obj extension
@@ -443,12 +444,23 @@ static SlangResult _parseObjectFileLinkError(
     if (ext != "o" && ext != "obj")
         return SLANG_FAIL;
 
+    // The line follows the source file. A line that starts with an object file and is not a
+    // location has other fields there, for example the line that names the function of the
+    // messages after it, whose fields come from the colons of a member function:
+    //
+    //     /tmp/user.o: in function `Foo::run()':
+    Int lineNumber = 0;
+    if (SLANG_FAILED(StringUtil::parseInt(split[2].trim(), lineNumber)))
+        return SLANG_FAIL;
+
     outDiagnostic.filePath = allocator.allocate(split[1]);
-    outDiagnostic.location.line = 0;
+    outDiagnostic.location.line = lineNumber;
     outDiagnostic.location.column = 0;
     outDiagnostic.severity = ArtifactDiagnostic::Severity::Error;
     outDiagnostic.stage = ArtifactDiagnostic::Stage::Link;
-    outDiagnostic.text = allocator.allocate(split[3]);
+    // The message is the rest of the line, because it can have colons of its own.
+    const UnownedStringSlice text(split[3].begin(), split.getLast().end());
+    outDiagnostic.text = allocator.allocate(text.trim());
     outLineParseResult = LineParseResult::Start;
 
     return SLANG_OK;
@@ -579,7 +591,7 @@ static const GCCPatternMatcher s_gccPatterns[] = {
     {15, "mold-error", _parseMoldError},
     {20, "gcc13-link-error", _parseGCC13LinkError},
     // A section offset locates a message whatever the fields before it are, so its pattern
-    // comes before the fallback for a line that starts with an object file.
+    // comes before the one for an object file, a file and a line, which those fields can be.
     {25, "text-section-error", _parseTextSectionError},
     {30, "object-file-link-error", _parseObjectFileLinkError},
     {35, "file-line-message", _parseFileLineMessage},

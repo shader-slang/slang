@@ -378,6 +378,50 @@ SLANG_UNIT_TEST(gccLinkerDiagnosticsSectionOffsetMessages, NoRenderApi)
     }
 }
 
+// A line of the linker that starts with an object file is a located message when the source file
+// and the line follow the object file. Other lines start with an object file as well, and they
+// are not errors, so a link that succeeds with them stays a success.
+SLANG_UNIT_TEST(gccLinkerDiagnosticsObjectFileLines, NoRenderApi)
+{
+    {
+        // Two object files with debug information define one global variable.
+        auto diagnostics = parseCompilerOutput(
+            "/usr/bin/ld: data-b.o:/home/user/data-b.c:1: multiple definition of `gValue'; "
+            "data-a.o:/home/user/data-a.c:1: first defined here\n"
+            "collect2: error: ld returned 1 exit status\n",
+            1);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Error,
+             Stage::Link,
+             "/home/user/data-b.c",
+             1,
+             "multiple definition of `gValue'; "
+             "data-a.o:/home/user/data-a.c:1: first defined here"},
+            {Severity::Error, Stage::Link, "", 0, "ld returned 1 exit status"},
+        };
+        checkDiagnostics(diagnostics, expected);
+    }
+    {
+        // The line that names the function of the messages after it has, for a member function,
+        // as many fields as a location. The last line is a message that states its severity
+        // after the object file and has a colon of its own.
+        auto diagnostics = parseCompilerOutput(
+            "/usr/bin/ld: /tmp/cczwQUnk.o: in function `Foo::run()':\n"
+            "member.cpp:(.text+0x11): warning: custom warning\n"
+            "/usr/bin/ld: user.o: warning: detail: explanation\n",
+            0);
+
+        const ExpectedDiagnostic expected[] = {
+            {Severity::Info, Stage::Link, "", 0, "/tmp/cczwQUnk.o: in function `Foo::run()':"},
+            {Severity::Warning, Stage::Link, "member.cpp", 0, "custom warning"},
+            {Severity::Warning, Stage::Link, "user.o", 0, "detail: explanation"},
+        };
+        checkDiagnostics(diagnostics, expected);
+        SLANG_CHECK(SLANG_SUCCEEDED(diagnostics->getResult()));
+    }
+}
+
 // A message that no pattern recognizes is a note of the link stage when the linker wrote its name
 // before it, and the lines after it that have no name continue it, so the output of a failed
 // link is not lost.
