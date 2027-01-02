@@ -29,7 +29,7 @@ RWStructuredBuffer<int> input;
 //TEST_INPUT:set buf = ubuffer(stride=4, count=64)
 RWStructuredBuffer<Data> buf;
 
-//TEST_INPUT:set output = out ubuffer(stride=4, count=2)
+//TEST_INPUT:set output = out ubuffer(stride=4, count=4)
 RWStructuredBuffer<int> output;
 
 int digits(int3 v)
@@ -51,13 +51,17 @@ void computeMain()
     // The middle component of the row keeps its value.
     buf[0].intMatrix[row].zx = int2(7, 8);
     buf[0].floatMatrix[row].zx = float2(7, 8);
+    // CHECK: {{^}}857{{$}}
+    output[0] = digits(buf[0].intMatrix[1]);
+    // CHECK-NEXT: {{^}}857{{$}}
+    output[1] = digits(int3(buf[0].floatMatrix[1]));
 
     // A matrix swizzle writes to several rows.
     buf[0].intMatrix._m01_m00_m11 = int3(9, 0, 1);
     buf[0].floatMatrix._m01_m00_m11 = float3(9, 0, 1);
 
-    // CHECK: {{^}}93817{{$}}
-    output[0] = digits(buf[0].intMatrix[0]) * 1000 + digits(buf[0].intMatrix[1]);
     // CHECK-NEXT: {{^}}93817{{$}}
-    output[1] = digits(int3(buf[0].floatMatrix[0])) * 1000 + digits(int3(buf[0].floatMatrix[1]));
+    output[2] = digits(buf[0].intMatrix[0]) * 1000 + digits(buf[0].intMatrix[1]);
+    // CHECK-NEXT: {{^}}93817{{$}}
+    output[3] = digits(int3(buf[0].floatMatrix[0])) * 1000 + digits(int3(buf[0].floatMatrix[1]));
 }

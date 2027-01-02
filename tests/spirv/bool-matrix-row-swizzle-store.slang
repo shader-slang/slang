@@ -26,7 +26,7 @@ RWStructuredBuffer<int> input;
 //TEST_INPUT:set buf = ubuffer(stride=4, count=16)
 RWStructuredBuffer<Data> buf;
 
-//TEST_INPUT:set output = out ubuffer(stride=4, count=2)
+//TEST_INPUT:set output = out ubuffer(stride=4, count=3)
 RWStructuredBuffer<int> output;
 
 int digits(bool3 v)
@@ -47,11 +47,14 @@ void computeMain()
 
     // The middle component of the row keeps its value.
     buf[0].m[row].zx = bool2(t, f);
+    // CHECK: {{^}}11{{$}}
+    output[0] = digits(buf[0].m[1]);
+
     // A matrix swizzle writes to several rows.
     buf[0].m._m01_m00_m11 = bool3(t, f, f);
 
-    // CHECK: {{^}}11{{$}}
-    output[0] = digits(buf[0].m[0]);
+    // CHECK-NEXT: {{^}}11{{$}}
+    output[1] = digits(buf[0].m[0]);
     // CHECK-NEXT: {{^}}1{{$}}
-    output[1] = digits(buf[0].m[1]);
+    output[2] = digits(buf[0].m[1]);
 }
