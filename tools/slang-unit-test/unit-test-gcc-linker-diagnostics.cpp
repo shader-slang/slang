@@ -71,11 +71,21 @@ void checkDiagnostics(IArtifactDiagnostics* diagnostics, const ExpectedDiagnosti
 // does not state a severity, and the line of the program that ran the linker makes the error.
 SLANG_UNIT_TEST(gccLinkerDiagnosticsLibraryNotFound, NoRenderApi)
 {
+    // The name of the linker can have a directory, the target of the linker, the flavor of GNU
+    // ld, and, for the linker of MinGW, a drive and the extension of an executable.
+    const char* const linkerNames[] = {
+        "/usr/bin/ld",
+        "/usr/bin/ld.bfd",
+        "/usr/bin/x86_64-linux-gnu-ld",
+        "C:/msys64/mingw64/bin/../lib/gcc/x86_64-w64-mingw32/13.2.0/../../../../"
+        "x86_64-w64-mingw32/bin/ld.exe",
+    };
+    for (const char* linkerName : linkerNames)
     {
-        auto diagnostics = parseCompilerOutput(
-            "/usr/bin/ld: cannot find -luser-missing: No such file or directory\n"
-            "collect2: error: ld returned 1 exit status\n",
-            1);
+        StringBuilder output;
+        output << linkerName << ": cannot find -luser-missing: No such file or directory\n";
+        output << "collect2: error: ld returned 1 exit status\n";
+        auto diagnostics = parseCompilerOutput(output.getBuffer(), 1);
 
         const ExpectedDiagnostic expected[] = {
             {Severity::Info,
