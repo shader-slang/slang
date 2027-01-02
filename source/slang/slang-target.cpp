@@ -204,7 +204,7 @@ CapabilitySet TargetRequest::getTargetCaps()
     case CodeGenTarget::ShaderLLVMIR:
         if (isCPUTargetViaLLVM(this))
         {
-            atoms.add(CapabilityName::llvm);
+            atoms.add(CapabilityName::cpu_kernel_llvm);
         }
         else
         {
@@ -212,10 +212,12 @@ CapabilitySet TargetRequest::getTargetCaps()
         }
         break;
 
-    // Host code is generated as host C++ unless it goes through LLVM. Host C++ and the C++ of a
-    // shader kernel are separate targets, `cpu_host_cpp` and `cpu_kernel_cpp`, which the
-    // capability `cpp` covers together. Only host C++ has the object model of the host prelude,
-    // which declarations such as classes require.
+    // Host code is generated as host C++ unless it goes through LLVM. Each backend has one
+    // target for host code and one for a kernel: `cpu_host_cpp` and `cpu_kernel_cpp`,
+    // which the capability `cpp` covers together, and `cpu_host_llvm` and `cpu_kernel_llvm`,
+    // which the capability `llvm` covers together. The capability `cpu_host` covers the two
+    // host targets. Only host C++ has the object model of the host prelude, which declarations
+    // such as classes require.
     case CodeGenTarget::HostCPPSource:
     case CodeGenTarget::HostExecutable:
     case CodeGenTarget::HostSharedLibrary:
@@ -224,7 +226,7 @@ CapabilitySet TargetRequest::getTargetCaps()
     case CodeGenTarget::HostLLVMIR:
         if (isCPUTargetViaLLVM(this))
         {
-            atoms.add(CapabilityName::llvm);
+            atoms.add(CapabilityName::cpu_host_llvm);
         }
         else
         {

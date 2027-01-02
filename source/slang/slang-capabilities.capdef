@@ -130,9 +130,25 @@ def wgsl : target + textualTarget;
 /// [Target]
 def slangvm : target;
 
-/// Represents the LLVM IR target.
+/// Represents LLVM code generation for a kernel, such as a program compiled with
+/// `-target llvm-shader-ir`, or with `-target shader-object-code -emit-cpu-via-llvm`.
 /// [Target]
-def llvm : target;
+def cpu_kernel_llvm : target;
+
+/// Represents LLVM code generation for host code, such as a program compiled with
+/// `-target llvm-ir` or `-target host-object-code`, or with `-target exe -emit-cpu-via-llvm`.
+/// [Target]
+def cpu_host_llvm : target;
+
+/// Represents both LLVM code generation targets: the LLVM code of a kernel and host
+/// code that LLVM generates. A `case llvm:` arm of a `__target_switch` applies to both targets.
+/// [Compound]
+alias llvm = cpu_kernel_llvm | cpu_host_llvm;
+
+/// Represents both host code generation targets: host C++ and host code that LLVM generates.
+/// A `case cpu_host:` arm of a `__target_switch` applies to both targets.
+/// [Compound]
+alias cpu_host = cpu_host_cpp | cpu_host_llvm;
 
 // Capabilities that stand for target SPIR-V versions for the GLSL backend.
 // These are not compilation targets. We will convert `_spirv_*` to `glsl_spirv_*` during compilation.

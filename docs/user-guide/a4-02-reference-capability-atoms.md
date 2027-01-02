@@ -25,9 +25,17 @@ Targets
 > Represents C++ code generation for host code, such as a program compiled with
 > `-target host-cpp`, `-target exe` or `-target sharedlib`.
 
+`cpu_host_llvm`
+> Represents LLVM code generation for host code, such as a program compiled with
+> `-target llvm-ir` or `-target host-object-code`, or with `-target exe -emit-cpu-via-llvm`.
+
 `cpu_kernel_cpp`
 > Represents C++ code generation for a shader kernel, such as a program compiled with
 > `-target cpp` or `-target shader-sharedlib`.
+
+`cpu_kernel_llvm`
+> Represents LLVM code generation for a kernel, such as a program compiled with
+> `-target llvm-shader-ir`, or with `-target shader-object-code -emit-cpu-via-llvm`.
 
 `cuda`
 > Represents the CUDA code generation target.
@@ -37,9 +45,6 @@ Targets
 
 `hlsl`
 > Represents the HLSL code generation target.
-
-`llvm`
-> Represents the LLVM IR target.
 
 `metal`
 > Represents the Metal programming language code generation target.
@@ -1241,6 +1246,10 @@ Compound Capabilities
 `cpp_llvm`
 > CPP and LLVM code-gen targets
 
+`cpu_host`
+> Represents both host code generation targets: host C++ and host code that LLVM generates.
+> A `case cpu_host:` arm of a `__target_switch` applies to both targets.
+
 `cuda_glsl_hlsl`
 > CUDA, GLSL, and HLSL code-gen targets
 
@@ -1362,6 +1371,10 @@ Compound Capabilities
 > @remark Implicit derivatives for the compute stage can be enabled by declaring capability `GL_NV_compute_shader_derivatives` (GLSL),
 > `SPV_KHR_compute_shader_derivatives` (SPIR-V), or profile `cs_6_6` (HLSL).
 > 
+
+`llvm`
+> Represents both LLVM code generation targets: the LLVM code of a kernel and host
+> code that LLVM generates. A `case llvm:` arm of a `__target_switch` applies to both targets.
 
 `mem_model`
 > Capabilities needed to use memory model
